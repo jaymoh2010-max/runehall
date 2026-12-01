@@ -8838,6 +8838,12 @@ body.table-fullscreen-active {
     overflow: hidden;
     padding-bottom: 24px;
   }
+  .library-index-page #library-panel {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    min-height: 0;
+  }
   .library-index-page .library-layout {
     flex: 1 1 0;
     min-height: 0;

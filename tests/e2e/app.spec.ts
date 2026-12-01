@@ -479,6 +479,20 @@ test("lazy library, compendium entry, rules, and account routes load", async ({ 
   await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
 
   await page.getByRole("tab", { name: "Spells" }).click();
+  const libraryList = page.locator(".library-list");
+  await expect(libraryList.locator(".library-row").first()).toBeVisible();
+  const listMetrics = await libraryList.evaluate((element) => ({
+    clientHeight: element.clientHeight,
+    scrollHeight: element.scrollHeight,
+    overflowY: getComputedStyle(element).overflowY,
+  }));
+  expect(listMetrics.overflowY).toBe("auto");
+  expect(listMetrics.scrollHeight).toBeGreaterThan(listMetrics.clientHeight);
+  await libraryList.evaluate((element) => {
+    element.scrollTop = 400;
+  });
+  expect(await libraryList.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+
   await page.getByPlaceholder(/Search spells/).fill("Fireball");
   const spellRow = page.getByRole("button", { name: /Fireball/ }).first();
   await expect(spellRow).toBeVisible();
