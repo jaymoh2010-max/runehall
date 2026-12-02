@@ -1084,6 +1084,9 @@ export function SceneEditModal({
 
   const startCalibration = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
+    // Stop the browser from starting a native image drag or text selection,
+    // which would steal the pointer from the calibration gesture.
+    event.preventDefault();
     const point = calibrationPoint(event);
     setCalibration({
       startX: point.x,
@@ -1246,11 +1249,12 @@ export function SceneEditModal({
             onPointerMove={moveCalibration}
             onPointerUp={finishCalibration}
             onPointerCancel={cancelCalibration}
+            onDragStart={(event) => event.preventDefault()}
             aria-label="Grid calibration preview. Drag across map squares to set grid size and offset."
             title="Drag across map squares to calibrate the grid."
           >
             {preview || scene.imageUrl ? (
-              <img src={preview ?? scene.imageUrl ?? ""} alt="" />
+              <img src={preview ?? scene.imageUrl ?? ""} alt="" draggable={false} />
             ) : (
               <div className="grid-calibration-blank" />
             )}
