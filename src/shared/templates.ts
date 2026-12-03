@@ -1,4 +1,5 @@
 import type { DegreeOfSuccess } from "./types";
+import { tokenBounds, type CollisionRect } from "./collision";
 
 export type TemplateKind = "burst" | "emanation" | "cone" | "line" | "square";
 
@@ -181,7 +182,88 @@ export function spellAreaColor(spell: { damage?: { type: string }[] | null }): s
   return (type && DAMAGE_AREA_COLORS[type]) || TEMPLATE_COLOR;
 }
 
-/** Tokens whose centres fall inside the area, excluding the caster token. */
+interface Point {
+  x: number;
+  y: number;
+}
+
+function rectPoints(rect: CollisionRect): Point[] {
+  return [
+    { x: rect.x1, y: rect.y1 },
+    { x: rect.x2, y: rect.y1 },
+    { x: rect.x2, y: rect.y2 },
+    { x: rect.x1, y: rect.y2 },
+  ];
+}
+
+function projectPolygon(points: Point[], axis: Point): { min: number; max: number } {
+  let min = Number.POSITIVE_INFINITY;
+  let max = Number.NEGATIVE_INFINITY;
+  for (const point of points) {
+    const projection = point.x * axis.x + point.y * axis.y;
+    if (projection < min) min = projection;
+    if (projection > max) max = projection;
+  }
+  return { min, max };
+}
+
+/** Separating-axis test for two convex polygons. Touching edges count as overlap. */
+function polygonsIntersect(a: Point[], b: Point[]): boolean {
+  for (const polygon of [a, b]) {
+    for (let index = 0; index < polygon.length; index += 1) {
+      const current = polygon[index];
+      const next = polygon[(index + 1) % polygon.length];
+      const axis = { x: -(next.y - current.y), y: next.x - current.x };
+      if ((axis.x === 0 && axis.y === 0) || !Number.isFinite(axis.x) || !Number.isFinite(axis.y)) {
+        continue;
+      }
+      const first = projectPolygon(a, axis);
+      const second = projectPolygon(b, axis);
+      if (first.max < second.min || second.max < first.min) return false;
+    }
+  }
+  return true;
+}
+
+function circleTouchesRect(cx: number, cy: number, radius: number, rect: CollisionRect): boolean {
+  const nearestX = Math.max(rect.x1, Math.min(cx, rect.x2));
+  const nearestY = Math.max(rect.y1, Math.min(cy, rect.y2));
+  return Math.hypot(cx - nearestX, cy - nearestY) <= radius;
+}
+
+function rectsTouch(a: CollisionRect, b: CollisionRect): boolean {
+  return a.x1 <= b.x2 && a.x2 >= b.x1 && a.y1 <= b.y2 && a.y2 >= b.y1;
+}
+
+/** A 5-foot-wide line from the origin to the radius, as a rectangle. */
+function linePolygon(cx: number, cy: number, direction: number, radius: number, width: number) {
+  const dx = Math.cos(direction);
+  const dy = Math.sin(direction);
+  const offsetX = (-dy * width) / 2;
+  const offsetY = (dx * width) / 2;
+  const endX = cx + dx * radius;
+  const endY = cy + dy * radius;
+  return [
+    { x: cx + offsetX, y: cy + offsetY },
+    { x: endX + offsetX, y: endY + offsetY },
+    { x: endX - offsetX, y: endY - offsetY },
+    { x: cx - offsetX, y: cy - offsetY },
+  ];
+}
+
+/** A 90-degree cone approximated as a convex polygon. */
+function conePolygon(cx: number, cy: number, direction: number, radius: number, gridSize: number) {
+  const halfAngle = Math.PI / 4;
+  const segments = Math.max(8, Math.min(64, Math.ceil(radius / Math.max(1, gridSize / 2))));
+  const points: Point[] = [{ x: cx, y: cy }];
+  for (let index = 0; index <= segments; index += 1) {
+    const angle = direction - halfAngle + (2 * halfAngle * index) / segments;
+    points.push({ x: cx + Math.cos(angle) * radius, y: cy + Math.sin(angle) * radius });
+  }
+  return points;
+}
+
+/** Tokens whose space overlaps the area. Bursts and emanations include the caster. */
 export function tokensInTemplate<T extends TemplateTarget>(
   tokens: T[],
   template: Pick<AoeTemplate, "kind" | "size" | "x" | "y" | "direction" | "casterTokenId">,
@@ -189,29 +271,32 @@ export function tokensInTemplate<T extends TemplateTarget>(
 ): T[] {
   const radius = templateRadiusPx(template.size, gridSize);
   const direction = Number.isFinite(template.direction) ? template.direction : 0;
+  const grid = Math.max(1, gridSize);
+  // PF2e bursts affect creatures whose space is in the area, and emanations
+  // originate from the caster, so the caster is a legitimate target. Cones and
+  // lines start outside the caster's space, so the caster stays excluded.
+  const includeCaster = template.kind === "burst" || template.kind === "emanation";
   return tokens.filter((token) => {
-    if (template.casterTokenId && token.id === template.casterTokenId) return false;
-    const dx = token.x - template.x;
-    const dy = token.y - template.y;
+    if (!includeCaster && template.casterTokenId && token.id === template.casterTokenId)
+      return false;
+    const rect = tokenBounds(token, token.x, token.y, grid);
     if (template.kind === "burst" || template.kind === "emanation") {
-      return Math.hypot(dx, dy) <= radius;
+      return circleTouchesRect(template.x, template.y, radius, rect);
     }
     if (template.kind === "square") {
       const half = radius / 2;
-      return Math.abs(dx) <= half && Math.abs(dy) <= half;
+      return rectsTouch(rect, {
+        x1: template.x - half,
+        y1: template.y - half,
+        x2: template.x + half,
+        y2: template.y + half,
+      });
     }
-    const distance = Math.hypot(dx, dy);
-    if (distance > radius) return false;
-    if (template.kind === "cone") {
-      const angle = Math.atan2(dy, dx);
-      const difference = Math.abs(
-        Math.atan2(Math.sin(angle - direction), Math.cos(angle - direction))
-      );
-      return difference <= Math.PI / 4;
-    }
-    const along = dx * Math.cos(direction) + dy * Math.sin(direction);
-    const perpendicular = Math.abs(-dx * Math.sin(direction) + dy * Math.cos(direction));
-    return along >= 0 && along <= radius && perpendicular <= gridSize / 2;
+    const shape =
+      template.kind === "cone"
+        ? conePolygon(template.x, template.y, direction, radius, grid)
+        : linePolygon(template.x, template.y, direction, radius, grid);
+    return polygonsIntersect(shape, rectPoints(rect));
   });
 }
 

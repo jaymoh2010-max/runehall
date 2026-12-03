@@ -539,17 +539,19 @@ export function applyDamageToDraft(
   let dying = 0;
   let dead = false;
   const droppedToZero = currentHp > 0 && nextHp === 0;
-  const damageToHp = Math.max(0, damage - tempHpAbsorbed);
 
   // PF2e Massive Damage: a single blow equal to or greater than double your
-  // maximum HP kills instantly. Nonlethal damage never does.
-  if (!options.nonlethal && damageToHp >= 2 * Math.max(1, Math.round(maxHp))) {
+  // maximum HP kills instantly. Temporary HP absorb the blow but do not reduce
+  // the damage dealt by it, and the rule compares the damage taken in one blow,
+  // so use the full damage amount rather than the overflow to real HP.
+  // Nonlethal damage never causes massive damage.
+  if (!options.nonlethal && damage >= 2 * Math.max(1, Math.round(maxHp))) {
     conditions = conditions.filter(
       (condition) => !["dying", "unconscious", "doomed"].includes(conditionBaseName(condition.name))
     );
     conditions = upsertCondition(conditions, "Dead", null);
     notes.push(
-      `Massive damage (${damageToHp} against ${Math.max(1, Math.round(maxHp))} max HP): the character dies.`
+      `Massive damage (${damage} against ${Math.max(1, Math.round(maxHp))} max HP): the character dies.`
     );
     return {
       draft: {
