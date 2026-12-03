@@ -141,6 +141,17 @@ export function spellCastOptions(
   }
 
   if (opts.focus) {
+    // Focus cantrips are cast at will and never spend a Focus Point.
+    if (spell.rank === 0) {
+      return [
+        {
+          rank: cantripCastRank(level),
+          resource: "cantrip",
+          remaining: null,
+          label: "Focus cantrip (at will)",
+        },
+      ];
+    }
     // A focus spell can't be cast if its printed (minimum) rank is greater
     // than half your level rounded up.
     if (spell.rank > cantripCastRank(level)) return [];

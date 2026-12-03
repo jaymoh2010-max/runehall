@@ -68,6 +68,22 @@ describe("animist prepared and apparition spellcasting", () => {
     }
   });
 
+  it("includes rank-10 apparition slots in the maximum spell rank", () => {
+    const draft = animistDraft(19);
+    const context = contextForDraft(draft);
+    const derived = computeCharacter(draft, context);
+    expect(derived.maxSpellRank).toBe(10);
+    const rankNine = derived.animistApparitions?.repertoire.find((entry) => entry.spell.rank === 9);
+    expect(rankNine).toBeDefined();
+    const options = spellCastOptions(rankNine!.spell, draft, context);
+    expect(options).toEqual(
+      expect.arrayContaining([expect.objectContaining({ rank: 10, resource: "apparition" })])
+    );
+    expect(
+      castSpell(draft, rankNine!.spell, context, { rank: 10, resource: "apparition" })
+    ).not.toBeNull();
+  });
+
   it("builds the attuned apparition repertoire up to the current apparition rank", () => {
     const level1 = animistDraft(1);
     const info1 = animistApparitionInfo(level1, contextForDraft(level1))!;

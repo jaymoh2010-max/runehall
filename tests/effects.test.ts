@@ -420,6 +420,18 @@ describe("curated feat effects", () => {
     expect(automationForFeat(additionalLore).level).toBe("full");
   });
 
+  it("applies every repeatable Additional Lore pick", () => {
+    const effect = collectFeatChoiceEffects(
+      { [additionalLore.id]: ["Undead", "Fey"] },
+      [additionalLore.id],
+      7
+    );
+    expect(effect.lore).toEqual([
+      { name: "Undead Lore", rank: 3 },
+      { name: "Fey Lore", rank: 3 },
+    ]);
+  });
+
   it("scales Additional Lore with level", () => {
     const draft = fighterDraft();
     draft.level = 7;
@@ -447,6 +459,19 @@ describe("curated feat effects", () => {
       wizardContext({ [armorProficiency.id]: armorProficiency })
     );
     expect(applied.prof.defenses.light).toBe(2);
+  });
+
+  it("applies each repeatable Armor Proficiency instance", () => {
+    const draft = wizardDraft();
+    draft.level = 13;
+    draft.feats.general["3"] = armorProficiency.id;
+    draft.feats.general["7"] = armorProficiency.id;
+    const applied = computeCharacter(
+      draft,
+      wizardContext({ [armorProficiency.id]: armorProficiency })
+    );
+    expect(applied.prof.defenses.light).toBe(2);
+    expect(applied.prof.defenses.medium).toBe(2);
   });
 
   it("trains martial weapons with Weapon Proficiency when needed", () => {
@@ -479,6 +504,20 @@ describe("curated feat effects", () => {
       rogueContext({ [weaponProficiency.id]: weaponProficiency })
     );
     expect(applied.prof.attacks["weapon-base-aldori-dueling-sword"]).toBe(2);
+  });
+
+  it("applies every repeatable Weapon Proficiency pick", () => {
+    const draft = rogueDraft();
+    draft.level = 11;
+    draft.feats.general["3"] = weaponProficiency.id;
+    draft.feats.general["7"] = weaponProficiency.id;
+    draft.featChoices[weaponProficiency.id] = ["Aldori Dueling Sword", "Dwarven Waraxe"];
+    const applied = computeCharacter(
+      draft,
+      rogueContext({ [weaponProficiency.id]: weaponProficiency })
+    );
+    expect(applied.prof.attacks["weapon-base-aldori-dueling-sword"]).toBe(2);
+    expect(applied.prof.attacks["weapon-base-dwarven-waraxe"]).toBe(2);
   });
 
   it("uses the chosen weapon proficiency in the attack bonus", () => {

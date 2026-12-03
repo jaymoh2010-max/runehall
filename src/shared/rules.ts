@@ -49,7 +49,9 @@ import { normalizeCharacterTurnEffects } from "./characterTurnEffects";
 import { INVESTED_LIMIT, investedCount } from "./itemActivation";
 import { ammoKindForWeapon, currencyBulk, mergeEquipmentEntries } from "./inventory";
 import { normalizeSustainedSpells } from "./sustain";
+import * as coverRules from "./cover";
 import {
+  ARMOR_PROFICIENCY_ID,
   FEAT_CHOICES,
   WEAPON_PROFICIENCY_ID,
   collectFeatChoiceEffects,
@@ -1375,7 +1377,15 @@ export function removePreparedCopy(
   if (list.length) byRank[key] = list;
   else delete byRank[key];
   const preparedUsed = { ...draft.spells.preparedUsed };
-  if (!list.length) delete preparedUsed[preparedUsedKey(Number(key), spellId)];
+  const usedKey = preparedUsedKey(Number(key), spellId);
+  const remainingCopies = list.filter((id) => id === spellId).length;
+  if (remainingCopies <= 0) {
+    delete preparedUsed[usedKey];
+  } else {
+    const used = Math.max(0, Math.min(remainingCopies, preparedUsed[usedKey] ?? 0));
+    if (used <= 0) delete preparedUsed[usedKey];
+    else preparedUsed[usedKey] = used;
+  }
   return {
     ...draft,
     spells: {
@@ -2387,13 +2397,159 @@ export function classKeyOptions(
   return [...new Set(classData.keyAbility)];
 }
 
+export interface SelectedFeatOccurrence {
+  featId: string;
+  level: number;
+  slotKey: string;
+}
+
+/**
+ * Every selected feat instance, including repeats of the same feat at
+ * different levels and feats granted by another feat or a heritage. The slot
+ * key keeps duplicate instances distinct for per-instance automation.
+ */
+export function selectedFeatOccurrences(
+  draft: CharacterDraft,
+  context?: Pick<CharacterContext, "feats" | "heritage">
+): SelectedFeatOccurrence[] {
+  const out: SelectedFeatOccurrence[] = [];
+  for (const bucket of ["ancestry", "class", "skill", "general", "freeArchetype"] as const) {
+    for (const [level, featId] of Object.entries(draft.feats[bucket])) {
+      out.push({ featId, level: Number(level) || 0, slotKey: `${bucket}:${level}` });
+    }
+  }
+  draft.feats.extras.forEach((featId, index) => {
+    out.push({
+      featId,
+      level: context?.feats[featId]?.level ?? draft.level,
+      slotKey: `extras:${index}`,
+    });
+  });
+  for (const instance of selectedFeatGrantInstances(draft)) {
+    if (!instance.choice) continue;
+    out.push({
+      featId: instance.choice,
+      level: context?.feats[instance.choice]?.level ?? instance.grant.level,
+      slotKey: `grant:${instance.slotKey}`,
+    });
+  }
+  if (context?.heritage) {
+    const heritageFeatId = heritageChosenFeatId(draft, context.heritage);
+    if (heritageFeatId) {
+      out.push({
+        featId: heritageFeatId,
+        level: context.feats[heritageFeatId]?.level ?? 1,
+        slotKey: "heritage",
+      });
+    }
+  }
+  return out;
+}
+
+function dedicationFamily(feat: Feat): string | null {
+  if (!feat.traits.some((trait) => trait.toLowerCase() === "dedication")) return null;
+  const match = /^(.*?)\s+Dedication$/i.exec(feat.name.trim());
+  return (match?.[1] ?? feat.name.replace(/\s+Dedication$/i, "")).trim();
+}
+
+/**
+ * PF2e archetype dedication lockout: after taking a dedication, a character
+ * cannot take another dedication until they have gained two other feats from
+ * that archetype. The compendium does not carry a structured archetype id, so
+ * feats are grouped by the dedication name, their own names, and their
+ * prerequisite text.
+ */
+export function archetypeDedicationProblems(
+  draft: CharacterDraft,
+  context: CharacterContext
+): string[] {
+  const entries = selectedFeatOccurrences(draft, context)
+    .map((occurrence, index) => ({ occurrence, index, feat: context.feats[occurrence.featId] }))
+    .filter((entry): entry is { occurrence: SelectedFeatOccurrence; index: number; feat: Feat } =>
+      Boolean(entry.feat?.traits.some((trait) => trait.toLowerCase() === "archetype"))
+    )
+    .sort((a, b) => a.occurrence.level - b.occurrence.level || a.index - b.index);
+  if (!entries.length) return [];
+
+  const familyBySlot = new Map<string, string>();
+  for (const entry of entries) {
+    const family = dedicationFamily(entry.feat);
+    if (family) familyBySlot.set(entry.occurrence.slotKey, family);
+  }
+  const families = [...new Set(familyBySlot.values())];
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const entry of entries) {
+      const slot = entry.occurrence.slotKey;
+      if (familyBySlot.has(slot)) continue;
+      const prerequisites = (entry.feat.prerequisites ?? []).map((text) => text.toLowerCase());
+      for (const family of families) {
+        const lowerFamily = family.toLowerCase();
+        const matchesDedication = prerequisites.some((text) =>
+          text.includes(`${lowerFamily} dedication`)
+        );
+        const matchesName = entry.feat.name.toLowerCase().includes(lowerFamily);
+        const matchesFamilyFeat = entries.some(
+          (other) =>
+            other !== entry &&
+            familyBySlot.get(other.occurrence.slotKey) === family &&
+            prerequisites.some((text) => text.includes(other.feat.name.toLowerCase()))
+        );
+        if (matchesDedication || matchesName || matchesFamilyFeat) {
+          familyBySlot.set(slot, family);
+          changed = true;
+          break;
+        }
+      }
+    }
+  }
+
+  const dedications = entries.filter((entry) => dedicationFamily(entry.feat));
+  const problems: string[] = [];
+  for (let index = 0; index < dedications.length; index++) {
+    const current = dedications[index];
+    const family = dedicationFamily(current.feat)!;
+    if (index === 0) continue;
+    const prior = dedications[index - 1];
+    const priorFamily = dedicationFamily(prior.feat)!;
+    if (priorFamily.toLowerCase() === family.toLowerCase()) {
+      problems.push(
+        `${current.feat.name} repeats the ${priorFamily} dedication; an archetype dedication can only be taken once.`
+      );
+      continue;
+    }
+    const between = entries.filter(
+      (entry) => entry.index > prior.index && entry.index < current.index
+    );
+    const otherFeats = between.filter(
+      (entry) =>
+        familyBySlot.get(entry.occurrence.slotKey) === priorFamily && !dedicationFamily(entry.feat)
+    ).length;
+    if (otherFeats < 2) {
+      problems.push(
+        `${current.feat.name} requires two other ${priorFamily} archetype feats after taking ${prior.feat.name} first.`
+      );
+    }
+  }
+  return problems;
+}
+
 export function requiredExtraSkills(draft: CharacterDraft, context: CharacterContext): number {
   const classData = context.classData;
   if (!classData) return 0;
   // Class training grants extra skills from the 1st-level Intelligence
-  // modifier. Later milestone boosts do not retroactively add skills.
-  const baseMod = abilityMod(baseAbilityScores({ ...draft, level: 1 }, context, false).int);
-  return Math.max(0, classData.trainedSkills.additional + Math.max(0, baseMod));
+  // modifier. Later milestone boosts do not retroactively add skills, but an
+  // apex Intelligence increase does: it grants an additional trained skill
+  // and language.
+  const baseScores = baseAbilityScores({ ...draft, level: 1 }, context, false);
+  let intMod = abilityMod(baseScores.int);
+  if (context.automaticBonusProgression && draft.level >= 17 && draft.abpApex === "int") {
+    intMod = abilityMod(baseScores.int + 2);
+  }
+  const apex = equippedItemEffectModifiers(draft, context).apexAbilities?.[0];
+  if (apex === "int") intMod = Math.max(intMod + 1, 4);
+  return Math.max(0, classData.trainedSkills.additional + Math.max(0, intMod));
 }
 
 export interface FeatSlot {
@@ -2566,7 +2722,8 @@ function proficiencyRankForTarget(
   if (value === "advanced weapons") return derived.prof.attacks.advanced;
   if (value === "unarmed attacks" || value === "unarmed attack")
     return derived.prof.attacks.unarmed;
-  if (value === "all martial weapons" || value === "martial weapons and unarmed attacks") {
+  if (value === "all martial weapons") return derived.prof.attacks.martial;
+  if (value === "martial weapons and unarmed attacks") {
     return Math.max(derived.prof.attacks.martial, derived.prof.attacks.unarmed);
   }
   if (
@@ -2635,9 +2792,16 @@ function proficiencyPrerequisite(
   if (!match) return null;
   const required = PREREQUISITE_RANKS[match[1].toLowerCase()];
   const targetText = match[2].trim();
-  const andMode = /\s+and\s+/i.test(targetText) && !/\bor\b/i.test(targetText);
-  const targets = targetText
-    .split(andMode ? /\s+and\s+/i : /\s*,\s*|\s+or\s+/i)
+  // These are single weapon-proficiency phrases, not two separate
+  // requirements: training in either martial weapons or unarmed attacks works.
+  const combinedWeaponTarget = /^(simple|martial) weapons and unarmed attacks$/i.test(targetText);
+  const andMode =
+    !combinedWeaponTarget && /\s+and\s+/i.test(targetText) && !/\bor\b/i.test(targetText);
+  const targets = (
+    combinedWeaponTarget
+      ? [targetText]
+      : targetText.split(andMode ? /\s+and\s+/i : /\s*,\s*|\s+or\s+/i)
+  )
     .map((target) => target.trim())
     .filter(Boolean);
   const statuses = targets.map((target) => {
@@ -2984,6 +3148,13 @@ export function featClassAccess(
   if (!className) {
     return { allowed: false, reason: "Choose a class before selecting class feats." };
   }
+  const dedication = multiclassDedicationFor([feat.id]);
+  if (dedication && dedication.className.toLowerCase() === className) {
+    return {
+      allowed: false,
+      reason: `${feat.name} is a multiclass dedication for your own class; choose another class.`,
+    };
+  }
   const classTraits = feat.traits
     .map((trait) => trait.trim().toLowerCase())
     .filter((trait) => CLASS_TRAIT_NAMES.has(trait));
@@ -2994,6 +3165,13 @@ export function featClassAccess(
   };
 }
 
+function isOwnClassDedication(feat: Feat, context: CharacterContext): boolean {
+  const className = context.classData?.name.trim().toLowerCase() ?? "";
+  if (!className) return false;
+  const dedication = multiclassDedicationFor([feat.id]);
+  return Boolean(dedication && dedication.className.toLowerCase() === className);
+}
+
 export function featPrerequisiteStatus(
   feat: Feat,
   draft: CharacterDraft,
@@ -3001,7 +3179,10 @@ export function featPrerequisiteStatus(
   derived: DerivedCharacter
 ): { status: PrerequisiteStatus; checks: PrerequisiteCheck[] } {
   const grantedByHeritage = heritageChosenFeatId(draft, context.heritage) === feat.id;
-  const access = grantedByHeritage ? { allowed: true } : featClassAccess(feat, context);
+  const access =
+    grantedByHeritage && !isOwnClassDedication(feat, context)
+      ? { allowed: true }
+      : featClassAccess(feat, context);
   const checks: PrerequisiteCheck[] = [
     ...(access.allowed
       ? []
@@ -3341,6 +3522,80 @@ function attackRankFor(
   return rank;
 }
 
+export interface WeaponCriticalTraitDamage {
+  trait: "deadly" | "fatal" | "fatal-aim";
+  die: string;
+  extraDice: number;
+  formula: string;
+  label: string;
+}
+
+/**
+ * Extra critical damage from the deadly and fatal weapon traits.
+ *
+ * Deadly adds one die, plus one more per striking die beyond the first.
+ * Fatal increases the weapon's damage die on a critical hit and adds one
+ * additional die of the listed size. Fatal aim behaves the same when the
+ * weapon is wielded in the required number of hands.
+ */
+export function weaponCriticalTraitDamage(
+  traits: string[],
+  damageDice: number
+): WeaponCriticalTraitDamage[] {
+  const out: WeaponCriticalTraitDamage[] = [];
+  for (const raw of traits) {
+    const trait = raw.toLowerCase();
+    const deadly = /^deadly-d(\d+)$/.exec(trait);
+    if (deadly) {
+      const die = `d${deadly[1]}`;
+      const extraDice = Math.max(1, Math.min(3, Math.floor(damageDice) - 1));
+      out.push({
+        trait: "deadly",
+        die,
+        extraDice,
+        formula: `${extraDice}${die}`,
+        label: `Deadly ${die} (crit +${extraDice}${die})`,
+      });
+      continue;
+    }
+    const fatal = /^fatal(-aim)?-d(\d+)$/.exec(trait);
+    if (fatal) {
+      const die = `d${fatal[2]}`;
+      out.push({
+        trait: fatal[1] ? "fatal-aim" : "fatal",
+        die,
+        extraDice: 1,
+        formula: `1${die}`,
+        label: `Fatal${fatal[1] ? " aim" : ""} ${die} (crit die ${die} +1${die})`,
+      });
+    }
+  }
+  return out;
+}
+
+/** Die size granted by a two-hand trait, or null when the weapon lacks one. */
+export function twoHandDamageDie(traits: string[]): string | null {
+  for (const raw of traits) {
+    const match = /^two-hand-d(\d+)$/i.exec(raw);
+    if (match) return `d${match[1]}`;
+  }
+  return null;
+}
+
+/** Conditional weapon-trait damage reminders for the attack line. */
+export function weaponTraitDamageNotes(traits: string[], damageDice = 1): string[] {
+  const notes: string[] = [];
+  for (const damage of weaponCriticalTraitDamage(traits, damageDice)) notes.push(damage.label);
+  const lower = traits.map((trait) => trait.toLowerCase());
+  if (lower.includes("forceful")) {
+    notes.push("Forceful (+1 damage on the second attack, +2 on later attacks)");
+  }
+  if (lower.includes("backstabber")) {
+    notes.push("Backstabber (+1 precision damage against off-guard targets)");
+  }
+  return notes;
+}
+
 function weaponSpecializationBonus(features: { name: string }[], rank: number): number {
   const greater = features.some((feature) =>
     /^greater weapon specialization\b/i.test(feature.name)
@@ -3403,9 +3658,22 @@ export function classSituationalDamage(
     out.push({ formula: `${dice}d6`, type: "precision", label: "Strategic Strike" });
   }
   if (name === "barbarian" && !ranged) {
-    // Rage is a flat 2 damage; only agile weapons halve it. Instinct
-    // specialization and other class feats add their own damage separately.
-    const bonus = agileOrFinesse ? 1 : 2;
+    // Rage starts at 2 damage (1 with an agile weapon). Fury instinct raises
+    // it to 3/7/13 at 1st/7th/15th; Animal instinct instead raises the
+    // additional damage on its granted unarmed attacks to 5 at 7th and 12
+    // with greater weapon specialization. Agile Fury attacks stay 2 lower.
+    const instincts = (details.choices ?? []).map((choice) => choice.toLowerCase());
+    const fury = instincts.some((choice) => choice.includes("fury instinct"));
+    const animal = instincts.some((choice) => choice.includes("animal instinct"));
+    let bonus: number;
+    if (animal && details.unarmed) {
+      bonus = level >= 15 ? 12 : level >= 7 ? 5 : 2;
+    } else if (fury) {
+      const full = level >= 15 ? 13 : level >= 7 ? 7 : 3;
+      bonus = agileOrFinesse ? Math.max(1, full - 2) : full;
+    } else {
+      bonus = agileOrFinesse ? 1 : 2;
+    }
     out.push({ formula: `${bonus}`, type: "untyped", label: "Rage" });
   }
   if (name === "ranger" && (details.choices ?? []).includes("Precision")) {
@@ -3443,6 +3711,98 @@ export function saveUpgradesFrom(names: string[]): Record<SaveKey, boolean> {
       )
     ),
   };
+}
+
+/**
+ * Intrinsic fundamental runes on a named suit of magic armor. The compendium
+ * stores these only in prose (for example, "+2 greater resilient leather
+ * armor"), so derive them from the description and let the caller take the
+ * best value between intrinsic and etched runes.
+ */
+export function intrinsicArmorRunes(item: Equipment | null | undefined): {
+  armorPotency: number;
+  resilient: number;
+} {
+  if (!item?.armor) return { armorPotency: 0, resilient: 0 };
+  const text = String(item.description ?? "")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/\s+/g, " ");
+  const matches = /\+(\d+)\s+([^.]{0,140})/i.exec(text);
+  if (!matches) return { armorPotency: 0, resilient: 0 };
+  const descriptors = matches[2].toLowerCase();
+  // Require a recognizable armor word or a fundamental armor rune so an
+  // unrelated "+N" in an activation doesn't become an intrinsic rune.
+  const armorWord =
+    /(armor|plate|leather|mail|chain|scale|hide|breastplate|studded|raiment|brigandine|cuirass|garb|clothing)/.test(
+      descriptors
+    );
+  if (!armorWord && !/\bresilient\b/.test(descriptors)) {
+    return { armorPotency: 0, resilient: 0 };
+  }
+  const rawPotency = Number(matches[1]);
+  if (!Number.isFinite(rawPotency) || rawPotency < 1 || rawPotency > 4) {
+    return { armorPotency: 0, resilient: 0 };
+  }
+  const armorPotency = rawPotency;
+  let resilient = 0;
+  if (/\bresilient\b/.test(descriptors)) {
+    if (/\bmajor\s+resilient\b/.test(descriptors)) resilient = 3;
+    else if (/\bgreater\s+resilient\b/.test(descriptors)) resilient = 2;
+    else if (/\bmythic\s+resilient\b/.test(descriptors)) resilient = 4;
+    else resilient = 1;
+  }
+  return { armorPotency, resilient };
+}
+
+function equippedItemEffectModifiers(
+  draft: CharacterDraft,
+  context: CharacterContext
+): ReturnType<typeof collectItemEffects> {
+  return collectItemEffects(
+    draft.equipment
+      .filter((entry) => {
+        if (!entry.equipped) return false;
+        const item = context.equipment[entry.itemId];
+        // Invested magic items only grant their benefits after investiture.
+        return !item?.traits.includes("invested") || entry.invested;
+      })
+      .map((entry) => entry.itemId)
+  );
+}
+
+/**
+ * Use the shared cover.ts helpers when that branch's exports are present, and
+ * keep the same math locally until it lands so this branch stays self-contained.
+ */
+type CoverReflexHelpers = {
+  coverReflexBonus?: (cover?: string) => number;
+  bulwarkReflexModifier?: (input: {
+    dexModifier: number;
+    bulwark?: boolean;
+    mightyBulwark?: boolean;
+    damagingEffect?: boolean;
+  }) => number;
+};
+const coverReflexHelpers = coverRules as unknown as CoverReflexHelpers;
+
+function coverReflexBonusFor(cover?: string): number {
+  if (coverReflexHelpers.coverReflexBonus) return coverReflexHelpers.coverReflexBonus(cover);
+  if (cover === "cover") return 2;
+  if (cover === "greater-cover") return 4;
+  return 0;
+}
+
+function bulwarkReflexModifierFor(input: {
+  dexModifier: number;
+  bulwark?: boolean;
+  damagingEffect?: boolean;
+}): number {
+  if (coverReflexHelpers.bulwarkReflexModifier) {
+    return coverReflexHelpers.bulwarkReflexModifier(input);
+  }
+  const dex = Number.isFinite(input.dexModifier) ? input.dexModifier : 0;
+  if (!input.bulwark) return dex;
+  return input.damagingEffect === false ? dex : 3;
 }
 
 export function computeCharacter(
@@ -3501,37 +3861,47 @@ export function computeCharacter(
     else if (key === "reflex") prof.reflex = Math.max(prof.reflex, value);
     else if (key === "will") prof.will = Math.max(prof.will, value);
   }
-  if (featMods.armorProficiency) {
+  const featOccurrences = selectedFeatOccurrences(draft, context);
+  const featInstanceCount = (featId: string) =>
+    featOccurrences.filter((occurrence) => occurrence.featId === featId).length;
+  const armorProficiencyCount = Math.max(
+    featMods.armorProficiency ? 1 : 0,
+    featInstanceCount(ARMOR_PROFICIENCY_ID)
+  );
+  // Armor Proficiency is repeatable: each instance trains the next untrained
+  // category. If every category is already trained, it reinforces heavy armor
+  // (the builder has no per-instance armor-category choice yet).
+  for (let instance = 0; instance < armorProficiencyCount; instance++) {
     const categories = ["light", "medium", "heavy"] as const;
     const next = categories.find((category) => prof.defenses[category] === 0) ?? "heavy";
     prof.defenses[next] = Math.max(prof.defenses[next], draft.level >= 13 ? 2 : 1);
   }
-  if (featMods.weaponProficiency) {
+  const weaponProficiencyCount = Math.max(
+    featMods.weaponProficiency ? 1 : 0,
+    featInstanceCount(WEAPON_PROFICIENCY_ID)
+  );
+  const weaponProficiencyChoices = (draft.featChoices[WEAPON_PROFICIENCY_ID] ?? [])
+    .map((choice) => choice.trim())
+    .filter(Boolean);
+  let weaponChoiceIndex = 0;
+  for (let instance = 0; instance < weaponProficiencyCount; instance++) {
     const rank = draft.level >= 11 ? 2 : 1;
-    if (!hadMartialTraining) {
+    if (prof.attacks.martial < 1) {
       prof.attacks.martial = Math.max(prof.attacks.martial, rank);
-    } else {
-      const weapon = draft.featChoices[WEAPON_PROFICIENCY_ID]?.[0]?.trim();
-      if (weapon) {
-        const key = `weapon-base-${weaponSlug(weapon)}`;
-        prof.attacks[key] = Math.max(prof.attacks[key] ?? 0, rank);
-      }
+      continue;
+    }
+    const weapon = weaponProficiencyChoices[weaponChoiceIndex++]?.trim();
+    if (weapon) {
+      const key = `weapon-base-${weaponSlug(weapon)}`;
+      prof.attacks[key] = Math.max(prof.attacks[key] ?? 0, rank);
     }
   }
   for (const weaponName of featMods.specificWeaponProficiency ?? []) {
     const key = `weapon-base-${weaponSlug(weaponName)}`;
     prof.attacks[key] = Math.max(prof.attacks[key] ?? 0, 1);
   }
-  const itemMods = collectItemEffects(
-    draft.equipment
-      .filter((entry) => {
-        if (!entry.equipped) return false;
-        const item = context.equipment[entry.itemId];
-        // Invested magic items only grant their benefits after investiture.
-        return !item?.traits.includes("invested") || entry.invested;
-      })
-      .map((entry) => entry.itemId)
-  );
+  const itemMods = equippedItemEffectModifiers(draft, context);
+  const baseIntMod = abilityMods.int;
   const apexAbility = itemMods.apexAbilities?.[0];
   let apexNote: string | null = null;
   if (apexAbility) {
@@ -3539,6 +3909,7 @@ export function computeCharacter(
     abilityMods[apexAbility] = Math.max(abilityMods[apexAbility] + 1, 4);
     apexNote = `Apex: ${ABILITY_LABELS[apexAbility]} modifier increased to ${abilityMods[apexAbility] >= 0 ? "+" : ""}${abilityMods[apexAbility]}.`;
   }
+  const apexIntExtra = apexAbility === "int" ? Math.max(0, abilityMods.int - baseIntMod) : 0;
   const caster = casterInfo(classData);
   const keyOptions = classKeyOptions(draft, classData);
   const key =
@@ -3751,12 +4122,28 @@ export function computeCharacter(
       issue("warning", `${name}: ${definition.prompt}.`, "feats");
     }
   }
-  if (
-    activeFeatIds.includes(WEAPON_PROFICIENCY_ID) &&
-    hadMartialTraining &&
-    !draft.featChoices[WEAPON_PROFICIENCY_ID]?.[0]?.trim()
-  ) {
-    issue("warning", "Weapon Proficiency: choose an advanced weapon.", "feats");
+  const weaponProficiencyInstances = Math.max(
+    activeFeatIds.includes(WEAPON_PROFICIENCY_ID) ? 1 : 0,
+    featInstanceCount(WEAPON_PROFICIENCY_ID)
+  );
+  const expectedWeaponChoices = hadMartialTraining
+    ? weaponProficiencyInstances
+    : Math.max(0, weaponProficiencyInstances - 1);
+  const chosenWeaponNames = (draft.featChoices[WEAPON_PROFICIENCY_ID] ?? [])
+    .map((choice) => choice.trim())
+    .filter(Boolean);
+  if (expectedWeaponChoices > chosenWeaponNames.length) {
+    issue(
+      "warning",
+      `Weapon Proficiency: choose ${expectedWeaponChoices - chosenWeaponNames.length} more advanced weapon${expectedWeaponChoices - chosenWeaponNames.length === 1 ? "" : "s"}.`,
+      "feats"
+    );
+  } else if (new Set(chosenWeaponNames).size < chosenWeaponNames.length) {
+    issue(
+      "warning",
+      "Weapon Proficiency: choose different advanced weapons for each repeat.",
+      "feats"
+    );
   }
   for (const instance of selectedFeatGrantInstances(draft)) {
     const name = context.feats[instance.featId]?.name ?? "Feat";
@@ -3808,10 +4195,19 @@ export function computeCharacter(
     const picks = flex.map((_, index) => draft.boosts.background[index] ?? null);
     if (picks.some((pick) => pick === null))
       issue("error", "Choose all background ability boosts.", "abilities");
+    const fixedAbilities = new Set(
+      background.boosts.filter((entry) => entry.fixed).flatMap((entry) => entry.from)
+    );
     for (let i = 0; i < picks.length; i++) {
       const pick = picks[i];
       if (pick && !flex[i].from.includes(pick))
         issue("error", "A background boost is not allowed for that ability.", "abilities");
+      if (pick && fixedAbilities.has(pick))
+        issue(
+          "error",
+          "A background free boost must go to an ability that isn't already boosted by your background.",
+          "abilities"
+        );
     }
     const duplicates = picks.filter(Boolean).filter((pick, i, arr) => arr.indexOf(pick) !== i);
     if (duplicates.length)
@@ -4117,6 +4513,7 @@ export function computeCharacter(
       (entry) => entry.equipped && Boolean(context.equipment[entry.itemId]?.armor)
     ) ?? null;
   const armorRunes = summarizeRunes(armorEntry?.runes, context.equipment);
+  const intrinsicArmor = intrinsicArmorRunes(armor);
   const shield = equippedShield(draft, context);
   const shieldEntry =
     draft.equipment.find(
@@ -4145,16 +4542,18 @@ export function computeCharacter(
   const shieldBonus =
     draft.play.shieldRaised && shield?.shield ? Math.abs(shield.shield.acBonus || 2) : 0;
   let ac: number;
+  const armorPotency = Math.max(armorRunes.armorPotency, intrinsicArmor.armorPotency, abp.defense);
+  const armorResilient = Math.max(armorRunes.resilient, intrinsicArmor.resilient, abp.saves);
   let speed = (context.heritage?.speeds?.base ?? (ancestry?.speed || 25)) + (featMods.speed ?? 0);
   const speedPenalties: number[] = [];
   if (armor?.armor) {
     const armorCategory = armor.armor.category === "unarmored" ? "unarmored" : armor.armor.category;
     // Negative Dexterity still applies; only the armor's Dex cap limits it.
     const dex = Math.min(abilityMods.dex, armor.armor.dexCap);
-    // Armor potency and ABP replace the armor's potency bonus, while a
-    // separate item bonus (such as Bands of Force) competes with the armor's
-    // total item bonus instead of stacking with it.
-    const armorItemBonus = armor.armor.acBonus + Math.max(armorRunes.armorPotency, abp.defense);
+    // Armor potency, intrinsic named-armor runes, and ABP replace the armor's
+    // potency bonus, while a separate item bonus (such as Bands of Force)
+    // competes with the armor's total item bonus instead of stacking with it.
+    const armorItemBonus = armor.armor.acBonus + armorPotency;
     ac =
       10 +
       dex +
@@ -4193,17 +4592,17 @@ export function computeCharacter(
     fortitude:
       proficiencyBonus(prof.fortitude, draft.level) +
       abilityMods.con +
-      Math.max(armorRunes.resilient, abp.saves, itemMods.saveItemBonus?.fortitude ?? 0) +
+      Math.max(armorResilient, itemMods.saveItemBonus?.fortitude ?? 0) +
       conditionEffects.saves.fortitude,
     reflex:
       proficiencyBonus(prof.reflex, draft.level) +
       abilityMods.dex +
-      Math.max(armorRunes.resilient, abp.saves, itemMods.saveItemBonus?.reflex ?? 0) +
+      Math.max(armorResilient, itemMods.saveItemBonus?.reflex ?? 0) +
       conditionEffects.saves.reflex,
     will:
       proficiencyBonus(prof.will, draft.level) +
       abilityMods.wis +
-      Math.max(armorRunes.resilient, abp.saves, itemMods.saveItemBonus?.will ?? 0) +
+      Math.max(armorResilient, itemMods.saveItemBonus?.will ?? 0) +
       conditionEffects.saves.will,
   };
   const perception =
@@ -4211,6 +4610,18 @@ export function computeCharacter(
     abilityMods.wis +
     Math.max(itemMods.perceptionItemBonus ?? 0, abp.perception) +
     conditionEffects.perception;
+  const coverBonus = coverReflexBonusFor(context.coverLevel);
+  const bulwarkModifier = bulwarkReflexModifierFor({
+    dexModifier: abilityMods.dex,
+    bulwark: armorTraits.has("bulwark"),
+    damagingEffect: true,
+  });
+  const reflexAlternates = {
+    vsDamagingEffect: saves.reflex - abilityMods.dex + bulwarkModifier,
+    vsAreaEffect: saves.reflex + coverBonus,
+    vsDamagingAreaEffect: saves.reflex - abilityMods.dex + bulwarkModifier + coverBonus,
+    coverBonus,
+  };
   const initiative = perception + (featMods.initiativeBonus ?? 0) + (itemMods.initiativeBonus ?? 0);
   const classDc = classData
     ? 10 +
@@ -4392,7 +4803,12 @@ export function computeCharacter(
   for (const { entry, item } of ownedEquipment) {
     if (!entry.runes?.length) continue;
     const runeEffects = summarizeRunes(entry.runes, context.equipment);
-    const slots = Math.max(runeEffects.weaponPotency, runeEffects.armorPotency);
+    const intrinsic = intrinsicArmorRunes(item);
+    const slots = Math.max(
+      runeEffects.weaponPotency,
+      runeEffects.armorPotency,
+      intrinsic.armorPotency
+    );
     if (runeEffects.property.length > slots) {
       issue(
         "error",
@@ -4421,9 +4837,14 @@ export function computeCharacter(
     if (weapon.damage.dice <= 0 || !/^d\d+$/.test(weapon.damage.die)) continue;
     const rank = attackRankFor(item, prof, classData, context.deity);
     const runes = summarizeRunes(entry.runes, context.equipment);
-    const ranged = weapon.range !== null || item.traits.includes("thrown");
-    const isThrown =
-      item.traits.includes("thrown") || item.traits.some((t) => t.startsWith("thrown-"));
+    // Thrown weapons carry a range increment in their trait (`thrown-10`,
+    // `thrown-20`, ...); a bare `thrown` trait uses the default 20 feet.
+    const thrownTrait = item.traits.find(
+      (trait) => trait.toLowerCase() === "thrown" || trait.toLowerCase().startsWith("thrown-")
+    );
+    const thrownRange = thrownTrait ? Number(/^thrown-(\d+)$/i.exec(thrownTrait)?.[1] ?? 20) : null;
+    const isThrown = thrownRange !== null;
+    const ranged = weapon.range !== null || isThrown;
     const finesse = item.traits.includes("finesse");
     let attackAbility = abilityMods.str;
     let attackAbilityKey: AbilityKey = "str";
@@ -4451,17 +4872,21 @@ export function computeCharacter(
       conditionEffects.attackCircumstance;
     const damageDice = Math.max(weapon.damage.dice, runes.strikingDice, abp.damageDice);
     const damageBase = `${damageDice}${weapon.damage.die}`;
-    // Alchemical bombs have an item bonus to attack rolls but not to damage.
-    const weaponDamageBonus = isBomb(item) ? 0 : weapon.bonus || 0;
+    // A magic weapon's listed bonus is weapon potency: it improves attack
+    // rolls only. Striking dice and property runes still add damage.
     const strengthBasedDamage = ranged
       ? isThrown || item.traits.includes("propulsive")
       : !(finesse && thief);
     const damageMod =
       damageAbility +
-      weaponDamageBonus +
       weaponSpecializationBonus(activeFeatures, rank) +
       (strengthBasedDamage ? conditionEffects.damage : 0);
     const damageFormula = damageMod === 0 ? damageBase : `${damageBase}${signed(damageMod)}`;
+    const twoHandDie = twoHandDamageDie(item.traits);
+    const twoHandDamageFormula =
+      twoHandDie && weapon.hands === 1
+        ? `${damageDice}${twoHandDie}${damageMod === 0 ? "" : signed(damageMod)}`
+        : null;
     const extraDamage = runes.property
       .map((rune) => propertyRuneDamage(rune))
       .filter((entry): entry is { formula: string; type: string; label: string } => Boolean(entry));
@@ -4473,11 +4898,13 @@ export function computeCharacter(
       })
     );
     const notes = [
-      isThrown ? "Thrown" : ranged ? "Ranged" : "",
+      isThrown ? `Thrown ${thrownRange} ft` : ranged ? "Ranged" : "",
       finesse ? "Finesse" : "",
       item.traits.includes("propulsive") ? "Propulsive" : "",
       attackPotency ? `+${attackPotency} attack potency` : "",
       damageDice > 1 ? `${damageDice} damage dice` : "",
+      twoHandDamageFormula ? `Two-handed ${twoHandDamageFormula}` : "",
+      ...weaponTraitDamageNotes(item.traits, damageDice),
       ...runes.property.map((rune) => rune.name),
     ].filter(Boolean);
     attacks.push({
@@ -4492,6 +4919,8 @@ export function computeCharacter(
       traits: item.traits,
       hands: weapon.hands,
       ranged,
+      ...(isThrown ? { range: thrownRange } : weapon.range !== null ? { range: weapon.range } : {}),
+      ...(twoHandDamageFormula ? { twoHandDamageFormula } : {}),
       notes: notes.join(" · "),
       consumesSource: isBomb(item),
       ammoKind: ranged && !isBomb(item) ? ammoKindForWeapon(item) : null,
@@ -4556,7 +4985,7 @@ export function computeCharacter(
   // --- Spells --------------------------------------------------------------
   const slots = spellSlotsFor(draft.level, caster.progression, classData?.name);
   const maxSpellRank = slots
-    ? slots.length
+    ? Math.max(slots.length, animistApparitions?.slots.length ?? 0)
     : caster.progression === "none"
       ? 0
       : Math.ceil(draft.level / 2);
@@ -5160,6 +5589,9 @@ export function computeCharacter(
   const selectedFeats = [...new Set(selectedFeatIds)]
     .map((id) => context.feats[id])
     .filter((feat): feat is Feat => Boolean(feat));
+  for (const problem of archetypeDedicationProblems(draft, context)) {
+    issue("error", problem, "feats");
+  }
 
   // --- Class choices -------------------------------------------------------
   if (classData) {
@@ -5351,6 +5783,16 @@ export function computeCharacter(
       ...(itemMods.notes ?? []),
       ...classGrants.notes,
       ...(apexNote ? [apexNote] : []),
+      ...(apexIntExtra > 0
+        ? [
+            `Apex Intelligence: gain ${apexIntExtra} additional trained skill${apexIntExtra === 1 ? "" : "s"} and language${apexIntExtra === 1 ? "" : "s"}; record the language in Details.`,
+          ]
+        : []),
+      ...(armorTraits.has("bulwark")
+        ? [
+            "Bulwark: add +3 instead of your Dexterity modifier on Reflex saves against damaging effects.",
+          ]
+        : []),
     ]),
     ...(hasFocusSpells && caster.progression === "none"
       ? [
@@ -5401,6 +5843,7 @@ export function computeCharacter(
     initiative,
     saves,
     saveUpgrades,
+    reflexAlternates,
     skills: derivedSkills,
     lore,
     classDc,
@@ -5460,12 +5903,18 @@ export function computeCharacter(
     xp: draft.play.xp,
   } satisfies DerivedCharacter;
 
-  const checkedFeats = [
-    ...selectedFeats,
-    ...(chosenHeritageFeat && !selectedFeats.some((feat) => feat.id === chosenHeritageFeat.id)
-      ? [chosenHeritageFeat]
-      : []),
-  ];
+  const checkedFeatIds = new Set<string>();
+  const checkedFeats: Feat[] = [];
+  const addCheckedFeat = (feat: Feat | null | undefined) => {
+    if (!feat || checkedFeatIds.has(feat.id)) return;
+    checkedFeatIds.add(feat.id);
+    checkedFeats.push(feat);
+  };
+  for (const feat of selectedFeats) addCheckedFeat(feat);
+  for (const instance of selectedFeatGrantInstances(draft)) {
+    if (instance.choice) addCheckedFeat(context.feats[instance.choice]);
+  }
+  addCheckedFeat(chosenHeritageFeat);
   for (const feat of checkedFeats) {
     const { status, checks } = featPrerequisiteStatus(feat, draft, context, summary);
     if (status === "unmet") {

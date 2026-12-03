@@ -64,6 +64,7 @@ export interface EffectModifiers {
   lore?: { name: string; rank: number }[];
 }
 
+export const ARMOR_PROFICIENCY_ID = "feat:BStw1cANwx5baL6d";
 export const WEAPON_PROFICIENCY_ID = "feat:x9wxQ61HNkAVbDHr";
 
 export interface FeatGrantDefinition {
@@ -71,7 +72,8 @@ export interface FeatGrantDefinition {
   /** Restrict the granted feat pool. */
   category: "ancestry" | "class" | "skill" | "general";
   level: number;
-  /** Repeatable feats can be selected more than once; only one grant is applied for now. */
+  /** Repeatable feats can be selected more than once; every selected instance
+   * gets its own grant slot. */
   repeatable?: boolean;
 }
 
@@ -165,7 +167,7 @@ export const FEAT_EFFECTS: Record<string, EffectModifiers> = {
   // Untrained Improvisation — untrained skill checks use half your level.
   "feat:9jGaBxLUtevZYcZO": { untrainedImprovisation: true },
   // Armor Proficiency — train the next untrained armor category.
-  "feat:BStw1cANwx5baL6d": { armorProficiency: true },
+  [ARMOR_PROFICIENCY_ID]: { armorProficiency: true },
   // Weapon Proficiency — train martial weapons, or a chosen advanced weapon.
   [WEAPON_PROFICIENCY_ID]: { weaponProficiency: true },
   // Diehard — you die at dying 5 instead of dying 4.
@@ -431,6 +433,12 @@ export const ITEM_EFFECTS: Record<string, EffectModifiers> = {
     perceptionItemBonus: 2,
     apexAbilities: ["wis"],
   },
+  // Crown of Intellect — apex Intelligence. The item also grants a language and
+  // trained skill; the sheet recomputes the extra picks from the boosted Int.
+  "item:1FKDq4Gfev5GObDT": {
+    apexAbilities: ["int"],
+    notes: ["+3 item bonus to Recall Knowledge checks remains manual."],
+  },
   // Bands of Force — +1 item bonus to AC and saving throws.
   "item:02q8s6sSicMkhs1l": {
     acItemBonus: 1,
@@ -567,6 +575,8 @@ export interface FeatChoiceDefinition {
   kind?: "select" | "text";
   placeholder?: string;
   options: FeatChoiceOption[];
+  /** Repeatable feats may store several picks and apply every one. */
+  repeatable?: boolean;
   /** Hide options that would have no effect for the current draft. */
   optionFilter?: (optionId: string, draft: CharacterDraft, context: CharacterContext) => boolean;
   /** Turn the chosen option into sheet modifiers for the character's level. */
@@ -621,19 +631,22 @@ export const FEAT_CHOICES: Record<string, FeatChoiceDefinition> = {
         : {};
     },
   },
-  // Skill Training — trained in the chosen skill. Repeatable picks beyond the
-  // first share one stored choice, so automation.ts labels it partial.
+  // Skill Training — trained in the chosen skill. Repeatable picks are stored
+  // as multiple entries in draft.featChoices and all of them apply.
   "feat:P6icK2DbRoZ3H6kc": {
     prompt: "Choose a skill",
+    repeatable: true,
     options: SKILLS.map((skill) => ({ id: skill.id, label: skill.name })),
     optionFilter: (choice, draft) => !draft.skills.trained.includes(choice),
     apply: (choice) =>
       SKILLS.some((skill) => skill.id === choice) ? { trainedSkills: [choice] } : {},
   },
   // Additional Lore — trained in a chosen Lore, scaling at 3rd/7th/15th.
+  // Repeatable picks are stored as multiple entries and all of them apply.
   "feat:BocFD2KV0qgUC76x": {
     prompt: "Lore subcategory",
     kind: "text",
+    repeatable: true,
     placeholder: "e.g. Undead Lore",
     options: [],
     apply: (choice, level) => {
@@ -656,12 +669,14 @@ export function collectFeatChoiceEffects(
   selectedFeatIds: Iterable<string>,
   level: number
 ): EffectModifiers {
-  const ids = [...selectedFeatIds];
+  const ids = [...new Set(selectedFeatIds)];
   return mergeEffects(
-    ids.map((id) => {
+    ids.flatMap((id) => {
       const definition = FEAT_CHOICES[id];
-      const choice = featChoices[id]?.[0];
-      return definition && choice ? definition.apply(choice, level) : undefined;
+      if (!definition) return [];
+      const stored = (featChoices[id] ?? []).map((choice) => choice.trim()).filter(Boolean);
+      const picks = definition.repeatable ? stored : stored.slice(0, 1);
+      return picks.map((choice) => definition.apply(choice, level));
     })
   );
 }
