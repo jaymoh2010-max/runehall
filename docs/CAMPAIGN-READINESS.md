@@ -2,7 +2,7 @@
 
 **Reviewed:** 3 December 2026  
 **Scope:** PF2e Remastered play from campaign setup through level 20, compared with GM Core, Player Core, and the practical needs of a long-running table.  
-**Verification:** 901 unit tests and 50 Playwright scenarios recorded on dev `cdf81c8`; see [Current verification](#current-verification).
+**Verification:** 979 unit tests and 52 Playwright scenarios recorded on the December 2026 hardening branch; see [Current verification](#current-verification).
 
 > **Current status:** Runehall can run a full 1-20 campaign with a GM and roughly 4-10 players. The core loop - invite, party, builder, sheet, table, encounter, initiative, conditions, rest, journal, archive, and restore - is implemented and covered by tests. Free Archetype and Automatic Bonus Progression are supported as campaign variants. Multiclass-archetype spellcasting is implemented for the spellcasting dedications the builder supports, including slots, cantrips, ranked spells, and separate DC/attack; unusual focus and feat interactions remain manual.
 
@@ -23,7 +23,7 @@ The rest of this document records what is verified and what remains manual, so a
 
 ## Current verification
 
-**Snapshot:** 3 December 2026, dev `cdf81c8`. `npm run check` passed with **901 unit tests**, and `npm run e2e` passed **50 Playwright browser scenarios**. The simulation results below are from the 22 November 2026 readiness pass and were not re-run for this documentation update. Re-run the commands under [Reproduce](#reproduce) against the revision you deploy; this page does not claim they passed on every later commit.
+**Snapshot:** 3 December 2026, December 2026 hardening branch. `npm run check` passed with **979 unit tests**, and `npm run e2e` passed **52 Playwright browser scenarios**. The campaign, party, feat, character-sample, restore, data, and dependency checks were re-run on the same branch. Re-run the commands under [Reproduce](#reproduce) against the revision you deploy; this page does not claim they passed on every later commit.
 
 **Docs check:** this documentation update passed `npm run typecheck`, `npm run lint` (0 errors; the existing `react-hooks/exhaustive-deps` warnings remain), and `npm run format:check`.
 
@@ -33,15 +33,17 @@ The campaign simulation exercises two complete 1-20 campaigns per run, one XP an
 
 | Check | Result |
 | --- | --- |
-| `npm run check` | Typecheck, lint, formatting, unit tests, production build, and bundle budget (901 unit tests recorded 3 December 2026) |
-| Unit tests | 901 passing (3 December 2026) |
-| `npm run e2e` | 50 passing browser scenarios (3 December 2026) |
-| `npm run smoke` | End-to-end smoke suite passes (22 November 2026 snapshot) |
-| `npm run audit:prod` | 0 production dependency vulnerabilities (22 November 2026 snapshot) |
-| `npm run simulate` | 2,337 characters, 145 class/level matrix builds, 578 option builds, 38 ancestries × 269 backgrounds; 0 problems (22 November 2026 snapshot) |
-| `npm run simulate:feats` | 144,565 class/feat combinations checked; 39,166 accessible feats reflected on the sheet; 0 failures (22 November 2026 snapshot) |
-| `npm run simulate:campaign` | 18 passed, 0 failed, 0 observations per run (22 November 2026 snapshot) |
-| `npm run simulate:parties` | 23 passed, 0 failed, 0 observations (7 campaigns, 29 characters, 140 level steps, one campaign with Free Archetype + ABP; 22 November 2026 snapshot) |
+| `npm run check` | Typecheck, lint, formatting, unit tests, production build, and bundle budget (979 unit tests, December 2026) |
+| Unit tests | 979 passing (December 2026) |
+| `npm run e2e` | 52 passing browser scenarios (December 2026) |
+| `npm run smoke` | End-to-end smoke suite passes (December 2026) |
+| `npm run audit:prod` | 0 production dependency vulnerabilities (December 2026) |
+| `npx tsx scripts/simulate-characters.ts --sample 100 --prereqs` | 100 characters, 0 problems; 253 warnings and 236 unknown-prerequisite selections reported (December 2026) |
+| `npm run simulate:feats` | 103,008 class/feat combinations classified; 4,511 tested, 0 failures; 60/60 automated-effect samples passed (December 2026) |
+| `npm run simulate:campaign` | 18 passed, 0 failed, 0 observations (December 2026) |
+| `npm run simulate:parties` | 23 passed, 0 failed (7 campaigns, 29 characters, levels 1-20; December 2026) |
+| `npm run verify:data` | Structure, references, counts, and database integrity pass; 4 expected warnings (December 2026) |
+| `npm run restore-drill` | Pass end to end (December 2026) |
 
 ---
 

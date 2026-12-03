@@ -7,11 +7,11 @@ Reviewed commits: `3065879` (initial audit), `a1c5dac` (sixth pass, after backgr
 Scope: database and migrations, backups/restore, rules engine and spellcasting, items and inventory, compendium data, server/socket authorization, and the table/sheet client. The initial read-only audit and the second fix pass ran on dedicated worktrees; the second pass is on `audit/gaps-2-2026-11-27`.
 
 > **Superseding note (3 December 2026).** This page is a historical audit
-> snapshot. The current baseline on dev `cdf81c8` is **901 unit tests** and **50
-> E2E scenarios**. The invested-item finding below is superseded: an invested
-> stack now counts as **one** invested item regardless of quantity, so ten
-> invested rations use one slot, not ten. See `investedCount` in
-> `src/shared/itemActivation.ts`.
+> snapshot. The current December 2026 hardening branch baseline is **979 unit
+> tests** and **52 E2E scenarios**. The invested-item finding below is
+> superseded: an invested stack now counts as **one** invested item regardless
+> of quantity, so ten invested rations use one slot, not ten. See
+> `investedCount` in `src/shared/itemActivation.ts`.
 
 ## Verification
 

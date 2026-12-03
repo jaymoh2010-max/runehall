@@ -1,6 +1,10 @@
+import path from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 
+// Set E2E_PORT to run suites from two worktrees at the same time. The default
+// matches the historical value; each port gets its own data directory.
 const port = Number(process.env.E2E_PORT || 5199);
+const dataDir = path.resolve("test-results", `e2e-data-${port}`);
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -26,5 +30,9 @@ export default defineConfig({
     timeout: 120_000,
     stdout: "pipe",
     stderr: "pipe",
+    env: {
+      E2E_PORT: String(port),
+      E2E_DATA_DIR: dataDir,
+    },
   },
 });

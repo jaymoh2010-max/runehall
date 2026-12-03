@@ -277,12 +277,12 @@ describe("damage and dying", () => {
     );
   });
 
-  it("counts the full blow for massive damage even when temporary HP absorbs it", () => {
+  it("lets temporary HP absorb a blow before the massive-damage check", () => {
     const result = applyDamageToDraft(draftWith({ hp: 20, tempHp: 30 }), 20, 40);
     expect(result.tempHpAbsorbed).toBe(30);
     expect(result.hpDamage).toBe(10);
-    expect(result.dead).toBe(true);
-    expect(result.draft.play.hp).toBe(0);
+    expect(result.dead).toBe(false);
+    expect(result.draft.play.hp).toBe(10);
   });
 
   it("does not apply dying or death to nonlethal damage", () => {

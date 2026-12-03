@@ -705,6 +705,7 @@ test("player sees the core table without GM tools", async ({ page, browser }) =>
   await expect(page.getByRole("heading", { name: "The First Step" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Add token", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Bestiary", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Scenes", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "My sheet", exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "My sheet", exact: true }).click();
@@ -967,6 +968,12 @@ test("GM awards gold to the party and an item to one hero", async ({ page }) => 
   expect(backpack).toBeTruthy();
   const beforeBackpacks =
     playerHero!.data.equipment.find((entry) => entry.itemId === backpack!.id)?.quantity ?? 0;
+  const beforeBackpacksByCharacter = new Map(
+    characters.map((character) => [
+      character.id,
+      character.data.equipment.find((entry) => entry.itemId === backpack!.id)?.quantity ?? 0,
+    ])
+  );
 
   await page.goto(`${campaignPath}?tab=party`);
   await page.getByRole("button", { name: "Award treasure" }).click();
@@ -1006,6 +1013,21 @@ test("GM awards gold to the party and an item to one hero", async ({ page }) => 
     afterItem.character.data.equipment.find((entry) => entry.itemId === backpack!.id)?.quantity ??
     0;
   expect(afterBackpacks).toBe(beforeBackpacks + 1);
+
+  // A single-recipient award must not touch anyone else's inventory.
+  const afterItemListResponse = await page.request.get(`/api/characters?campaignId=${campaignId}`);
+  const afterItemList = (await afterItemListResponse.json()) as {
+    characters: {
+      id: string;
+      data: { equipment: { itemId: string; quantity: number }[] };
+    }[];
+  };
+  for (const character of afterItemList.characters) {
+    if (character.id === playerHero!.id) continue;
+    const quantity =
+      character.data.equipment.find((entry) => entry.itemId === backpack!.id)?.quantity ?? 0;
+    expect(quantity).toBe(beforeBackpacksByCharacter.get(character.id) ?? 0);
+  }
 
   const plateResponse = await page.request.get(`/api/compendium/equipment?q=Full%20Plate&limit=5`);
   const plateItems = (await plateResponse.json()) as {
@@ -1712,6 +1734,7 @@ test("GM prompts only selected players for initiative", async ({ page }) => {
     await expect(quickPanel).toBeVisible();
     await expect(quickPanel).toContainText(name);
     await quickPanel.getByRole("button", { name: "Delete token" }).click();
+    await quickPanel.getByRole("button", { name: "Confirm delete" }).click();
     await expect(token).toHaveCount(0, { timeout: 15_000 });
   };
   if (addedAir) await deleteToken(airToken, "Air Scamp");
@@ -2029,6 +2052,22 @@ test("builder completes a level-1 Fighter and reaches the sheet", async ({ page 
   fighterSheetPath = new URL(page.url()).pathname;
   await expect(page.getByRole("heading", { name: "E2E Fighter" })).toBeVisible();
   await expect(page.getByText("Fighter").first()).toBeVisible();
+});
+
+test("details edits surface an unsaved state and save explicitly", async ({ page }) => {
+  test.setTimeout(60_000);
+  await signIn(page, admin);
+  await page.goto(fighterSheetPath);
+  await page.getByRole("button", { name: "Details", exact: true }).click();
+  const notes = page.getByLabel("Notes");
+  await notes.fill("Details regression note");
+  await expect(page.locator(".pb-save")).toHaveText("Unsaved details");
+  await page.getByRole("button", { name: "Save details" }).first().click();
+  await expect(page.locator(".pb-save")).toHaveText("Saved", { timeout: 15_000 });
+
+  await page.reload();
+  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await expect(page.getByLabel("Notes")).toHaveValue("Details regression note");
 });
 
 test("builder tracks commander tactics and prepares the daily folio", async ({ page }) => {

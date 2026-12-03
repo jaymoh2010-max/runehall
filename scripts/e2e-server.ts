@@ -3,7 +3,9 @@ import path from "node:path";
 
 const projectRoot = path.resolve(import.meta.dirname, "..");
 const port = Number(process.env.E2E_PORT || 5199);
-const dataDir = path.join(projectRoot, "test-results", "e2e-data");
+const dataDir = process.env.E2E_DATA_DIR
+  ? path.resolve(process.env.E2E_DATA_DIR)
+  : path.join(projectRoot, "test-results", "e2e-data");
 const compendiumDir = path.join(projectRoot, "data", "compendium");
 
 if (!process.env.E2E_KEEP_DATA) {

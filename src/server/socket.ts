@@ -2397,7 +2397,7 @@ export function registerSocketServer(io: TypedServer): void {
               readied: entry.readied === true,
               movementUsed: safeInt(entry.movementUsed, 0, 0, 100_000),
               diagonalSteps: safeInt(entry.diagonalSteps, 0, 0, 10_000),
-              actionsUsed: safeInt(entry.actionsUsed, 0, 0, 3),
+              actionsUsed: safeInt(entry.actionsUsed, 0, 0, 4),
               reactionsUsed: safeInt(entry.reactionsUsed, 0, 0, 1),
               pending: entry.pending === true,
             }))

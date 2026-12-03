@@ -578,7 +578,7 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
                 readied: entry.readied === true,
                 movementUsed: numberValue(entry.movementUsed, 0, 0, 100_000),
                 diagonalSteps: numberValue(entry.diagonalSteps, 0, 0, 10_000),
-                actionsUsed: clamp(numberValue(entry.actionsUsed, 0, 0, 3), 0, 3),
+                actionsUsed: clamp(numberValue(entry.actionsUsed, 0, 0, 4), 0, 4),
                 reactionsUsed: clamp(numberValue(entry.reactionsUsed, 0, 0, 1), 0, 1),
                 pending: entry.pending === true,
               };

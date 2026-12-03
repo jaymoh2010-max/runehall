@@ -84,6 +84,7 @@ import {
 import { activateItemOnDraft, itemUseInfo } from "../../../shared/itemActivation";
 import { SpellPicker } from "../builder/pickers";
 import { applyHpEditToDraft } from "../../../shared/damage";
+import { clearRecoveryImmunities } from "../../../shared/recovery";
 import { applyAttackPenalty, rollFormula } from "../../../shared/dice";
 import type { LongRestResult } from "../../../shared/rest";
 import {
@@ -2391,7 +2392,7 @@ export function CharacterSheetView({
   };
 
   const applyPreparations = async (next: CharacterDraft) => {
-    const saved = await persist(next);
+    const saved = await persist(clearRecoveryImmunities(next));
     if (!saved) return;
     setPrepOpen(false);
     toast("Daily preparations complete.", "success");
@@ -2570,16 +2571,6 @@ export function CharacterSheetView({
           {saveError ? (
             <button type="button" className="pb-button" onClick={retrySave}>
               Retry
-            </button>
-          ) : null}
-          {detailsDirty && !saving ? (
-            <button
-              type="button"
-              className="pb-button"
-              disabled={!canEdit || detailsSaving}
-              onClick={() => void saveDetails()}
-            >
-              {detailsSaving ? "Saving…" : "Save details"}
             </button>
           ) : null}
         </div>

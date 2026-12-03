@@ -163,6 +163,7 @@ Runehall already enables `trustProxy`, so keep `Host`, `X-Forwarded-For`, and `X
 | `REGISTRATION_MODE` | `invite` or `closed` on the internet | Controls who can create an account. Runtime changes in Hall controls override it. |
 | `TRUSTED_ORIGINS` | Your public origin | Extra allowed origins for state-changing requests when using a split frontend. |
 | `TRUST_PROXY_HOPS` | `1` for one Caddy/Nginx | How many proxy hops may set the client IP. Use `0` when exposing directly. |
+| `TRUST_PROXY_ADDRESSES` | Optional comma-separated proxy IPs/CIDRs | Loopback and private proxy addresses are trusted automatically; add public proxy addresses here when needed. |
 | `AUTH_RATE_LIMIT_MAX` | `30` | Login/register attempts per IP per window. |
 | `UPLOAD_RATE_LIMIT_MAX` | `60` | Uploads per IP per window. |
 | `UPLOAD_CAMPAIGN_QUOTA_MB` | `1024` | Total uploaded bytes per campaign; `0` disables the cap. |
