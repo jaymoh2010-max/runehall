@@ -34,6 +34,7 @@ import { BUILTIN_MAPS } from "../../../shared/builtinMaps";
 import { lightColorRgba } from "../../../shared/lighting";
 import { evaluateCover } from "../../../shared/cover";
 import { loadExplored, saveExplored } from "./explored";
+import { fogBrushCells, fogBrushLabel, type FogBrushShape, type FogMode } from "./fogBrush";
 import { initialsForName, Tag } from "../ui";
 import { HoverCard } from "../HoverCard";
 import { DrawingToolbar, type DrawingTool } from "./DrawingToolbar";
@@ -46,8 +47,6 @@ import {
   type AoeTemplate,
   type TemplateKind,
 } from "../../../shared/templates";
-
-type FogMode = "reveal" | "hide";
 
 interface DragPath {
   /** Polyline including the token's starting position. */
@@ -72,6 +71,7 @@ interface SceneCanvasProps {
   onFog: (cells: string[], mode: FogMode) => void;
   fogBrush: FogMode | null;
   brushSize: number;
+  brushShape: FogBrushShape;
   measureMode: boolean;
   wallMode: boolean;
   wallKind: WallKind;
@@ -127,6 +127,7 @@ export function SceneCanvas({
   onFog,
   fogBrush,
   brushSize,
+  brushShape,
   measureMode,
   wallMode,
   wallKind,
@@ -195,6 +196,7 @@ export function SceneCanvas({
     y: number;
   } | null>(null);
   const [fogPreview, setFogPreview] = useState<Set<string>>(() => new Set(scene.revealed));
+  const [fogCursor, setFogCursor] = useState<{ x: number; y: number } | null>(null);
   const [exploredCells, setExploredCells] = useState<Set<string>>(() => new Set());
   const [wallDraft, setWallDraft] = useState<{
     x1: number;
@@ -348,6 +350,10 @@ export function SceneCanvas({
   useEffect(() => {
     setFogPreview(new Set(scene.revealed));
   }, [scene.revealed]);
+
+  useEffect(() => {
+    if (!fogBrush || !isGm) setFogCursor(null);
+  }, [fogBrush, isGm]);
 
   useEffect(() => {
     setMeasuring(null);
@@ -553,6 +559,15 @@ export function SceneCanvas({
     };
   };
 
+  const updateFogCursor = (clientX: number, clientY: number) => {
+    const point = scenePoint(clientX, clientY);
+    const cx = Math.floor((point.x - scene.gridOffsetX) / scene.gridSize);
+    const cy = Math.floor((point.y - scene.gridOffsetY) / scene.gridSize);
+    const x = scene.gridOffsetX + (cx + 0.5) * scene.gridSize;
+    const y = scene.gridOffsetY + (cy + 0.5) * scene.gridSize;
+    setFogCursor((current) => (current?.x === x && current?.y === y ? current : { x, y }));
+  };
+
   const snap = (value: number, offset: number) => {
     const cell = Math.round((value - offset - scene.gridSize / 2) / scene.gridSize);
     return offset + cell * scene.gridSize + scene.gridSize / 2;
@@ -735,13 +750,8 @@ export function SceneCanvas({
       const point = scenePoint(event.clientX, event.clientY);
       const cx = Math.floor((point.x - scene.gridOffsetX) / scene.gridSize);
       const cy = Math.floor((point.y - scene.gridOffsetY) / scene.gridSize);
-      const cells = new Set<string>();
-      const radius = Math.floor((brushSize - 1) / 2);
-      for (let x = cx - radius; x <= cx + radius; x++) {
-        for (let y = cy - radius; y <= cy + radius; y++) {
-          if (x >= 0 && y >= 0 && x < cols && y < rows) cells.add(`${x},${y}`);
-        }
-      }
+      const cells = new Set(fogBrushCells(cx, cy, brushSize, brushShape, cols, rows));
+      updateFogCursor(event.clientX, event.clientY);
       painting.current = { mode: fogBrush, cells };
       setFogPreview((current) => {
         const next = new Set(current);
@@ -778,6 +788,7 @@ export function SceneCanvas({
   };
 
   const onViewportPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (fogBrush && isGm) updateFogCursor(event.clientX, event.clientY);
     if (pointerMode && pointerHeld.current) {
       const point = scenePoint(event.clientX, event.clientY);
       setLocalPointer(point);
@@ -809,13 +820,7 @@ export function SceneCanvas({
       const point = scenePoint(event.clientX, event.clientY);
       const cx = Math.floor((point.x - scene.gridOffsetX) / scene.gridSize);
       const cy = Math.floor((point.y - scene.gridOffsetY) / scene.gridSize);
-      const radius = Math.floor((brushSize - 1) / 2);
-      const cells: string[] = [];
-      for (let x = cx - radius; x <= cx + radius; x++) {
-        for (let y = cy - radius; y <= cy + radius; y++) {
-          if (x >= 0 && y >= 0 && x < cols && y < rows) cells.push(`${x},${y}`);
-        }
-      }
+      const cells = fogBrushCells(cx, cy, brushSize, brushShape, cols, rows);
       for (const cell of cells) painting.current.cells.add(cell);
       setFogPreview((current) => {
         const next = new Set(current);
@@ -1310,6 +1315,7 @@ export function SceneCanvas({
       onPointerMove={onViewportPointerMove}
       onPointerUp={onViewportPointerUp}
       onPointerCancel={onViewportPointerCancel}
+      onPointerLeave={() => setFogCursor(null)}
       onDragOver={onViewportDragOver}
       onDrop={onViewportDrop}
       onContextMenu={(event) => {
@@ -1566,6 +1572,19 @@ export function SceneCanvas({
             style={{ width: scene.width, height: scene.height }}
           />
         ) : null}
+        {fogBrush && isGm && fogCursor ? (
+          <div
+            className={`fog-brush-preview is-${brushShape} is-${fogBrush}`}
+            data-testid="fog-brush-preview"
+            aria-hidden="true"
+            style={{
+              left: fogCursor.x,
+              top: fogCursor.y,
+              width: brushSize * scene.gridSize,
+              height: brushSize * scene.gridSize,
+            }}
+          />
+        ) : null}
         {isGm && (scene.walls.length || wallDraft) ? (
           <svg className="wall-layer" width={scene.width} height={scene.height} aria-hidden="true">
             {scene.walls.map((wall) => {
@@ -1811,8 +1830,9 @@ export function SceneCanvas({
       <div className="scene-hints">
         {fogBrush ? (
           <Tag tone="gold">
-            <Move size={11} /> Painting fog (
-            {brushSize === 1 ? "1" : brushSize === 3 ? "3×3" : "5×5"})
+            <Move size={11} /> {fogBrush === "reveal" ? "Reveal" : "Hide"} fog (
+            {brushShape === "circle" ? "circle " : ""}
+            {fogBrushLabel(brushShape, brushSize)})
           </Tag>
         ) : null}
         {measureMode ? (

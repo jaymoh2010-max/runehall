@@ -1342,6 +1342,34 @@ test("GM places a token, chats, rolls, and opens the scenes manager", async ({ p
     timeout: 15_000,
   });
 
+  const fogSize = page.getByLabel("Fog brush size");
+  await expect(fogSize).toHaveValue("3");
+  await page.getByRole("button", { name: "Reveal", exact: true }).click();
+  await page.getByRole("button", { name: "Circular fog brush" }).click();
+  await expect(page.getByRole("button", { name: "Circular fog brush" })).toHaveAttribute(
+    "aria-pressed",
+    "true"
+  );
+  await expect(fogSize.locator("option")).toHaveText(["15 ft", "25 ft", "35 ft", "45 ft"]);
+  await fogSize.selectOption({ label: "45 ft" });
+  await expect(fogSize).toHaveValue("9");
+  const preview = page.getByTestId("fog-brush-preview");
+  const viewport = page.locator(".scene-viewport");
+  const viewportBox = await viewport.boundingBox();
+  expect(viewportBox).toBeTruthy();
+  await page.mouse.move(
+    viewportBox!.x + viewportBox!.width * 0.5,
+    viewportBox!.y + viewportBox!.height * 0.5
+  );
+  await expect(preview).toBeVisible();
+  await expect(preview).toHaveClass(/is-circle/);
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.getByRole("button", { name: "Reveal", exact: true }).click();
+  await page.getByRole("button", { name: "Grid fog brush" }).click();
+  await expect(fogSize).toHaveValue("5");
+  await expect(fogSize.locator("option")).toHaveText(["1×1", "3×3", "5×5"]);
+
   await page.getByRole("button", { name: "Add token", exact: true }).click();
   const addToken = page.getByRole("dialog", { name: "Add a token" });
   await expect(addToken).toBeVisible();
