@@ -175,7 +175,7 @@ export function TokenQuickPanel({
             <span className="tiny muted">Hit points</span>
             <div className="core-hp-row">
               <Button size="sm" variant="ghost" onClick={() => setHp(currentHp - 5)}>
-                −5
+                -5
               </Button>
               <TokenInput
                 type="number"
@@ -183,64 +183,11 @@ export function TokenQuickPanel({
                 value={String(currentHp)}
                 onCommit={(value) => setHp(Number(value) || 0)}
               />
-              <span className="muted">/ {maxHp ?? "—"}</span>
+              <span className="muted">/ {maxHp ?? "-"}</span>
               <Button size="sm" variant="ghost" onClick={() => setHp(currentHp + 5)}>
                 +5
               </Button>
             </div>
-            {canManage ? (
-              <form
-                className="core-token-damage"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  applyDamage();
-                }}
-              >
-                <input
-                  type="number"
-                  min={0}
-                  value={damage}
-                  placeholder="Damage"
-                  aria-label="Damage amount"
-                  onChange={(event) => setDamage(event.target.value)}
-                />
-                <select
-                  value={damageType}
-                  aria-label="Damage type"
-                  onChange={(event) => setDamageType(event.target.value)}
-                >
-                  <option value={DEFAULT_DAMAGE_TYPE}>Untyped</option>
-                  {DAMAGE_TYPE_GROUPS.map((group) => (
-                    <optgroup key={group.label} label={group.label}>
-                      {group.types.map((type) => (
-                        <option key={type} value={type}>
-                          {type[0].toUpperCase() + type.slice(1)}
-                        </option>
-                      ))}
-                    </optgroup>
-                  ))}
-                </select>
-                <label className="tiny">
-                  <input
-                    type="checkbox"
-                    checked={nonlethal}
-                    onChange={(event) => setNonlethal(event.target.checked)}
-                  />{" "}
-                  Nonlethal
-                </label>
-                <label className="tiny">
-                  <input
-                    type="checkbox"
-                    checked={critical}
-                    onChange={(event) => setCritical(event.target.checked)}
-                  />{" "}
-                  Critical
-                </label>
-                <Button size="sm" type="submit" variant="secondary" disabled={!Number(damage)}>
-                  Apply
-                </Button>
-              </form>
-            ) : null}
           </div>
           <div className="core-token-ac">
             <span className="tiny muted">AC</span>
@@ -252,10 +199,80 @@ export function TokenQuickPanel({
                 onCommit={(value) => onUpdate({ ac: value === "" ? null : Number(value) || 0 })}
               />
             ) : (
-              <strong>{token.ac ?? "—"}</strong>
+              <strong>{token.ac ?? "-"}</strong>
             )}
           </div>
         </div>
+      ) : null}
+
+      {showVitals && canManage ? (
+        <form
+          className="core-token-damage"
+          onSubmit={(event) => {
+            event.preventDefault();
+            applyDamage();
+          }}
+        >
+          <div className="core-damage-fields">
+            <label className="core-damage-field">
+              <span className="tiny muted">Damage</span>
+              <input
+                type="number"
+                min={0}
+                value={damage}
+                placeholder="0"
+                aria-label="Damage amount"
+                onChange={(event) => setDamage(event.target.value)}
+              />
+            </label>
+            <label className="core-damage-field">
+              <span className="tiny muted">Type</span>
+              <select
+                value={damageType}
+                aria-label="Damage type"
+                onChange={(event) => setDamageType(event.target.value)}
+              >
+                <option value={DEFAULT_DAMAGE_TYPE}>Untyped</option>
+                {DAMAGE_TYPE_GROUPS.map((group) => (
+                  <optgroup key={group.label} label={group.label}>
+                    {group.types.map((type) => (
+                      <option key={type} value={type}>
+                        {type[0].toUpperCase() + type.slice(1)}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+            </label>
+          </div>
+          <div className="core-damage-options">
+            <label className="tiny">
+              <input
+                type="checkbox"
+                checked={nonlethal}
+                onChange={(event) => setNonlethal(event.target.checked)}
+              />{" "}
+              Nonlethal
+            </label>
+            <label className="tiny">
+              <input
+                type="checkbox"
+                checked={critical}
+                onChange={(event) => setCritical(event.target.checked)}
+              />{" "}
+              Critical
+            </label>
+            <Button
+              size="sm"
+              type="submit"
+              variant="secondary"
+              className="core-damage-apply"
+              disabled={!Number(damage)}
+            >
+              Apply
+            </Button>
+          </div>
+        </form>
       ) : null}
 
       <div className="core-token-conditions">

@@ -9934,7 +9934,7 @@ body.table-fullscreen-active {
   right: 12px;
   top: 76px;
   z-index: 9;
-  width: 292px;
+  width: min(320px, calc(100% - 24px));
   max-height: calc(100% - 88px);
   overflow-y: auto;
   display: flex;
@@ -10001,29 +10001,50 @@ body.table-fullscreen-active {
 }
 .core-token-damage {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 5px;
+  flex-direction: column;
+  gap: 7px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.015);
 }
-.core-token-damage input[type="number"] {
-  width: 64px;
+.core-damage-fields {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  gap: 6px;
 }
-.core-token-damage select {
+.core-damage-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
   min-width: 0;
-  flex: 1 1 96px;
+}
+.core-damage-field input,
+.core-damage-field select {
+  width: 100%;
+  min-width: 0;
   border: 1px solid var(--line);
   border-radius: 5px;
   background: #080b10;
   color: var(--text);
-  padding: 4px 6px;
+  padding: 5px 6px;
   font: inherit;
+  font-size: 0.8rem;
 }
-.core-token-damage label {
+.core-damage-options {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.core-damage-options label {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   white-space: nowrap;
+}
+.core-damage-apply {
+  margin-left: auto;
 }
 .core-token-actions {
   display: flex;
