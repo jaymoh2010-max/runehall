@@ -52,7 +52,7 @@ This is the short checklist for the friend hosting Runehall and for the GM runni
 7. Schedule a daily backup on the host (cron, systemd timer, or Task Scheduler) and copy archives
    off the server. A backup that only lives on the same disk is not a backup.
 
-## GM: session zero
+## GM: campaign setup
 
 1. Sign in and create a campaign from **My Campaigns**.
 2. Choose the ruleset:
@@ -84,8 +84,11 @@ This is the short checklist for the friend hosting Runehall and for the GM runni
    checklist links to every unresolved chapter.
 2. Open **Table**, pick or create a scene, and upload a map if needed.
 3. Add character tokens from **Add token**, then place monsters from the bestiary.
-4. Roll initiative when combat starts. The tracker keeps rounds and the current combatant, but it
-   does not enforce movement or turn effects. A condition applied to a PC token updates that
+4. Roll initiative when combat starts. The tracker keeps rounds and the current combatant.
+   **End turn** resolves the outgoing combatant's persistent damage (plus a character's round-based
+   affliction timers), then the incoming combatant's fast healing, regeneration, and dying recovery;
+   rolls post to chat, and hidden-token results stay GM-only. Movement, action economy, condition durations,
+   and affliction stage effects remain manual. A condition applied to a PC token updates that
    player's sheet automatically.
 5. Use **Table talk** for shared chat, **GM only** for whispered messages, and the dice tray's
    **Secret GM roll** toggle for private rolls. The two toggles are independent. On a character
@@ -109,11 +112,13 @@ This is the short checklist for the friend hosting Runehall and for the GM runni
 - The builder is strong but not every feat, spell, or item effect is automated. Read the effect and
   apply manual bonuses when needed.
 - Spell heightening/cast-time spending and the common Heal/Harm/Force Barrage action variants are
-  automated. Other action variants, affliction onset timers, automatic token-turn
-  dying/persistent-damage hooks, fast healing/regeneration, and forced movement are not fully
-  automated. The sheet can roll dying recovery checks and persistent damage end-of-turn checks
-  manually, and staged afflictions have a stage-save tracker. The GM review queue shows validation
-  errors it can detect, but not every missing situational bonus.
+  automated. On **End turn**, Runehall rolls persistent damage, advances round-based affliction
+  onset/interval/maximum durations, and applies fast healing/regeneration and dying recovery for
+  linked characters and unlinked tokens. A dying character with a Hero Point gets a Heroic Recovery
+  reminder instead of an automatic spend. Other action variants, condition-duration ticking,
+  affliction stage effects, non-round affliction intervals, arbitrary turn prose, and forced
+  movement remain manual. The sheet can still roll affliction saves by hand. The builder review
+  shows validation errors it can detect, but not every missing situational bonus.
 - Only Pathbuilder imports go through the GM approval queue. A player who joins without a character
   can create one directly in the campaign; the GM should check the Party tab before play.
 - The character sheet autosaves after a short delay. Wait for the saved indicator before immediately

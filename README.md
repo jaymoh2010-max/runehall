@@ -27,7 +27,8 @@ Four campaign sections:
 - Bestiary creatures get CC BY 3.0 archetype icons from Game-icons.net when no custom art is uploaded; see `public/tokens/creature/ATTRIBUTION.md`.
 - A compact token panel for HP, AC, conditions, visibility, locks, and sheet access. Creature HP/AC is GM-only; linked party characters keep their shared stats.
 - Condition fields autocomplete from the PF2e condition database.
-- **Manual initiative order**: a top-of-table bar shows the round, order, and current combatant. The GM rolls, adds combatants, ends the round, reorders the active combatant, and clears from a compact dropdown under the round marker; nothing ticks or resolves automatically.
+- **Manual initiative order**: a top-of-table bar shows the round, order, and current combatant. The GM rolls, adds combatants, ends the round, reorders the active combatant, and clears from a compact dropdown under the round marker. **End turn** resolves the outgoing combatant's end-of-turn effects and the incoming combatant's start-of-turn effects; movement and action economy stay manual.
+- **End turn** automation for linked characters and unlinked monster tokens: persistent damage at end of turn, round-based affliction timers for characters, and fast healing, regeneration, and dying recovery at start of turn. Rolls post as a **Combat automation** chat card; hidden-token results stay in GM-only chat.
 - Shared dice roller and persistent chat. Secret GM rolls and roll requests remain available.
 - Compact Pathbuilder-inspired dark/orange interface: slim top bar, dense panels, and orange action accents.
 - A **Pathbuilder-style character sheet** that opens over the table from **My sheet**, a party avatar, or a linked token. It uses a compact three-column layout: build summary and a level-by-level character plan on the left, stats and skills in the center, and tabbed Weapons / Defense / Gear / Spells / Feats / Details / Status panels on the right.
@@ -52,7 +53,7 @@ Four campaign sections:
 - Prepared spells and cantrips, spontaneous, focus, innate, and ritual spell tracking.
 - Printable character sheet.
 - Pathbuilder 2e JSON import.
-- Sheet rolls post to chat. Conditions are tracked as labels and still feed the character math, but durations, persistent damage, afflictions, dying recovery, and other turn effects are **not automated**.
+- Sheet rolls post to chat. Conditions are tracked as labels and still feed the character math; condition application, duration ticking, and stage effects stay manual. Persistent damage, round-based affliction onset/interval/maximum duration, dying recovery, fast healing, and regeneration resolve on **End turn** in initiative, and a dying character with a Hero Point gets a Heroic Recovery reminder rather than an automatic spend.
 
 ### Campaign
 
@@ -64,8 +65,8 @@ Four campaign sections:
 
 ### What is deliberately not automated
 
-- No automatic turn effects, condition ticking, persistent-damage rolls, or affliction countdowns.
-- No speed or movement enforcement. Tokens move where the GM or owner drags them.
+- Condition application and duration ticking, arbitrary start/end-of-turn prose effects, non-round affliction intervals, and affliction stage effects stay manual. The numeric turn effects listed above resolve on **End turn**.
+- No speed or movement enforcement, action economy, or forced movement. Tokens move where the GM or owner drags them.
 - No automatic damage application from chat rolls.
 - No automatic leveling. The GM advances the party when the story says so.
 - The compendium carries prose rather than structured rule elements. Runehall applies curated always-on feat and item effects, base gear/runes, and common conditions; other feat and item effects are labelled **Manual** or **Partly automated** in the builder so the table knows what to track.
@@ -200,9 +201,9 @@ See [docs/DEPLOY.md](docs/DEPLOY.md), [docs/BACKUP.md](docs/BACKUP.md), and [doc
 
 ## Current scope and limitations
 
-- **Manual combat is intentional.** Runehall does not enforce movement, action economy, or turn effects. Use the initiative order as a reference and track the rest at the table.
+- **Combat decisions are manual.** Runehall does not enforce movement, action economy, or forced movement. Use the initiative order as a reference and track those at the table. **End turn** resolves only the numeric turn effects described above.
 - **HP is shared, not automated.** Editing HP on a linked token updates the character sheet, and sheet HP updates the token. No damage is applied from chat automatically.
-- **Conditions stay visible and affect math.** Frightened, off-guard, and similar conditions adjust the character's derived numbers, but durations and recovery checks are manual.
+- **Conditions stay visible and affect math.** Frightened, off-guard, and similar conditions adjust the character's derived numbers. Condition application, duration ticking, and unusual interactions are manual.
 - **Local accounts, not OAuth.** Fine for a private group; use HTTPS before exposing the site outside a trusted network.
 - **Search is keyword-based.** The compendium search covers every supported entry type, but there is no natural-language rules assistant.
 - **Some source entries have no rules text.** The library shows their statistics and an explicit fallback rather than inventing text.

@@ -77,7 +77,7 @@ The target table size is one GM plus 4-10 players. That means the product should
 - Grouped bestiary tokens with formation dragging, aggregate group HP, and one initiative roll per group.
 - GM-only NPC statblock library with optional art and one-click token placement.
 - Persistent bestiary palette with full statblock previews, search, templates, and drag-to-map group placement. Monster tokens expose the same statblock in their quick panel, plus GM-only strike, save, ability, and spell rolls using the table's dice pipeline.
-- GM screen with level/simple DCs, condition lookup, secret rolls, and player roll requests.
+- Rules/condition reference, with secret rolls and player roll requests in table chat. The separate GM screen was retired with the manual-first reset.
 - Campaign import with ID remapping and player-account matching, Pathbuilder 2e character import with a best-effort unmatched report, and a dry-run-first unused-asset cleanup command for legacy files.
 - Next: off-machine backup shipping and optional scale adapters.
 
@@ -91,11 +91,11 @@ The target table size is one GM plus 4-10 players. That means the product should
 
 ### Phase 5 — Table depth
 - Walls/doors and dynamic light.
-- Area templates (burst, emanation, cone, line, square) persist per scene, are shared across clients, and can be started directly from an area spell; affected tokens and round durations are tracked. Rotation handles and automatic save/damage application remain.
-- Token conditions with values and round durations, ticking automatically when initiative advances; linked character-sheet conditions also tick, with a manual −1 button.
+- Area templates (burst, emanation, cone, line, square) persist per scene, are shared across clients, and can be started directly from an area spell; affected tokens and round durations are tracked, and the GM resolve panel rolls damage and character saves and applies basic-save damage. Rotation handles and non-basic save effects remain manual.
+- Token conditions with values and round durations, stored and displayed; duration ticking is manual. Linked character-sheet conditions share the same list.
 - Auras, multi-select, and a proper token context menu. Multi-select, marquee selection, group drag, bulk HP/condition actions, bulk visibility/lock toggles, and bulk delete are built.
 - Scene playlists with reorder controls, drag-and-drop reordering, previous/next navigation, activate-on-create, GM player-safe preview, and generated WebP thumbnails with lazy loading.
-- Player-side group check requests and combat-log filters (built), with responses linked back to the request card and pass/fail tallies.
+- Combat-log filters (built), with roll responses linked back to the request card. Group-check request creation was later retired with the GM screen.
 - Initiative delay/ready states, manual readied-action triggers, automatic ready expiry, and Perception-based tie ordering are built.
 
 ### Phase 6 — Hosting and durability
@@ -196,7 +196,8 @@ The character draft is a versioned JSON document (`CharacterDraft.version = 1`).
 - Skill training from background/class/deity, background skill and Lore choices (including rare/legacy backgrounds whose choices exist only in prose), Intelligence-based extra skills, skill increases (including training untrained skills), lore, armor check penalty.
 - Attack/damage from equipped weapons, finesse/thief handling, thrown/ranged/propulsive, fist, deity favored weapons, gunslinger firearms, alchemist bombs, weapon specialization, and weapon proficiency categories.
 - Equipment price/bulk/wealth and standard starting wealth.
-- Full-caster, bounded-caster (magus/summoner/necromancer/psychic), animist, wizard-curriculum, cleric-divine-font, and champion focus spellcasting; spell slot tables by level and rank; spontaneous repertoire limits for bards, oracles, sorcerers, and summoners; prepared-spell tracking and slot-limit validation.
+- Full-caster, bounded-caster (magus/summoner/necromancer/psychic), animist, wizard-curriculum, cleric-divine-font, and champion focus spellcasting; spell slot tables by level and rank; spontaneous repertoire limits for bards, oracles, sorcerers, and summoners; prepared-spell and prepared-cantrip tracking, slot-limit validation, and multiclass dedication slots.
+- End-of-turn persistent damage and round-based affliction timers, plus start-of-turn fast healing, regeneration, and dying recovery for linked characters and unlinked tokens, posted as **Combat automation** chat.
 - Background granted feats and feat choices, class features by level, selected class options, automatic class-feature skill rank upgrades, and ancestry features/non-land speeds.
 - Feat prerequisite checks for ability scores, proficiency ranks, prerequisite feats, class features/options, heritage, deity, spellcasting, senses, and age; story/campaign prerequisites are surfaced as manual checks.
 - Validation checklist for missing/invalid choices.
@@ -204,14 +205,14 @@ The character draft is a versioned JSON document (`CharacterDraft.version = 1`).
 ### Deliberately manual / future
 - Story/campaign prerequisites and unusual feat prerequisites that depend on unmodeled fiction, access, or affiliations.
 - Automatic conditional bonuses and item rune effects.
-- Prepared-vs-spontaneous slot enforcement (animist apparition slots and cleric divine font slots are counted, and divine font now has separate pips, but heal-or-harm casting restrictions are not enforced).
-- Exact prepared-vs-spontaneous restrictions for split casters such as the animist.
-- Psychic amps, focus-spell maximums from every feat, and focus spell selection restricted by class.
-- Animist apparitions, animal companions, eidolons, familiars, constructs, and summon stat blocks. Bestiary-linked companion statblocks now prefills HP, AC, attacks, and abilities; advancement and companion-specific rules remain manual.
+- Unusual split-caster and archetype interactions outside the modeled prepared/apparition and dedication slots; heal-or-harm casting restrictions are not enforced.
+- Focus-spell maximums from every feat and focus spell selection restricted by class.
+- Animal companions, eidolons, familiars, constructs, and summon stat blocks. Bestiary-linked companion statblocks prefill HP, AC, attacks, and abilities; advancement and companion-specific rules remain manual.
 - Alchemical formula books and daily consumable preparation.
 - Automatic language/sense grants from every feat, and paired background skill/Lore/feat choices that must be selected together.
-- Spells with unusual action costs and heightening automation.
-- Persistent damage tracking and full condition effect automation.
+- Spells with unusual action costs and fixed-rank heightening; the common Heal/Harm/Force Barrage variants are automated.
+- Condition application, condition-duration ticking, arbitrary turn prose, non-round affliction intervals, and clearing persistent damage on a long rest. The modeled numeric turn effects (persistent damage, round-based afflictions, dying recovery, fast healing, regeneration) are automated on **End turn**.
+- Movement, action economy, forced movement, and token-to-token collision.
 
 These gaps are surfaced in the interface rather than hidden so the table knows what to verify.
 
@@ -220,8 +221,11 @@ These gaps are surfaced in the interface rather than hidden so the table knows w
 Conditions are **manual tracking with automatic math**. The sheet applies the
 numeric effects of tracked conditions and the dying/wounded/doomed track, but
 the table decides when a condition is applied or removed, how long it lasts,
-and how ambiguous interactions resolve. The app is the shared ledger and
-calculator, not an encounter solver.
+and how ambiguous interactions resolve. **End turn** additionally resolves the
+modeled numeric turn effects (persistent damage, round-based afflictions, dying
+recovery, fast healing, and regeneration) and posts the rolls to chat. The app is
+the shared ledger and calculator, not an encounter solver; movement, action
+economy, and arbitrary turn prose remain table decisions.
 
 ---
 

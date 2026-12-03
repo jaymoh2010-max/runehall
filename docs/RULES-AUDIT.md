@@ -2,18 +2,30 @@
 
 Date: 2026-11-23
 
+> **Historical audit.** This page records the 23 November 2026 pass. Several
+> gaps listed below have shipped since, including prepared cantrips, the animist
+> prepared/apparition split, psychic and oracle grants, rank-aware spontaneous
+> repertoires, hazards, vehicles, familiars, afflictions, traits, and
+> multiclass-archetype spellcasting. For current behavior, use
+> [CAMPAIGN-READINESS.md](CAMPAIGN-READINESS.md); the counts and test results in
+> sections 2 and 3 are that historical snapshot.
+>
+> Current library coverage (3 December 2026): the manifest also contains
+> **53 hazards, 100 vehicles, 117 familiar abilities, 240 boons/curses, 571
+> traits, and 215 afflictions**. See `data/compendium/manifest.json`.
+
 Scope: the PF2e math in `src/shared/`, the table-facing rules helpers, and every
 generated compendium file in `data/compendium/`. The comparison baseline is the
 remastered rules in Player Core, Player Core 2, and GM Core, with Archives of
 Nethys (2e.aonprd.com) used for class tables and condition text.
 
 This pass both reviewed and repaired the project. The "Fixed in this pass"
-section lists changes that are already in the code; "Remaining gaps" lists work
-that needs a product or schema decision. The separate
-[SPELLCASTING-REVIEW.md](SPELLCASTING-REVIEW.md) contains a deeper class-by-class
-spellcasting roadmap; this audit additionally corrected the bard slot table and
-the 19th-20th-level cleric divine font placement, which that review did not
-catch.
+section lists changes that were already in the code at that date. Section 5 has
+been rewritten against current dev behavior; the rest of the page remains the
+historical record. The separate [SPELLCASTING-REVIEW.md](SPELLCASTING-REVIEW.md)
+contains a deeper class-by-class spellcasting roadmap; this audit additionally
+corrected the bard slot table and the 19th-20th-level cleric divine font
+placement, which that review did not catch.
 
 ---
 
@@ -55,7 +67,7 @@ creatures**.
 
 ---
 
-## 2. Verification
+## 2. Verification (2026-11-23 snapshot)
 
 | Command | Result |
 | --- | --- |
@@ -119,18 +131,20 @@ out of scope.
 - 46 creature attacks have no damage; these are control attacks such as web,
   tongue, and grab.
 
-### 3.3 Known coverage gaps
+### 3.3 Known coverage gaps at the 2026-11-23 audit
 
-These are real gaps versus a complete PF2e reference, but they are outside the
-current data model or intentionally manual:
+These were real gaps at the audit date. Hazards, vehicles, familiar abilities,
+boons/curses, traits, and afflictions have since been added to the library; the
+remaining notes describe the historical state or deliberate automation limits.
 
 - **Hazards** (Foundry `hazards`), **vehicles/siege engines**, **familiar
-  abilities**, **creature-family abilities**, and **boons/curses** are not
-  ingested. The app has a separate GM hazard library on an unmerged branch, but
-  not a compendium hazard browser.
-- **Traits** are labels only. There is no trait glossary or per-trait rules text.
-- **Afflictions** are templates in the sheet; individual curse/disease statblocks
-  are not part of the compendium.
+  abilities**, **creature-family abilities**, and **boons/curses** were not
+  ingested at the audit date. The standalone GM hazard library was outside the
+  compendium.
+- **Traits** were labels only at the audit date. There was no trait glossary or
+  per-trait rules text.
+- **Afflictions** were templates in the sheet; individual curse/disease
+  statblocks were not part of the compendium.
 - **Adventure-path bestiaries** (thousands of creatures) are not loaded. The
   core legacy and major expansion bestiaries now are, but the bestiary UI does
   not filter legacy creatures by campaign ruleset; all 2,384 are available.
@@ -243,74 +257,57 @@ current data model or intentionally manual:
 
 ---
 
-## 5. Remaining rules gaps (prioritized)
+## 5. Remaining rules gaps (current, 3 December 2026)
 
-### P0/P1 — correctness or table trust
+The old class and spell-preparation items are closed. Prepared cantrips, the
+animist prepared/apparition split, psychic conscious-mind grants, oracle mystery
+spells, rank-aware spontaneous repertoires, hazards, vehicles, familiars,
+afflictions, traits, and multiclass-archetype spellcasting are implemented. The
+remaining items are narrower:
 
-1. **Prepared cantrips need a real prepared list.** A wizard's spellbook holds
-   10 cantrips but the wizard prepares 5 plus a curriculum cantrip; the sheet
-   currently treats every chosen cantrip as castable. Add
-   `spells.preparedCantrips` and a daily-preparation cantrip section. The same
-   split is needed for magus, cleric, druid, witch, and necromancer.
-2. **Animist prepared and apparition slots are conflated.** The total table is
-   correct, but `ordinarySpellSlotsFor` and `canPrepareSpellAtRank` treat every
-   slot as prepared. At 19th level this allows four prepared spells at ranks
-   1-8 instead of two, and permits preparing into the apparition-only 10th-rank
-   slot. Model `{ prepared, apparition }` separately.
-3. **Psychic conscious-mind grants and repertoire limits are missing.** The
-   conscious mind should add an extra 1st-rank spell, two common psi cantrips,
-   and higher-rank spells; the psychic should have a bounded repertoire limit.
-4. **Oracle mystery spells and Divine Access are missing.** The base oracle
-   repertoire is correct, but the mystery cantrip/1st-rank spell and later
-   granted spells should be extras, not subtracted from the base limit.
-5. **Spontaneous casters cannot represent a spell learned at more than one
-   rank.** `known` is a flat set, so a sorcerer who legally learned a 5th-rank
-   Fireball cannot cast it at 5th unless it is a signature spell. Move to
-   rank-aware known entries.
-6. **Drained current-HP loss.** Gaining drained reduces maximum HP but does not
-   remove the level × value current HP. A 60/60 level-5 character who becomes
+### P1 — correctness
+
+1. **Drained current-HP loss.** Gaining drained reduces maximum HP but does not
+   remove level × value current HP. A 60/60 level-5 character who becomes
    drained 1 should show 55/55, not 60/55.
-7. **Battle Medicine immunity is cleared by an 8-hour rest.** It should last
-   1 day (or 1 hour with Robust Health); store an expiry rather than clearing on
+2. **Battle Medicine immunity expiry.** Daily preparations and an 8-hour rest
+   clear every Battle Medicine immunity. It should last 1 day (1 hour with
+   Robust Health) from the treatment; store an expiry instead of clearing on
    rest.
-8. **Weapon traits that change damage are display-only:** two-hand, deadly,
-   fatal, forceful, and backstabber. Add a two-hand wielding toggle and a
-   critical-damage helper.
-9. **Thrown melee weapons have only a melee profile.** Daggers, spears, and
-   tridents with `thrown-N` should also emit a ranged profile (Dex to hit, Str
-   to damage).
-10. **Bulwark armor** still uses Dexterity for Reflex saves; it should offer +3
-    on Reflex saves against damaging effects.
-11. **Cover** grants +2/+4 AC but not the Reflex bonus against area effects.
-12. **Persistent damage survives a long rest.** Clear it during rest, or advance
-    its duration.
+3. **Weapon traits that change damage are display-only:** two-hand, deadly,
+   fatal, forceful, and backstabber. Thrown melee weapons now resolve with a
+   ranged profile, but there is no separate melee row for the same weapon, no
+   two-hand wielding toggle, and no weapon-trait critical-damage helper.
+4. **Bulwark armor.** Its Reflex bonus against damaging effects is not applied
+   to the derived save.
+5. **Cover** grants +2/+4 AC but not the Reflex bonus against area effects.
+6. **Persistent damage outside initiative.** **End turn** resolves persistent
+   damage in combat, but a long rest does not clear or advance it.
+7. **Condition durations.** Values and durations are stored and displayed, but
+   the table decrements or removes timed conditions manually.
 
-### P2 — class and data completeness
+### P2 — deliberate manual boundaries
 
-- Wizard higher-rank curriculum slots are unconstrained after rank 1; the data
-  only curates rank-0/1 curriculum spells.
-- Focus-only classes (monk, ranger, champion, etc.) use the global spell
-  attack/DC; non-casters with focus or innate spells should derive their own.
-- Innate spell frequency is inferred from the spell description instead of the
-  granting ability, and innate spells use the class spell attack/DC.
-- Commander tactic tiers and individual Runesmith rune effects remain manual.
-- Background skill/feat grants need curated overrides for the prose-only cases.
-- Add hazards, vehicles, familiar abilities, afflictions, boons/curses, and a
-  trait glossary as read-only compendium types.
+- Commander expert/master/legendary tactic tiers and individual Runesmith rune
+  effects remain prose.
+- Some unusual action-count spell variants and fixed-rank heightening stay
+  manual.
+- Hazard, vehicle, familiar, affliction, boon/curse, and trait entries are
+  reference data; their special rules are not a rules engine.
+- Difficult terrain, elevation/flying, squeezing, forced movement, flanking,
+  token-to-token collision, and non-basic area-save effects remain manual.
+- Archetype focus spells, feat-granted spells, and non-dedication archetype
+  interactions remain manual.
 
 ---
 
 ## 6. Recommended order
 
-1. Daily preparation loop: prepared cantrips, per-character rest, and a pending
-   preparations banner. This fixes the most visible trust gap for prepared
-   classes.
-2. Animist split and psychic/oracle class grants.
-3. Rank-aware spontaneous repertoire and innate spell attack/DC.
-4. Drained current-HP loss and Battle Medicine expiry.
-5. Weapon traits, thrown profiles, bulwark, and cover Reflex bonuses.
-6. Add the missing reference types (hazards, vehicles, familiars, traits,
-   afflictions) once the schema for a “reference entry” is settled.
+1. Drained current-HP loss and Battle Medicine expiry.
+2. Weapon traits, bulwark, and cover Reflex bonuses.
+3. Persistent-damage cleanup on rest and condition-duration ticking.
+4. Keep hazard, vehicle, familiar, affliction, and trait entries reference-only
+   unless a structured rules model is chosen.
 
 ---
 

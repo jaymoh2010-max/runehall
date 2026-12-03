@@ -1,10 +1,10 @@
 # PF2e campaign readiness
 
-**Reviewed:** 22 November 2026  
-**Scope:** PF2e Remastered play from session zero through level 20, compared with GM Core, Player Core, and the practical needs of a long-running table.  
-**Verification:** `npm run check`, `npm run smoke`, `npm run e2e`, and `npm run simulate:campaign`.
+**Reviewed:** 3 December 2026  
+**Scope:** PF2e Remastered play from campaign setup through level 20, compared with GM Core, Player Core, and the practical needs of a long-running table.  
+**Verification:** 901 unit tests and 50 Playwright scenarios recorded on dev `cdf81c8`; see [Current verification](#current-verification).
 
-> **Current status:** Runehall can run a full 1-20 campaign with a GM and roughly 4-10 players. The core loop - invite, party, builder, sheet, table, encounter, initiative, conditions, rest, journal, archive, and restore - is implemented and covered by tests. Free Archetype and Automatic Bonus Progression are supported as campaign variants; multiclass-archetype spellcasting remains manual.
+> **Current status:** Runehall can run a full 1-20 campaign with a GM and roughly 4-10 players. The core loop - invite, party, builder, sheet, table, encounter, initiative, conditions, rest, journal, archive, and restore - is implemented and covered by tests. Free Archetype and Automatic Bonus Progression are supported as campaign variants. Multiclass-archetype spellcasting is implemented for the spellcasting dedications the builder supports, including slots, cantrips, ranked spells, and separate DC/attack; unusual focus and feat interactions remain manual.
 
 ---
 
@@ -12,30 +12,36 @@
 
 Runehall is a complete **campaign table**, with a few deliberate boundaries:
 
-- **Ready:** accounts and invites, campaign membership, 1-20 character building, live sheets, server-rolled combat, HP/dying/wounded, conditions, afflictions, item activation, prepared/spontaneous/focus/innate casting, journal/handouts, export/import, backup/restore, and administrator moderation.
+- **Ready:** accounts and invites, campaign membership, 1-20 character building, live sheets, server-rolled combat, HP/dying/wounded, conditions, afflictions, turn automation, item activation, prepared/spontaneous/focus/innate casting, journal/handouts, export/import, backup/restore, and administrator moderation. **End turn** resolves persistent damage, round-based affliction timers, dying recovery, fast healing, and regeneration.
 - **Campaign surface:** Table, Party, Journal, and Settings only. Removed-feature tables are gone; legacy session-zero, faction, lore, and chapter data is export/import-only archive data with no live UI or mutation endpoint.
 - **GM-facing preparation:** encounters, waves, hazards-as-XP, scenes, and the campaign journal.
-- **Manual by design:** optional variant rules, unusual feat/item effects, published-adventure conversion, hex-grid mapping, and long-running project bookkeeping. Condition application, durations, and ambiguous interactions stay with the GM; the sheet applies the numeric modifiers for tracked conditions.
+- **Manual by design:** movement, action economy, condition application and duration ticking, optional variant rules, unusual feat/item effects, published-adventure conversion, hex-grid mapping, and long-running project bookkeeping. The sheet applies the numeric modifiers for tracked conditions, and **End turn** resolves the numeric turn effects above.
 
-The rest of this document records what is verified and what remains manual, so a GM can decide before session zero.
+The rest of this document records what is verified and what remains manual, so a GM can decide before campaign setup.
 
 ---
 
-## Latest verification
+## Current verification
+
+**Snapshot:** 3 December 2026, dev `cdf81c8`. `npm run check` passed with **901 unit tests**, and `npm run e2e` passed **50 Playwright browser scenarios**. The simulation results below are from the 22 November 2026 readiness pass and were not re-run for this documentation update. Re-run the commands under [Reproduce](#reproduce) against the revision you deploy; this page does not claim they passed on every later commit.
+
+**Docs check:** this documentation update passed `npm run typecheck`, `npm run lint` (0 errors; the existing `react-hooks/exhaustive-deps` warnings remain), and `npm run format:check`.
+
+The campaign simulation exercises two complete 1-20 campaigns per run, one XP and one milestone, including tokens, hidden scene layers, party advancement, level-20 cap, export/import, revisions, and permission boundaries. The party simulation advances seven class-combination campaigns from level 1 to 20, rebuilding and saving all 29 remaster classes through the real character API at every level. The feat audit tests every accessible class/feat combination at level 20, including class-grant choices, selected-feat reflection, finite sheet math, valid damage formulas, and automation notes; incompatible classes and unmet prerequisites are counted separately.
+
+### Verification snapshot
 
 | Check | Result |
 | --- | --- |
-| `npm run check` | Typecheck, lint, formatting, unit tests, production build, and bundle budget pass |
-| Unit tests | 849 passing |
-| `npm run e2e` | 44 passing browser scenarios |
-| `npm run smoke` | End-to-end smoke suite passes |
-| `npm run audit:prod` | 0 production dependency vulnerabilities |
-| `npm run simulate` | 2,337 characters, 145 class/level matrix builds, 578 option builds, 38 ancestries × 269 backgrounds; 0 problems |
-| `npm run simulate:feats` | 144,565 class/feat combinations checked; 39,166 accessible feats reflected on the sheet; 0 failures |
-| `npm run simulate:campaign` | 18 passed, 0 failed, 0 observations per run |
-| `npm run simulate:parties` | 23 passed, 0 failed, 0 observations (7 campaigns, 29 characters, 140 level steps, one campaign with Free Archetype + ABP) |
-
-The campaign simulation exercises two complete 1-20 campaigns per run, one XP and one milestone, including tokens, hidden scene layers, party advancement, level-20 cap, export/import, revisions, and permission boundaries. The party simulation advances seven class-combination campaigns from level 1 to 20, rebuilding and saving all 29 remaster classes through the real character API at every level. The feat audit tests every accessible class/feat combination at level 20, including class-grant choices, selected-feat reflection, finite sheet math, valid damage formulas, and automation notes; incompatible classes and unmet prerequisites are counted separately.
+| `npm run check` | Typecheck, lint, formatting, unit tests, production build, and bundle budget (901 unit tests recorded 3 December 2026) |
+| Unit tests | 901 passing (3 December 2026) |
+| `npm run e2e` | 50 passing browser scenarios (3 December 2026) |
+| `npm run smoke` | End-to-end smoke suite passes (22 November 2026 snapshot) |
+| `npm run audit:prod` | 0 production dependency vulnerabilities (22 November 2026 snapshot) |
+| `npm run simulate` | 2,337 characters, 145 class/level matrix builds, 578 option builds, 38 ancestries × 269 backgrounds; 0 problems (22 November 2026 snapshot) |
+| `npm run simulate:feats` | 144,565 class/feat combinations checked; 39,166 accessible feats reflected on the sheet; 0 failures (22 November 2026 snapshot) |
+| `npm run simulate:campaign` | 18 passed, 0 failed, 0 observations per run (22 November 2026 snapshot) |
+| `npm run simulate:parties` | 23 passed, 0 failed, 0 observations (7 campaigns, 29 characters, 140 level steps, one campaign with Free Archetype + ABP; 22 November 2026 snapshot) |
 
 ---
 
@@ -61,9 +67,9 @@ The campaign simulation exercises two complete 1-20 campaigns per run, one XP an
 
 - Scene maps, grid calibration, fog, walls/doors, lights, vision, props, templates, measurement, and player-safe filtering.
 - Encounter budgets, waves, reinforcements, grouped monsters, hidden combatants, and cleanup.
-- Initiative, delay/ready, per-turn actions and reaction tracking, movement/Speed enforcement, and per-turn automation.
+- Initiative, grouped and hidden combatants, and start/end-of-turn automation: persistent damage, round-based affliction timers, dying recovery, fast healing, and regeneration for linked characters and unlinked tokens.
 - Typed and nonlethal damage, monster resistances/weaknesses/immunities, temporary HP, dying/wounded/unconscious, doomed, regeneration, fast healing, and persistent damage.
-- Conditions with values/durations and shared sheet/token math.
+- Conditions with values/durations and shared sheet/token math. Condition application, duration ticking, and ambiguous interactions remain manual.
 - Staged poisons, diseases, and curses with onset, intervals, virulent successes, and **maximum durations**. Round durations advance at end of turn; an eight-hour long rest advances longer durations.
 - Treat Wounds, Battle Medicine, Stabilize, immunities, Robust Health, Continual Recovery, and Evasion/Juggernaut save upgrades.
 - Item activation, consumable healing, wands, per-day uses, invested items, and daily resets.
@@ -73,7 +79,7 @@ The campaign simulation exercises two complete 1-20 campaigns per run, one XP an
 ### Campaign play
 
 - Party requests with GM approval: level-up and player-written journal entries. Nothing changes until the GM approves or denies it; players can withdraw pending requests.
-- Session zero and safety tools were retired with the hidden campaign tabs; legacy session-zero, faction, lore, and chapter data round-trips through campaign export/import only.
+- **Archive-only:** session-zero, faction, lore, and chapter data round-trips through campaign export/import, with no live tab or mutation endpoint. Session-zero safety tools and private safety preferences are retired; existing local rows are inert.
 - Quests, handouts, and campaign export/import.
 - Accessibility: visible controls across the dashboard, table, party, journal, settings, sheet tabs, builder steps, library, rules, account, and admin expose accessible names. The in-table character sheet traps focus, restores it on close, and toasts use status/alert roles.
 - Golarion calendar with leap day and GM time controls.
@@ -98,17 +104,17 @@ The campaign simulation exercises two complete 1-20 campaigns per run, one XP an
 
 | Stage | Support | Status |
 | --- | --- | --- |
-| Session zero | Shared charter, genre/tone, content limits, safety tools, private lines/veils, anonymous pause signal, allowed sources, party goal/hooks | Strong |
+| Campaign setup | Campaign creation, ruleset and advancement mode, invites, join requests, character assignment | Strong; session-zero data is archive-only and safety-tool workflows are retired |
 | Onboarding | Registration/invites, join requests, Pathbuilder import, character assignment | Strong |
 | Character build | 1–20 builder, prerequisites, slots, runes, companions, budget, import, Free Archetype and ABP | Strong; uncommon effects remain manual |
 | Advancement | Milestone or XP, GM approval, and player requests | Strong |
-| Combat | Budgets, waves, initiative, actions, conditions, typed damage, IWR, death/recovery, afflictions | Strong with manual edge cases |
+| Combat | Budgets, waves, initiative, conditions, typed damage, IWR, turn automation, death/recovery, afflictions | Strong; movement, action economy, and edge cases remain manual |
 | Treasure | Inventory (quantities, sell, drop), transfers, wealth benchmarks, ABP option | Strong; ABP replaces fundamental rune math |
 | Campaign log | Journal, handouts, and quests | Strong |
 | Calendar | Golarion date and leap day | Strong |
 | Table | Maps, fog, walls, lighting, tokens, chat, dice, music | Strong |
 | Archive/portability | JSON export/import, embedded assets, SQLite backup/restore, verified manifests | Strong |
-| Safety/access | GM/player views, private limits, anonymous signal, admin moderation | Strong; no third-party anonymous channel |
+| Safety/access | GM/player views, campaign permissions, admin moderation | Strong; use table agreements outside the app, because session-zero safety tools are retired |
 | Adventure path | Encounters, NPCs, and quests | Partial; no automated AP import |
 
 ---
@@ -119,23 +125,23 @@ These are known boundaries, not silent failures. The sheet and UI label manual e
 
 ### Optional variant rules
 
-- **Multiclass-archetype spellcasting** (for example, Wizard Dedication spellcasting feats) is not parsed into slots. Record the granted spells and slots manually.
+- **Multiclass-archetype spellcasting** is modeled for the spellcasting dedications in the builder: dedication cantrips, Basic/Expert/Master slots, ranked spells, and separate DC/attack. Sorcerer, witch, and summoner dedications ask for the granted tradition. Unusual archetype focus spells, feat-granted spells, and non-dedication archetype interactions remain manual.
 
 These are optional campaign variants; the base Remastered rules do not require them.
 
 ### Rules automation
 
 - Unusual feat, item, heritage, and class effects may remain prose-only. Automation badges are conservative. Common situational feats such as Shield Block, Ride, Assurance, Trick Magic Item, and Quick Identification now record their table rules as partial automation notes; Skill Training applies its first chosen skill.
-- Compendium hazard statblocks and ready-made hazard presets are not bundled. GMs can save custom hazards in the NPC & hazard library with trigger, disable, and routine text, then award hazard XP separately.
-- Compendium affliction statblocks are available in the library and can prefill the recovery tracker from the sheet; stage effects and unusual removal conditions remain manual.
+- Hazard statblocks are available in the library. GMs can also save custom hazards in the NPC & hazard library with trigger, disable, and routine text; hazard rules and XP awards stay manual.
+- Compendium affliction statblocks are available in the library and can prefill the recovery tracker from the sheet; stage effects, unusual removal conditions, and non-round intervals remain manual.
 - Some action-count spell variants, fixed-rank heightening, and data conflicts stay manual.
 - Difficult terrain, elevation/flying, squeezing, forced movement, flanking automation, and token-to-token collision are not automated.
 - AoE templates list affected tokens, track round durations, support sustained extension, and provide a GM resolve panel that rolls damage and character saves and applies basic-save damage automatically; non-basic save effects remain manual.
 
 ### Campaign depth
 
-- No published-adventure importer, kingdom building, vehicles, mass combat, or automated companion advancement.
-- No third-party anonymous safety channel; the GM-only pause signal is the supported path.
+- No published-adventure importer, kingdom building, vehicle combat automation, mass combat, or automated companion advancement. Vehicle reference entries are in the library.
+- No in-app safety-tool workflow; session-zero data is archive-only and private safety preferences are retired. Use table agreements outside the app.
 - Public hosting still needs TLS, a reverse proxy, off-machine backups, and the deployment checklist in `docs/DEPLOY.md`. Session revocation, moderation, invite limits, and backup atomicity are in place.
 
 ---
