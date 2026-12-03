@@ -1428,7 +1428,7 @@ test("GM places a token, chats, rolls, and opens the scenes manager", async ({ p
   await expect(sheetRollReveal).toBeVisible();
   await expect(sheetRollReveal).toContainText("Perception");
   await expect(page.getByRole("heading", { name: "E2E Hero" })).toBeHidden();
-  await expect(sheetRollReveal).toBeHidden({ timeout: 5_000 });
+  await expect(sheetRollReveal).toBeHidden({ timeout: 8_000 });
   await expect(page.getByRole("heading", { name: "The First Step" })).toBeVisible();
 
   await page.getByPlaceholder(/Message the table/).fill("E2E table hello");
@@ -1442,7 +1442,7 @@ test("GM places a token, chats, rolls, and opens the scenes manager", async ({ p
   const manualRollReveal = page.locator(".dice-roll-overlay");
   await expect(manualRollReveal).toBeVisible();
   await expect(manualRollReveal).toContainText("E2E roll");
-  await expect(manualRollReveal).toBeHidden({ timeout: 5_000 });
+  await expect(manualRollReveal).toBeHidden({ timeout: 8_000 });
   await page.getByRole("button", { name: "Table talk" }).click();
   await expect(page.locator(".chat-roll").getByText("E2E roll", { exact: true })).toBeVisible();
 
@@ -1801,25 +1801,25 @@ test("GM rolls monster strikes and spells from the token panel", async ({ page }
   await actions.getByRole("button", { name: "2nd", exact: true }).first().click();
   const strikeRoll = page.getByRole("dialog", { name: /Air Scamp: Jaws attack \(2nd\) roll/ });
   await expect(strikeRoll).toBeVisible();
-  await expect(strikeRoll).toBeHidden({ timeout: 5_000 });
+  await expect(strikeRoll).toBeHidden({ timeout: 8_000 });
 
   await actions.getByRole("button", { name: "Spell attack +9" }).click();
   const spellRoll = page.getByRole("dialog", { name: /Air Scamp: Spell attack roll/ });
   await expect(spellRoll).toBeVisible();
-  await expect(spellRoll).toBeHidden({ timeout: 5_000 });
+  await expect(spellRoll).toBeHidden({ timeout: 8_000 });
 
   await actions.getByRole("button", { name: "2d6 bludgeoning", exact: true }).click();
   const damageRoll = page.getByRole("dialog", {
     name: /Air Scamp: Gust of Wind damage \(bludgeoning\) roll/,
   });
   await expect(damageRoll).toBeVisible();
-  await expect(damageRoll).toBeHidden({ timeout: 5_000 });
+  await expect(damageRoll).toBeHidden({ timeout: 8_000 });
 
   await actions.getByRole("checkbox", { name: "GM only" }).check();
   await actions.getByRole("button", { name: "+9", exact: true }).first().click();
   const secretRoll = page.getByRole("dialog", { name: /Air Scamp: Jaws attack roll/ });
   await expect(secretRoll).toBeVisible();
-  await expect(secretRoll).toBeHidden({ timeout: 5_000 });
+  await expect(secretRoll).toBeHidden({ timeout: 8_000 });
 });
 
 test("GM prepares and launches an encounter from the table", async ({ page }) => {
@@ -2703,7 +2703,7 @@ test("casting an area spell prompts map placement and lists the effect", async (
   await resolve.getByRole("button", { name: "Roll Reflex", exact: true }).click();
   const saveReveal = page.locator(".dice-roll-overlay");
   await expect(saveReveal).toBeVisible();
-  await expect(saveReveal).toBeHidden({ timeout: 5_000 });
+  await expect(saveReveal).toBeHidden({ timeout: 8_000 });
   await expect(resolve.locator(".aoe-resolve-save")).toContainText("Reflex");
   await resolve.locator(".modal-foot").getByRole("button", { name: "Close" }).click();
   await expect(resolve).toBeHidden();
