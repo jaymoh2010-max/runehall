@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Map, Plus, Volume2, X } from "lucide-react";
 import type {
   CampaignTable,
@@ -46,7 +46,7 @@ import { TokenQuickPanel } from "./TokenQuickPanel";
 import { CharacterSheetView } from "../sheet/CharacterSheetView";
 import { EncounterBuilder } from "../campaign/EncounterBuilder";
 import { DiceRollOverlay } from "../DiceRollOverlay";
-import { useCampaignTable } from "./useCampaignTable";
+import { useCampaignTable, type LiveRollReveal } from "./useCampaignTable";
 
 interface VttTableProps {
   initial: CampaignTable;
@@ -57,8 +57,25 @@ interface VttTableProps {
   xpMode: XpMode;
 }
 
+interface RollReveal {
+  id: string;
+  result: RollResult;
+  roller: string;
+}
+
 export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: VttTableProps) {
   const toast = useToasts((state) => state.push);
+  const [rollReveals, setRollReveals] = useState<RollReveal[]>([]);
+  const queueRollReveal = useCallback(({ messageId, result, roller }: LiveRollReveal) => {
+    setRollReveals((current) =>
+      current.some((entry) => entry.id === messageId)
+        ? current
+        : [...current, { id: messageId, result, roller }]
+    );
+  }, []);
+  const dismissRollReveal = useCallback(() => {
+    setRollReveals((current) => current.slice(1));
+  }, []);
   const {
     scenes,
     setScenes,
@@ -84,7 +101,7 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
     remotePointers,
     connectionStatus,
     refreshTable,
-  } = useCampaignTable({ initial, campaignId, toast });
+  } = useCampaignTable({ initial, campaignId, toast, onRollRevealed: queueRollReveal });
 
   const [fogBrush, setFogBrush] = useState<"reveal" | "hide" | null>(null);
   const [brushSize, setBrushSize] = useState(3);
@@ -102,8 +119,6 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
   const [partyOpen, setPartyOpen] = useState(true);
   const [rightOpen, setRightOpen] = useState(true);
   const [sheetCharacterId, setSheetCharacterId] = useState<string | null>(null);
-  const [rollReveal, setRollReveal] = useState<{ id: number; result: RollResult } | null>(null);
-  const rollRevealId = useRef(0);
   const [myCharacterChoice, setMyCharacterChoice] = useState<string | null>(null);
   const [fullscreenMode, setFullscreenMode] = useState(false);
   const [templateKind, setTemplateKind] = useState<TemplateKind | null>(null);
@@ -633,8 +648,6 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
           return;
         }
         if (message.data && "total" in message.data) {
-          rollRevealId.current += 1;
-          setRollReveal({ id: rollRevealId.current, result: message.data });
           toast(
             `${label}: ${message.data.total}${message.data.degree ? ` · ${message.data.degree.replace("-", " ")}` : ""}`,
             "success"
@@ -1634,12 +1647,12 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
           onCastArea={beginSpellArea}
         />
       ) : null}
-      {rollReveal ? (
+      {rollReveals[0] ? (
         <DiceRollOverlay
-          key={rollReveal.id}
-          roll={rollReveal.result}
-          roller={user.displayName}
-          onDone={() => setRollReveal(null)}
+          key={rollReveals[0].id}
+          roll={rollReveals[0].result}
+          roller={rollReveals[0].roller}
+          onDone={dismissRollReveal}
         />
       ) : null}
     </div>

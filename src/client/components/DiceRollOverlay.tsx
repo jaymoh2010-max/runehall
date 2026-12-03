@@ -246,7 +246,15 @@ export function DiceRollOverlay({
         aria-label={`${roll.label || "Dice"} roll`}
       >
         <div className="dice-roll-head">
-          <span className="dice-roll-kicker">{roller ? `${roller} rolls` : "Dice roll"}</span>
+          <span className="dice-roll-kicker">
+            {roller ? (
+              <>
+                <strong>{roller}</strong> rolls
+              </>
+            ) : (
+              "Dice roll"
+            )}
+          </span>
           <button
             type="button"
             className="dice-roll-close"

@@ -8,6 +8,7 @@ import type {
   InitiativeEntry,
   PointerMarker,
   PresenceUser,
+  RollResult,
   Scene,
   Token,
 } from "../../../shared/types";
@@ -32,10 +33,18 @@ import {
 
 type ToastKind = "info" | "success" | "error";
 
+export interface LiveRollReveal {
+  messageId: string;
+  result: RollResult;
+  roller: string;
+}
+
 export interface UseCampaignTableOptions {
   initial: CampaignTable;
   campaignId: string;
   toast: (message: string, kind?: ToastKind) => void;
+  /** Called once per live roll message so the table can queue a shared reveal. */
+  onRollRevealed?: (roll: LiveRollReveal) => void;
 }
 
 /**
@@ -43,7 +52,12 @@ export interface UseCampaignTableOptions {
  * this out of VttTable makes the event application testable and prevents the
  * component from growing another state machine.
  */
-export function useCampaignTable({ initial, campaignId, toast }: UseCampaignTableOptions) {
+export function useCampaignTable({
+  initial,
+  campaignId,
+  toast,
+  onRollRevealed,
+}: UseCampaignTableOptions) {
   const [scenes, setScenes] = useState<Scene[]>(initial.scenes);
   const [tokens, setTokens] = useState<Token[]>(initial.tokens);
   const [characters, setCharacters] = useState<CharacterRecord[]>(initial.characters);
@@ -75,6 +89,8 @@ export function useCampaignTable({ initial, campaignId, toast }: UseCampaignTabl
   const revisionRef = useRef(initial.revision);
   const refreshingRef = useRef(false);
   const refreshSeq = useRef(0);
+  const onRollRevealedRef = useRef(onRollRevealed);
+  onRollRevealedRef.current = onRollRevealed;
   const pointerTimers = useRef<Map<string, number>>(new Map());
   const scenesRef = useRef(scenes);
   const tokensRef = useRef(tokens);
@@ -264,8 +280,16 @@ export function useCampaignTable({ initial, campaignId, toast }: UseCampaignTabl
         current.map((scene) => (scene.id === sceneId ? { ...scene, drawings } : scene))
       );
     const onScenesReordered = (nextScenes: Scene[]) => setScenes(nextScenes);
-    const onChatMessage = (message: ChatMessage) =>
+    const onChatMessage = (message: ChatMessage) => {
       setMessages((current) => applyChatMessage(current, message));
+      if (message.type === "roll" && message.data && "total" in message.data) {
+        onRollRevealedRef.current?.({
+          messageId: message.id,
+          result: message.data,
+          roller: message.authorName,
+        });
+      }
+    };
     const onInitiativeUpdated = (payload: {
       entries: InitiativeEntry[];
       round: number;

@@ -8887,6 +8887,11 @@ body.table-fullscreen-active {
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
+.dice-roll-kicker strong {
+  color: var(--gold-bright, #f3c677);
+  font-size: 0.68rem;
+  letter-spacing: 0.06em;
+}
 .dice-roll-close {
   display: grid;
   width: 22px;

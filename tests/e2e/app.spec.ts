@@ -1463,6 +1463,58 @@ test("GM places a token, chats, rolls, and opens the scenes manager", async ({ p
   await expect(page.getByRole("button", { name: "Upload audio" })).toBeVisible();
 });
 
+test("roll reveals are shared and queue in rolled order", async ({ page, browser }) => {
+  test.setTimeout(60_000);
+  await signIn(page, admin);
+  await page.goto(campaignPath);
+  await expect(page.locator(".core-connection")).toHaveClass(/is-online/, { timeout: 15_000 });
+
+  const playerContext = await browser.newContext();
+  const playerPage = await playerContext.newPage();
+  await signIn(playerPage, importer);
+  await playerPage.goto(campaignPath);
+  await expect(playerPage.locator(".core-connection")).toHaveClass(/is-online/, {
+    timeout: 15_000,
+  });
+
+  await page.getByRole("button", { name: "Dice tray" }).click();
+  await page.getByPlaceholder("1d20+5").fill("1d20");
+  await page.getByPlaceholder("Perception").fill("GM queued roll");
+
+  await playerPage.getByRole("button", { name: "Dice tray" }).click();
+  await playerPage.getByPlaceholder("1d20+5").fill("1d20");
+  await playerPage.getByPlaceholder("Perception").fill("Player opening roll");
+
+  await playerPage.getByRole("button", { name: "Roll", exact: true }).click();
+
+  const gmReveal = page.locator(".dice-roll-overlay");
+  await expect(gmReveal).toContainText("E2E Importer rolls");
+  await expect(gmReveal).toContainText("Player opening roll");
+
+  const playerReveal = playerPage.locator(".dice-roll-overlay");
+  await expect(playerReveal).toContainText("E2E Importer rolls");
+  await expect(playerReveal).toContainText("Player opening roll");
+
+  // Fire the GM roll from the page even though the shared reveal covers the tray.
+  await page.evaluate(() => {
+    const tray = document.querySelector(".dice-tray");
+    const rollButton = Array.from(tray?.querySelectorAll("button") ?? []).find(
+      (entry) => entry.textContent?.trim() === "Roll"
+    );
+    rollButton?.click();
+  });
+
+  // The first reveal keeps playing, then the queued GM roll follows.
+  await expect(gmReveal).toContainText("Player opening roll");
+  await expect(gmReveal).toContainText("GM queued roll", { timeout: 8_000 });
+  await expect(gmReveal).toContainText("E2E GM rolls");
+
+  await expect(playerReveal).toContainText("GM queued roll", { timeout: 8_000 });
+  await expect(playerReveal).toContainText("E2E GM rolls");
+
+  await playerContext.close();
+});
+
 test("GM prompts only selected players for initiative", async ({ page }) => {
   test.setTimeout(60_000);
   await signIn(page, admin);
