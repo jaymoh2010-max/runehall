@@ -8757,6 +8757,12 @@ body.table-fullscreen-active {
   grid-template-columns: 1fr 1fr;
   gap: 7px;
 }
+.dice-roll-mode {
+  align-self: flex-start;
+}
+.dice-mode-hint {
+  margin-top: -4px;
+}
 .dice-options label {
   display: flex;
   flex-direction: column;
@@ -10482,8 +10488,8 @@ body.table-fullscreen-active {
 }
 .core-token-stats {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 72px;
-  gap: 8px;
+  grid-template-columns: minmax(0, 1fr) 64px;
+  gap: 6px;
 }
 .core-token-hp,
 .core-token-ac,
@@ -10497,9 +10503,33 @@ body.table-fullscreen-active {
   background: rgba(255, 255, 255, 0.015);
 }
 .core-hp-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px;
+}
+.core-hp-steps {
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 1px;
+}
+.core-hp-row .core-hp-step {
+  min-width: 22px;
+  min-height: 22px;
+  padding: 2px 4px;
+  font-size: 0.72rem;
+}
+.core-hp-value {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+}
+.core-hp-max {
+  color: var(--muted);
+  font-size: 0.82rem;
+  white-space: nowrap;
 }
 .core-hp-row input,
 .core-token-ac input,
@@ -10517,7 +10547,9 @@ body.table-fullscreen-active {
   font-size: 0.8rem;
 }
 .core-hp-row input {
-  width: 52px;
+  width: 58px;
+  padding: 4px 5px;
+  font-size: 0.88rem;
   text-align: center;
 }
 .core-token-damage {
@@ -10752,6 +10784,43 @@ body.table-fullscreen-active {
 .core-condition-add {
   display: flex;
   gap: 4px;
+}
+.condition-picker {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.condition-picker-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  left: 0;
+  z-index: 30;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #10151e;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.45);
+}
+.condition-picker-menu button {
+  display: block;
+  width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 0.78rem;
+  text-align: left;
+  cursor: pointer;
+}
+.condition-picker-menu button:hover,
+.condition-picker-menu button.is-active {
+  background: rgba(232, 93, 22, 0.12);
+  color: var(--gold-bright);
 }
 .core-token-condition-list {
   display: flex;

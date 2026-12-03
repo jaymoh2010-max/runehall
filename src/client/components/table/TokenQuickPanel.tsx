@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type InputHTMLAttributes } from "react";
+import { useEffect, useId, useRef, useState, type InputHTMLAttributes } from "react";
 import {
   BookOpen,
   Dices,
@@ -55,6 +55,115 @@ function TokenInput({
         if (event.key === "Enter") event.currentTarget.blur();
       }}
     />
+  );
+}
+
+function ConditionPicker({
+  value,
+  options,
+  exclude,
+  onChange,
+  onSelect,
+}: {
+  value: string;
+  options: { id: string; name: string }[];
+  exclude: string[];
+  onChange: (value: string) => void;
+  onSelect: (name: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const listId = useId();
+  const query = value.trim().toLowerCase();
+  const filtered = options
+    .filter((option) => !exclude.includes(option.name.toLowerCase()))
+    .filter((option) => !query || option.name.toLowerCase().includes(query))
+    .slice(0, 40);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [open]);
+
+  useEffect(() => {
+    if (activeIndex < 0) return;
+    document.getElementById(`${listId}-option-${activeIndex}`)?.scrollIntoView({
+      block: "nearest",
+    });
+  }, [activeIndex, listId]);
+
+  const choose = (name: string) => {
+    onSelect(name);
+    setOpen(false);
+    setActiveIndex(-1);
+  };
+
+  return (
+    <div className="condition-picker" ref={rootRef}>
+      <input
+        role="combobox"
+        aria-label="Add condition"
+        aria-expanded={open}
+        aria-controls={listId}
+        aria-autocomplete="list"
+        aria-activedescendant={
+          open && activeIndex >= 0 ? `${listId}-option-${activeIndex}` : undefined
+        }
+        value={value}
+        placeholder="Add condition"
+        onChange={(event) => {
+          onChange(event.target.value);
+          setOpen(true);
+          setActiveIndex(-1);
+        }}
+        onFocus={() => setOpen(true)}
+        onBlur={(event) => {
+          if (!rootRef.current?.contains(event.relatedTarget as Node | null)) setOpen(false);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "ArrowDown") {
+            event.preventDefault();
+            setOpen(true);
+            setActiveIndex((current) => Math.min(filtered.length - 1, current + 1));
+          } else if (event.key === "ArrowUp") {
+            event.preventDefault();
+            setActiveIndex((current) => Math.max(0, current - 1));
+          } else if (event.key === "Enter" && open && activeIndex >= 0) {
+            event.preventDefault();
+            choose(filtered[activeIndex].name);
+          } else if (event.key === "Escape") {
+            setOpen(false);
+            setActiveIndex(-1);
+          } else if (event.key === "Tab") {
+            setOpen(false);
+          }
+        }}
+      />
+      {open && filtered.length ? (
+        <div className="condition-picker-menu" role="listbox" id={listId}>
+          {filtered.map((option, index) => (
+            <button
+              key={option.id}
+              type="button"
+              role="option"
+              id={`${listId}-option-${index}`}
+              aria-selected={index === activeIndex}
+              className={index === activeIndex ? "is-active" : ""}
+              onMouseDown={(event) => event.preventDefault()}
+              onMouseEnter={() => setActiveIndex(index)}
+              onClick={() => choose(option.name)}
+            >
+              {option.name}
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -153,8 +262,8 @@ export function TokenQuickPanel({
     setCritical(false);
   };
 
-  const addCondition = () => {
-    const name = condition.trim();
+  const addConditionName = (raw: string) => {
+    const name = raw.trim();
     if (!name) return;
     if (token.conditions.some((entry) => entry.name.toLowerCase() === name.toLowerCase())) {
       setCondition("");
@@ -221,19 +330,55 @@ export function TokenQuickPanel({
           <div className="core-token-hp">
             <span className="tiny muted">Hit points</span>
             <div className="core-hp-row">
-              <Button size="sm" variant="ghost" onClick={() => setHp(currentHp - 5)}>
-                -5
-              </Button>
-              <TokenInput
-                type="number"
-                aria-label="Current hit points"
-                value={String(currentHp)}
-                onCommit={(value) => setHp(Number(value) || 0)}
-              />
-              <span className="muted">/ {maxHp ?? "-"}</span>
-              <Button size="sm" variant="ghost" onClick={() => setHp(currentHp + 5)}>
-                +5
-              </Button>
+              <div className="core-hp-steps">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="core-hp-step"
+                  title="Subtract 5 hit points"
+                  onClick={() => setHp(currentHp - 5)}
+                >
+                  -5
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="core-hp-step"
+                  title="Subtract 1 hit point"
+                  onClick={() => setHp(currentHp - 1)}
+                >
+                  -1
+                </Button>
+              </div>
+              <div className="core-hp-value">
+                <TokenInput
+                  type="number"
+                  aria-label="Current hit points"
+                  value={String(currentHp)}
+                  onCommit={(value) => setHp(Number(value) || 0)}
+                />
+                <span className="core-hp-max">/ {maxHp ?? "-"}</span>
+              </div>
+              <div className="core-hp-steps">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="core-hp-step"
+                  title="Add 1 hit point"
+                  onClick={() => setHp(currentHp + 1)}
+                >
+                  +1
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="core-hp-step"
+                  title="Add 5 hit points"
+                  onClick={() => setHp(currentHp + 5)}
+                >
+                  +5
+                </Button>
+              </div>
             </div>
           </div>
           <div className="core-token-ac">
@@ -365,21 +510,16 @@ export function TokenQuickPanel({
             className="core-condition-add"
             onSubmit={(event) => {
               event.preventDefault();
-              addCondition();
+              addConditionName(condition);
             }}
           >
-            <input
-              list="token-condition-options"
+            <ConditionPicker
               value={condition}
-              placeholder="Add condition"
-              aria-label="Add condition"
-              onChange={(event) => setCondition(event.target.value)}
+              options={conditions}
+              exclude={token.conditions.map((entry) => entry.name.toLowerCase())}
+              onChange={setCondition}
+              onSelect={addConditionName}
             />
-            <datalist id="token-condition-options">
-              {conditions.map((entry) => (
-                <option key={entry.id} value={entry.name} />
-              ))}
-            </datalist>
             <Button size="sm" type="submit" variant="secondary">
               Add
             </Button>
