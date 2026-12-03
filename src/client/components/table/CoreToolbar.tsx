@@ -3,6 +3,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Circle,
+  CircleDashed,
   Eye,
   EyeOff,
   Grid3X3,
@@ -19,6 +20,7 @@ import {
 } from "lucide-react";
 import type { PresenceUser } from "../../../shared/types";
 import { Avatar, Button, IconButton, Select } from "../ui";
+import { FOG_BRUSH_SIZES, fogBrushLabel, type FogBrushShape, type FogMode } from "./fogBrush";
 
 export function CoreToolbar({
   isGm,
@@ -36,6 +38,8 @@ export function CoreToolbar({
   onFogBrush,
   brushSize,
   onBrushSize,
+  brushShape,
+  onBrushShape,
   measureMode,
   onMeasureMode,
   areaActive,
@@ -64,10 +68,12 @@ export function CoreToolbar({
   bestiaryOpen: boolean;
   onToggleBestiary: () => void;
   onOpenEncounters: () => void;
-  fogBrush: "reveal" | "hide" | null;
-  onFogBrush: (next: "reveal" | "hide" | null) => void;
+  fogBrush: FogMode | null;
+  onFogBrush: (next: FogMode | null) => void;
   brushSize: number;
   onBrushSize: (size: number) => void;
+  brushShape: FogBrushShape;
+  onBrushShape: (shape: FogBrushShape) => void;
   measureMode: boolean;
   onMeasureMode: (next: boolean) => void;
   areaActive: boolean;
@@ -170,6 +176,24 @@ export function CoreToolbar({
             >
               Hide
             </Button>
+            <div className="fog-shape-toggle" role="group" aria-label="Fog brush shape">
+              <IconButton
+                label="Grid fog brush"
+                className={brushShape === "grid" ? "is-active" : ""}
+                aria-pressed={brushShape === "grid"}
+                onClick={() => onBrushShape("grid")}
+              >
+                <Grid3X3 size={14} />
+              </IconButton>
+              <IconButton
+                label="Circular fog brush"
+                className={brushShape === "circle" ? "is-active" : ""}
+                aria-pressed={brushShape === "circle"}
+                onClick={() => onBrushShape("circle")}
+              >
+                <CircleDashed size={14} />
+              </IconButton>
+            </div>
             <Select
               value={brushSize}
               onChange={(event) => onBrushSize(Number(event.target.value))}
@@ -177,9 +201,11 @@ export function CoreToolbar({
               aria-label="Fog brush size"
               title="Fog brush size"
             >
-              <option value={1}>1×1</option>
-              <option value={3}>3×3</option>
-              <option value={5}>5×5</option>
+              {FOG_BRUSH_SIZES[brushShape].map((size) => (
+                <option key={size} value={size}>
+                  {fogBrushLabel(brushShape, size)}
+                </option>
+              ))}
             </Select>
           </>
         ) : null}

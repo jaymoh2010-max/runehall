@@ -47,6 +47,7 @@ import { CharacterSheetView } from "../sheet/CharacterSheetView";
 import { EncounterBuilder } from "../campaign/EncounterBuilder";
 import { DiceRollOverlay } from "../DiceRollOverlay";
 import { useCampaignTable, type LiveRollReveal } from "./useCampaignTable";
+import { clampFogBrushSize, type FogBrushShape, type FogMode } from "./fogBrush";
 
 interface VttTableProps {
   initial: CampaignTable;
@@ -103,7 +104,8 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
     refreshTable,
   } = useCampaignTable({ initial, campaignId, toast, onRollRevealed: queueRollReveal });
 
-  const [fogBrush, setFogBrush] = useState<"reveal" | "hide" | null>(null);
+  const [fogBrush, setFogBrush] = useState<FogMode | null>(null);
+  const [brushShape, setBrushShape] = useState<FogBrushShape>("grid");
   const [brushSize, setBrushSize] = useState(3);
   const [measureMode, setMeasureMode] = useState(false);
   const [pointerMode, setPointerMode] = useState(false);
@@ -284,7 +286,7 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
     getSocket().emit("token:move", { campaignId, sceneId: activeSceneId!, tokenId, x, y });
   };
 
-  const applyFog = (cells: string[], mode: "reveal" | "hide") => {
+  const applyFog = (cells: string[], mode: FogMode) => {
     if (!activeSceneId) return;
     setScenes((current) =>
       current.map((scene) => {
@@ -1057,6 +1059,11 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
         }}
         brushSize={brushSize}
         onBrushSize={setBrushSize}
+        brushShape={brushShape}
+        onBrushShape={(shape) => {
+          setBrushShape(shape);
+          setBrushSize((size) => clampFogBrushSize(shape, size));
+        }}
         measureMode={measureMode}
         onMeasureMode={(next) => {
           setMeasureMode(next);
@@ -1220,6 +1227,7 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
             onFog={applyFog}
             fogBrush={activeScene.fogEnabled ? fogBrush : null}
             brushSize={brushSize}
+            brushShape={brushShape}
             measureMode={measureMode}
             wallMode={false}
             wallKind="wall"
