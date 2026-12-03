@@ -19,6 +19,7 @@ import type {
 import { DEGREE_LABELS, applyRollMode, validateFormula, type RollMode } from "../../../shared/dice";
 import { filterChatMessages, rollResponsesForRequest, type ChatFilter } from "../../../shared/chat";
 import { formatTime } from "../../api";
+import { formatRollLabel } from "./rollHelpers";
 import { Avatar, Badge, Button, Input, Tag } from "../ui";
 
 interface ChatPanelProps {
@@ -62,7 +63,7 @@ export function ChatPanel({
   const listRef = useRef<HTMLDivElement>(null);
   const filteredMessages = filterChatMessages(messages, filter);
   const effectiveFormula = applyRollMode(formula.trim(), rollMode);
-  const rollLabel = `${label.trim() || "Roll"}${rollMode === "normal" ? "" : ` (${rollMode})`}`;
+  const rollLabel = formatRollLabel(label, formula, rollMode);
 
   useEffect(() => {
     const element = listRef.current;

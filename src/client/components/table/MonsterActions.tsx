@@ -4,14 +4,12 @@ import type {
   MonsterAbility,
   MonsterSpellcastingEntry,
   SaveKey,
+  TokenCondition,
 } from "../../../shared/types";
 import { SAVE_LABELS } from "../../../shared/types";
 import { signed } from "../../../shared/dice";
 import {
   monsterAttackFormula,
-  monsterAttackPenaltyFormula,
-  monsterPerceptionFormula,
-  monsterSaveFormula,
   monsterSpellDamage,
   parseDamageFromText,
   parseSaveDc,
@@ -20,6 +18,12 @@ import {
   spellSaveLabel,
   spellcastingEntryFor,
 } from "../../../shared/monsterActions";
+import {
+  addFlatModifier,
+  adjustDcLabel,
+  formatActionCost,
+  monsterConditionPenalties,
+} from "./monsterActionText";
 import { Button, Tag } from "../ui";
 
 const SAVE_SHORT: Record<SaveKey, string> = {
@@ -31,6 +35,7 @@ const SAVE_SHORT: Record<SaveKey, string> = {
 export function MonsterActions({
   monster,
   tokenName,
+  conditions,
   secret,
   onSecretChange,
   onRoll,
@@ -38,11 +43,14 @@ export function MonsterActions({
 }: {
   monster: Monster;
   tokenName: string;
+  conditions: TokenCondition[];
   secret: boolean;
   onSecretChange: (value: boolean) => void;
   onRoll: (formula: string, label: string, dc: number | null, gmOnly: boolean) => void;
   onChat: (content: string, gmOnly: boolean) => void;
 }) {
+  const conditionPenalties = monsterConditionPenalties(conditions, monster.level);
+  const conditionNames = conditionPenalties.labels;
   const spellcasting = monster.spellcasting ?? [];
   const spells = monster.abilities.filter((ability) => ability.type === "spell");
   const spellGroups: { entry: MonsterSpellcastingEntry | null; spells: MonsterAbility[] }[] =
@@ -69,16 +77,22 @@ export function MonsterActions({
     .filter((entry) => entry.save || entry.damage.length);
 
   const roll = (formula: string, label: string) => onRoll(formula, label, null, secret);
+  const strikeAttackFormula = (bonus: number, mapPenalty = 0) =>
+    monsterAttackFormula(bonus + conditionPenalties.attack, mapPenalty);
   const postAbilityUse = (ability: MonsterAbility, save: ReturnType<typeof parseSaveDc>) => {
     const detail = save
-      ? ` — DC ${save.dc} ${save.basic ? "basic " : ""}${save.save ? SAVE_LABELS[save.save] : ""}`
+      ? ` — DC ${save.dc + conditionPenalties.dc} ${save.basic ? "basic " : ""}${save.save ? SAVE_LABELS[save.save] : ""}`
       : "";
     onChat(`${tokenName} uses ${ability.name}${detail}.`, secret);
   };
   const castSpell = (spell: MonsterAbility, entry: MonsterSpellcastingEntry | null) => {
     const rank = typeof spell.rank === "number" ? ` (rank ${spell.rank})` : "";
     const save = spellSaveLabel(entry, spell);
-    onChat(`${tokenName} casts ${spell.name}${rank}${save ? ` — ${save}` : ""}.`, secret);
+    const adjustedSave = save ? adjustDcLabel(save, conditionPenalties.dc) : null;
+    onChat(
+      `${tokenName} casts ${spell.name}${rank}${adjustedSave ? ` — ${adjustedSave}` : ""}.`,
+      secret
+    );
   };
 
   return (
@@ -96,6 +110,14 @@ export function MonsterActions({
           <Lock size={11} /> GM only
         </label>
       </div>
+      {conditionNames.length ? (
+        <p
+          className="monster-condition-note tiny muted"
+          title={conditionPenalties.notes.join(" ") || "Token conditions"}
+        >
+          Condition modifiers applied: {conditionNames.join(", ")}
+        </p>
+      ) : null}
 
       {monster.attacks.length ? (
         <div className="monster-action-group">
@@ -106,6 +128,7 @@ export function MonsterActions({
             const label = `${tokenName}: ${attack.name}`;
             const parts = parseMonsterDamage(attack.damage);
             const agile = attack.traits.includes("agile");
+            const damagePenalty = attack.type === "ranged" ? 0 : conditionPenalties.damage;
             return (
               <div
                 className="monster-action-row"
@@ -126,9 +149,9 @@ export function MonsterActions({
                     variant="secondary"
                     icon={<Dices size={12} />}
                     title={`Roll ${attack.name} attack`}
-                    onClick={() => roll(monsterAttackFormula(attack.bonus), `${label} attack`)}
+                    onClick={() => roll(strikeAttackFormula(attack.bonus), `${label} attack`)}
                   >
-                    {signed(attack.bonus)}
+                    {signed(attack.bonus + conditionPenalties.attack)}
                   </Button>
                   <Button
                     size="sm"
@@ -136,7 +159,7 @@ export function MonsterActions({
                     title="Second attack with the multiple attack penalty"
                     onClick={() =>
                       roll(
-                        monsterAttackPenaltyFormula(attack, agile ? 4 : 5),
+                        strikeAttackFormula(attack.bonus, agile ? 4 : 5),
                         `${label} attack (2nd)`
                       )
                     }
@@ -149,7 +172,7 @@ export function MonsterActions({
                     title="Third attack with the multiple attack penalty"
                     onClick={() =>
                       roll(
-                        monsterAttackPenaltyFormula(attack, agile ? 8 : 10),
+                        strikeAttackFormula(attack.bonus, agile ? 8 : 10),
                         `${label} attack (3rd)`
                       )
                     }
@@ -157,17 +180,20 @@ export function MonsterActions({
                     3rd
                   </Button>
                   {parts.length ? (
-                    parts.map((part) => (
-                      <Button
-                        key={`${part.formula}-${part.type}`}
-                        size="sm"
-                        variant="ghost"
-                        title={`Roll ${part.type} damage`}
-                        onClick={() => roll(part.formula, `${label} damage (${part.type})`)}
-                      >
-                        {part.formula} {part.type}
-                      </Button>
-                    ))
+                    parts.map((part) => {
+                      const formula = addFlatModifier(part.formula, damagePenalty);
+                      return (
+                        <Button
+                          key={`${part.formula}-${part.type}`}
+                          size="sm"
+                          variant="ghost"
+                          title={`Roll ${part.type} damage`}
+                          onClick={() => roll(formula, `${label} damage (${part.type})`)}
+                        >
+                          {formula} {part.type}
+                        </Button>
+                      );
+                    })
                   ) : attack.damage ? (
                     <span className="tiny muted">{attack.damage}</span>
                   ) : null}
@@ -185,9 +211,14 @@ export function MonsterActions({
             size="sm"
             variant="ghost"
             title="Roll Perception"
-            onClick={() => roll(monsterPerceptionFormula(monster), `${tokenName}: Perception`)}
+            onClick={() =>
+              roll(
+                `1d20${signed(monster.perception + conditionPenalties.perception)}`,
+                `${tokenName}: Perception`
+              )
+            }
           >
-            Perception {signed(monster.perception)}
+            Perception {signed(monster.perception + conditionPenalties.perception)}
           </Button>
           {(["fortitude", "reflex", "will"] as SaveKey[]).map((save) => (
             <Button
@@ -196,10 +227,13 @@ export function MonsterActions({
               variant="ghost"
               title={`Roll ${SAVE_LABELS[save]} save`}
               onClick={() =>
-                roll(monsterSaveFormula(monster, save), `${tokenName}: ${SAVE_LABELS[save]} save`)
+                roll(
+                  `1d20${signed(monster[save] + conditionPenalties.saves[save])}`,
+                  `${tokenName}: ${SAVE_LABELS[save]} save`
+                )
               }
             >
-              {SAVE_SHORT[save]} {signed(monster[save])}
+              {SAVE_SHORT[save]} {signed(monster[save] + conditionPenalties.saves[save])}
             </Button>
           ))}
         </div>
@@ -220,7 +254,10 @@ export function MonsterActions({
                 <strong>{entry?.name ?? "Rituals & unlinked spells"}</strong>
                 <span className="tiny muted">
                   {entry
-                    ? [entry.tradition, entry.dc ? `DC ${entry.dc}` : "DC not set"]
+                    ? [
+                        entry.tradition,
+                        entry.dc ? `DC ${entry.dc + conditionPenalties.dc}` : "DC not set",
+                      ]
                         .filter(Boolean)
                         .join(" · ")
                     : "No spellcasting entry"}
@@ -238,12 +275,15 @@ export function MonsterActions({
                       icon={<Dices size={12} />}
                       onClick={() =>
                         roll(
-                          spellAttackFormula(entry, groupSpells[0])!,
+                          addFlatModifier(
+                            spellAttackFormula(entry, groupSpells[0])!,
+                            conditionPenalties.spellAttack
+                          ),
                           `${tokenName}: Spell attack`
                         )
                       }
                     >
-                      Spell attack {signed(entry.attack)}
+                      Spell attack {signed(entry.attack + conditionPenalties.spellAttack)}
                     </Button>
                   </div>
                 ) : null}
@@ -251,6 +291,7 @@ export function MonsterActions({
                   const entryForSpell = spellcastingEntryFor(monster, spell);
                   const damage = monsterSpellDamage(spell);
                   const save = spellSaveLabel(entryForSpell, spell);
+                  const adjustedSave = save ? adjustDcLabel(save, conditionPenalties.dc) : null;
                   return (
                     <div
                       className="monster-spell-row"
@@ -264,9 +305,7 @@ export function MonsterActions({
                               ? "Cantrip"
                               : `Rank ${spell.rank}`
                             : "Spell"}
-                          {spell.actions
-                            ? ` · ${spell.actions} action${spell.actions === 1 ? "" : "s"}`
-                            : ""}
+                          {spell.actions ? ` · ${formatActionCost(spell.actions)}` : ""}
                           {spell.traits.includes("attack") ? " · attack" : ""}
                         </span>
                       </div>
@@ -278,7 +317,10 @@ export function MonsterActions({
                             icon={<Dices size={12} />}
                             onClick={() =>
                               roll(
-                                spellAttackFormula(entryForSpell, spell)!,
+                                addFlatModifier(
+                                  spellAttackFormula(entryForSpell, spell)!,
+                                  conditionPenalties.spellAttack
+                                ),
                                 `${tokenName}: ${spell.name} spell attack`
                               )
                             }
@@ -301,7 +343,7 @@ export function MonsterActions({
                             {part.formula} {part.type}
                           </Button>
                         ))}
-                        {save ? <Tag tone="neutral">{save}</Tag> : null}
+                        {adjustedSave ? <Tag tone="neutral">{adjustedSave}</Tag> : null}
                         <Button
                           size="sm"
                           variant="ghost"
@@ -333,15 +375,13 @@ export function MonsterActions({
               <div className="monster-action-title">
                 <strong>{ability.name}</strong>
                 <span className="tiny muted">
-                  {ability.actions
-                    ? `${ability.actions} action${ability.actions === 1 ? "" : "s"}`
-                    : (ability.actionType ?? "Ability")}
+                  {formatActionCost(ability.actions, ability.actionType)}
                 </span>
               </div>
               <div className="monster-roll-row">
                 {save ? (
                   <Tag tone="neutral">
-                    DC {save.dc}
+                    DC {save.dc + conditionPenalties.dc}
                     {save.basic ? " basic" : ""}
                     {save.save ? ` ${SAVE_LABELS[save.save]}` : ""}
                   </Tag>

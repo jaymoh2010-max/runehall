@@ -1,0 +1,241 @@
+import { describe, expect, it } from "vitest";
+import {
+  tokenFootprintCells,
+  tokenVisibleInFog,
+} from "../src/client/components/table/tokenFogVisibility";
+import {
+  addFlatModifier,
+  adjustDcLabel,
+  conditionLabels,
+  formatActionCost,
+  monsterConditionPenalties,
+} from "../src/client/components/table/monsterActionText";
+import {
+  MAX_QUEUED_ROLL_REVEALS,
+  dieKeptFlags,
+  enqueueRollReveal,
+  formatRollLabel,
+} from "../src/client/components/table/rollHelpers";
+import { defaultSecretRolls } from "../src/client/components/table/tokenPanelDefaults";
+import type { DiceTerm, Scene, Token } from "../src/shared/types";
+
+const scene = (overrides: Partial<Scene> = {}): Scene =>
+  ({
+    id: "scene-1",
+    campaignId: "campaign-1",
+    name: "Crypt",
+    imageUrl: null,
+    thumbnailUrl: null,
+    width: 700,
+    height: 700,
+    gridSize: 70,
+    gridOffsetX: 0,
+    gridOffsetY: 0,
+    fogEnabled: true,
+    revealed: [],
+    templates: [],
+    walls: [],
+    losEnabled: false,
+    wallCollision: false,
+    ambientLight: "bright",
+    visionScope: "shared",
+    props: [],
+    drawings: [],
+    propCollision: false,
+    visible: true,
+    sortOrder: 0,
+    createdAt: 0,
+    updatedAt: 0,
+    ...overrides,
+  }) as Scene;
+
+const token = (overrides: Partial<Token> = {}): Token =>
+  ({
+    id: "token-1",
+    sceneId: "scene-1",
+    name: "Goblin",
+    imageUrl: null,
+    characterId: null,
+    ownerId: null,
+    x: 35,
+    y: 35,
+    size: 1,
+    visionRadius: 60,
+    lightRadius: 0,
+    lightColor: "#ffffff",
+    visionMode: "normal",
+    color: "#b06767",
+    hpCurrent: 10,
+    hpMax: 10,
+    ac: 15,
+    conditions: [],
+    turnEffects: {
+      fastHealing: 0,
+      fastHealingActive: true,
+      fastHealingNote: "",
+      regeneration: 0,
+      regenerationActive: true,
+      regenerationNote: "",
+      regenerationDeactivatedBy: [],
+      persistentDamage: [],
+    },
+    hidden: false,
+    locked: false,
+    sortOrder: 0,
+    ...overrides,
+  }) as Token;
+
+describe("fog token interaction", () => {
+  it("allows every token when fog is disabled", () => {
+    expect(tokenVisibleInFog(scene({ fogEnabled: false }), token())).toBe(true);
+  });
+
+  it("hides a token whose footprint is unrevealed", () => {
+    expect(tokenVisibleInFog(scene(), token())).toBe(false);
+    expect(tokenVisibleInFog(scene({ revealed: ["0,0"] }), token())).toBe(true);
+  });
+
+  it("checks every cell of a large token footprint", () => {
+    const large = token({ x: 105, y: 105, size: 2 });
+    expect(tokenFootprintCells(scene(), large)).toEqual([
+      "0,0",
+      "0,1",
+      "0,2",
+      "1,0",
+      "1,1",
+      "1,2",
+      "2,0",
+      "2,1",
+      "2,2",
+    ]);
+    expect(tokenVisibleInFog(scene({ revealed: ["1,1"] }), large)).toBe(true);
+    expect(tokenVisibleInFog(scene({ revealed: ["2,2"] }), large)).toBe(true);
+    expect(tokenVisibleInFog(scene({ revealed: ["5,5"] }), large)).toBe(false);
+  });
+
+  it("accounts for grid offsets", () => {
+    const snapped = token({ x: 65, y: 65 });
+    const offset = scene({ gridOffsetX: 30, gridOffsetY: 30 });
+    expect(tokenFootprintCells(offset, snapped)).toEqual(["0,0"]);
+    expect(tokenVisibleInFog(offset, snapped)).toBe(false);
+    expect(tokenVisibleInFog(scene({ gridOffsetX: 30, revealed: ["0,0"] }), snapped)).toBe(true);
+  });
+});
+
+describe("monster action cost text", () => {
+  it("formats numeric and ranged action counts", () => {
+    expect(formatActionCost(1)).toBe("1 action");
+    expect(formatActionCost(2)).toBe("2 actions");
+    expect(formatActionCost("3")).toBe("3 actions");
+    expect(formatActionCost("1 to 3")).toBe("1 to 3 actions");
+    expect(formatActionCost("1 or 2")).toBe("1 or 2 actions");
+  });
+
+  it("keeps durations readable and handles action types", () => {
+    expect(formatActionCost("1 minute")).toBe("1 minute");
+    expect(formatActionCost("10 minutes")).toBe("10 minutes");
+    expect(formatActionCost("reaction")).toBe("Reaction");
+    expect(formatActionCost("passive")).toBe("Passive");
+    expect(formatActionCost(null, "reaction")).toBe("Reaction");
+    expect(formatActionCost(null, "free")).toBe("Free action");
+    expect(formatActionCost(null, "passive")).toBe("Passive");
+    expect(formatActionCost(null, null)).toBe("Ability");
+  });
+});
+
+describe("monster condition modifiers", () => {
+  it("applies frightened/sickened to attacks, saves, Perception, and DCs", () => {
+    const penalties = monsterConditionPenalties(
+      [
+        { name: "Frightened", value: 2 },
+        { name: "Sickened", value: 1 },
+      ],
+      5
+    );
+    expect(penalties.attack).toBe(-2);
+    expect(penalties.perception).toBe(-2);
+    expect(penalties.saves).toEqual({ fortitude: -2, reflex: -2, will: -2 });
+    expect(penalties.spellAttack).toBe(-2);
+    expect(penalties.dc).toBe(-2);
+    expect(penalties.labels).toEqual(["Frightened 2", "Sickened 1"]);
+  });
+
+  it("applies clumsy, drained, stupefied, prone, and enfeebled", () => {
+    const penalties = monsterConditionPenalties(
+      [
+        { name: "Clumsy", value: 2 },
+        { name: "Drained", value: 1 },
+        { name: "Stupefied", value: 3 },
+        { name: "Prone" },
+        { name: "Enfeebled", value: 2 },
+      ],
+      5
+    );
+    expect(penalties.saves).toEqual({ fortitude: -1, reflex: -2, will: -3 });
+    expect(penalties.attack).toBe(-2);
+    expect(penalties.perception).toBe(-3);
+    expect(penalties.spellAttack).toBe(-5);
+    expect(penalties.dc).toBe(-3);
+    expect(penalties.damage).toBe(-2);
+  });
+
+  it("handles imported conditions with values in the name", () => {
+    expect(conditionLabels([{ name: "Frightened 2" }, { name: "Sickened", value: 1 }])).toEqual([
+      "Frightened 2",
+      "Sickened 1",
+    ]);
+  });
+
+  it("threads flat modifiers into formulas and DC labels", () => {
+    expect(addFlatModifier("1d20+9", -2)).toBe("1d20+9-2");
+    expect(addFlatModifier("1d6+3", 0)).toBe("1d6+3");
+    expect(adjustDcLabel("DC 21 basic Fortitude", -2)).toBe("DC 19 basic Fortitude");
+    expect(adjustDcLabel("No save", -2)).toBe("No save");
+  });
+});
+
+describe("roll presentation helpers", () => {
+  it("only appends advantage/disadvantage when it changed the formula", () => {
+    expect(formatRollLabel("Check", "1d20+5", "advantage")).toBe("Check (advantage)");
+    expect(formatRollLabel("Check", "2d20kh1+5", "advantage")).toBe("Check");
+    expect(formatRollLabel("Damage", "2d6", "disadvantage")).toBe("Damage");
+    expect(formatRollLabel("Check", "1d20+5", "normal")).toBe("Check");
+  });
+
+  it("marks dropped dice, including duplicate values", () => {
+    const term: DiceTerm = {
+      type: "dice",
+      count: 2,
+      sides: 20,
+      results: [12, 12],
+      kept: [12],
+      subtotal: 12,
+    };
+    expect(dieKeptFlags(term)).toEqual([true, false]);
+    expect(dieKeptFlags({ ...term, results: [12, 7], kept: [7], subtotal: 7 })).toEqual([
+      false,
+      true,
+    ]);
+  });
+
+  it("caps the reveal queue and ignores duplicates", () => {
+    const first = { id: "a" };
+    const second = { id: "b" };
+    const third = { id: "c" };
+    const fourth = { id: "d" };
+    const queue = enqueueRollReveal(enqueueRollReveal([], first), first);
+    expect(queue).toEqual([first]);
+    const full = enqueueRollReveal(enqueueRollReveal(enqueueRollReveal([], first), second), third);
+    expect(full).toHaveLength(MAX_QUEUED_ROLL_REVEALS);
+    expect(enqueueRollReveal(full, fourth)).toEqual(full);
+  });
+});
+
+describe("token panel defaults", () => {
+  it("defaults hidden tokens and GM-only scenes to secret rolls", () => {
+    expect(defaultSecretRolls(false, false)).toBe(false);
+    expect(defaultSecretRolls(true, false)).toBe(true);
+    expect(defaultSecretRolls(false, true)).toBe(true);
+    expect(defaultSecretRolls(true, true)).toBe(true);
+  });
+});

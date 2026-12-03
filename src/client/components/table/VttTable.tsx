@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Map, Plus, Volume2, X } from "lucide-react";
 import type {
   CampaignTable,
@@ -16,6 +16,7 @@ import { DEGREE_LABELS, rollFormula, signed } from "../../../shared/dice";
 import { suggestedTokenPosition } from "../../../shared/tokens";
 import { pointerLabel } from "../../../shared/pointer";
 import { DRAWING_COLORS, DRAWING_WIDTHS } from "../../../shared/drawings";
+import { tokenTurnEffectsFromMonster } from "../../../shared/tokenTurnEffects";
 import {
   basicSaveDamageMultiplier,
   TEMPLATE_COLOR,
@@ -49,6 +50,8 @@ import { DiceRollOverlay } from "../DiceRollOverlay";
 import { useCampaignTable, type LiveRollReveal } from "./useCampaignTable";
 import { sceneFogCells } from "../../../shared/fog";
 import { clampFogBrushSize, type FogBrushShape, type FogMode, type FogTool } from "./fogBrush";
+import { tokenVisibleInFog } from "./tokenFogVisibility";
+import { enqueueRollReveal } from "./rollHelpers";
 
 interface VttTableProps {
   initial: CampaignTable;
@@ -69,11 +72,7 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
   const toast = useToasts((state) => state.push);
   const [rollReveals, setRollReveals] = useState<RollReveal[]>([]);
   const queueRollReveal = useCallback(({ messageId, result, roller }: LiveRollReveal) => {
-    setRollReveals((current) =>
-      current.some((entry) => entry.id === messageId)
-        ? current
-        : [...current, { id: messageId, result, roller }]
-    );
+    setRollReveals((current) => enqueueRollReveal(current, { id: messageId, result, roller }));
   }, []);
   const dismissRollReveal = useCallback(() => {
     setRollReveals((current) => current.slice(1));
@@ -133,6 +132,8 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
   const [resolveDamageTotal, setResolveDamageTotal] = useState<number | null>(null);
   const [resolveSaves, setResolveSaves] = useState<Record<string, RollResult>>({});
   const [resolveApplied, setResolveApplied] = useState<Record<string, number>>({});
+  const [resolveApplying, setResolveApplying] = useState<Record<string, boolean>>({});
+  const resolveApplyingRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     if (window.innerWidth < 1160) setRightOpen(false);
@@ -173,8 +174,20 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
     ? (characters.find((character) => character.id === activeToken.characterId) ?? null)
     : null;
   const sceneTokens = useMemo(
-    () => tokens.filter((token) => token.sceneId === activeSceneId && (isGm || !token.hidden)),
-    [tokens, activeSceneId, isGm]
+    () =>
+      tokens.filter((token) => {
+        if (token.sceneId !== activeSceneId) return false;
+        if (isGm) return true;
+        if (token.hidden) return false;
+        // Dynamic line-of-sight visibility is computed inside SceneCanvas from
+        // token vision. Manual fog can be resolved here so hidden tokens never
+        // reach the token panel or tab order.
+        if (activeScene?.fogEnabled && !activeScene.losEnabled) {
+          return tokenVisibleInFog(activeScene, token);
+        }
+        return true;
+      }),
+    [tokens, activeSceneId, isGm, activeScene]
   );
   const combatPromptGroups = useMemo<CombatPromptGroup[]>(() => {
     const groups = new globalThis.Map<string, CombatPromptGroup>();
@@ -399,6 +412,7 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
         groupId,
         groupName: groupId ? monster.name : null,
         conditions: [],
+        turnEffects: tokenTurnEffectsFromMonster(monster),
         hidden: false,
         locked: false,
       };
@@ -419,7 +433,7 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
     damageType: string,
     nonlethal: boolean,
     critical: boolean,
-    onApplied?: () => void
+    onApplied?: (applied: number | null) => void
   ) => {
     getSocket().emit(
       "token:damage",
@@ -427,12 +441,13 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
       (result) => {
         if (!result) {
           toast("That damage could not be applied.", "error");
+          onApplied?.(null);
           return;
         }
         if (result.notes.length) {
           toast(result.notes.join(" "), result.applied > 0 ? "info" : "error");
         }
-        if (result.applied > 0) onApplied?.();
+        onApplied?.(result.applied);
       }
     );
   };
@@ -575,6 +590,8 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
     setResolveDamageTotal(null);
     setResolveSaves({});
     setResolveApplied({});
+    setResolveApplying({});
+    resolveApplyingRef.current.clear();
   };
 
   const openResolveArea = (template: AoeTemplate) => {
@@ -582,6 +599,8 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
     setResolveDamageTotal(null);
     setResolveSaves({});
     setResolveApplied({});
+    setResolveApplying({});
+    resolveApplyingRef.current.clear();
   };
 
   const rollResolveDamage = () => {
@@ -605,11 +624,22 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
       toast("Roll area damage before applying it.", "info");
       return;
     }
+    if (resolveApplied[token.id] !== undefined || resolveApplyingRef.current.has(token.id)) return;
     const amount = Math.max(0, Math.floor(resolveDamageTotal * multiplier));
     if (!amount) return;
-    damageToken(token.id, amount, resolveArea.damageType ?? "", false, false, () =>
-      setResolveApplied((current) => ({ ...current, [token.id]: amount }))
-    );
+    resolveApplyingRef.current.add(token.id);
+    setResolveApplying((current) => ({ ...current, [token.id]: true }));
+    damageToken(token.id, amount, resolveArea.damageType ?? "", false, false, (applied) => {
+      resolveApplyingRef.current.delete(token.id);
+      setResolveApplying((current) => {
+        const next = { ...current };
+        delete next[token.id];
+        return next;
+      });
+      if (applied !== null) {
+        setResolveApplied((current) => ({ ...current, [token.id]: applied }));
+      }
+    });
   };
 
   const rollResolveSave = (
@@ -625,11 +655,12 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
       toast(`No ${SAVE_LABELS[save]} modifier is available for ${token.name}.`, "info");
       return;
     }
+    const gmOnly = activeScene?.visible === false || Boolean(resolveArea?.hidden);
     roll(
       `1d20${signed(modifier)}`,
       `${token.name}: ${SAVE_LABELS[save]} save`,
       resolveArea?.saveDc ?? null,
-      false,
+      gmOnly,
       null,
       upgradeSuccess,
       (result) => setResolveSaves((current) => ({ ...current, [token.id]: result }))
@@ -1029,15 +1060,14 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
         <SceneManagerModal
           open={sceneManagerOpen}
           onClose={() => setSceneManagerOpen(false)}
+          canManage={isGm}
           campaignId={campaignId}
           scenes={scenes}
           activeSceneId={activeSceneId}
-          previewSceneId={null}
           onActivate={activateScene}
           onDelete={deleteScene}
           onDuplicate={duplicateScene}
           onReorder={reorderScenes}
-          onPreview={() => undefined}
           onCreated={(scene) =>
             setScenes((current) =>
               current.some((item) => item.id === scene.id) ? current : [...current, scene]
@@ -1417,6 +1447,7 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
               campaignId={campaignId}
               characters={characters}
               isGm={isGm}
+              sceneGmOnly={activeScene.visible === false}
               canManage={isGm || selectedToken.ownerId === user.id}
               onClose={() => setSelectedTokenId(null)}
               onUpdate={(patch) => updateToken(selectedToken.id, patch)}
@@ -1460,15 +1491,14 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
       <SceneManagerModal
         open={sceneManagerOpen}
         onClose={() => setSceneManagerOpen(false)}
+        canManage={isGm}
         campaignId={campaignId}
         scenes={scenes}
         activeSceneId={activeSceneId}
-        previewSceneId={null}
         onActivate={activateScene}
         onDelete={deleteScene}
         onDuplicate={duplicateScene}
         onReorder={reorderScenes}
-        onPreview={() => undefined}
         onCreated={(scene) => {
           setScenes((current) =>
             current.some((item) => item.id === scene.id) ? current : [...current, scene]
@@ -1480,13 +1510,15 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
           setEditingScene(scene);
         }}
       />
-      <SceneEditModal
-        open={Boolean(editingScene)}
-        onClose={() => setEditingScene(null)}
-        scene={editingScene}
-        onSave={updateScene}
-        onDelete={deleteScene}
-      />
+      {isGm ? (
+        <SceneEditModal
+          open={Boolean(editingScene)}
+          onClose={() => setEditingScene(null)}
+          scene={editingScene}
+          onSave={updateScene}
+          onDelete={deleteScene}
+        />
+      ) : null}
       <AddTokenModal
         open={addTokenOpen}
         onClose={() => setAddTokenOpen(false)}
@@ -1585,6 +1617,8 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
                       ? Math.max(0, Math.floor(resolveDamageTotal * autoMultiplier))
                       : null;
                   const appliedAmount = resolveApplied[token.id];
+                  const applying = Boolean(resolveApplying[token.id]);
+                  const alreadyApplied = appliedAmount !== undefined;
                   return (
                     <div className="aoe-resolve-target" key={token.id}>
                       <div className="aoe-resolve-target-info">
@@ -1633,10 +1667,16 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
                             <Button
                               size="sm"
                               variant="secondary"
-                              disabled={resolveDamageTotal === null}
+                              disabled={resolveDamageTotal === null || alreadyApplied || applying}
                               onClick={() => applyResolveDamage(token, autoMultiplier)}
                             >
-                              {autoAmount !== null ? `Apply ${autoAmount}` : "Apply"}
+                              {alreadyApplied
+                                ? "Applied"
+                                : applying
+                                  ? "Applying…"
+                                  : autoAmount !== null
+                                    ? `Apply ${autoAmount}`
+                                    : "Apply"}
                             </Button>
                           )
                         ) : (
@@ -1644,7 +1684,7 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
                             <Button
                               size="sm"
                               variant="ghost"
-                              disabled={resolveDamageTotal === null}
+                              disabled={resolveDamageTotal === null || alreadyApplied || applying}
                               onClick={() => applyResolveDamage(token, 1)}
                             >
                               Full
@@ -1652,15 +1692,19 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
                             <Button
                               size="sm"
                               variant="ghost"
-                              disabled={resolveDamageTotal === null}
+                              disabled={resolveDamageTotal === null || alreadyApplied || applying}
                               onClick={() => applyResolveDamage(token, 0.5)}
                             >
                               Half
                             </Button>
                           </>
                         )}
-                        {appliedAmount ? (
-                          <span className="aoe-resolve-applied">Applied {appliedAmount}</span>
+                        {alreadyApplied ? (
+                          <span className="aoe-resolve-applied">
+                            {(appliedAmount ?? 0) > 0
+                              ? `Applied ${appliedAmount}`
+                              : "No damage applied"}
+                          </span>
                         ) : null}
                       </div>
                     </div>

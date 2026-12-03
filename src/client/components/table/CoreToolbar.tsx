@@ -98,19 +98,29 @@ export function CoreToolbar({
   return (
     <div className="vtt-toolbar core-toolbar">
       <div className="vtt-toolbar-left">
-        <IconButton label="Previous scene" onClick={onPreviousScene} disabled={!onPreviousScene}>
-          <ChevronLeft size={14} />
-        </IconButton>
-        <IconButton label="Next scene" onClick={onNextScene} disabled={!onNextScene}>
-          <ChevronRight size={14} />
-        </IconButton>
+        {isGm ? (
+          <>
+            <IconButton
+              label="Previous scene"
+              onClick={onPreviousScene}
+              disabled={!onPreviousScene}
+            >
+              <ChevronLeft size={14} />
+            </IconButton>
+            <IconButton label="Next scene" onClick={onNextScene} disabled={!onNextScene}>
+              <ChevronRight size={14} />
+            </IconButton>
+          </>
+        ) : null}
         <div className="vtt-scene-label">
           <Map size={14} />
           <h2>{activeSceneName}</h2>
         </div>
-        <Button size="sm" variant="ghost" icon={<Grid3X3 size={14} />} onClick={onOpenScenes}>
-          Scenes
-        </Button>
+        {isGm ? (
+          <Button size="sm" variant="ghost" icon={<Grid3X3 size={14} />} onClick={onOpenScenes}>
+            Scenes
+          </Button>
+        ) : null}
         {isGm ? (
           <>
             <div className="toolbar-sep" />
