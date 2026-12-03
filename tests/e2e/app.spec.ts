@@ -1471,6 +1471,9 @@ test("GM prompts only selected players for initiative", async ({ page }) => {
 
   const heroToken = page.getByRole("button", { name: /E2E Hero, character token/ });
   const playerToken = page.getByRole("button", { name: /Pathbuilder E2E Hero, character token/ });
+  const airToken = page.locator('.scene-token[aria-label*="Air Scamp"]');
+  let addedPlayer = false;
+  let addedAir = false;
   const placeCharacterToken = async (name: string) => {
     await page.getByRole("button", { name: "Add token", exact: true }).click();
     const addToken = page.getByRole("dialog", { name: "Add a token" });
@@ -1487,8 +1490,21 @@ test("GM prompts only selected players for initiative", async ({ page }) => {
     await expect(heroToken).toBeVisible({ timeout: 15_000 });
   }
   if (!(await playerToken.count())) {
+    addedPlayer = true;
     await placeCharacterToken("Pathbuilder E2E Hero");
     await expect(playerToken).toBeVisible({ timeout: 15_000 });
+  }
+  if (!(await airToken.count())) {
+    addedAir = true;
+    await page.getByRole("button", { name: "Bestiary", exact: true }).click();
+    await page.getByPlaceholder(/Search creatures/).fill("Air Scamp");
+    const airRow = page.locator(".vtt-bestiary-row").filter({ hasText: "Air Scamp" });
+    await expect(airRow).toBeVisible({ timeout: 15_000 });
+    await airRow.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(airToken).toBeVisible({ timeout: 15_000 });
+    if (await page.getByPlaceholder(/Search creatures/).isVisible()) {
+      await page.getByRole("button", { name: "Bestiary", exact: true }).click();
+    }
   }
 
   page.once("dialog", (dialog) => dialog.accept());
@@ -1512,8 +1528,49 @@ test("GM prompts only selected players for initiative", async ({ page }) => {
     page.locator(".initiative-chip").filter({ hasText: "Pathbuilder E2E Hero" })
   ).toBeVisible();
 
+  const campaignId = campaignPath.split("/").pop();
+  const characterList = (await (
+    await page.request.get(`/api/characters?campaignId=${campaignId}`)
+  ).json()) as {
+    characters: { name: string; summary: { initiative: number; perception: number } | null }[];
+  };
+  const playerCharacter = characterList.characters.find(
+    (character) => character.name === "Pathbuilder E2E Hero"
+  );
+  expect(typeof playerCharacter?.summary?.initiative).toBe("number");
+  const playerBonus = playerCharacter?.summary?.initiative ?? 0;
+
+  const monsterList = (await (
+    await page.request.get(`/api/compendium/monsters?q=Air%20Scamp&limit=10`)
+  ).json()) as { items: { name: string; perception: number }[] };
+  const airScamp = monsterList.items.find((monster) => monster.name === "Air Scamp");
+  expect(airScamp).toBeTruthy();
+  const airBonus = airScamp?.perception ?? 0;
+
+  const readInitiative = async () =>
+    (await (await page.request.get(`/api/campaigns/${campaignId}/table`)).json()) as {
+      initiative: { name: string; initiative: number; perception?: number; pending?: boolean }[];
+    };
+
+  const setup = await readInitiative();
+  const pendingPlayer = setup.initiative.find((entry) => entry.name === "Pathbuilder E2E Hero");
+  const autoAir = setup.initiative.find((entry) => entry.name === "Air Scamp");
+  expect(pendingPlayer?.pending).toBe(true);
+  expect(pendingPlayer?.perception).toBe(playerBonus);
+  expect(autoAir?.pending ?? false).toBe(false);
+  expect(autoAir?.perception).toBe(airBonus);
+  expect(autoAir?.initiative ?? 0).toBeGreaterThanOrEqual(1 + airBonus);
+  expect(autoAir?.initiative ?? 0).toBeLessThanOrEqual(20 + airBonus);
+
   await page.getByRole("button", { name: "Begin combat", exact: true }).click();
   await expect(page.locator(".initiative-round strong")).toHaveText("1");
+
+  const rolled = await readInitiative();
+  const rolledPlayer = rolled.initiative.find((entry) => entry.name === "Pathbuilder E2E Hero");
+  expect(rolledPlayer?.pending ?? false).toBe(false);
+  expect(rolledPlayer?.perception).toBe(playerBonus);
+  expect(rolledPlayer?.initiative ?? 0).toBeGreaterThanOrEqual(1 + playerBonus);
+  expect(rolledPlayer?.initiative ?? 0).toBeLessThanOrEqual(20 + playerBonus);
 
   page.once("dialog", (dialog) => dialog.accept());
   await page
@@ -1523,12 +1580,16 @@ test("GM prompts only selected players for initiative", async ({ page }) => {
   await page.getByRole("menuitem", { name: "End combat" }).click();
   await expect(page.locator(".initiative-chip")).toHaveCount(0);
 
-  await playerToken.click();
-  const quickPanel = page.locator(".core-token-panel");
-  await expect(quickPanel).toBeVisible();
-  await expect(quickPanel).toContainText("Pathbuilder E2E Hero");
-  await quickPanel.getByRole("button", { name: "Delete token" }).click();
-  await expect(playerToken).toHaveCount(0, { timeout: 15_000 });
+  const deleteToken = async (token: typeof airToken, name: string) => {
+    await token.first().click();
+    const quickPanel = page.locator(".core-token-panel");
+    await expect(quickPanel).toBeVisible();
+    await expect(quickPanel).toContainText(name);
+    await quickPanel.getByRole("button", { name: "Delete token" }).click();
+    await expect(token).toHaveCount(0, { timeout: 15_000 });
+  };
+  if (addedAir) await deleteToken(airToken, "Air Scamp");
+  if (addedPlayer) await deleteToken(playerToken, "Pathbuilder E2E Hero");
 });
 
 test("drawing tools add and erase shared map annotations", async ({ page }) => {

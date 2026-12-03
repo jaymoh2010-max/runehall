@@ -24,6 +24,7 @@ import {
 } from "../shared/tokens";
 import { applyHpEditToDraft, applyHpEditToState } from "../shared/damage";
 import { applyDamageDefenses } from "../shared/damageDefenses";
+import { conditionModifiers } from "../shared/conditions";
 import { pointerLabel } from "../shared/pointer";
 import {
   filterInitiativeForPlayers,
@@ -368,15 +369,27 @@ export function broadcastCampaignInitiative(io: TypedServer, campaignId: string)
 }
 
 function initiativeBonusForToken(row: TokenRow): number {
-  if (!row.character_id) return 0;
-  const character = getCharacter(row.character_id);
-  if (!character) return 0;
-  try {
-    const draft = normalizeCharacterDraft(JSON.parse(character.data), character.name);
-    return computeCharacter(draft, contextForCharacter(character, draft)).initiative;
-  } catch {
-    return 0;
+  if (row.character_id) {
+    const character = getCharacter(row.character_id);
+    if (character) {
+      try {
+        const draft = normalizeCharacterDraft(JSON.parse(character.data), character.name);
+        return computeCharacter(draft, contextForCharacter(character, draft)).initiative;
+      } catch {}
+    }
   }
+  const conditions = normalizeTokenConditions(parseJson(row.conditions, []));
+  const conditionPerception = conditionModifiers(conditions, { level: 1 }).perception;
+  const monster = row.monster_id
+    ? (monsters.find((entry) => entry.id === row.monster_id) ?? null)
+    : null;
+  return (row.initiative_bonus ?? monster?.perception ?? 0) + conditionPerception;
+}
+
+/** Recompute a pending roll's bonus from the token as it is right now. */
+function initiativeBonusForEntry(entry: InitiativeEntry): number {
+  const row = entry.tokenId ? tokenRow(entry.tokenId) : null;
+  return row ? initiativeBonusForToken(row) : (entry.perception ?? 0);
 }
 
 function speedForToken(row: TokenRow): number | null {
@@ -390,7 +403,7 @@ function speedForToken(row: TokenRow): number | null {
 
 function initiativeEntryForToken(row: TokenRow, value?: number): InitiativeEntry {
   const rolled = value ?? rollFormula("1d20", {}).d20 ?? 10;
-  const bonus = row.initiative_bonus ?? initiativeBonusForToken(row);
+  const bonus = initiativeBonusForToken(row);
   const total = value ?? rolled + bonus;
   return {
     id: newId("init"),
@@ -412,7 +425,7 @@ function initiativeEntryForToken(row: TokenRow, value?: number): InitiativeEntry
 function initiativeEntryForGroup(rows: TokenRow[]): InitiativeEntry {
   const anchor = rows[0];
   const rolled = rollFormula("1d20", {}).d20 ?? 10;
-  const bonus = anchor.initiative_bonus ?? initiativeBonusForToken(anchor);
+  const bonus = initiativeBonusForToken(anchor);
   const baseName = anchor.group_name || anchor.name;
   return {
     id: newId("init"),
@@ -441,7 +454,7 @@ function groupTokens(sceneId: string, groupId: string): TokenRow[] {
 
 /** A player-owned combatant waits for its owner to roll initiative. */
 function pendingInitiativeEntryForToken(row: TokenRow): InitiativeEntry {
-  const bonus = row.initiative_bonus ?? initiativeBonusForToken(row);
+  const bonus = initiativeBonusForToken(row);
   return {
     id: newId("init"),
     tokenId: row.id,
@@ -468,7 +481,7 @@ function canPromptInitiative(row: TokenRow, campaignId: string): boolean {
 
 function pendingInitiativeEntryForGroup(rows: TokenRow[]): InitiativeEntry {
   const anchor = rows[0];
-  const bonus = anchor.initiative_bonus ?? initiativeBonusForToken(anchor);
+  const bonus = initiativeBonusForToken(anchor);
   return {
     id: newId("init"),
     tokenId: anchor.id,
@@ -712,8 +725,10 @@ function beginCombat(io: TypedServer, campaignId: string): void {
   const entries = serializeInitiative(JSON.parse(state.initiative || "[]"));
   for (const entry of entries) {
     if (!entry.pending) continue;
+    const bonus = initiativeBonusForEntry(entry);
     const rolled = rollFormula("1d20", {}).d20 ?? 10;
-    entry.initiative = rolled + (entry.perception ?? 0);
+    entry.perception = bonus;
+    entry.initiative = rolled + bonus;
     entry.pending = false;
   }
   const sorted = sortInitiative(entries);
@@ -742,8 +757,10 @@ function submitInitiativeRoll(
   if (role !== "gm" && entry.ownerId !== userId) {
     return { ok: false, error: "You can only roll initiative for your own token." };
   }
+  const bonus = initiativeBonusForEntry(entry);
   const rolled = rollFormula("1d20", {}).d20 ?? 10;
-  entry.initiative = rolled + (entry.perception ?? 0);
+  entry.perception = bonus;
+  entry.initiative = rolled + bonus;
   entry.pending = false;
   const sorted = sortInitiative(entries);
   const stillPending = sorted.some((candidate) => candidate.pending);
