@@ -21,6 +21,7 @@ import { errorMessage } from "../../stores";
 import { CompendiumDetail } from "../CompendiumDetail";
 import { PortraitPicker } from "../PortraitPicker";
 import { Avatar, Button, IconButton, Tag } from "../ui";
+import { MonsterActions } from "./MonsterActions";
 
 /**
  * Token fields commit on blur or Enter. Sending an update per keystroke makes
@@ -69,6 +70,8 @@ export function TokenQuickPanel({
   onDelete,
   onOpenCharacter,
   onAddToInitiative,
+  onRoll,
+  onChat,
 }: {
   token: Token;
   campaignId: string;
@@ -81,12 +84,15 @@ export function TokenQuickPanel({
   onDelete: () => void;
   onOpenCharacter: (characterId: string) => void;
   onAddToInitiative: () => void;
+  onRoll: (formula: string, label: string, dc: number | null, gmOnly: boolean) => void;
+  onChat: (content: string, gmOnly: boolean) => void;
 }) {
   const [condition, setCondition] = useState("");
   const [damage, setDamage] = useState("");
   const [damageType, setDamageType] = useState(DEFAULT_DAMAGE_TYPE);
   const [nonlethal, setNonlethal] = useState(false);
   const [critical, setCritical] = useState(false);
+  const [secretRolls, setSecretRolls] = useState(token.hidden);
   const [imageBusy, setImageBusy] = useState(false);
   const [imageError, setImageError] = useState("");
   const [portraitOpen, setPortraitOpen] = useState(false);
@@ -380,6 +386,17 @@ export function TokenQuickPanel({
           </form>
         ) : null}
       </div>
+
+      {monster && isGm ? (
+        <MonsterActions
+          monster={monster}
+          tokenName={token.name}
+          secret={secretRolls}
+          onSecretChange={setSecretRolls}
+          onRoll={onRoll}
+          onChat={onChat}
+        />
+      ) : null}
 
       {monster ? (
         <details className="core-token-statblock" open>

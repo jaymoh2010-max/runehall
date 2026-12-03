@@ -1181,6 +1181,8 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
               onDelete={() => deleteToken(selectedToken.id)}
               onOpenCharacter={setSheetCharacterId}
               onAddToInitiative={addSelectedToInitiative}
+              onRoll={roll}
+              onChat={sendChat}
             />
           ) : null}
         </div>

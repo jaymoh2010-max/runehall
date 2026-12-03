@@ -638,6 +638,34 @@ describe("compendium data", () => {
     });
   });
 
+  it("carries structured spellcasting for caster monsters", () => {
+    const lich = byName(monsters, "Lich");
+    expect(lich.spellcasting).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: "Arcane Prepared Spells",
+          tradition: "arcane",
+          type: "prepared",
+          attack: 26,
+          dc: 36,
+        }),
+      ])
+    );
+    expect(lich.abilities.find((ability) => ability.name === "Chain Lightning")).toMatchObject({
+      type: "spell",
+      rank: 6,
+      save: "reflex",
+      basicSave: true,
+      damage: [{ formula: "8d12", type: "electricity" }],
+    });
+    expect(byName(monsters, "Air Scamp").spellcasting?.[0]).toMatchObject({
+      tradition: "arcane",
+      type: "innate",
+      attack: 9,
+      dc: 17,
+    });
+  });
+
   it("includes reference hazards, vehicles, familiars, and boons/curses", () => {
     expect(byName(hazards, "Armageddon Orb")).toMatchObject({
       level: 23,

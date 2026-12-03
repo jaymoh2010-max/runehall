@@ -589,6 +589,21 @@ export interface MonsterAttack {
   effects: string[];
 }
 
+export interface MonsterSpellDamage {
+  formula: string;
+  type: string;
+}
+
+export interface MonsterSpellcastingEntry {
+  id: string;
+  name: string;
+  tradition: string;
+  /** prepared, spontaneous, innate, focus, or ritual. */
+  type: string;
+  attack: number | null;
+  dc: number | null;
+}
+
 export interface MonsterAbility {
   name: string;
   type: string;
@@ -596,6 +611,12 @@ export interface MonsterAbility {
   actionType: string | null;
   traits: string[];
   description: string;
+  /** Spell-only metadata from the source spellcasting entry. */
+  rank?: number;
+  spellcastingId?: string;
+  damage?: MonsterSpellDamage[];
+  save?: string | null;
+  basicSave?: boolean;
 }
 
 export interface Monster extends Publication {
@@ -620,6 +641,7 @@ export interface Monster extends Publication {
   resistances: unknown[];
   attacks: MonsterAttack[];
   abilities: MonsterAbility[];
+  spellcasting?: MonsterSpellcastingEntry[];
   blurb: string;
   description: string;
 }

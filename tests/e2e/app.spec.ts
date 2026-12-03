@@ -1565,6 +1565,51 @@ test("GM adds an elite monster token from the bestiary", async ({ page }) => {
   await expect(hpField).toHaveValue(String(beforeHp - 4), { timeout: 15_000 });
 });
 
+test("GM rolls monster strikes and spells from the token panel", async ({ page }) => {
+  test.setTimeout(60_000);
+  await signIn(page, admin);
+  await page.goto(campaignPath);
+  await expect(page.locator(".core-connection")).toHaveClass(/is-online/, { timeout: 15_000 });
+
+  await page.getByRole("button", { name: "Bestiary", exact: true }).click();
+  await page.getByPlaceholder(/Search creatures/).fill("Air Scamp");
+  const row = page.locator(".vtt-bestiary-row").filter({ hasText: "Air Scamp" });
+  await expect(row).toBeVisible({ timeout: 15_000 });
+  await row.getByRole("button", { name: "Add", exact: true }).click();
+
+  const token = page.locator('.scene-token[aria-label*="Air Scamp"]');
+  await expect(token).toBeVisible({ timeout: 15_000 });
+  await token.click();
+  const panel = page.locator(".core-token-panel");
+  const actions = panel.locator(".monster-actions");
+  await expect(actions.getByText("Monster actions")).toBeVisible();
+  await expect(actions.getByText("Arcane Innate Spells")).toBeVisible();
+  await expect(actions.getByRole("button", { name: "Spell attack +9" })).toBeVisible();
+
+  await actions.getByRole("button", { name: "2nd", exact: true }).first().click();
+  const strikeRoll = page.getByRole("dialog", { name: /Air Scamp: Jaws attack \(2nd\) roll/ });
+  await expect(strikeRoll).toBeVisible();
+  await expect(strikeRoll).toBeHidden({ timeout: 5_000 });
+
+  await actions.getByRole("button", { name: "Spell attack +9" }).click();
+  const spellRoll = page.getByRole("dialog", { name: /Air Scamp: Spell attack roll/ });
+  await expect(spellRoll).toBeVisible();
+  await expect(spellRoll).toBeHidden({ timeout: 5_000 });
+
+  await actions.getByRole("button", { name: "2d6 bludgeoning", exact: true }).click();
+  const damageRoll = page.getByRole("dialog", {
+    name: /Air Scamp: Gust of Wind damage \(bludgeoning\) roll/,
+  });
+  await expect(damageRoll).toBeVisible();
+  await expect(damageRoll).toBeHidden({ timeout: 5_000 });
+
+  await actions.getByRole("checkbox", { name: "GM only" }).check();
+  await actions.getByRole("button", { name: "+9", exact: true }).first().click();
+  const secretRoll = page.getByRole("dialog", { name: /Air Scamp: Jaws attack roll/ });
+  await expect(secretRoll).toBeVisible();
+  await expect(secretRoll).toBeHidden({ timeout: 5_000 });
+});
+
 test("GM prepares and launches an encounter from the table", async ({ page }) => {
   test.setTimeout(120_000);
   await signIn(page, admin);

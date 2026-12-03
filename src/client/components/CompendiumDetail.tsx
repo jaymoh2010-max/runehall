@@ -26,7 +26,7 @@ import {
   type TraitEntry,
   type Affliction,
 } from "../../shared/types";
-import { titleCase, traitLabel, weaponDamageLabel } from "../../shared/rules";
+import { titleCase, traitLabel, signed, weaponDamageLabel } from "../../shared/rules";
 import type { DomainEntry } from "../../shared/domains";
 import { domainIdForName } from "../../shared/domains";
 import {
@@ -797,6 +797,28 @@ function renderBody(kind: CompendiumEntryKind, entry: CompendiumEntry): ReactNod
               ))}
             </section>
           ) : null}
+          {monster.spellcasting?.length ? (
+            <section className="monster-spellcasting">
+              <h3>
+                <Sparkles size={14} /> Spellcasting
+              </h3>
+              {monster.spellcasting.map((entry) => (
+                <div className="monster-spellcasting-entry" key={entry.id}>
+                  <strong>{entry.name}</strong>
+                  <span className="tiny muted">
+                    {[
+                      entry.tradition,
+                      entry.type,
+                      entry.dc !== null ? `DC ${entry.dc}` : null,
+                      entry.attack !== null ? `spell attack ${signed(entry.attack)}` : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                </div>
+              ))}
+            </section>
+          ) : null}
           {monster.abilities.length ? (
             <section className="monster-abilities">
               <h3>
@@ -806,6 +828,9 @@ function renderBody(kind: CompendiumEntryKind, entry: CompendiumEntry): ReactNod
                 <details key={`${ability.name}-${ability.type}`}>
                   <summary>
                     <strong>{ability.name}</strong>
+                    {ability.type === "spell" && typeof ability.rank === "number" ? (
+                      <span className="tiny muted"> · rank {ability.rank}</span>
+                    ) : null}
                     {ability.actions ? (
                       <span className="tiny muted"> · {ability.actions}</span>
                     ) : null}

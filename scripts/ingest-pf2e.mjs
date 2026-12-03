@@ -2015,17 +2015,57 @@ function normalizeMonster(j) {
         effects: is.attackEffects?.value ?? [],
       };
     });
+  const spellcasting = items
+    .filter((item) => item.type === "spellcastingEntry")
+    .map((item) => {
+      const attack = Number(item.system?.spelldc?.value);
+      const dc = Number(item.system?.spelldc?.dc);
+      return {
+        id: item._id,
+        name: item.name,
+        tradition: item.system?.tradition?.value ?? "",
+        type: item.system?.prepared?.value ?? item.system?.preparedType?.value ?? "",
+        attack: Number.isFinite(attack) ? attack : null,
+        dc: Number.isFinite(dc) && dc > 0 ? dc : null,
+      };
+    })
+    .filter((entry) => entry.id && entry.name);
   const abilities = items
     .filter((item) => ["action", "spell"].includes(item.type))
-    .map((item) => ({
-      name: item.name,
-      type: item.type,
-      actions: item.system?.actions?.value ?? item.system?.time?.value ?? null,
-      actionType: item.system?.actionType?.value ?? null,
-      traits: item.system?.traits?.value ?? [],
-      description: cleanHtml(item.system?.description?.value),
-    }))
+    .map((item) => {
+      const ability = {
+        name: item.name,
+        type: item.type,
+        actions: item.system?.actions?.value ?? item.system?.time?.value ?? null,
+        actionType: item.system?.actionType?.value ?? null,
+        traits: item.system?.traits?.value ?? [],
+        description: cleanHtml(item.system?.description?.value),
+      };
+      if (item.type === "spell") {
+        const location = item.system?.location;
+        const spellcastingId =
+          typeof location === "string"
+            ? location
+            : typeof location?.value === "string"
+              ? location.value
+              : undefined;
+        const rank = Number(item.system?.level?.value ?? 0);
+        ability.rank = Number.isFinite(rank) ? Math.max(0, Math.min(10, Math.round(rank))) : 0;
+        if (spellcastingId) ability.spellcastingId = spellcastingId;
+        const damage = spellDamageParts(item.system?.damage);
+        if (damage.length) ability.damage = damage;
+        const defense = item.system?.defense?.save;
+        if (typeof defense?.statistic === "string" && defense.statistic) {
+          ability.save = defense.statistic;
+          ability.basicSave = defense.basic === true;
+        }
+      }
+      return ability;
+    })
     .filter((a) => a.description || a.traits.length);
+  const usedSpellcasting = spellcasting.filter((entry) =>
+    abilities.some((ability) => ability.type === "spell" && ability.spellcastingId === entry.id)
+  );
   const speeds = s.attributes?.speed ?? {};
   const otherSpeeds = Array.isArray(speeds.otherSpeeds)
     ? speeds.otherSpeeds.map((sp) => ({ type: sp.type, value: sp.value }))
@@ -2052,6 +2092,7 @@ function normalizeMonster(j) {
     resistances: s.attributes?.resistances ?? [],
     attacks,
     abilities,
+    spellcasting: usedSpellcasting.length ? usedSpellcasting : undefined,
     blurb: textOf(s.details?.blurb),
     description: cleanHtml(s.details?.publicNotes),
     source: pub.source,
@@ -2059,6 +2100,28 @@ function normalizeMonster(j) {
     remaster: pub.remaster,
     playtest: pub.playtest,
   };
+}
+
+function spellDamageParts(value) {
+  if (!value || typeof value !== "object") return [];
+  const parts = Array.isArray(value) ? value : Object.values(value);
+  return parts.flatMap((part) => {
+    if (!part || typeof part !== "object") return [];
+    const formula =
+      typeof part.formula === "string"
+        ? part.formula.trim()
+        : typeof part.damage === "string"
+          ? part.damage.trim()
+          : "";
+    const type =
+      typeof part.type === "string"
+        ? part.type
+        : typeof part.damageType === "string"
+          ? part.damageType
+          : "";
+    if (!formula) return [];
+    return [{ formula, type: type || "untyped" }];
+  });
 }
 
 const monsterMap = new Map();

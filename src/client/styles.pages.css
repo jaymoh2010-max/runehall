@@ -9388,9 +9388,29 @@ body.table-fullscreen-active {
   margin: 16px 0;
 }
 .monster-attacks h3,
+.monster-spellcasting h3,
 .monster-abilities h3 {
   font-size: 0.92rem;
   margin-bottom: 7px;
+}
+.monster-spellcasting {
+  margin: 16px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.monster-spellcasting-entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 7px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.015);
+}
+.monster-spellcasting-entry strong {
+  font-size: 0.82rem;
 }
 .monster-attack-row {
   display: flex;
@@ -10434,6 +10454,131 @@ body.table-fullscreen-active {
 .core-token-statblock .monster-abilities .rich-text {
   padding: 0 7px 7px;
   font-size: 0.75rem;
+}
+.monster-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid rgba(232, 93, 22, 0.28);
+  border-radius: 7px;
+  background: rgba(232, 93, 22, 0.035);
+}
+.monster-actions-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.78rem;
+}
+.monster-actions-head strong {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-head);
+  color: var(--text);
+}
+.monster-secret {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 0.66rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.monster-secret input {
+  margin: 0;
+}
+.monster-action-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.monster-action-label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 0.62rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.monster-action-row,
+.monster-spell-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 5px 6px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.02);
+}
+.monster-action-title {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.monster-action-title strong {
+  font-size: 0.76rem;
+  overflow-wrap: anywhere;
+}
+.monster-roll-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.monster-roll-row .btn {
+  min-height: 22px;
+  padding: 2px 6px;
+  font-size: 0.68rem;
+}
+.monster-spell-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 5px 6px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 5px;
+}
+.monster-spell-group > summary,
+.monster-ability-group > summary {
+  cursor: pointer;
+  list-style: none;
+}
+.monster-spell-group > summary::-webkit-details-marker,
+.monster-ability-group > summary::-webkit-details-marker {
+  display: none;
+}
+.monster-spell-group[open] > summary,
+.monster-ability-group[open] > summary {
+  margin-bottom: 4px;
+}
+.monster-spell-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.monster-spell-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.72rem;
+}
+.monster-spell-head .tiny {
+  flex: 1 1 100%;
+}
+.monster-spell-row {
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: 0;
+  padding: 4px 0 0;
+  background: transparent;
+}
+.monster-spell-row:first-of-type {
+  border-top: 0;
+  padding-top: 0;
 }
 .core-token-actions {
   display: flex;
