@@ -44,7 +44,7 @@ Four campaign sections:
 
 - Level 1–20 builder with live PF2e math.
 - Ancestry, heritage, background, class, deity, abilities, skills, feats, spells, gear, details, and review.
-- Built-in painted portrait library plus upload-and-crop, with 512 × 512 square exports for character sheets and table tokens; see `public/portraits/ATTRIBUTION.md`.
+- A 32-portrait built-in library across nine ancestries and martial, arcane, divine, and skill roles, plus upload-and-crop with 512 × 512 square exports for character sheets and table tokens; see `public/portraits/ATTRIBUTION.md`.
 - Core sources by default, with an **Expanded sources** toggle.
 - Feat prerequisite checks and curated always-on effects for common feats and items.
 - Weapon, armor, and shield runes; bulk; wealth; inventory.

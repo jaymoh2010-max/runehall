@@ -8,12 +8,19 @@ import {
 import { Crop, ImagePlus, RotateCcw, Trash2, Upload, UserRound } from "lucide-react";
 import { uploadImage } from "../api";
 import { errorMessage } from "../stores";
-import { BUILTIN_PORTRAITS, type BuiltinPortrait } from "../../shared/portraits";
+import { BUILTIN_PORTRAITS, type BuiltinPortrait, type PortraitRole } from "../../shared/portraits";
 import { Button, Modal, Select } from "./ui";
 import { clampPortraitOffset, portraitDrawRect, type PortraitOffset } from "../portraitCrop";
 
 const CROP_SIZE = 320;
 const EXPORT_SIZE = 512;
+
+const ROLE_LABELS: Record<PortraitRole, string> = {
+  martial: "Martial",
+  arcane: "Arcane",
+  divine: "Divine",
+  skill: "Skill",
+};
 
 export function PortraitPicker({
   open,
@@ -37,6 +44,7 @@ export function PortraitPicker({
 }) {
   const [tab, setTab] = useState<"library" | "crop">("library");
   const [ancestry, setAncestry] = useState("all");
+  const [role, setRole] = useState<"all" | PortraitRole>("all");
   const [image, setImage] = useState<HTMLImageElement | null>(null);
   const [sourceUrl, setSourceUrl] = useState<string | null>(null);
   const [sourceName, setSourceName] = useState("");
@@ -67,6 +75,7 @@ export function PortraitPicker({
     if (open) return;
     setTab("library");
     setAncestry("all");
+    setRole("all");
     setZoom(1);
     setOffset({ x: 0, y: 0 });
     setError("");
@@ -257,10 +266,11 @@ export function PortraitPicker({
     }
   };
 
-  const visiblePortraits =
-    ancestry === "all"
-      ? BUILTIN_PORTRAITS
-      : BUILTIN_PORTRAITS.filter((portrait) => portrait.ancestry === ancestry);
+  const visiblePortraits = BUILTIN_PORTRAITS.filter(
+    (portrait) =>
+      (ancestry === "all" || portrait.ancestry === ancestry) &&
+      (role === "all" || portrait.role === role)
+  );
 
   const footer =
     tab === "crop" ? (
@@ -343,19 +353,37 @@ export function PortraitPicker({
           <>
             <div className="portrait-picker-toolbar">
               <span className="tiny muted">
-                {visiblePortraits.length} painted portraits. Click one to use it.
+                {visiblePortraits.length} portraits. Click one to use it.
               </span>
-              <Select
-                aria-label="Filter portraits by ancestry"
-                value={ancestry}
-                onChange={(event) => setAncestry(event.target.value)}
-              >
-                <option value="all">All ancestries</option>
-                <option value="Human">Human</option>
-                <option value="Elf">Elf</option>
-                <option value="Dwarf">Dwarf</option>
-                <option value="Orc">Orc</option>
-              </Select>
+              <div className="row" style={{ gap: 8 }}>
+                <Select
+                  aria-label="Filter portraits by ancestry"
+                  value={ancestry}
+                  onChange={(event) => setAncestry(event.target.value)}
+                >
+                  <option value="all">All ancestries</option>
+                  <option value="Human">Human</option>
+                  <option value="Elf">Elf</option>
+                  <option value="Dwarf">Dwarf</option>
+                  <option value="Gnome">Gnome</option>
+                  <option value="Goblin">Goblin</option>
+                  <option value="Halfling">Halfling</option>
+                  <option value="Leshy">Leshy</option>
+                  <option value="Orc">Orc</option>
+                  <option value="Tiefling">Tiefling</option>
+                </Select>
+                <Select
+                  aria-label="Filter portraits by role"
+                  value={role}
+                  onChange={(event) => setRole(event.target.value as "all" | PortraitRole)}
+                >
+                  <option value="all">All roles</option>
+                  <option value="martial">Martial</option>
+                  <option value="arcane">Arcane</option>
+                  <option value="divine">Divine</option>
+                  <option value="skill">Skill</option>
+                </Select>
+              </div>
             </div>
             <div className="portrait-library-grid">
               {visiblePortraits.map((portrait) => (
@@ -363,7 +391,7 @@ export function PortraitPicker({
                   key={portrait.id}
                   type="button"
                   className={`portrait-library-card ${value === portrait.url ? "is-selected" : ""}`}
-                  title={`${portrait.credit} · ${portrait.license}`}
+                  title={`${portrait.credit} — ${portrait.license}`}
                   disabled={busy}
                   onClick={() => void choose(portrait)}
                 >
@@ -371,15 +399,15 @@ export function PortraitPicker({
                   <span>
                     <strong>{portrait.name}</strong>
                     <small>
-                      {portrait.ancestry} · {portrait.tags[0]}
+                      {portrait.ancestry} · {ROLE_LABELS[portrait.role]}
                     </small>
                   </span>
                 </button>
               ))}
             </div>
             <p className="portrait-picker-credit">
-              Portraits by Joseph Hewitt (CC BY 4.0) and Justin Nichol / Flare (CC BY 3.0 and CC
-              BY-SA 3.0). See <code>public/portraits/ATTRIBUTION.md</code>.
+              Painted portraits by WarheadDnC (free commercial use) and illustrations by Oozejar /
+              Gourdin Konbo Club (CC BY-SA 4.0). See <code>public/portraits/ATTRIBUTION.md</code>.
             </p>
           </>
         ) : (

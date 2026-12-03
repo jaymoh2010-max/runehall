@@ -7,22 +7,37 @@ describe("built-in portraits", () => {
     expect(new Set(BUILTIN_PORTRAITS.map((portrait) => portrait.id)).size).toBe(
       BUILTIN_PORTRAITS.length
     );
-    expect(BUILTIN_PORTRAITS.length).toBeGreaterThanOrEqual(30);
+    expect(BUILTIN_PORTRAITS.length).toBe(32);
     for (const portrait of BUILTIN_PORTRAITS) {
       expect(portrait.url.startsWith("/portraits/"), portrait.id).toBe(true);
       expect(fs.existsSync(`public${portrait.url}`), portrait.url).toBe(true);
       expect(portrait.name, portrait.id).toBeTruthy();
       expect(portrait.credit, portrait.id).toBeTruthy();
-      expect(portrait.license, portrait.id).toMatch(/^CC BY(-SA)? (3\.0|4\.0)$/);
+      expect(portrait.license, portrait.id).toMatch(/^(Free use \(WarheadDnC\)|CC BY-SA 4\.0)$/);
       expect(portrait.sourceUrl, portrait.id).toMatch(/^https:\/\//);
       expect(portrait.tags.length, portrait.id).toBeGreaterThan(0);
     }
   });
 
-  it("covers the core ancestries and resolves URLs", () => {
+  it("covers nine ancestries and four roles", () => {
     const ancestries = new Set(BUILTIN_PORTRAITS.map((portrait) => portrait.ancestry));
-    expect(ancestries).toEqual(new Set(["Human", "Elf", "Dwarf", "Orc"]));
-    expect(builtinPortraitUrl("flare-05")).toBe("/portraits/flare-05.webp");
+    expect(ancestries).toEqual(
+      new Set(["Human", "Elf", "Dwarf", "Gnome", "Goblin", "Halfling", "Leshy", "Orc", "Tiefling"])
+    );
+    expect(new Set(BUILTIN_PORTRAITS.map((portrait) => portrait.role))).toEqual(
+      new Set(["martial", "arcane", "divine", "skill"])
+    );
+    for (const ancestry of ["Human", "Elf", "Orc"]) {
+      expect(
+        BUILTIN_PORTRAITS.filter((portrait) => portrait.ancestry === ancestry).length,
+        ancestry
+      ).toBeGreaterThanOrEqual(6);
+    }
+  });
+
+  it("resolves portrait URLs", () => {
+    expect(builtinPortraitUrl("elf-blade")).toBe("/portraits/elf-blade.webp");
+    expect(builtinPortraitUrl("orc-shaman")).toBe("/portraits/orc-shaman.webp");
     expect(builtinPortraitUrl("missing")).toBeNull();
   });
 });
