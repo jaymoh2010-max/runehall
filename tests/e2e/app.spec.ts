@@ -765,6 +765,44 @@ test("player sees the core table without GM tools", async ({ page, browser }) =>
   await adminContext.close();
 });
 
+test("players and the GM can hold a named pointer on the map", async ({ page, browser }) => {
+  await signIn(page, admin);
+  await page.goto(campaignPath);
+  await expect(page.locator(".core-connection")).toHaveClass(/is-online/, { timeout: 15_000 });
+  await page.getByRole("button", { name: "Pointer", exact: true }).click();
+
+  const gmMap = page.locator(".scene-viewport");
+  const gmBox = await gmMap.boundingBox();
+  expect(gmBox).not.toBeNull();
+  await page.mouse.move(gmBox!.x + gmBox!.width * 0.4, gmBox!.y + gmBox!.height * 0.6);
+  await page.mouse.down({ button: "left" });
+  await expect(page.locator(".scene-ping.is-local em")).toHaveText("GM");
+  await page.mouse.up({ button: "left" });
+  await expect(page.locator(".scene-ping.is-local")).toHaveCount(0);
+
+  const playerContext = await browser.newContext();
+  const playerPage = await playerContext.newPage();
+  await signIn(playerPage, importer);
+  await playerPage.goto(campaignPath);
+  await expect(playerPage.locator(".core-connection")).toHaveClass(/is-online/, {
+    timeout: 15_000,
+  });
+  await playerPage.getByRole("button", { name: "Pointer", exact: true }).click();
+
+  const playerMap = playerPage.locator(".scene-viewport");
+  const playerBox = await playerMap.boundingBox();
+  expect(playerBox).not.toBeNull();
+  await playerPage.mouse.move(
+    playerBox!.x + playerBox!.width * 0.55,
+    playerBox!.y + playerBox!.height * 0.55
+  );
+  await playerPage.mouse.down({ button: "left" });
+  await expect(page.locator(".scene-ping:not(.is-local) em")).toHaveText("E2E");
+  await playerPage.mouse.up({ button: "left" });
+  await expect(page.locator(".scene-ping:not(.is-local)")).toHaveCount(0);
+  await playerContext.close();
+});
+
 test("sheet HP corrections and GM conditions stay live", async ({ page, browser }) => {
   await signIn(page, importer);
   await page.goto(`${campaignPath}?tab=party`);

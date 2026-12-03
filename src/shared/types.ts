@@ -1981,6 +1981,15 @@ export interface PresenceUser {
   avatarUrl: string | null;
 }
 
+/** A held pointer marker on the table map. */
+export interface PointerMarker {
+  userId: string;
+  label: string;
+  sceneId: string;
+  x: number;
+  y: number;
+}
+
 export interface ClientToServerEvents {
   "campaign:join": (payload: { campaignId: string }, ack?: (ok: unknown) => void) => void;
   "campaign:leave": (payload: { campaignId: string }) => void;
@@ -2114,6 +2123,7 @@ export interface ClientToServerEvents {
   "initiative:reroll": (payload: { campaignId: string; entryId: string }) => void;
   "initiative:remove": (payload: { campaignId: string; entryId: string }) => void;
   pointer: (payload: { campaignId: string; sceneId: string; x: number; y: number }) => void;
+  "pointer:hide": (payload: { campaignId: string; sceneId: string }) => void;
 }
 
 export interface ServerToClientEvents {
@@ -2144,13 +2154,8 @@ export interface ServerToClientEvents {
     round: number;
     turnIndex: number;
   }) => void;
-  "pointer:show": (payload: {
-    userId: string;
-    displayName: string;
-    sceneId: string;
-    x: number;
-    y: number;
-  }) => void;
+  "pointer:show": (payload: PointerMarker) => void;
+  "pointer:hide": (payload: { userId: string; sceneId: string }) => void;
   "character:updated": (payload: {
     characterId: string;
     summary: CharacterSummary | null;

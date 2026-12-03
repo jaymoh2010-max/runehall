@@ -11,7 +11,7 @@
 - A complete vertical slice exists: account → campaign → invite code → character builder → sheet → table.
 - Real PF2e compendium data is local and searchable (ancestries, heritages, backgrounds, classes, feats, spells, equipment, deities, conditions, monsters).
 - The core math engine is tested and useful: boosts, HP, AC, saves, perception, skills, attacks, spell DCs, full-caster slots, equipment budget, and level boosts.
-- The table already covers the core Owlbear-style loop: map upload, scenes, token drag/snap, fog brush, measuring, pings, chat, server dice, initiative, and a party rail with live hover stats.
+- The table already covers the core Owlbear-style loop: map upload, scenes, token drag/snap, fog brush, measuring, named pointer markers, chat, server dice, initiative, and a party rail with live hover stats.
 - Local-first security is reasonable for a private group: scrypt passwords, HTTP-only sessions, membership checks, GM-only socket actions, SQLite persistence.
 - The UI has a distinct identity and deliberately responsive layouts.
 

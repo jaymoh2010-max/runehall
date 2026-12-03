@@ -10,6 +10,7 @@ import type {
   Token,
 } from "../../../shared/types";
 import { suggestedTokenPosition } from "../../../shared/tokens";
+import { pointerLabel } from "../../../shared/pointer";
 import { DRAWING_COLORS, DRAWING_WIDTHS } from "../../../shared/drawings";
 import {
   TEMPLATE_COLOR,
@@ -71,13 +72,14 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
     selectedTokenIds,
     selectToken,
     selectTokens,
-    remotePointer,
+    remotePointers,
     connectionStatus,
   } = useCampaignTable({ initial, campaignId, toast });
 
   const [fogBrush, setFogBrush] = useState<"reveal" | "hide" | null>(null);
   const [brushSize, setBrushSize] = useState(3);
   const [measureMode, setMeasureMode] = useState(false);
+  const [pointerMode, setPointerMode] = useState(false);
   const [drawingTool, setDrawingTool] = useState<DrawingTool | null>(null);
   const [drawingColor, setDrawingColor] = useState<string>(DRAWING_COLORS[0]);
   const [drawingWidth, setDrawingWidth] = useState<number>(DRAWING_WIDTHS[1]);
@@ -368,6 +370,7 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
     setTemplateSize(20);
     setFogBrush(null);
     setMeasureMode(false);
+    setPointerMode(false);
     setDrawingTool(null);
   };
 
@@ -380,6 +383,7 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
     setTemplateSize(request.size);
     setFogBrush(null);
     setMeasureMode(false);
+    setPointerMode(false);
     setDrawingTool(null);
     toast(`Choose where ${request.label} lands on the map.`, "info");
   };
@@ -660,6 +664,7 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
       if (event.key === "Escape") {
         setFogBrush(null);
         setMeasureMode(false);
+        setPointerMode(false);
         setDrawingTool(null);
         setSelectedTokenId(null);
         setSheetCharacterId(null);
@@ -675,6 +680,7 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
         event.preventDefault();
         setMeasureMode((current) => !current);
         setFogBrush(null);
+        setPointerMode(false);
         setDrawingTool(null);
         return;
       }
@@ -683,6 +689,7 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
         setDrawingTool((current) => (current === "pen" ? null : "pen"));
         setFogBrush(null);
         setMeasureMode(false);
+        setPointerMode(false);
         return;
       }
       if (key === "e") {
@@ -690,6 +697,7 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
         setDrawingTool((current) => (current === "eraser" ? null : "eraser"));
         setFogBrush(null);
         setMeasureMode(false);
+        setPointerMode(false);
         return;
       }
       if (key === "c") {
@@ -707,12 +715,14 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
         event.preventDefault();
         setFogBrush((current) => (current === "reveal" ? null : "reveal"));
         setMeasureMode(false);
+        setPointerMode(false);
         return;
       }
       if (key === "h" && activeScene?.fogEnabled) {
         event.preventDefault();
         setFogBrush((current) => (current === "hide" ? null : "hide"));
         setMeasureMode(false);
+        setPointerMode(false);
         return;
       }
       if (key === "t") {
@@ -817,12 +827,14 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
           setBestiaryOpen((open) => !open);
           setFogBrush(null);
           setMeasureMode(false);
+          setPointerMode(false);
           setDrawingTool(null);
         }}
         fogBrush={fogBrush}
         onFogBrush={(next) => {
           setFogBrush(next);
           setMeasureMode(false);
+          setPointerMode(false);
           setDrawingTool(null);
         }}
         brushSize={brushSize}
@@ -831,10 +843,21 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
         onMeasureMode={(next) => {
           setMeasureMode(next);
           setFogBrush(null);
+          setPointerMode(false);
           setDrawingTool(null);
+        }}
+        pointerMode={pointerMode}
+        onPointerMode={(next) => {
+          setPointerMode(next);
+          if (next) {
+            setFogBrush(null);
+            setMeasureMode(false);
+            setDrawingTool(null);
+          }
         }}
         areaActive={templateKind !== null}
         onArea={() => {
+          setPointerMode(false);
           if (templateKind) cancelAreaPlacement();
           else beginAreaPlacement();
         }}
@@ -980,10 +1003,15 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
             onPlaceProp={() => undefined}
             onSelectProp={() => undefined}
             onMoveProp={() => undefined}
-            onPing={(x, y) =>
+            pointerMode={pointerMode}
+            viewerLabel={pointerLabel(user.displayName, isGm)}
+            remotePointers={remotePointers}
+            onPointer={(x, y) =>
               getSocket().emit("pointer", { campaignId, sceneId: activeScene.id, x, y })
             }
-            remotePointer={remotePointer}
+            onPointerEnd={() =>
+              getSocket().emit("pointer:hide", { campaignId, sceneId: activeScene.id })
+            }
             onDropMonster={isGm ? placeMonster : undefined}
             templateKind={templateKind}
             templateSize={templateSize}
@@ -997,6 +1025,7 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
               if (next) {
                 setFogBrush(null);
                 setMeasureMode(false);
+                setPointerMode(false);
               }
             }}
             onDrawingColorChange={setDrawingColor}

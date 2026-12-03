@@ -6,6 +6,7 @@ import type {
   CharacterRecord,
   ChatMessage,
   InitiativeEntry,
+  PointerMarker,
   PresenceUser,
   Scene,
   Token,
@@ -64,12 +65,9 @@ export function useCampaignTable({ initial, campaignId, toast }: UseCampaignTabl
   const [presence, setPresence] = useState<PresenceUser[]>([]);
   const [selectedTokenId, setSelectedTokenIdState] = useState<string | null>(null);
   const [selectedTokenIds, setSelectedTokenIds] = useState<string[]>([]);
-  const [remotePointer, setRemotePointer] = useState<{
-    x: number;
-    y: number;
-    name: string;
-    ts: number;
-  } | null>(null);
+  const [remotePointers, setRemotePointers] = useState<
+    Record<string, PointerMarker & { ts: number }>
+  >({});
   const [connectionStatus, setConnectionStatus] = useState<"connecting" | "online" | "offline">(
     "connecting"
   );
@@ -77,7 +75,7 @@ export function useCampaignTable({ initial, campaignId, toast }: UseCampaignTabl
   const revisionRef = useRef(initial.revision);
   const refreshingRef = useRef(false);
   const refreshSeq = useRef(0);
-  const pointerTimer = useRef<number | null>(null);
+  const pointerTimers = useRef<Map<string, number>>(new Map());
   const scenesRef = useRef(scenes);
   const tokensRef = useRef(tokens);
   const activeSceneIdRef = useRef(activeSceneId);
@@ -160,6 +158,7 @@ export function useCampaignTable({ initial, campaignId, toast }: UseCampaignTabl
   useEffect(() => {
     const socket = connectSocket();
     setConnectionStatus("connecting");
+    const pointerTimersAtMount = pointerTimers.current;
     const leaveCampaignRoom = joinCampaign(campaignId, (ack) => {
       const result = ack as { ok?: boolean; role?: string; presence?: PresenceUser[] } | undefined;
       if (result?.presence) setPresence(result.presence);
@@ -282,10 +281,32 @@ export function useCampaignTable({ initial, campaignId, toast }: UseCampaignTabl
     const onAudioTracks = (payload: { campaignId: string; tracks: CampaignAudioTrack[] }) => {
       if (payload.campaignId === campaignId) setAudioTracks(payload.tracks);
     };
-    const onPointer = (payload: { displayName: string; x: number; y: number }) => {
-      setRemotePointer({ x: payload.x, y: payload.y, name: payload.displayName, ts: Date.now() });
-      if (pointerTimer.current) window.clearTimeout(pointerTimer.current);
-      pointerTimer.current = window.setTimeout(() => setRemotePointer(null), 2200);
+    const onPointer = (payload: PointerMarker) => {
+      setRemotePointers((current) => ({
+        ...current,
+        [payload.userId]: { ...payload, ts: Date.now() },
+      }));
+      const existing = pointerTimers.current.get(payload.userId);
+      if (existing) window.clearTimeout(existing);
+      const timer = window.setTimeout(() => {
+        setRemotePointers((current) => {
+          const next = { ...current };
+          delete next[payload.userId];
+          return next;
+        });
+        pointerTimers.current.delete(payload.userId);
+      }, 3000);
+      pointerTimers.current.set(payload.userId, timer);
+    };
+    const onPointerHide = (payload: { userId: string }) => {
+      const timer = pointerTimers.current.get(payload.userId);
+      if (timer) window.clearTimeout(timer);
+      pointerTimers.current.delete(payload.userId);
+      setRemotePointers((current) => {
+        const next = { ...current };
+        delete next[payload.userId];
+        return next;
+      });
     };
     const onCharacterUpdated = (payload: {
       characterId: string;
@@ -334,6 +355,7 @@ export function useCampaignTable({ initial, campaignId, toast }: UseCampaignTabl
     socket.on("audio:state", onAudioState);
     socket.on("audio:tracks", onAudioTracks);
     socket.on("pointer:show", onPointer);
+    socket.on("pointer:hide", onPointerHide);
     socket.on("character:updated", onCharacterUpdated);
     socket.on("character:created", onCharacterCreated);
     socket.on("character:removed", onCharacterRemoved);
@@ -364,13 +386,15 @@ export function useCampaignTable({ initial, campaignId, toast }: UseCampaignTabl
       socket.off("audio:state", onAudioState);
       socket.off("audio:tracks", onAudioTracks);
       socket.off("pointer:show", onPointer);
+      socket.off("pointer:hide", onPointerHide);
       socket.off("character:updated", onCharacterUpdated);
       socket.off("character:created", onCharacterCreated);
       socket.off("character:removed", onCharacterRemoved);
       socket.off("campaign:revision", onRevision);
       socket.off("error:toast", onError);
       leaveCampaignRoom();
-      if (pointerTimer.current) window.clearTimeout(pointerTimer.current);
+      for (const timer of pointerTimersAtMount.values()) window.clearTimeout(timer);
+      pointerTimersAtMount.clear();
     };
   }, [campaignId, toast, refreshTable]);
 
@@ -396,7 +420,7 @@ export function useCampaignTable({ initial, campaignId, toast }: UseCampaignTabl
     selectedTokenIds,
     selectToken,
     selectTokens,
-    remotePointer,
+    remotePointers: Object.values(remotePointers),
     connectionStatus,
     refreshTable,
   };

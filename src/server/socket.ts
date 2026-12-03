@@ -24,6 +24,7 @@ import {
 } from "../shared/tokens";
 import { applyHpEditToDraft, applyHpEditToState } from "../shared/damage";
 import { applyDamageDefenses } from "../shared/damageDefenses";
+import { pointerLabel } from "../shared/pointer";
 import {
   filterInitiativeForPlayers,
   renameInitiativeEntries,
@@ -2379,12 +2380,24 @@ export function registerSocketServer(io: TypedServer): void {
 
     on("pointer", ({ campaignId, sceneId, x, y }) => {
       if (!getMembership(campaignId, socket.data.user.id)) return;
+      const label = pointerLabel(
+        socket.data.user.displayName,
+        getCampaignRole(campaignId, socket.data.user.id) === "gm"
+      );
       socket.to(room(campaignId)).emit("pointer:show", {
         userId: socket.data.user.id,
-        displayName: socket.data.user.displayName,
+        label,
         sceneId,
         x,
         y,
+      });
+    });
+
+    on("pointer:hide", ({ campaignId, sceneId }) => {
+      if (!getMembership(campaignId, socket.data.user.id)) return;
+      socket.to(room(campaignId)).emit("pointer:hide", {
+        userId: socket.data.user.id,
+        sceneId,
       });
     });
 

@@ -59,7 +59,7 @@ The target table size is one GM plus 4-10 players. That means the product should
 ### Phase 2 — Shared table (built, with known gaps)
 - Scene upload, grid sizing, pan/zoom/fit, token drag/snap, hidden/locked/owned tokens.
 - Party roster rail with avatar hover cards (HP, AC, saves, perception, speed, class/spell DC, conditions) and click-to-select token.
-- Fog of war brush, measurement, pointer pings, presence.
+- Fog of war brush, measurement, named pointer markers, presence.
 - Server-authoritative dice with degrees of success, whispers, persistent chat.
 - Initiative tracker and round/turn state.
 - Known gaps: walls, lighting, vision, multi-token drag, templates, auras, token HP → sheet sync.

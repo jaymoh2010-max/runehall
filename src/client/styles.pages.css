@@ -7612,11 +7612,25 @@ body.table-fullscreen-active {
   border-color: rgba(224, 122, 95, 0.65);
   color: #f0b39a;
 }
+.scene-viewport.is-pointing {
+  cursor: crosshair;
+}
+.scene-viewport.is-pointing .scene-token,
+.scene-viewport.is-pointing .scene-prop {
+  pointer-events: none;
+}
 .scene-ping {
   position: absolute;
   z-index: 8;
   transform: translate(-50%, -50%);
   pointer-events: none;
+}
+.scene-ping.is-local span {
+  border-color: #fff;
+  background: rgba(255, 255, 255, 0.18);
+}
+.scene-ping.is-local em {
+  color: #fff;
 }
 .scene-ping span {
   display: block;

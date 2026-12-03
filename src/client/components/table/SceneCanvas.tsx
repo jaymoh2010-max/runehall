@@ -12,6 +12,7 @@ import { Maximize, Minus, Move, Plus, Ruler } from "lucide-react";
 import type {
   CharacterRecord,
   Monster,
+  PointerMarker,
   Scene,
   SceneDrawing,
   SceneProp,
@@ -83,8 +84,11 @@ interface SceneCanvasProps {
   onPlaceProp: (x: number, y: number) => void;
   onSelectProp: (propId: string | null) => void;
   onMoveProp: (propId: string, x: number, y: number) => void;
-  onPing: (x: number, y: number) => void;
-  remotePointer: { x: number; y: number; name: string; ts: number } | null;
+  pointerMode: boolean;
+  viewerLabel: string;
+  remotePointers: PointerMarker[];
+  onPointer: (x: number, y: number) => void;
+  onPointerEnd: () => void;
   onDropMonster?: (monster: Monster, count: number, x: number, y: number) => void;
   templateKind: TemplateKind | null;
   templateSize: number;
@@ -134,8 +138,11 @@ export function SceneCanvas({
   onPlaceProp,
   onSelectProp,
   onMoveProp,
-  onPing,
-  remotePointer,
+  pointerMode,
+  viewerLabel,
+  remotePointers,
+  onPointer,
+  onPointerEnd,
   onDropMonster,
   templateKind,
   templateSize,
@@ -217,6 +224,9 @@ export function SceneCanvas({
   const erasingDrawings = useRef(false);
   const erasedDrawingIds = useRef<Set<string>>(new Set());
   const [drawingPreview, setDrawingPreview] = useState<number[] | null>(null);
+  const [localPointer, setLocalPointer] = useState<{ x: number; y: number } | null>(null);
+  const pointerHeld = useRef(false);
+  const pointerSentAt = useRef(0);
 
   const cols = Math.max(1, Math.ceil(scene.width / scene.gridSize));
   const rows = Math.max(1, Math.ceil(scene.height / scene.gridSize));
@@ -296,6 +306,11 @@ export function SceneCanvas({
     erasedDrawingIds.current.clear();
     setDrawingPreview(null);
   }, [drawingTool, scene.id]);
+
+  useEffect(() => {
+    pointerHeld.current = false;
+    setLocalPointer(null);
+  }, [pointerMode, scene.id]);
 
   useEffect(() => {
     setExploredCells(loadExplored(scene, userId));
@@ -665,6 +680,17 @@ export function SceneCanvas({
   };
 
   const onViewportPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (pointerMode) {
+      if (event.button !== 0 && event.button !== 2) return;
+      event.preventDefault();
+      const point = scenePoint(event.clientX, event.clientY);
+      pointerHeld.current = true;
+      pointerSentAt.current = performance.now();
+      setLocalPointer(point);
+      onPointer(point.x, point.y);
+      viewportRef.current?.setPointerCapture(event.pointerId);
+      return;
+    }
     if (event.button !== 0) return;
     const target = event.target as HTMLElement;
     if (propMode && isGm) {
@@ -750,6 +776,16 @@ export function SceneCanvas({
   };
 
   const onViewportPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (pointerMode && pointerHeld.current) {
+      const point = scenePoint(event.clientX, event.clientY);
+      setLocalPointer(point);
+      const now = performance.now();
+      if (now - pointerSentAt.current >= 50) {
+        pointerSentAt.current = now;
+        onPointer(point.x, point.y);
+      }
+      return;
+    }
     if (wallDraft) {
       const point = scenePoint(event.clientX, event.clientY);
       const snapped = snapWall(point.x, point.y);
@@ -808,6 +844,15 @@ export function SceneCanvas({
   };
 
   const onViewportPointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (pointerMode && pointerHeld.current) {
+      pointerHeld.current = false;
+      setLocalPointer(null);
+      onPointerEnd();
+      if (viewportRef.current?.hasPointerCapture(event.pointerId)) {
+        viewportRef.current.releasePointerCapture(event.pointerId);
+      }
+      return;
+    }
     if (wallDraft) {
       const draft = wallDraft;
       const start = wallClickStart.current;
@@ -1258,7 +1303,7 @@ export function SceneCanvas({
   return (
     <div
       ref={viewportRef}
-      className={`scene-viewport ${fogBrush ? "is-fogging" : ""} ${measureMode ? "is-measuring" : ""} ${wallMode ? "is-walling" : ""} ${propMode ? "is-propping" : ""} ${pendingProp ? "is-placing-prop" : ""} ${templateKind ? "is-templating" : ""} ${drawingTool ? "is-drawing" : ""} ${drawingTool === "eraser" ? "is-erasing" : ""}`}
+      className={`scene-viewport ${fogBrush ? "is-fogging" : ""} ${measureMode ? "is-measuring" : ""} ${wallMode ? "is-walling" : ""} ${propMode ? "is-propping" : ""} ${pendingProp ? "is-placing-prop" : ""} ${templateKind ? "is-templating" : ""} ${drawingTool ? "is-drawing" : ""} ${drawingTool === "eraser" ? "is-erasing" : ""} ${pointerMode ? "is-pointing" : ""}`}
       onPointerDown={onViewportPointerDown}
       onPointerMove={onViewportPointerMove}
       onPointerUp={onViewportPointerUp}
@@ -1267,6 +1312,7 @@ export function SceneCanvas({
       onDrop={onViewportDrop}
       onContextMenu={(event) => {
         event.preventDefault();
+        if (pointerMode) return;
         const point = scenePoint(event.clientX, event.clientY);
         if (wallMode && isGm) {
           const hit = nearestWall(scene.walls, point.x, point.y, 10 / Math.max(zoom, 0.4));
@@ -1275,7 +1321,7 @@ export function SceneCanvas({
             return;
           }
         }
-        onPing(point.x, point.y);
+        onPointer(point.x, point.y);
       }}
     >
       <div
@@ -1489,10 +1535,25 @@ export function SceneCanvas({
             <circle cx={measuring.x} cy={measuring.y} r={4 / Math.max(zoom, 0.4)} fill="#e5ca91" />
           </svg>
         ) : null}
-        {remotePointer ? (
-          <div className="scene-ping" style={{ left: remotePointer.x, top: remotePointer.y }}>
+        {remotePointers
+          .filter((pointer) => pointer.sceneId === scene.id)
+          .map((pointer) => (
+            <div
+              className="scene-ping"
+              key={pointer.userId}
+              style={{ left: pointer.x, top: pointer.y }}
+            >
+              <span />
+              <em>{pointer.label}</em>
+            </div>
+          ))}
+        {localPointer ? (
+          <div
+            className="scene-ping is-local"
+            style={{ left: localPointer.x, top: localPointer.y }}
+          >
             <span />
-            <em>{remotePointer.name}</em>
+            <em>{viewerLabel}</em>
           </div>
         ) : null}
         {renderPropLayer("overhead")}
@@ -1755,6 +1816,11 @@ export function SceneCanvas({
             <Ruler size={11} /> Measuring
           </Tag>
         ) : null}
+        {pointerMode ? (
+          <Tag tone="gold">
+            <Move size={11} /> Hold left or right mouse to point � release to clear
+          </Tag>
+        ) : null}
         {templateKind ? (
           <Tag tone="gold">
             <Move size={11} /> {TEMPLATE_LABELS[templateKind]} template
@@ -1784,7 +1850,13 @@ export function SceneCanvas({
               : "Props · drag to move · click to select"}
           </Tag>
         ) : null}
-        {!fogBrush && !measureMode && !templateKind && !wallMode && !propMode && !drawingTool ? (
+        {!fogBrush &&
+        !measureMode &&
+        !pointerMode &&
+        !templateKind &&
+        !wallMode &&
+        !propMode &&
+        !drawingTool ? (
           <span>Drag to pan · Shift-drag to select · wheel to zoom · right-click to ping</span>
         ) : null}
       </div>
