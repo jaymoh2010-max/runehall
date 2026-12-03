@@ -1555,6 +1555,92 @@ test("GM adds an elite monster token from the bestiary", async ({ page }) => {
   await expect(hpField).toHaveValue(String(beforeHp - 4), { timeout: 15_000 });
 });
 
+test("GM prepares and launches an encounter from the table", async ({ page }) => {
+  test.setTimeout(120_000);
+  await signIn(page, admin);
+  await page.goto(campaignPath);
+  await expect(page.locator(".core-connection")).toHaveClass(/is-online/, { timeout: 15_000 });
+  await page.getByRole("button", { name: "Encounters", exact: true }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Encounters" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "New encounter", exact: true }).click();
+  await dialog.getByLabel("Encounter name").fill("E2E Ambush");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Encounter saved.")).toBeVisible();
+
+  await dialog.getByPlaceholder("Search monsters…").fill("Goblin Warrior");
+  const monsterRow = dialog.locator(".encounter-monster-row").filter({ hasText: "Goblin Warrior" });
+  await expect(monsterRow).toBeVisible({ timeout: 15_000 });
+  await monsterRow.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(dialog.locator(".encounter-roster-row")).toHaveCount(1, { timeout: 15_000 });
+
+  const campaignId = campaignPath.split("/").pop();
+  const readTable = async () =>
+    (await (await page.request.get(`/api/campaigns/${campaignId}/table`)).json()) as {
+      tokens: { name: string }[];
+      initiative: { id: string }[];
+      round: number;
+      turnIndex: number;
+    };
+
+  await dialog.getByRole("button", { name: "Launch", exact: true }).click();
+  const launchDialog = page.getByRole("dialog", { name: /Launch E2E Ambush/ });
+  await expect(launchDialog).toBeVisible();
+  await launchDialog.getByRole("button", { name: "Launch encounter", exact: true }).click();
+  await expect(launchDialog).toBeHidden({ timeout: 15_000 });
+  await expect(dialog).toBeHidden({ timeout: 15_000 });
+
+  const freshTable = await readTable();
+  expect(freshTable.tokens.some((token) => token.name.startsWith("Goblin Warrior"))).toBe(true);
+  expect(freshTable.round).toBe(1);
+
+  await page.getByRole("button", { name: "Encounters", exact: true }).click();
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByLabel("Encounter name")).toHaveValue("E2E Ambush", {
+    timeout: 15_000,
+  });
+
+  await dialog.getByRole("button", { name: "Custom NPC", exact: true }).click();
+  const customDialog = page.getByRole("dialog", { name: "Add a custom NPC" });
+  await expect(customDialog).toBeVisible();
+  await customDialog.getByLabel("Name", { exact: true }).fill("Wave Two Brute");
+  await customDialog.getByLabel("Count", { exact: true }).fill("1");
+  await customDialog.getByLabel("Wave").fill("2");
+  await customDialog.getByLabel("HP", { exact: true }).fill("22");
+  await customDialog.getByLabel("AC", { exact: true }).fill("15");
+  await customDialog.getByLabel("Perception").fill("6");
+  await customDialog.getByRole("button", { name: "Add to encounter", exact: true }).click();
+  await expect(customDialog).toBeHidden();
+  await expect(dialog.locator(".encounter-roster-row")).toHaveCount(2, { timeout: 15_000 });
+
+  const beforeReinforce = await readTable();
+  await dialog.getByRole("button", { name: "Launch", exact: true }).click();
+  await expect(launchDialog).toBeVisible();
+  await launchDialog.getByRole("button", { name: "Add to current order", exact: true }).click();
+  await launchDialog.locator(".encounter-wave-option").filter({ hasText: "Wave 2" }).click();
+  await launchDialog.getByRole("button", { name: "Launch wave", exact: true }).click();
+  await expect(launchDialog).toBeHidden({ timeout: 15_000 });
+  await expect(dialog).toBeHidden({ timeout: 15_000 });
+
+  const reinforced = await readTable();
+  expect(reinforced.tokens.some((token) => token.name.startsWith("Wave Two Brute"))).toBe(true);
+  expect(reinforced.round).toBe(beforeReinforce.round);
+  expect(reinforced.initiative[reinforced.turnIndex]?.id).toBe(
+    beforeReinforce.initiative[beforeReinforce.turnIndex]?.id
+  );
+  expect(reinforced.initiative.length).toBe(beforeReinforce.initiative.length + 1);
+
+  const encountersResponse = await page.request.get(`/api/campaigns/${campaignId}/encounters`);
+  const encounters = (await encountersResponse.json()) as {
+    encounters: { id: string; name: string }[];
+  };
+  const encounter = encounters.encounters.find((entry) => entry.name === "E2E Ambush");
+  if (encounter) {
+    await page.request.delete(`/api/campaigns/${campaignId}/encounters/${encounter.id}`);
+  }
+});
+
 test("builder completes a level-1 Fighter and reaches the sheet", async ({ page }) => {
   await signIn(page, admin);
   await openNewCharacter(page, "E2E Fighter");

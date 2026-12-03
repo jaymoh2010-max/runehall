@@ -12,6 +12,7 @@ import {
   Minimize2,
   Plus,
   Ruler,
+  Skull,
   Swords,
   UserRound,
   Users,
@@ -30,6 +31,7 @@ export function CoreToolbar({
   combatSetup,
   bestiaryOpen,
   onToggleBestiary,
+  onOpenEncounters,
   fogBrush,
   onFogBrush,
   brushSize,
@@ -61,6 +63,7 @@ export function CoreToolbar({
   combatSetup: boolean;
   bestiaryOpen: boolean;
   onToggleBestiary: () => void;
+  onOpenEncounters: () => void;
   fogBrush: "reveal" | "hide" | null;
   onFogBrush: (next: "reveal" | "hide" | null) => void;
   brushSize: number;
@@ -119,6 +122,15 @@ export function CoreToolbar({
               title="Open the bestiary"
             >
               Bestiary
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={<Skull size={14} />}
+              onClick={onOpenEncounters}
+              title="Prepare and launch encounters"
+            >
+              Encounters
             </Button>
             <Button
               size="sm"

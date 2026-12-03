@@ -8,6 +8,7 @@ import type {
   PublicUser,
   Scene,
   Token,
+  XpMode,
 } from "../../../shared/types";
 import { suggestedTokenPosition } from "../../../shared/tokens";
 import { pointerLabel } from "../../../shared/pointer";
@@ -25,7 +26,7 @@ import {
 import { errorMessage, useToasts } from "../../stores";
 import { api } from "../../api";
 import { getSocket } from "../../socket";
-import { Button, EmptyState, Select } from "../ui";
+import { Button, EmptyState, Modal, Select } from "../ui";
 import { SceneCanvas } from "./SceneCanvas";
 import type { DrawingTool } from "./DrawingToolbar";
 import { ChatPanel } from "./ChatPanel";
@@ -38,6 +39,7 @@ import { SoundPanel } from "./SoundPanel";
 import { CoreToolbar } from "./CoreToolbar";
 import { TokenQuickPanel } from "./TokenQuickPanel";
 import { CharacterSheetView } from "../sheet/CharacterSheetView";
+import { EncounterBuilder } from "../campaign/EncounterBuilder";
 import { useCampaignTable } from "./useCampaignTable";
 
 interface VttTableProps {
@@ -46,9 +48,10 @@ interface VttTableProps {
   user: PublicUser;
   isGm: boolean;
   active: boolean;
+  xpMode: XpMode;
 }
 
-export function VttTable({ initial, campaignId, user, isGm, active }: VttTableProps) {
+export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: VttTableProps) {
   const toast = useToasts((state) => state.push);
   const {
     scenes,
@@ -74,6 +77,7 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
     selectTokens,
     remotePointers,
     connectionStatus,
+    refreshTable,
   } = useCampaignTable({ initial, campaignId, toast });
 
   const [fogBrush, setFogBrush] = useState<"reveal" | "hide" | null>(null);
@@ -86,6 +90,7 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
   const [sceneManagerOpen, setSceneManagerOpen] = useState(false);
   const [editingScene, setEditingScene] = useState<Scene | null>(null);
   const [addTokenOpen, setAddTokenOpen] = useState(false);
+  const [encounterBuilderOpen, setEncounterBuilderOpen] = useState(false);
   const [bestiaryOpen, setBestiaryOpen] = useState(false);
   const [partyOpen, setPartyOpen] = useState(true);
   const [rightOpen, setRightOpen] = useState(true);
@@ -847,6 +852,14 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
           setPointerMode(false);
           setDrawingTool(null);
         }}
+        onOpenEncounters={() => {
+          setEncounterBuilderOpen(true);
+          setBestiaryOpen(false);
+          setFogBrush(null);
+          setMeasureMode(false);
+          setPointerMode(false);
+          setDrawingTool(null);
+        }}
         fogBrush={fogBrush}
         onFogBrush={(next) => {
           setFogBrush(next);
@@ -1122,7 +1135,7 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
             />
           ) : null}
 
-          {selectedToken && !sheetCharacterId ? (
+          {selectedToken ? (
             <TokenQuickPanel
               key={selectedToken.id}
               token={selectedToken}
@@ -1206,6 +1219,28 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
         defaultPosition={defaultPosition}
         gridSize={activeScene.gridSize}
       />
+
+      <Modal
+        open={encounterBuilderOpen}
+        onClose={() => setEncounterBuilderOpen(false)}
+        title="Encounters"
+        extraWide
+      >
+        <EncounterBuilder
+          campaignId={campaignId}
+          isGm={isGm}
+          xpMode={xpMode}
+          characters={characters}
+          scenes={scenes}
+          activeSceneId={activeSceneId}
+          toast={toast}
+          onLaunched={(result) => {
+            setEncounterBuilderOpen(false);
+            setActiveSceneId(result.sceneId);
+            void refreshTable();
+          }}
+        />
+      </Modal>
 
       {sheetCharacterId ? (
         <CharacterSheetView

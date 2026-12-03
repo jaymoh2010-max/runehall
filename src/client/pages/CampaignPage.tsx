@@ -922,6 +922,7 @@ export function CampaignPage() {
             user={user!}
             isGm={isGm}
             active={tab === "table"}
+            xpMode={campaign.xpMode}
           />
         ) : (
           <Spinner label="Lighting the table…" />
