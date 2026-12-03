@@ -1144,6 +1144,8 @@ export interface CharacterSummary {
   will: number;
   classDc: number;
   spellDc: number | null;
+  /** Saving throws that upgrade a success to a critical success (Evasion, Juggernaut). */
+  saveUpgrades?: Record<"fortitude" | "reflex" | "will", boolean>;
   heroPoints: number;
   focusPoints: number;
   xp: number;
@@ -2035,6 +2037,11 @@ export interface ClientToServerEvents {
   "scene:delete": (payload: { campaignId: string; sceneId: string }) => void;
   "scene:reorder": (payload: { campaignId: string; sceneIds: string[] }) => void;
   "template:add": (payload: { campaignId: string; sceneId: string; template: AoeTemplate }) => void;
+  "template:sustain": (payload: {
+    campaignId: string;
+    sceneId: string;
+    templateId: string;
+  }) => void;
   "template:remove": (payload: { campaignId: string; sceneId: string; templateId: string }) => void;
   "template:clear": (payload: { campaignId: string; sceneId: string }) => void;
   "scene:walls": (payload: { campaignId: string; sceneId: string; walls: Wall[] }) => void;

@@ -419,8 +419,10 @@ Acceptance: a GM can prepare a full session in Runehall and start it with one â€
   - Casting an area spell offers the caster an optional placement prompt; skipping keeps the cast without a map marker.
   - Templates store the spell name, save/damage summary, caster, and duration; affected tokens are listed in chat and the active-area panel.
   - Automatic spell areas use the parsed duration in rounds, and instantaneous markers clear when the round advances.
+  - Sustained areas last until the end of the caster's next turn; the area's Sustain action (or the turn-start Sustain reminder) extends them one round at a time up to the printed duration.
   - Manual areas can set a round duration; round-based durations expire as initiative advances across every scene, and owners or the GM can clear individual areas.
-  - Remaining: rotate handles and automatic per-target save/damage application cards.
+  - The GM resolve panel rolls area damage, lists targets, rolls character saves, and applies basic-save damage automatically from the rolled degree; non-basic areas use Full or Half.
+  - Remaining: rotate handles and full non-basic save effect cards.
 - [x] **Conditions with values and durations**
   - Token conditions store name, optional value, and optional duration in rounds.
   - Legacy string conditions are normalized automatically on load.

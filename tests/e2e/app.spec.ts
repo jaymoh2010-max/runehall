@@ -2438,6 +2438,19 @@ test("casting an area spell prompts map placement and lists the effect", async (
   await expect(panel.getByText("1 rd", { exact: true })).toBeVisible();
   await expect(panel.getByText(/Reflex DC|damage/)).toBeVisible();
 
+  await panel.getByRole("button", { name: "Resolve area Fireball" }).click();
+  const resolve = page.getByRole("dialog", { name: "Resolve Fireball" });
+  await expect(resolve).toContainText(/\d+d6/);
+  await resolve.getByRole("button", { name: "Roll damage" }).click();
+  await expect(resolve.locator(".aoe-resolve-total")).toBeVisible();
+  await resolve.getByRole("button", { name: "Roll Reflex", exact: true }).click();
+  const saveReveal = page.locator(".dice-roll-overlay");
+  await expect(saveReveal).toBeVisible();
+  await expect(saveReveal).toBeHidden({ timeout: 5_000 });
+  await expect(resolve.locator(".aoe-resolve-save")).toContainText("Reflex");
+  await resolve.locator(".modal-foot").getByRole("button", { name: "Close" }).click();
+  await expect(resolve).toBeHidden();
+
   await panel.getByRole("button", { name: "Clear area Fireball" }).click();
   await expect(panel).toBeHidden({ timeout: 10_000 });
 });
