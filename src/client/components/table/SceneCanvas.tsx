@@ -41,6 +41,7 @@ import {
   type FogBrushShape,
   type FogMode,
 } from "./fogBrush";
+import { tokenFootprintCells, tokenVisibleInFog } from "./tokenFogVisibility";
 import { initialsForName, Tag } from "../ui";
 import { HoverCard } from "../HoverCard";
 import { DrawingToolbar, type DrawingTool } from "./DrawingToolbar";
@@ -309,6 +310,28 @@ export function SceneCanvas({
     tokens,
     tokenLights,
   ]);
+
+  /**
+   * Tokens hidden by fog must not be focusable or hoverable. Manual fog uses
+   * the revealed cells; dynamic LOS additionally keeps explored areas (the
+   * dim "remembered" map) interactive without letting unrevealed rooms leak.
+   */
+  const fogHiddenTokenIds = useMemo(() => {
+    if (isGm || !scene.fogEnabled) return new Set<string>();
+    if (!scene.losEnabled) {
+      return new Set(
+        tokens.filter((token) => !tokenVisibleInFog(scene, token)).map((token) => token.id)
+      );
+    }
+    const visibleCells = new Set<string>([...(vision?.visible ?? []), ...exploredCells]);
+    return new Set(
+      tokens
+        .filter(
+          (token) => !tokenFootprintCells(scene, token).some((cell) => visibleCells.has(cell))
+        )
+        .map((token) => token.id)
+    );
+  }, [isGm, scene, tokens, vision, exploredCells]);
 
   useEffect(() => {
     if (!wallMode) {
@@ -991,7 +1014,14 @@ export function SceneCanvas({
       const minY = Math.min(marquee.startY, marquee.y);
       const maxY = Math.max(marquee.startY, marquee.y);
       const ids = tokens
-        .filter((token) => token.x >= minX && token.x <= maxX && token.y >= minY && token.y <= maxY)
+        .filter(
+          (token) =>
+            !fogHiddenTokenIds.has(token.id) &&
+            token.x >= minX &&
+            token.x <= maxX &&
+            token.y >= minY &&
+            token.y <= maxY
+        )
         .map((token) => token.id);
       onSelectTokens(ids, event.ctrlKey || event.metaKey);
       setMarquee(null);
@@ -1004,18 +1034,28 @@ export function SceneCanvas({
   };
 
   const onViewportPointerCancel = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (fogRect) {
-      setFogRect(null);
-      viewportRef.current?.releasePointerCapture(event.pointerId);
-      return;
+    // A cancelled pointer (browser gesture, lost capture, alt-tab) must not
+    // commit the in-progress fog, wall, template, marquee, measurement, or
+    // pan gesture.
+    pointerHeld.current = false;
+    setLocalPointer(null);
+    setFogCursor(null);
+    setFogRect(null);
+    setWallDraft(null);
+    wallClickStart.current = null;
+    templateDraftRef.current = null;
+    setTemplateDraft(null);
+    if (painting.current) {
+      painting.current = null;
+      setFogPreview(new Set(scene.revealed));
     }
-    if (wallDraft) {
-      setWallDraft(null);
-      wallClickStart.current = null;
-      viewportRef.current?.releasePointerCapture(event.pointerId);
-      return;
+    if (panning) setPan({ x: panning.panX, y: panning.panY });
+    setPanning(null);
+    setMarquee(null);
+    setMeasuring(null);
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
     }
-    onViewportPointerUp(event);
   };
 
   const onPropPointerDown = (event: ReactPointerEvent<HTMLDivElement>, prop: SceneProp) => {
@@ -1215,6 +1255,16 @@ export function SceneCanvas({
     dragTarget.current = null;
     setDragging(null);
     (event.currentTarget as HTMLElement).releasePointerCapture(event.pointerId);
+  };
+
+  const onTokenPointerCancel = (event: ReactPointerEvent<HTMLDivElement>, token: Token) => {
+    if (dragging?.tokenId !== token.id) return;
+    // Discard the previewed drag; do not emit token:move.
+    dragTarget.current = null;
+    setDragging(null);
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
   };
 
   const dragPosition = (token: Token) =>
@@ -1457,6 +1507,7 @@ export function SceneCanvas({
         {tokens.map((token) => {
           const size = token.size * scene.gridSize;
           const position = dragPosition(token);
+          const fogHidden = fogHiddenTokenIds.has(token.id);
           const defaultArt =
             !token.imageUrl && !token.characterId ? (token.defaultImageUrl ?? null) : null;
           const portrait =
@@ -1464,7 +1515,7 @@ export function SceneCanvas({
             (token.characterId
               ? portraitMap.get(token.characterId)
               : (defaultArt ?? creatureAvatarDataUrl(token.name, token.monsterId ?? token.name)));
-          const canDrag = isGm || (token.ownerId === userId && !token.locked);
+          const canDrag = !fogHidden && (isGm || (token.ownerId === userId && !token.locked));
           const isSelected = selectedTokenIds.includes(token.id) || selectedTokenId === token.id;
           const showCreatureStats = canSeeCreatureStats(token, isGm);
           const character = token.characterId ? characterMap.get(token.characterId) : null;
@@ -1526,10 +1577,10 @@ export function SceneCanvas({
                     ? "Double-click for the character sheet"
                     : undefined
               }
-              disabled={Boolean(dragging)}
+              disabled={Boolean(dragging) || fogHidden}
             >
               <div
-                className={`scene-token ${isSelected ? "is-selected" : ""} ${canDrag ? "can-drag" : ""} ${token.hidden && isGm ? "is-hidden" : ""}`}
+                className={`scene-token ${isSelected ? "is-selected" : ""} ${canDrag ? "can-drag" : ""} ${token.hidden && isGm ? "is-hidden" : ""} ${fogHidden ? "is-fog-hidden" : ""}`}
                 style={{
                   width: size,
                   height: size,
@@ -1542,24 +1593,39 @@ export function SceneCanvas({
                       }
                     : {}),
                 }}
-                onPointerDown={(event) => onTokenPointerDown(event, token)}
-                onPointerMove={(event) => onTokenPointerMove(event, token)}
-                onPointerUp={(event) => onTokenPointerUp(event, token)}
-                onPointerCancel={(event) => onTokenPointerUp(event, token)}
-                onDoubleClick={() => token.characterId && onOpenCharacter(token.characterId)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    onSelectToken(token.id);
-                  }
-                }}
-                tabIndex={0}
-                role="button"
-                aria-label={`${token.name}${token.characterId ? ", character token" : ""}${
-                  showCreatureStats && token.hpMax !== null && token.hpCurrent !== null
-                    ? `, ${token.hpCurrent} of ${token.hpMax} hit points`
-                    : ""
-                }`}
+                onPointerDown={fogHidden ? undefined : (event) => onTokenPointerDown(event, token)}
+                onPointerMove={fogHidden ? undefined : (event) => onTokenPointerMove(event, token)}
+                onPointerUp={fogHidden ? undefined : (event) => onTokenPointerUp(event, token)}
+                onPointerCancel={
+                  fogHidden ? undefined : (event) => onTokenPointerCancel(event, token)
+                }
+                onDoubleClick={
+                  fogHidden || !token.characterId
+                    ? undefined
+                    : () => onOpenCharacter(token.characterId!)
+                }
+                onKeyDown={
+                  fogHidden
+                    ? undefined
+                    : (event) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          onSelectToken(token.id);
+                        }
+                      }
+                }
+                tabIndex={fogHidden ? -1 : 0}
+                role={fogHidden ? undefined : "button"}
+                aria-hidden={fogHidden || undefined}
+                aria-label={
+                  fogHidden
+                    ? undefined
+                    : `${token.name}${token.characterId ? ", character token" : ""}${
+                        showCreatureStats && token.hpMax !== null && token.hpCurrent !== null
+                          ? `, ${token.hpCurrent} of ${token.hpMax} hit points`
+                          : ""
+                      }`
+                }
               >
                 {portrait ? (
                   <img

@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState, type InputHTMLAttributes } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type InputHTMLAttributes } from "react";
+import { createPortal } from "react-dom";
 import {
   BookOpen,
   Dices,
@@ -22,6 +23,7 @@ import { CompendiumDetail } from "../CompendiumDetail";
 import { PortraitPicker } from "../PortraitPicker";
 import { Avatar, Button, IconButton, Tag } from "../ui";
 import { MonsterActions } from "./MonsterActions";
+import { defaultSecretRolls } from "./tokenPanelDefaults";
 
 /**
  * Token fields commit on blur or Enter. Sending an update per keystroke makes
@@ -73,7 +75,16 @@ function ConditionPicker({
 }) {
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
+  const [menuPosition, setMenuPosition] = useState<{
+    left: number;
+    top?: number;
+    bottom?: number;
+    width: number;
+    maxHeight: number;
+  } | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const listId = useId();
   const query = value.trim().toLowerCase();
   const filtered = options
@@ -81,14 +92,53 @@ function ConditionPicker({
     .filter((option) => !query || option.name.toLowerCase().includes(query))
     .slice(0, 40);
 
+  const updateMenuPosition = useCallback(() => {
+    const input = inputRef.current;
+    if (!input) return;
+    const rect = input.getBoundingClientRect();
+    const margin = 8;
+    const width = Math.min(320, Math.max(180, rect.width));
+    const left = Math.min(
+      Math.max(margin, rect.left),
+      Math.max(margin, window.innerWidth - width - margin)
+    );
+    const spaceBelow = window.innerHeight - rect.bottom - margin - 4;
+    const spaceAbove = rect.top - margin - 4;
+    const placeAbove = spaceBelow < 160 && spaceAbove > spaceBelow;
+    setMenuPosition({
+      left,
+      top: placeAbove ? undefined : rect.bottom + 4,
+      bottom: placeAbove ? window.innerHeight - rect.top + 4 : undefined,
+      width,
+      maxHeight: Math.max(80, Math.min(220, placeAbove ? spaceAbove : spaceBelow)),
+    });
+  }, []);
+
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+      const target = event.target as Node;
+      if (!rootRef.current?.contains(target) && !menuRef.current?.contains(target)) {
+        setOpen(false);
+      }
     };
     document.addEventListener("pointerdown", onPointerDown);
     return () => document.removeEventListener("pointerdown", onPointerDown);
   }, [open]);
+
+  useEffect(() => {
+    if (!open) {
+      setMenuPosition(null);
+      return;
+    }
+    updateMenuPosition();
+    window.addEventListener("resize", updateMenuPosition);
+    window.addEventListener("scroll", updateMenuPosition, true);
+    return () => {
+      window.removeEventListener("resize", updateMenuPosition);
+      window.removeEventListener("scroll", updateMenuPosition, true);
+    };
+  }, [open, updateMenuPosition]);
 
   useEffect(() => {
     if (activeIndex < 0) return;
@@ -106,6 +156,7 @@ function ConditionPicker({
   return (
     <div className="condition-picker" ref={rootRef}>
       <input
+        ref={inputRef}
         role="combobox"
         aria-label="Add condition"
         aria-expanded={open}
@@ -123,7 +174,8 @@ function ConditionPicker({
         }}
         onFocus={() => setOpen(true)}
         onBlur={(event) => {
-          if (!rootRef.current?.contains(event.relatedTarget as Node | null)) setOpen(false);
+          const next = event.relatedTarget as Node | null;
+          if (!rootRef.current?.contains(next) && !menuRef.current?.contains(next)) setOpen(false);
         }}
         onKeyDown={(event) => {
           if (event.key === "ArrowDown") {
@@ -144,25 +196,40 @@ function ConditionPicker({
           }
         }}
       />
-      {open && filtered.length ? (
-        <div className="condition-picker-menu" role="listbox" id={listId}>
-          {filtered.map((option, index) => (
-            <button
-              key={option.id}
-              type="button"
-              role="option"
-              id={`${listId}-option-${index}`}
-              aria-selected={index === activeIndex}
-              className={index === activeIndex ? "is-active" : ""}
-              onMouseDown={(event) => event.preventDefault()}
-              onMouseEnter={() => setActiveIndex(index)}
-              onClick={() => choose(option.name)}
+      {open && filtered.length && menuPosition && typeof document !== "undefined"
+        ? createPortal(
+            <div
+              className="condition-picker-menu"
+              role="listbox"
+              id={listId}
+              ref={menuRef}
+              style={{
+                left: menuPosition.left,
+                top: menuPosition.top,
+                bottom: menuPosition.bottom,
+                width: menuPosition.width,
+                maxHeight: menuPosition.maxHeight,
+              }}
             >
-              {option.name}
-            </button>
-          ))}
-        </div>
-      ) : null}
+              {filtered.map((option, index) => (
+                <button
+                  key={option.id}
+                  type="button"
+                  role="option"
+                  id={`${listId}-option-${index}`}
+                  aria-selected={index === activeIndex}
+                  className={index === activeIndex ? "is-active" : ""}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onMouseEnter={() => setActiveIndex(index)}
+                  onClick={() => choose(option.name)}
+                >
+                  {option.name}
+                </button>
+              ))}
+            </div>,
+            document.body
+          )
+        : null}
     </div>
   );
 }
@@ -172,6 +239,7 @@ export function TokenQuickPanel({
   campaignId,
   characters,
   isGm,
+  sceneGmOnly,
   canManage,
   onClose,
   onUpdate,
@@ -186,6 +254,8 @@ export function TokenQuickPanel({
   campaignId: string;
   characters: CharacterRecord[];
   isGm: boolean;
+  /** The active scene is GM-only, so monster rolls should default to whispers. */
+  sceneGmOnly: boolean;
   canManage: boolean;
   onClose: () => void;
   onUpdate: (patch: Partial<Token>) => void;
@@ -201,13 +271,19 @@ export function TokenQuickPanel({
   const [damageType, setDamageType] = useState(DEFAULT_DAMAGE_TYPE);
   const [nonlethal, setNonlethal] = useState(false);
   const [critical, setCritical] = useState(false);
-  const [secretRolls, setSecretRolls] = useState(token.hidden);
+  const [damageBusy, setDamageBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [secretRolls, setSecretRolls] = useState(() =>
+    defaultSecretRolls(token.hidden, sceneGmOnly)
+  );
   const [imageBusy, setImageBusy] = useState(false);
   const [imageError, setImageError] = useState("");
   const [portraitOpen, setPortraitOpen] = useState(false);
   const [monster, setMonster] = useState<Monster | null>(null);
   const [monsterError, setMonsterError] = useState("");
   const imageInputRef = useRef<HTMLInputElement>(null);
+  const damageTimer = useRef<number | null>(null);
+  const damageBusyRef = useRef(false);
   const conditions = useConditionOptions();
   const character = token.characterId
     ? (characters.find((entry) => entry.id === token.characterId) ?? null)
@@ -220,6 +296,17 @@ export function TokenQuickPanel({
     character?.summary?.portraitUrl ??
     token.defaultImageUrl ??
     (token.characterId ? null : creatureAvatarDataUrl(token.name, token.monsterId ?? token.name));
+
+  useEffect(() => {
+    setSecretRolls(defaultSecretRolls(token.hidden, sceneGmOnly));
+  }, [token.hidden, sceneGmOnly]);
+
+  useEffect(
+    () => () => {
+      if (damageTimer.current !== null) window.clearTimeout(damageTimer.current);
+    },
+    []
+  );
 
   useEffect(() => {
     if (!token.monsterId) {
@@ -255,11 +342,20 @@ export function TokenQuickPanel({
   };
 
   const applyDamage = () => {
+    if (damageBusyRef.current) return;
     const amount = Math.max(0, Math.round(Number(damage) || 0));
     if (!amount) return;
     onDamage(amount, damageType, nonlethal, critical);
     setDamage("");
     setCritical(false);
+    damageBusyRef.current = true;
+    setDamageBusy(true);
+    if (damageTimer.current !== null) window.clearTimeout(damageTimer.current);
+    damageTimer.current = window.setTimeout(() => {
+      damageTimer.current = null;
+      damageBusyRef.current = false;
+      setDamageBusy(false);
+    }, 600);
   };
 
   const addConditionName = (raw: string) => {
@@ -291,7 +387,7 @@ export function TokenQuickPanel({
   const numberOrNull = (value: string) => (value === "" ? null : Number(value) || 0);
 
   const uploadArt = async (file: File | null | undefined) => {
-    if (!file) return;
+    if (!file || imageBusy) return;
     setImageBusy(true);
     setImageError("");
     try {
@@ -459,7 +555,7 @@ export function TokenQuickPanel({
               type="submit"
               variant="secondary"
               className="core-damage-apply"
-              disabled={!Number(damage)}
+              disabled={!Number(damage) || damageBusy}
             >
               Apply
             </Button>
@@ -531,6 +627,7 @@ export function TokenQuickPanel({
         <MonsterActions
           monster={monster}
           tokenName={token.name}
+          conditions={token.conditions}
           secret={secretRolls}
           onSecretChange={setSecretRolls}
           onRoll={onRoll}
@@ -658,9 +755,20 @@ export function TokenQuickPanel({
             >
               {token.locked ? <Lock size={14} /> : <Unlock size={14} />}
             </IconButton>
-            <IconButton label="Delete token" onClick={onDelete}>
-              <Trash2 size={14} />
-            </IconButton>
+            {confirmDelete ? (
+              <>
+                <Button size="sm" variant="danger" onClick={onDelete}>
+                  Confirm delete
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => setConfirmDelete(false)}>
+                  Cancel
+                </Button>
+              </>
+            ) : (
+              <IconButton label="Delete token" onClick={() => setConfirmDelete(true)}>
+                <Trash2 size={14} />
+              </IconButton>
+            )}
           </>
         ) : null}
         {imageError ? <span className="core-token-error">{imageError}</span> : null}

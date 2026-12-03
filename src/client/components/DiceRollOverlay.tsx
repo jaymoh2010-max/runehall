@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Dices, X } from "lucide-react";
 import type { RollResult } from "../../shared/types";
 import { DEGREE_LABELS } from "../../shared/dice";
+import { dieKeptFlags } from "./table/rollHelpers";
 
 const ROLL_MS = 900;
 const HOLD_MS = 3550;
@@ -187,11 +188,54 @@ export function DiceRollOverlay({
   const [leaving, setLeaving] = useState(false);
   const [tick, setTick] = useState(0);
   const onDoneRef = useRef(onDone);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const gradientRoot = useId().replace(/[^a-zA-Z0-9_-]/g, "");
 
   useEffect(() => {
     onDoneRef.current = onDone;
   }, [onDone]);
+
+  // The overlay is a real modal surface: move focus in, keep Tab inside, and
+  // give focus back to the table when the roll is dismissed.
+  useEffect(() => {
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    dialogRef.current?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onDoneRef.current();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const focusable = dialogRef.current?.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      );
+      if (!focusable?.length) {
+        event.preventDefault();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      if (!dialogRef.current?.contains(active)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+        return;
+      }
+      if (event.shiftKey && (active === first || active === dialogRef.current)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      previous?.focus?.();
+    };
+  }, []);
 
   useEffect(() => {
     const rollMs = reduced ? 0 : ROLL_MS;
@@ -213,14 +257,16 @@ export function DiceRollOverlay({
   }, [phase]);
 
   const settled = phase === "result";
-  const dice = roll.terms.flatMap((term, termIndex) =>
-    term.results.map((value, dieIndex) => ({
+  const dice = roll.terms.flatMap((term, termIndex) => {
+    const kept = dieKeptFlags(term);
+    return term.results.map((value, dieIndex) => ({
       key: `${termIndex}-${dieIndex}`,
       sides: term.sides,
       value,
       seed: termIndex * 17 + dieIndex * 5 + 1,
-    }))
-  );
+      dropped: !kept[dieIndex],
+    }));
+  });
   const visibleDice = dice.slice(0, 16);
   const hiddenDice = dice.length - visibleDice.length;
   const baseSize =
@@ -243,7 +289,10 @@ export function DiceRollOverlay({
       <div
         className={`dice-roll-tray${settled ? " is-settled" : ""}`}
         role="dialog"
+        aria-modal="true"
         aria-label={`${roll.label || "Dice"} roll`}
+        ref={dialogRef}
+        tabIndex={-1}
       >
         <div className="dice-roll-head">
           <span className="dice-roll-kicker">
@@ -295,7 +344,12 @@ export function DiceRollOverlay({
                   "--dur": `${duration}ms`,
                 } as CSSProperties;
                 return (
-                  <span className="dice-roll-die" key={die.key} style={style}>
+                  <span
+                    className={`dice-roll-die${die.dropped ? " is-dropped" : ""}`}
+                    key={die.key}
+                    style={style}
+                    title={die.dropped ? `${die.value} (dropped)` : `${die.value}`}
+                  >
                     <DieShape
                       sides={die.sides}
                       value={

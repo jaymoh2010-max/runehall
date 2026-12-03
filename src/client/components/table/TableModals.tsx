@@ -10,7 +10,6 @@ import {
   ArrowDown,
   ArrowUp,
   Check,
-  Eye,
   GripVertical,
   ImagePlus,
   Map,
@@ -487,29 +486,27 @@ export function AddTokenModal({
 export function SceneManagerModal({
   open,
   onClose,
+  canManage,
   campaignId,
   scenes,
   activeSceneId,
-  previewSceneId,
   onActivate,
   onDelete,
   onDuplicate,
   onReorder,
-  onPreview,
   onCreated,
   onEdit,
 }: {
   open: boolean;
   onClose: () => void;
+  canManage: boolean;
   campaignId: string;
   scenes: Scene[];
   activeSceneId: string | null;
-  previewSceneId: string | null;
   onActivate: (sceneId: string) => void;
   onDelete: (sceneId: string) => void;
   onDuplicate: (sceneId: string) => void;
   onReorder: (sceneIds: string[]) => void;
-  onPreview: (sceneId: string) => void;
   onCreated: (scene: Scene) => void;
   onEdit: (scene: Scene) => void;
 }) {
@@ -592,6 +589,10 @@ export function SceneManagerModal({
 
   const create = async (event: FormEvent) => {
     event.preventDefault();
+    if (!canManage) {
+      setError("Only the GM can create scenes.");
+      return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -649,8 +650,9 @@ export function SceneManagerModal({
               <div
                 key={scene.id}
                 className={`scene-manager-row ${scene.id === activeSceneId ? "is-active" : ""} ${scene.id === draggingSceneId ? "is-dragging" : ""}`}
-                draggable
+                draggable={canManage}
                 onDragStart={(event) => {
+                  if (!canManage) return;
                   setDraggingSceneId(scene.id);
                   event.dataTransfer.effectAllowed = "move";
                   event.dataTransfer.setData("text/plain", scene.id);
@@ -691,7 +693,6 @@ export function SceneManagerModal({
                   <div className="row" style={{ gap: 7 }}>
                     <strong>{scene.name}</strong>
                     {scene.id === activeSceneId ? <Badge tone="gold">Active</Badge> : null}
-                    {scene.id === previewSceneId ? <Badge tone="blue">Previewing</Badge> : null}
                     {scene.visible === false ? <Badge tone="neutral">GM only</Badge> : null}
                   </div>
                   <p className="tiny muted">
@@ -700,60 +701,60 @@ export function SceneManagerModal({
                   </p>
                 </div>
                 <div className="row" style={{ gap: 5 }}>
-                  <IconButton
-                    label="Move scene up"
-                    disabled={index === 0}
-                    onClick={() => {
-                      if (index === 0) return;
-                      const ids = scenes.map((entry) => entry.id);
-                      [ids[index - 1], ids[index]] = [ids[index], ids[index - 1]];
-                      onReorder(ids);
-                    }}
-                  >
-                    <ArrowUp size={13} />
-                  </IconButton>
-                  <IconButton
-                    label="Move scene down"
-                    disabled={index === scenes.length - 1}
-                    onClick={() => {
-                      if (index >= scenes.length - 1) return;
-                      const ids = scenes.map((entry) => entry.id);
-                      [ids[index], ids[index + 1]] = [ids[index + 1], ids[index]];
-                      onReorder(ids);
-                    }}
-                  >
-                    <ArrowDown size={13} />
-                  </IconButton>
-                  {scene.id !== activeSceneId ? (
+                  {canManage ? (
+                    <>
+                      <IconButton
+                        label="Move scene up"
+                        disabled={index === 0}
+                        onClick={() => {
+                          if (index === 0) return;
+                          const ids = scenes.map((entry) => entry.id);
+                          [ids[index - 1], ids[index]] = [ids[index], ids[index - 1]];
+                          onReorder(ids);
+                        }}
+                      >
+                        <ArrowUp size={13} />
+                      </IconButton>
+                      <IconButton
+                        label="Move scene down"
+                        disabled={index === scenes.length - 1}
+                        onClick={() => {
+                          if (index >= scenes.length - 1) return;
+                          const ids = scenes.map((entry) => entry.id);
+                          [ids[index], ids[index + 1]] = [ids[index + 1], ids[index]];
+                          onReorder(ids);
+                        }}
+                      >
+                        <ArrowDown size={13} />
+                      </IconButton>
+                    </>
+                  ) : null}
+                  {canManage && scene.id !== activeSceneId ? (
                     <Button size="sm" onClick={() => onActivate(scene.id)}>
                       Activate
                     </Button>
                   ) : null}
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    icon={<Eye size={13} />}
-                    onClick={() => onPreview(scene.id)}
-                  >
-                    Preview
-                  </Button>
-                  <Button size="sm" variant="ghost" onClick={() => onEdit(scene)}>
-                    Edit
-                  </Button>
-                  <Button size="sm" variant="ghost" onClick={() => onDuplicate(scene.id)}>
-                    Duplicate
-                  </Button>
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    title="Delete scene"
-                    onClick={() => {
-                      if (window.confirm(`Delete scene “${scene.name}” and all its tokens?`))
-                        onDelete(scene.id);
-                    }}
-                  >
-                    <Trash2 size={14} />
-                  </button>
+                  {canManage ? (
+                    <>
+                      <Button size="sm" variant="ghost" onClick={() => onEdit(scene)}>
+                        Edit
+                      </Button>
+                      <Button size="sm" variant="ghost" onClick={() => onDuplicate(scene.id)}>
+                        Duplicate
+                      </Button>
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        title="Delete scene"
+                        onClick={() => {
+                          if (window.confirm(`Delete scene “${scene.name}” and all its tokens?`))
+                            onDelete(scene.id);
+                        }}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </>
+                  ) : null}
                 </div>
               </div>
             ))}
@@ -761,14 +762,16 @@ export function SceneManagerModal({
               <p className="muted small">No scenes yet. Create one to open the map.</p>
             ) : null}
           </div>
-          <Button
-            variant="primary"
-            icon={<Plus size={15} />}
-            onClick={() => setCreating(true)}
-            style={{ marginTop: 14 }}
-          >
-            New scene
-          </Button>
+          {canManage ? (
+            <Button
+              variant="primary"
+              icon={<Plus size={15} />}
+              onClick={() => setCreating(true)}
+              style={{ marginTop: 14 }}
+            >
+              New scene
+            </Button>
+          ) : null}
         </>
       ) : (
         <form className="scene-create-form" onSubmit={create}>
@@ -1029,7 +1032,6 @@ export function SceneEditModal({
   const [dimensions, setDimensions] = useState({ width: 1600, height: 1000 });
   const [calibration, setCalibration] = useState<CalibrationDrag | null>(null);
   const [calibrationSquares, setCalibrationSquares] = useState("4");
-  const [scalePercent, setScalePercent] = useState("100");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
@@ -1052,7 +1054,6 @@ export function SceneEditModal({
     setDimensions({ width: scene.width, height: scene.height });
     setCalibration(null);
     setCalibrationSquares("4");
-    setScalePercent("100");
     setError("");
   }, [scene, open]);
 
@@ -1134,27 +1135,6 @@ export function SceneEditModal({
     toast(
       `Calibrated ${nextGridSize}px grid from ${squares} square${squares === 1 ? "" : "s"}.`,
       "success"
-    );
-  };
-
-  const applyScale = () => {
-    const requested = clampNumber(Number(scalePercent) || 100, 10, 400) / 100;
-    const currentGridSize = clampNumber(Number(gridSize) || scene.gridSize, 20, 300);
-    const nextGridSize = clampNumber(Math.round(currentGridSize * requested), 20, 300);
-    const factor = nextGridSize / currentGridSize;
-    setCalibration(null);
-    setScalePercent("100");
-    if (Math.abs(factor - 1) < 0.001) return;
-    setGridSize(String(nextGridSize));
-    setDimensions((current) => ({
-      width: clampNumber(Math.round(current.width * factor), 100, 10_000),
-      height: clampNumber(Math.round(current.height * factor), 100, 10_000),
-    }));
-    setOffsetX((current) =>
-      String(normalizeGridOffset((Number(current) || 0) * factor, nextGridSize))
-    );
-    setOffsetY((current) =>
-      String(normalizeGridOffset((Number(current) || 0) * factor, nextGridSize))
     );
   };
 
@@ -1468,26 +1448,11 @@ export function SceneEditModal({
               }
             />
           </Field>
-          <Field
-            label="Scale map (%)"
-            hint="Resizes canvas, grid, and offsets together. Placed tokens keep their positions."
-          >
-            <div className="row" style={{ gap: 6 }}>
-              <Input
-                type="number"
-                min={10}
-                max={400}
-                step={5}
-                value={scalePercent}
-                aria-label="Scale map percent"
-                onChange={(event) => setScalePercent(event.target.value)}
-              />
-              <Button type="button" variant="ghost" onClick={applyScale}>
-                Apply
-              </Button>
-            </div>
-          </Field>
         </div>
+        <p className="tiny muted">
+          To rescale a map, replace the image and recalibrate the grid. Resizing the grid or
+          dimensions does not move placed tokens, walls, props, or spell areas.
+        </p>
         <div className="modal-foot" style={{ margin: "4px -22px -20px", paddingTop: 14 }}>
           <Button
             type="button"

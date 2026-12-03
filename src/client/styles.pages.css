@@ -7655,6 +7655,9 @@ body.table-fullscreen-active {
   opacity: 0.55;
   border-style: dashed;
 }
+.scene-token.is-fog-hidden {
+  pointer-events: none;
+}
 .scene-token img {
   width: 100%;
   height: 100%;
@@ -9012,6 +9015,24 @@ body.table-fullscreen-active {
   transform-origin: 50% 55%;
   animation: diceTumble var(--dur) cubic-bezier(0.18, 0.72, 0.28, 1) both;
   animation-delay: var(--delay);
+}
+.dice-roll-die.is-dropped {
+  opacity: 0.32;
+  filter: grayscale(1) drop-shadow(0 6px 8px rgba(0, 0, 0, 0.35));
+}
+.dice-roll-die.is-dropped::after {
+  content: "drop";
+  position: absolute;
+  right: 2px;
+  bottom: 0;
+  left: 2px;
+  color: rgba(245, 232, 207, 0.86);
+  font-size: 0.48rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-align: center;
+  text-transform: uppercase;
+  pointer-events: none;
 }
 .dice-roll-tray.is-settled .dice-roll-die {
   animation: diceLand 0.34s cubic-bezier(0.2, 1.4, 0.4, 1) both;
@@ -10728,6 +10749,10 @@ body.table-fullscreen-active {
 .monster-secret input {
   margin: 0;
 }
+.monster-condition-note {
+  margin: -2px 0 0;
+  line-height: 1.35;
+}
 .monster-action-group {
   display: flex;
   flex-direction: column;
@@ -10834,13 +10859,11 @@ body.table-fullscreen-active {
   min-width: 0;
 }
 .condition-picker-menu {
-  position: absolute;
-  top: calc(100% + 4px);
-  right: 0;
-  left: 0;
-  z-index: 30;
+  position: fixed;
+  z-index: 1200;
   max-height: 220px;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 4px;
   border: 1px solid var(--line);
   border-radius: 6px;
