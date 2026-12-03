@@ -309,12 +309,18 @@ export function resetItemUses(draft: CharacterDraft): CharacterDraft {
   };
 }
 
+/**
+ * Count how many distinct invested item types a character has. A stack of the
+ * same item (for example ten rations) still occupies a single investment slot.
+ */
 export function investedCount(draft: CharacterDraft): number {
-  return draft.equipment.reduce(
-    (total, entry) =>
-      entry.invested ? total + Math.max(0, Math.floor(Number(entry.quantity) || 0)) : total,
-    0
-  );
+  const investedItems = new Set<string>();
+  for (const entry of draft.equipment) {
+    if (!entry.invested) continue;
+    if ((Number(entry.quantity) || 0) <= 0) continue;
+    investedItems.add(entry.itemId);
+  }
+  return investedItems.size;
 }
 
 export interface InvestItemResult {
