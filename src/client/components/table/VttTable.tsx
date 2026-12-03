@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Map, Plus, Volume2, X } from "lucide-react";
 import type {
   CampaignTable,
@@ -6,6 +6,7 @@ import type {
   InitiativeEntry,
   Monster,
   PublicUser,
+  RollResult,
   Scene,
   Token,
   XpMode,
@@ -40,6 +41,7 @@ import { CoreToolbar } from "./CoreToolbar";
 import { TokenQuickPanel } from "./TokenQuickPanel";
 import { CharacterSheetView } from "../sheet/CharacterSheetView";
 import { EncounterBuilder } from "../campaign/EncounterBuilder";
+import { DiceRollOverlay } from "../DiceRollOverlay";
 import { useCampaignTable } from "./useCampaignTable";
 
 interface VttTableProps {
@@ -95,6 +97,8 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
   const [partyOpen, setPartyOpen] = useState(true);
   const [rightOpen, setRightOpen] = useState(true);
   const [sheetCharacterId, setSheetCharacterId] = useState<string | null>(null);
+  const [rollReveal, setRollReveal] = useState<{ id: number; result: RollResult } | null>(null);
+  const rollRevealId = useRef(0);
   const [myCharacterChoice, setMyCharacterChoice] = useState<string | null>(null);
   const [fullscreenMode, setFullscreenMode] = useState(false);
   const [templateKind, setTemplateKind] = useState<TemplateKind | null>(null);
@@ -499,12 +503,18 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
         upgradeSuccess: upgradeSuccess === true,
       },
       (message) => {
-        if (!message) toast("That roll could not be made. Check the formula.", "error");
-        else if (message.data && "total" in message.data)
+        if (!message) {
+          toast("That roll could not be made. Check the formula.", "error");
+          return;
+        }
+        if (message.data && "total" in message.data) {
+          rollRevealId.current += 1;
+          setRollReveal({ id: rollRevealId.current, result: message.data });
           toast(
             `${label}: ${message.data.total}${message.data.degree ? ` · ${message.data.degree.replace("-", " ")}` : ""}`,
             "success"
           );
+        }
       }
     );
   };
@@ -1249,6 +1259,14 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
           onClose={() => setSheetCharacterId(null)}
           onRoll={roll}
           onCastArea={beginSpellArea}
+        />
+      ) : null}
+      {rollReveal ? (
+        <DiceRollOverlay
+          key={rollReveal.id}
+          roll={rollReveal.result}
+          roller={user.displayName}
+          onDone={() => setRollReveal(null)}
         />
       ) : null}
     </div>

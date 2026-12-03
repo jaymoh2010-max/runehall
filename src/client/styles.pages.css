@@ -8643,6 +8643,259 @@ body.table-fullscreen-active {
 .dice-request-row .tiny {
   line-height: 1.4;
 }
+.dice-roll-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2500;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgba(3, 6, 10, 0.58);
+  backdrop-filter: blur(4px);
+  animation: diceOverlayIn 0.16s ease;
+}
+.dice-roll-overlay.is-leaving {
+  opacity: 0;
+  transition: opacity 0.22s ease;
+}
+.dice-roll-window {
+  position: relative;
+  width: min(460px, 100%);
+  padding: 20px 22px 18px;
+  overflow: hidden;
+  border: 1px solid rgba(232, 93, 22, 0.42);
+  border-radius: 14px;
+  background:
+    radial-gradient(circle at 50% 0%, rgba(232, 93, 22, 0.13), transparent 58%),
+    linear-gradient(180deg, rgba(23, 29, 37, 0.99), rgba(9, 13, 18, 0.99));
+  box-shadow:
+    0 30px 80px rgba(0, 0, 0, 0.62),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  color: var(--text);
+  animation: diceWindowIn 0.2s cubic-bezier(0.2, 0.9, 0.3, 1.15);
+}
+.dice-roll-window::before {
+  content: "";
+  position: absolute;
+  inset: -45% -20% auto;
+  height: 70%;
+  background: radial-gradient(circle, rgba(232, 93, 22, 0.16), transparent 62%);
+  pointer-events: none;
+}
+.dice-roll-head {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+.dice-roll-kicker {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--muted);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.dice-roll-head strong {
+  display: block;
+  color: var(--parchment);
+  font-family: var(--font-head);
+  font-size: 1.15rem;
+  line-height: 1.15;
+}
+.dice-roll-formula {
+  flex: 0 0 auto;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 3px 6px;
+  color: var(--gold);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+.dice-roll-stage {
+  position: relative;
+  display: flex;
+  min-height: 104px;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 16px 0 10px;
+}
+.dice-roll-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+.dice-roll-dice {
+  display: flex;
+  max-width: 360px;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 7px;
+}
+.dice-face {
+  display: grid;
+  width: 46px;
+  height: 46px;
+  place-items: center;
+  border: 1px solid rgba(229, 202, 145, 0.35);
+  border-radius: 9px;
+  background: linear-gradient(145deg, #2e3742, #12171d);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 4px 12px rgba(0, 0, 0, 0.35);
+  color: var(--parchment);
+  font-family: var(--font-head);
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+.dice-face.is-large {
+  width: 56px;
+  height: 56px;
+  font-size: 1.35rem;
+}
+.dice-face.is-d20 {
+  width: 72px;
+  height: 72px;
+  border-color: rgba(232, 93, 22, 0.55);
+  color: var(--gold-bright);
+  font-size: 1.65rem;
+}
+.dice-roll-stage:not(.is-settled) .dice-face {
+  animation: diceShake 0.16s linear infinite;
+}
+.dice-roll-stage.is-settled .dice-face {
+  animation: diceLand 0.28s cubic-bezier(0.2, 1.8, 0.4, 1);
+}
+.dice-roll-group-label {
+  color: var(--muted-2);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.66rem;
+}
+.dice-more {
+  align-self: center;
+  color: var(--muted);
+  font-size: 0.7rem;
+}
+.dice-roll-total {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 2px;
+  text-align: center;
+}
+.dice-roll-total > span {
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.dice-roll-total strong {
+  color: var(--parchment);
+  font-family: var(--font-head);
+  font-size: 2.8rem;
+  line-height: 1;
+}
+.dice-roll-total em {
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  padding: 3px 7px;
+  font-size: 0.64rem;
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.dice-roll-total.is-success strong,
+.dice-roll-total.is-success em {
+  color: var(--green);
+}
+.dice-roll-total.is-failure strong,
+.dice-roll-total.is-failure em {
+  color: var(--red);
+}
+.dice-roll-total.is-neutral strong {
+  color: var(--gold-bright);
+}
+.dice-roll-breakdown {
+  position: relative;
+  margin: 10px 0 0;
+  color: var(--muted-2);
+  font-size: 0.7rem;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+@keyframes diceOverlayIn {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes diceWindowIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+}
+@keyframes diceShake {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(0deg);
+  }
+  25% {
+    transform: translate(-1px, 1px) rotate(-2deg);
+  }
+  75% {
+    transform: translate(1px, -1px) rotate(2deg);
+  }
+}
+@keyframes diceLand {
+  from {
+    transform: scale(0.82);
+  }
+}
+@media (max-width: 520px) {
+  .dice-roll-window {
+    padding: 16px 16px 14px;
+  }
+  .dice-roll-stage {
+    min-height: 86px;
+    padding-top: 12px;
+  }
+  .dice-face {
+    width: 38px;
+    height: 38px;
+    font-size: 1rem;
+  }
+  .dice-face.is-large {
+    width: 46px;
+    height: 46px;
+    font-size: 1.15rem;
+  }
+  .dice-face.is-d20 {
+    width: 60px;
+    height: 60px;
+    font-size: 1.35rem;
+  }
+  .dice-roll-total strong {
+    font-size: 2.25rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dice-roll-overlay,
+  .dice-roll-window,
+  .dice-roll-stage .dice-face {
+    animation: none !important;
+    transition: none !important;
+  }
+}
 .roll-request-card {
   margin-left: 29px;
   border: 1px solid rgba(232, 93, 22, 0.3);
