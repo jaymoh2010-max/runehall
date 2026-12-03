@@ -4,6 +4,7 @@ import { monsters } from "../compendium";
 import { emptyTokenTurnEffects, tokenTurnEffectsFromMonster } from "../../shared/tokenTurnEffects";
 import {
   db,
+  transaction,
   type CampaignRow,
   type CharacterRow,
   type EncounterCombatantRow,
@@ -90,13 +91,13 @@ function ensureState(campaignId: string) {
   };
 }
 
-function clearLaunchedTokens(
-  app: FastifyInstance,
-  campaignId: string,
-  encounterId: string,
-  sceneId?: string
-): number {
-  const rows = db
+interface ClearedLaunchedTokens {
+  rows: TokenRow[];
+  entriesChanged: boolean;
+}
+
+function launchedTokensFor(campaignId: string, encounterId: string, sceneId?: string): TokenRow[] {
+  return db
     .prepare(
       `SELECT t.* FROM tokens t
        JOIN scenes s ON s.id = t.scene_id
@@ -106,7 +107,19 @@ function clearLaunchedTokens(
     .all(
       ...(sceneId ? [encounterId, campaignId, sceneId] : [encounterId, campaignId])
     ) as TokenRow[];
-  if (!rows.length) return 0;
+}
+
+/**
+ * Delete tokens launched by an encounter and remove their initiative entries.
+ * Callers broadcast after the surrounding transaction commits.
+ */
+function deleteLaunchedTokens(
+  campaignId: string,
+  encounterId: string,
+  sceneId?: string
+): ClearedLaunchedTokens {
+  const rows = launchedTokensFor(campaignId, encounterId, sceneId);
+  if (!rows.length) return { rows, entriesChanged: false };
   const ids = rows.map((row) => row.id);
   const placeholders = ids.map(() => "?").join(",");
   db.prepare(`DELETE FROM tokens WHERE id IN (${placeholders})`).run(...ids);
@@ -116,7 +129,8 @@ function clearLaunchedTokens(
   const activeId = allEntries[state.turn_index]?.id ?? null;
   const removedIds = new Set(ids);
   const entries = allEntries.filter((entry) => !entry.tokenId || !removedIds.has(entry.tokenId));
-  if (entries.length !== allEntries.length) {
+  const entriesChanged = entries.length !== allEntries.length;
+  if (entriesChanged) {
     const nextTurn = activeId
       ? Math.max(
           0,
@@ -127,18 +141,37 @@ function clearLaunchedTokens(
       "UPDATE campaign_state SET initiative = ?, turn_index = ?, updated_at = ? WHERE campaign_id = ?"
     ).run(JSON.stringify(entries), nextTurn, now(), campaignId);
   }
+  return { rows, entriesChanged };
+}
 
-  for (const token of rows) {
+function broadcastClearedLaunchedTokens(
+  app: FastifyInstance,
+  campaignId: string,
+  cleared: ClearedLaunchedTokens,
+  broadcastInitiative = true
+): void {
+  for (const token of cleared.rows) {
     tokenEventsFor(app, campaignId).deleted(
       { tokenId: token.id, sceneId: token.scene_id },
       Boolean(token.hidden)
     );
   }
-  if (entries.length !== allEntries.length) {
+  if (broadcastInitiative && cleared.entriesChanged) {
     broadcastCampaignInitiative(app.io as unknown as TypedServer, campaignId);
   }
+}
+
+function clearLaunchedTokens(
+  app: FastifyInstance,
+  campaignId: string,
+  encounterId: string,
+  sceneId?: string
+): number {
+  const cleared = deleteLaunchedTokens(campaignId, encounterId, sceneId);
+  if (!cleared.rows.length) return 0;
+  broadcastClearedLaunchedTokens(app, campaignId, cleared);
   touchCampaign(campaignId);
-  return rows.length;
+  return cleared.rows.length;
 }
 
 function tokenInitiativeBonus(token: TokenRow): number {
@@ -538,12 +571,17 @@ export async function registerEncounterRoutes(app: FastifyInstance): Promise<voi
       (state.active_scene_id ? sceneBelongs(state.active_scene_id, id) : null) ??
       (db
         .prepare(
-          "SELECT * FROM scenes WHERE campaign_id = ? ORDER BY sort_order ASC, created_at ASC LIMIT 1"
+          "SELECT * FROM scenes WHERE campaign_id = ? AND visible = 1 ORDER BY sort_order ASC, created_at ASC LIMIT 1"
         )
         .get(id) as SceneRow | undefined) ??
       null;
     if (!scene)
       return reply.code(400).send({ error: "Create a scene before launching an encounter." });
+    if (scene.visible === 0) {
+      return reply
+        .code(400)
+        .send({ error: "Make the scene visible to players before launching an encounter." });
+    }
 
     const existingEntries =
       mode === "reinforce" ? parseJson<InitiativeEntry[]>(state.initiative, []) : [];
@@ -589,12 +627,6 @@ export async function registerEncounterRoutes(app: FastifyInstance): Promise<voi
           .send({ error: "That wave is already on the table. Clear it before reinforcing again." });
       }
     }
-    if (mode === "fresh") {
-      // A fresh launch replaces only the tokens this encounter already placed
-      // on the target scene; linked character and NPC tokens are untouched.
-      clearLaunchedTokens(app, id, encounterId, scene.id);
-    }
-
     const copies = combatants.reduce((total, combatant) => total + Math.max(1, combatant.count), 0);
     if (copies > 200) {
       return reply
@@ -619,96 +651,110 @@ export async function registerEncounterRoutes(app: FastifyInstance): Promise<voi
     }
     const nameProgress = new Map<string, number>();
     const createdTokens: TokenRow[] = [];
-    let index = 0;
-    for (const combatant of combatants) {
-      const count = Math.max(1, Math.min(50, combatant.count));
-      const groupId = newId("grp");
-      const monster = combatant.monster_id
-        ? (monsters.find((entry) => entry.id === combatant.monster_id) ?? null)
-        : null;
-      const turnEffects = monster ? tokenTurnEffectsFromMonster(monster) : emptyTokenTurnEffects();
-      for (let copy = 0; copy < count; copy += 1) {
-        const column = index % columns;
-        const row = Math.floor(index / columns);
-        const x = clamp(
-          startX + column * spacing,
-          spacing / 2,
-          Math.max(spacing / 2, scene.width - spacing / 2)
-        );
-        const y = clamp(
-          startY + row * spacing,
-          spacing / 2,
-          Math.max(spacing / 2, scene.height - spacing / 2)
-        );
-        const tokenId = newId("tok");
-        const ts = now();
-        const baseName = combatant.name.slice(0, 70);
-        let name = baseName;
-        if ((nameTotals.get(combatant.name) ?? count) > 1) {
-          const next = (nameProgress.get(baseName) ?? 0) + 1;
-          nameProgress.set(baseName, next);
-          name = `${baseName} ${next}`.slice(0, 80);
-        }
-        db.prepare(
-          `INSERT INTO tokens
-            (id, scene_id, encounter_id, monster_id, name, image_url, character_id, owner_id, x, y, size, color, hp_current, hp_max, ac, initiative_bonus, group_id, group_name, conditions, turn_effects, hidden, locked, sort_order, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, NULL, NULL, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', ?, ?, 0, ?, ?, ?)`
-        ).run(
-          tokenId,
-          scene.id,
-          encounterId,
-          combatant.monster_id ?? null,
-          name,
-          x,
-          y,
-          clamp(combatant.monster_id ? monsterSize(combatant.monster_id) : 1, 1, 6),
-          "#a34a4a",
-          combatant.hp,
-          combatant.hp,
-          combatant.ac,
-          combatant.perception,
-          groupId,
-          combatant.name,
-          JSON.stringify(turnEffects),
-          hidden ? 1 : 0,
-          Date.now(),
-          ts,
-          ts
-        );
-        createdTokens.push(
-          db.prepare("SELECT * FROM tokens WHERE id = ?").get(tokenId) as TokenRow
-        );
-        index += 1;
-      }
-    }
-
-    // Include hidden tokens launched by this encounter so an ambush appears in
-    // the GM's initiative order. Player broadcasts still filter them out.
-    const sceneTokens = db
-      .prepare(
-        "SELECT * FROM tokens WHERE scene_id = ? AND (hidden = 0 OR encounter_id = ?) ORDER BY sort_order ASC, created_at ASC"
-      )
-      .all(scene.id, encounterId) as TokenRow[];
-    let entries: InitiativeEntry[];
+    let cleared: ClearedLaunchedTokens = { rows: [], entriesChanged: false };
+    let entries: InitiativeEntry[] = [];
     let round = 1;
     let turnIndex = 0;
-    if (mode === "reinforce") {
-      const activeId = existingEntries[state.turn_index]?.id ?? null;
-      entries = sortInitiative([...existingEntries, ...initiativeEntriesForTokens(createdTokens)]);
-      round = existingEntries.length ? Math.max(1, state.round) : 1;
-      turnIndex = activeId
-        ? Math.max(
-            0,
-            entries.findIndex((entry) => entry.id === activeId)
-          )
-        : 0;
-    } else {
-      entries = sortInitiative(initiativeEntriesForTokens(sceneTokens));
-    }
-    db.prepare(
-      "UPDATE campaign_state SET active_scene_id = ?, initiative = ?, round = ?, turn_index = ?, updated_at = ? WHERE campaign_id = ?"
-    ).run(scene.id, JSON.stringify(entries), round, turnIndex, now(), id);
+    transaction(() => {
+      if (mode === "fresh") {
+        // A fresh launch replaces only the tokens this encounter already placed
+        // on the target scene; linked character and NPC tokens are untouched.
+        cleared = deleteLaunchedTokens(id, encounterId, scene.id);
+      }
+      let index = 0;
+      for (const combatant of combatants) {
+        const count = Math.max(1, Math.min(50, combatant.count));
+        const groupId = newId("grp");
+        const monster = combatant.monster_id
+          ? (monsters.find((entry) => entry.id === combatant.monster_id) ?? null)
+          : null;
+        const turnEffects = monster
+          ? tokenTurnEffectsFromMonster(monster)
+          : emptyTokenTurnEffects();
+        for (let copy = 0; copy < count; copy += 1) {
+          const column = index % columns;
+          const row = Math.floor(index / columns);
+          const x = clamp(
+            startX + column * spacing,
+            spacing / 2,
+            Math.max(spacing / 2, scene.width - spacing / 2)
+          );
+          const y = clamp(
+            startY + row * spacing,
+            spacing / 2,
+            Math.max(spacing / 2, scene.height - spacing / 2)
+          );
+          const tokenId = newId("tok");
+          const ts = now();
+          const baseName = combatant.name.slice(0, 70);
+          let name = baseName;
+          if ((nameTotals.get(combatant.name) ?? count) > 1) {
+            const next = (nameProgress.get(baseName) ?? 0) + 1;
+            nameProgress.set(baseName, next);
+            name = `${baseName} ${next}`.slice(0, 80);
+          }
+          db.prepare(
+            `INSERT INTO tokens
+              (id, scene_id, encounter_id, monster_id, name, image_url, character_id, owner_id, x, y, size, color, hp_current, hp_max, ac, initiative_bonus, group_id, group_name, conditions, turn_effects, hidden, locked, sort_order, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, NULL, NULL, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', ?, ?, 0, ?, ?, ?)`
+          ).run(
+            tokenId,
+            scene.id,
+            encounterId,
+            combatant.monster_id ?? null,
+            name,
+            x,
+            y,
+            clamp(combatant.monster_id ? monsterSize(combatant.monster_id) : 1, 1, 6),
+            "#a34a4a",
+            combatant.hp,
+            combatant.hp,
+            combatant.ac,
+            combatant.perception,
+            groupId,
+            combatant.name,
+            JSON.stringify(turnEffects),
+            hidden ? 1 : 0,
+            Date.now(),
+            ts,
+            ts
+          );
+          createdTokens.push(
+            db.prepare("SELECT * FROM tokens WHERE id = ?").get(tokenId) as TokenRow
+          );
+          index += 1;
+        }
+      }
 
+      // Include hidden tokens launched by this encounter so an ambush appears in
+      // the GM's initiative order. Player broadcasts still filter them out.
+      const sceneTokens = db
+        .prepare(
+          "SELECT * FROM tokens WHERE scene_id = ? AND (hidden = 0 OR encounter_id = ?) ORDER BY sort_order ASC, created_at ASC"
+        )
+        .all(scene.id, encounterId) as TokenRow[];
+      if (mode === "reinforce") {
+        const activeId = existingEntries[state.turn_index]?.id ?? null;
+        entries = sortInitiative([
+          ...existingEntries,
+          ...initiativeEntriesForTokens(createdTokens),
+        ]);
+        round = existingEntries.length ? Math.max(1, state.round) : 1;
+        turnIndex = activeId
+          ? Math.max(
+              0,
+              entries.findIndex((entry) => entry.id === activeId)
+            )
+          : 0;
+      } else {
+        entries = sortInitiative(initiativeEntriesForTokens(sceneTokens));
+      }
+      db.prepare(
+        "UPDATE campaign_state SET active_scene_id = ?, initiative = ?, round = ?, turn_index = ?, updated_at = ? WHERE campaign_id = ?"
+      ).run(scene.id, JSON.stringify(entries), round, turnIndex, now(), id);
+    });
+
+    broadcastClearedLaunchedTokens(app, id, cleared, false);
     for (const token of createdTokens) {
       tokenEventsFor(app, id).created(serializeToken(token));
     }

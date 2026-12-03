@@ -84,4 +84,60 @@ describe("migration metadata", () => {
     ).toThrow(/checksum mismatch at migration 1/);
     db.close();
   });
+
+  it("refuses a database schema newer than this build", () => {
+    const { db, file } = temporaryDatabase();
+    const list: Migration[] = [
+      { version: 1, name: "alpha_schema", sql: "CREATE TABLE alpha (id INTEGER);" },
+    ];
+    applyMigrationsTo(db, {
+      databasePath: file,
+      databaseExisted: false,
+      migrationsList: list,
+    });
+    db.prepare(
+      "INSERT INTO schema_migrations (version, name, applied_at) VALUES (99, 'future_schema', 2000)"
+    ).run();
+    db.exec("PRAGMA user_version = 99;");
+    expect(() =>
+      applyMigrationsTo(db, {
+        databasePath: file,
+        databaseExisted: true,
+        migrationsList: list,
+      })
+    ).toThrow(/newer than this build supports/);
+    db.close();
+  });
+
+  it("refuses a newer user_version even without a matching history row", () => {
+    const { db, file } = temporaryDatabase();
+    db.exec("PRAGMA user_version = 60;");
+    expect(() =>
+      applyMigrationsTo(db, {
+        databasePath: file,
+        databaseExisted: true,
+        migrationsList: [
+          { version: 1, name: "alpha_schema", sql: "CREATE TABLE alpha (id INTEGER);" },
+        ],
+      })
+    ).toThrow(/newer than this build supports/);
+    db.close();
+  });
+
+  it("allows an explicitly overridden newer schema without lowering user_version", () => {
+    const { db, file } = temporaryDatabase();
+    db.exec("PRAGMA user_version = 60;");
+    const result = applyMigrationsTo(db, {
+      databasePath: file,
+      databaseExisted: true,
+      allowNewerSchema: true,
+      migrationsList: [
+        { version: 1, name: "alpha_schema", sql: "CREATE TABLE alpha (id INTEGER);" },
+      ],
+    });
+    const version = db.prepare("PRAGMA user_version").get() as { user_version: number };
+    expect(result.current).toBe(60);
+    expect(version.user_version).toBe(60);
+    db.close();
+  });
 });

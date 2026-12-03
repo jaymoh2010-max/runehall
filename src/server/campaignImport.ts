@@ -38,7 +38,6 @@ import { normalizeAoeTemplates } from "../shared/templates";
 import { normalizeWalls } from "../shared/walls";
 import { normalizeSceneProps } from "../shared/props";
 import { normalizeSceneDrawings } from "../shared/drawings";
-import { remapMessageRequestId } from "../shared/campaignArchive";
 import {
   clamp,
   inviteCode,
@@ -124,6 +123,35 @@ function remapUploadUrls(value: unknown, remap: ReadonlyMap<string, string>): un
     );
   }
   return value;
+}
+
+interface MessageReferenceMaps {
+  messages: ReadonlyMap<string, string>;
+  characters: ReadonlyMap<string, string>;
+  tokens: ReadonlyMap<string, string>;
+}
+
+/**
+ * Chat roll metadata can point at a request message, a character, or a token.
+ * Rewrite those ids to the imported copies; a missing character/token link is
+ * cleared rather than left pointing at a row that does not exist here.
+ */
+function remapMessageReferences(value: unknown, maps: MessageReferenceMaps): unknown {
+  if (Array.isArray(value)) return value.map((entry) => remapMessageReferences(entry, maps));
+  if (!value || typeof value !== "object") return value;
+  const next: RecordValue = {};
+  for (const [key, entry] of Object.entries(value as RecordValue)) {
+    if (typeof entry === "string" && key === "requestId") {
+      next[key] = maps.messages.get(entry) ?? entry;
+    } else if (typeof entry === "string" && key === "characterId") {
+      next[key] = maps.characters.get(entry) ?? null;
+    } else if (typeof entry === "string" && key === "tokenId") {
+      next[key] = maps.tokens.get(entry) ?? null;
+    } else {
+      next[key] = remapMessageReferences(entry, maps);
+    }
+  }
+  return next;
 }
 
 function text(value: unknown, fallback = "", max = 500): string {
@@ -454,6 +482,7 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
 
       const groupMap = new Map<string, string>();
       const tokenMap = new Map<string, string>();
+      const tokenEncounterRefs: { tokenId: string; oldEncounterId: string }[] = [];
       for (const token of records(payload.tokens, 200_000, "tokens")) {
         const oldId = text(token.id, "", 120);
         const oldSceneId = text(token.sceneId, "", 120);
@@ -467,6 +496,7 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
         }
         const oldCharacter = text(token.characterId, "", 120);
         const characterId = oldCharacter ? (characterMap.get(oldCharacter) ?? null) : null;
+        const oldEncounter = text(token.encounterId, "", 120);
         const oldOwner = text(token.ownerId, "", 120);
         const ownerId = oldOwner
           ? (memberUserByExportId.get(oldOwner) ?? (memberIds.has(oldOwner) ? oldOwner : null))
@@ -511,6 +541,7 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
           ts
         );
         tokenMap.set(oldId, tokenId);
+        if (oldEncounter) tokenEncounterRefs.push({ tokenId, oldEncounterId: oldEncounter });
         stats.tokens += 1;
       }
 
@@ -579,7 +610,11 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
         const oldScene = text(message.sceneId, "", 120);
         const oldUser = text(message.userId, "", 120);
         const visibility = message.visibility === "gm" ? "gm" : "all";
-        const data = remapMessageRequestId(message.data, messageIds);
+        const data = remapMessageReferences(message.data, {
+          messages: messageIds,
+          characters: characterMap,
+          tokens: tokenMap,
+        });
         db.prepare(
           "INSERT INTO messages (id, campaign_id, scene_id, user_id, author_name, type, content, data, visibility, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
         ).run(
@@ -628,9 +663,12 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
         stats.journal += 1;
       }
 
+      const encounterMap = new Map<string, string>();
       for (const encounter of records(payload.encounters, 20_000, "encounters")) {
         const encounterId = newId("enc");
+        const oldEncounterId = text(encounter.id, "", 120);
         const oldScene = text(encounter.sceneId, "", 120);
+        if (oldEncounterId) encounterMap.set(oldEncounterId, encounterId);
         db.prepare(
           "INSERT INTO encounters (id, campaign_id, name, description, scene_id, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
         ).run(
@@ -672,6 +710,16 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
           );
         }
         stats.encounters += 1;
+      }
+
+      // Tokens were imported before encounters, so connect a launched token to
+      // the imported copy of its encounter once the encounter ids exist.
+      const linkEncounter = db.prepare(
+        "UPDATE tokens SET encounter_id = ?, updated_at = ? WHERE id = ?"
+      );
+      for (const reference of tokenEncounterRefs) {
+        const encounterId = encounterMap.get(reference.oldEncounterId);
+        if (encounterId) linkEncounter.run(encounterId, ts, reference.tokenId);
       }
 
       const importedSessionZero = record(payload.sessionZero);
