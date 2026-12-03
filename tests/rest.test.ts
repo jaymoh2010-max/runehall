@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { applyLongRest, longRestHealing } from "../src/shared/rest";
+import { clearRecoveryImmunities } from "../src/shared/recovery";
 import { emptyCharacterDraft } from "../src/shared/rules";
 import type { CharacterDraft, DerivedCharacter } from "../src/shared/types";
 
@@ -162,6 +163,35 @@ describe("PF2e long rest", () => {
     expect(applyLongRest(hurt, derived).draft.play.conditions).toEqual([
       { name: "Wounded", value: 1, duration: null },
     ]);
+  });
+
+  it("keeps wounded when reducing drained raises the post-rest maximum HP", () => {
+    const draft = hero(5);
+    draft.play.hp = 50;
+    draft.play.conditions = [
+      { name: "Drained", value: 2, duration: null },
+      { name: "Wounded", value: 1, duration: null },
+    ];
+    // Drained 2 at level 5 lowers maximum HP by 10; the rest only restores 5.
+    const drained = { ...derived, maxHp: 50 };
+    const result = applyLongRest(draft, drained);
+    expect(result.summary).toMatchObject({ hpBefore: 50, hpAfter: 50, maxHp: 50 });
+    expect(result.draft.play.conditions).toEqual([
+      { name: "Drained", value: 1, duration: null },
+      { name: "Wounded", value: 1, duration: null },
+    ]);
+  });
+
+  it("keeps one-day Battle Medicine immunity through an eight-hour rest", () => {
+    const draft = hero(5);
+    draft.play.treatWoundsImmune = true;
+    draft.play.battleMedicineImmuneBy = ["usr_healer"];
+    const result = applyLongRest(draft, derived);
+    // Treat Wounds immunity lasts 1 hour and expires during the rest.
+    expect(result.draft.play.treatWoundsImmune).toBe(false);
+    // Battle Medicine immunity lasts 1 day and is cleared by daily preparations.
+    expect(result.draft.play.battleMedicineImmuneBy).toEqual(["usr_healer"]);
+    expect(clearRecoveryImmunities(result.draft).play.battleMedicineImmuneBy).toEqual([]);
   });
 
   it("does not rest a dead character back to life", () => {

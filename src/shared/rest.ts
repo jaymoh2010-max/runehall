@@ -50,10 +50,25 @@ export function longRestHealing(
   return rough ? Math.max(1, Math.ceil(base / 2)) : base;
 }
 
+function maxHpAfterDrainedRecovery(
+  conditions: CharacterCondition[],
+  maxHp: number,
+  level: number
+): number {
+  const drained = conditions.reduce((highest, condition) => {
+    if (conditionBaseName(condition.name) !== "drained") return highest;
+    return Math.max(highest, conditionNumericValue(condition) ?? 0);
+  }, 0);
+  // Rest reduces drained by one (or removes drained 1), which restores one
+  // level's worth of maximum HP. Wounded only clears at the new full HP.
+  return maxHp + (drained > 0 ? Math.max(1, level) : 0);
+}
+
 function restoreConditions(
   conditions: CharacterCondition[],
   hpAfter: number,
-  maxHp: number
+  maxHp: number,
+  level: number
 ): {
   conditions: CharacterCondition[];
   removed: string[];
@@ -63,6 +78,7 @@ function restoreConditions(
   const removed: string[] = [];
   const reduced: { name: string; from: number; to: number }[] = [];
   const hadDying = conditions.some((condition) => conditionBaseName(condition.name) === "dying");
+  const woundedMaxHp = maxHpAfterDrainedRecovery(conditions, maxHp, level);
 
   for (const condition of conditions) {
     const name = conditionBaseName(condition.name);
@@ -74,7 +90,7 @@ function restoreConditions(
       removed.push(condition.name);
       continue;
     }
-    if (name === "wounded" && hpAfter >= maxHp) {
+    if (name === "wounded" && hpAfter >= woundedMaxHp) {
       removed.push(condition.name);
       continue;
     }
@@ -97,7 +113,7 @@ function restoreConditions(
   // Losing the dying condition increases wounded by 1 (or starts it at 1).
   // A rest that ends at full HP removes wounded instead, matching the normal
   // full-HP recovery rule.
-  if (hadDying && hpAfter > 0 && hpAfter < maxHp) {
+  if (hadDying && hpAfter > 0 && hpAfter < woundedMaxHp) {
     const woundedCondition = next.find(
       (condition) => conditionBaseName(condition.name) === "wounded"
     );
@@ -163,7 +179,7 @@ export function applyLongRest(
   const healing = longRestHealing(draft, derived, options.rough);
   const hpAfter = Math.min(maxHp, hpBefore + healing);
   const healed = hpAfter - hpBefore;
-  const conditionResult = restoreConditions(draft.play.conditions, hpAfter, maxHp);
+  const conditionResult = restoreConditions(draft.play.conditions, hpAfter, maxHp, draft.level);
   const slotsRestored = Object.values(draft.spells.slotsUsed).reduce(
     (total, value) => total + Math.max(0, Math.round(Number(value) || 0)),
     0
@@ -201,7 +217,9 @@ export function applyLongRest(
         afflictions,
         sustainedSpells: [],
         treatWoundsImmune: false,
-        battleMedicineImmuneBy: [],
+        // Battle Medicine immunity lasts 1 day (1 hour with Robust Health),
+        // which can outlast an 8-hour rest. Daily preparations clear it via
+        // clearRecoveryImmunities(), so resting must not reset it here.
         shieldRaised: false,
       },
     }),

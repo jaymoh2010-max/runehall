@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { concealmentFor, coverBetween, evaluateCover } from "../src/shared/cover";
+import {
+  bulwarkReflexModifier,
+  concealmentFor,
+  coverBetween,
+  coverReflexBonus,
+  evaluateCover,
+} from "../src/shared/cover";
 import type { SceneProp, Wall } from "../src/shared/types";
 
 const CELL = 70;
@@ -83,7 +89,8 @@ describe("cover and concealment", () => {
     expect(concealmentFor("normal", "dim")).toBe("concealed");
     expect(concealmentFor("normal", "darkness")).toBe("hidden");
     expect(concealmentFor("low-light", "dim")).toBe("none");
-    expect(concealmentFor("low-light", "darkness")).toBe("concealed");
+    // Low-light vision sees dim light as bright but cannot see in darkness.
+    expect(concealmentFor("low-light", "darkness")).toBe("hidden");
     expect(concealmentFor("darkvision", "darkness")).toBe("none");
   });
 
@@ -107,6 +114,19 @@ describe("cover and concealment", () => {
     expect(result.summary).toContain("DC 5 flat check");
   });
 
+  it("treats low-light vision in darkness as unable to see the target", () => {
+    const result = evaluateCover({
+      attacker: { ...attacker, visionMode: "low-light" },
+      target,
+      walls: [],
+      props: [],
+      ambientLight: "darkness",
+      lights: [],
+    });
+    expect(result).toMatchObject({ concealment: "hidden", flatCheck: 11 });
+    expect(result.summary).toContain("DC 11 flat check");
+  });
+
   it("lets a token light remove concealment", () => {
     const result = evaluateCover({
       attacker,
@@ -118,5 +138,32 @@ describe("cover and concealment", () => {
     });
     expect(result.lightLevel).toBe("bright");
     expect(result.concealment).toBe("none");
+  });
+
+  it("applies the same cover bonus to Reflex saves against area effects", () => {
+    expect(coverReflexBonus("none")).toBe(0);
+    expect(coverReflexBonus("cover")).toBe(2);
+    expect(coverReflexBonus("greater-cover")).toBe(4);
+    expect(coverReflexBonus("blocked")).toBe(0);
+  });
+
+  it("uses Bulwark's +3 instead of Dexterity on damaging Reflex saves", () => {
+    expect(bulwarkReflexModifier({ dexModifier: 1, bulwark: true, damagingEffect: true })).toBe(3);
+    // Bulwark is not optional: it replaces even a higher Dexterity modifier.
+    expect(bulwarkReflexModifier({ dexModifier: 5, bulwark: true, damagingEffect: true })).toBe(3);
+    expect(bulwarkReflexModifier({ dexModifier: 5, bulwark: false, damagingEffect: true })).toBe(5);
+  });
+
+  it("limits Bulwark to damaging saves unless the wearer has Mighty Bulwark", () => {
+    expect(bulwarkReflexModifier({ dexModifier: 2, bulwark: true, damagingEffect: false })).toBe(2);
+    expect(
+      bulwarkReflexModifier({
+        dexModifier: 2,
+        bulwark: true,
+        mightyBulwark: true,
+        damagingEffect: false,
+      })
+    ).toBe(4);
+    expect(bulwarkReflexModifier({ dexModifier: 2, bulwark: true, mightyBulwark: true })).toBe(4);
   });
 });

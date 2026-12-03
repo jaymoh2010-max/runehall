@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { InitiativeEntry } from "../src/shared/types";
 import {
+  actionsPerTurnFor,
   filterInitiativeForPlayers,
   normalizeInitiativeResources,
   refreshInitiativeTurn,
@@ -90,6 +91,26 @@ describe("initiative chip renames", () => {
 });
 
 describe("action economy", () => {
+  it("derives the action allowance from quickened, slowed, and stunned", () => {
+    expect(actionsPerTurnFor()).toBe(3);
+    expect(actionsPerTurnFor([{ name: "Quickened" }])).toBe(4);
+    expect(actionsPerTurnFor([{ name: "Slowed", value: 1 }])).toBe(2);
+    expect(actionsPerTurnFor([{ name: "Slowed", value: 2 }])).toBe(1);
+    expect(actionsPerTurnFor([{ name: "Stunned", value: 2 }])).toBe(1);
+    // Stunned overrides slowed: use the higher penalty once, not both.
+    expect(
+      actionsPerTurnFor([
+        { name: "Stunned", value: 1 },
+        { name: "Slowed", value: 2 },
+      ])
+    ).toBe(1);
+    expect(actionsPerTurnFor([{ name: "Quickened" }, { name: "Slowed", value: 2 }])).toBe(2);
+    // A stunned condition tracked only by duration removes all actions.
+    expect(actionsPerTurnFor([{ name: "Stunned", value: null }])).toBe(0);
+    // Legacy trailing-number names still parse.
+    expect(actionsPerTurnFor([{ name: "Slowed 2" }])).toBe(1);
+  });
+
   it("clamps persisted actions and reactions to the PF2e limits", () => {
     const normalized = normalizeInitiativeResources({
       ...entry("Hero", 20),
@@ -98,6 +119,21 @@ describe("action economy", () => {
     });
     expect(normalized.actionsUsed).toBe(3);
     expect(normalized.reactionsUsed).toBe(0);
+  });
+
+  it("applies the condition-derived allowance when normalizing and setting actions", () => {
+    const quickened = normalizeInitiativeResources({ ...entry("Hero", 20), actionsUsed: 4 }, [
+      { name: "Quickened" },
+    ]);
+    expect(quickened.actionsUsed).toBe(4);
+    const slowed = normalizeInitiativeResources({ ...entry("Hero", 20), actionsUsed: 3 }, [
+      { name: "Slowed", value: 2 },
+    ]);
+    expect(slowed.actionsUsed).toBe(1);
+
+    const hero = { ...entry("Hero", 20), actionsUsed: 0 };
+    const next = setInitiativeActions([hero], hero.id, 4, [{ name: "Quickened" }]);
+    expect(next[0].actionsUsed).toBe(4);
   });
 
   it("sets one entry's actions without touching its neighbours", () => {

@@ -54,6 +54,55 @@ function goblin(overrides: Partial<Monster> = {}): Monster {
   } as Monster;
 }
 
+function spellcaster(overrides: Partial<Monster> = {}): Monster {
+  return goblin({
+    name: "Cultist",
+    level: 4,
+    spellcasting: [
+      {
+        id: "sc_1",
+        name: "Divine Prepared Spells",
+        tradition: "divine",
+        type: "prepared",
+        attack: 12,
+        dc: 22,
+      },
+      {
+        id: "sc_ritual",
+        name: "Rituals",
+        tradition: "divine",
+        type: "ritual",
+        attack: null,
+        dc: null,
+      },
+    ],
+    abilities: [
+      {
+        name: "Harm",
+        type: "spell",
+        actions: "2",
+        actionType: null,
+        traits: ["concentrate", "manipulate", "void"],
+        description: "",
+        rank: 1,
+        spellcastingId: "sc_1",
+        damage: [{ formula: "2d10", type: "void" }],
+        save: "fortitude",
+        basicSave: true,
+      },
+      {
+        name: "Ritual Lore",
+        type: "action",
+        actions: null,
+        actionType: "passive",
+        traits: [],
+        description: "A non-damaging ability.",
+      },
+    ],
+    ...overrides,
+  });
+}
+
 describe("monster templates", () => {
   it("raises an elite creature's stats, attacks, damage, and HP", () => {
     const elite = applyMonsterTemplate(goblin(), "elite");
@@ -79,6 +128,27 @@ describe("monster templates", () => {
   it("does not clone standard creatures", () => {
     const standard = goblin();
     expect(applyMonsterTemplate(standard, "standard")).toBe(standard);
+  });
+
+  it("adjusts spellcasting DCs and attack modifiers on elite and weak creatures", () => {
+    const elite = applyMonsterTemplate(spellcaster(), "elite");
+    expect(elite.spellcasting?.[0]).toMatchObject({ attack: 14, dc: 24 });
+    // Missing values stay missing rather than becoming 0.
+    expect(elite.spellcasting?.[1]).toMatchObject({ attack: null, dc: null });
+
+    const weak = applyMonsterTemplate(spellcaster(), "weak");
+    expect(weak.spellcasting?.[0]).toMatchObject({ attack: 10, dc: 20 });
+  });
+
+  it("adjusts spell and ability damage once without double-scaling Strikes", () => {
+    const elite = applyMonsterTemplate(spellcaster(), "elite");
+    expect(elite.abilities[0].damage).toEqual([{ formula: "2d10+2", type: "void" }]);
+    expect(elite.abilities[1].damage).toBeUndefined();
+    expect(elite.attacks[0].damage).toBe("1d6+4 slashing");
+
+    const weak = applyMonsterTemplate(spellcaster(), "weak");
+    expect(weak.abilities[0].damage).toEqual([{ formula: "2d10-2", type: "void" }]);
+    expect(weak.attacks[0].damage).toBe("1d6 slashing");
   });
 
   it("adjusts flat damage and skill objects", () => {

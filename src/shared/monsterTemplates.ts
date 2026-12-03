@@ -43,9 +43,26 @@ function adjustSkill(value: Monster["skills"][string], delta: number) {
 }
 
 /**
+ * Shift a nullable spellcasting number by the template delta. A missing value
+ * (for example a ritual-only entry) stays missing.
+ */
+function adjustSpellcastingNumber(
+  value: number | null,
+  delta: number,
+  minimum: number
+): number | null {
+  if (typeof value !== "number" || !Number.isFinite(value)) return value;
+  return Math.max(minimum, value + delta);
+}
+
+/**
  * Apply the PF2e elite or weak adjustment. The template raises or lowers the
- * creature by one level, shifts AC, saves, Perception, attacks, and skills by
- * 2, adds or removes 10 + level HP, and shifts damage by 2.
+ * creature by one level, shifts AC, saves, Perception, attacks, spellcasting
+ * DCs and attack modifiers, skills, and damage by 2, and adds or removes
+ * 10 + level HP.
+ *
+ * Strikes are scaled only through `attacks`; spell and other ability damage is
+ * scaled through `abilities` so a Strike is never adjusted twice.
  */
 export function applyMonsterTemplate(monster: Monster, template: MonsterTemplate): Monster {
   if (template === "standard") return monster;
@@ -75,6 +92,22 @@ export function applyMonsterTemplate(monster: Monster, template: MonsterTemplate
       bonus: attack.bonus + delta,
       damage: adjustMonsterDamage(attack.damage, delta),
     })),
+    spellcasting: monster.spellcasting?.map((entry) => ({
+      ...entry,
+      attack: adjustSpellcastingNumber(entry.attack, delta, 0),
+      dc: adjustSpellcastingNumber(entry.dc, delta, 1),
+    })),
+    abilities: (monster.abilities ?? []).map((ability) =>
+      ability.damage?.length
+        ? {
+            ...ability,
+            damage: ability.damage.map((damage) => ({
+              ...damage,
+              formula: adjustMonsterDamage(damage.formula, delta),
+            })),
+          }
+        : ability
+    ),
     traits: [...monster.traits.filter((trait) => trait !== "elite" && trait !== "weak"), template],
   };
 }

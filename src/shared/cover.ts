@@ -98,11 +98,44 @@ export function coverBetween(input: {
 
 export function concealmentFor(mode: TokenVisionMode, level: LightLevel): ConcealmentLevel {
   if (mode === "darkvision") return "none";
-  // Low-light vision treats dim light as bright and darkness as dim light,
-  // so targets in darkness are concealed (DC 5), not hidden (DC 11).
-  if (mode === "low-light") return level === "darkness" ? "concealed" : "none";
+  // PF2e low-light vision treats dim light as bright light but does not let
+  // the creature see in darkness. A target in darkness is therefore hidden
+  // (DC 11), matching normal vision and visionLevelFor() in lighting.ts.
+  if (mode === "low-light") return level === "darkness" ? "hidden" : "none";
   if (level === "darkness") return "hidden";
   return level === "dim" ? "concealed" : "none";
+}
+
+/**
+ * Cover grants the same circumstance bonus to Reflex saves against area
+ * effects that it grants to AC (PF2e cover table: standard +2, greater +4).
+ * The app tracks cover but does not yet fold this into derived Reflex saves.
+ */
+export function coverReflexBonus(cover: CoverLevel): number {
+  if (cover === "cover") return 2;
+  if (cover === "greater-cover") return 4;
+  return 0;
+}
+
+/**
+ * PF2e Bulwark: on a Reflex save to avoid a damaging effect, use a +3
+ * modifier instead of your Dexterity modifier. Mighty Bulwark raises this to
+ * +4 and applies it to all Reflex saves, damaging or not. Non-damaging saves
+ * without Mighty Bulwark still use the normal Dexterity modifier.
+ *
+ * The armor data model does not expose Bulwark to rules.ts yet, so this is a
+ * self-contained helper for callers that already know the armor's traits.
+ */
+export function bulwarkReflexModifier(input: {
+  dexModifier: number;
+  bulwark?: boolean;
+  mightyBulwark?: boolean;
+  damagingEffect?: boolean;
+}): number {
+  const dex = Number.isFinite(input.dexModifier) ? input.dexModifier : 0;
+  if (!input.bulwark) return dex;
+  if (input.mightyBulwark) return 4;
+  return input.damagingEffect === false ? dex : 3;
 }
 
 export function evaluateCover(input: {

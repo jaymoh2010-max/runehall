@@ -138,7 +138,9 @@ describe("area templates", () => {
       direction: 0,
       casterTokenId: "caster",
     };
+    // A burst whose area covers the caster's space affects the caster too.
     expect(tokensInTemplate(tokens, burst, 50).map((token) => token.id)).toEqual([
+      "caster",
       "near",
       "behind",
     ]);
@@ -151,5 +153,47 @@ describe("area templates", () => {
       "near",
       "behind",
     ]);
+  });
+
+  it("includes large and huge tokens whose space overlaps a burst", () => {
+    const burst = {
+      kind: "burst" as const,
+      size: 20,
+      x: 100,
+      y: 100,
+      direction: 0,
+      casterTokenId: null,
+    };
+    const tokens = [
+      { id: "medium", x: 330, y: 100, size: 1 },
+      { id: "large", x: 330, y: 100, size: 3 },
+      { id: "huge", x: 250, y: 250, size: 4 },
+      { id: "outside", x: 400, y: 100, size: 3 },
+    ];
+    // 20 ft burst = 200 px radius; medium centre is outside, large/huge centres
+    // are outside but their spaces clip the circle.
+    expect(tokensInTemplate(tokens, burst, 50).map((token) => token.id)).toEqual(["large", "huge"]);
+  });
+
+  it("includes the caster in emanations and includes large tokens on a line edge", () => {
+    const tokens = [
+      { id: "caster", x: 100, y: 100, size: 1 },
+      { id: "large", x: 300, y: 130, size: 3 },
+    ];
+    const emanation = {
+      kind: "emanation" as const,
+      size: 20,
+      x: 100,
+      y: 100,
+      direction: 0,
+      casterTokenId: "caster",
+    };
+    expect(tokensInTemplate(tokens, emanation, 50).map((token) => token.id)).toEqual([
+      "caster",
+      "large",
+    ]);
+
+    const line = { ...emanation, kind: "line" as const };
+    expect(tokensInTemplate(tokens, line, 50).map((token) => token.id)).toEqual(["large"]);
   });
 });
