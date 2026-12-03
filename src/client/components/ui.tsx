@@ -379,6 +379,8 @@ export function Modal({
   extraWide,
   elevated,
   closeOnBackdrop = true,
+  bodyClassName,
+  dialogClassName,
 }: {
   open: boolean;
   onClose: () => void;
@@ -391,6 +393,8 @@ export function Modal({
   /** Render above full-screen sheet and builder overlays. */
   elevated?: boolean;
   closeOnBackdrop?: boolean;
+  bodyClassName?: string;
+  dialogClassName?: string;
 }) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
@@ -473,7 +477,7 @@ export function Modal({
     >
       <div
         ref={dialogRef}
-        className={`modal ${wide ? "modal-wide" : ""} ${extraWide ? "modal-extra-wide" : ""}`}
+        className={`modal ${wide ? "modal-wide" : ""} ${extraWide ? "modal-extra-wide" : ""} ${dialogClassName ?? ""}`.trim()}
         role="dialog"
         aria-modal="true"
         aria-label={typeof title === "string" ? title : "Dialog"}
@@ -491,7 +495,7 @@ export function Modal({
             </IconButton>
           </div>
         )}
-        <div className="modal-body">{children}</div>
+        <div className={`modal-body ${bodyClassName ?? ""}`.trim()}>{children}</div>
         {footer ? <div className="modal-foot">{footer}</div> : null}
       </div>
     </div>,

@@ -639,6 +639,8 @@ export function SceneManagerModal({
       title="Scenes"
       subtitle="Maps, grid settings, and the active scene."
       wide
+      bodyClassName={creating ? "scene-create-body" : undefined}
+      dialogClassName={creating ? "modal-scene-create" : undefined}
     >
       {!creating ? (
         <>
@@ -769,17 +771,19 @@ export function SceneManagerModal({
           </Button>
         </>
       ) : (
-        <form className="stack" onSubmit={create}>
-          {error ? <div className="auth-error">{error}</div> : null}
-          <Field label="Scene name">
-            <Input
-              autoFocus
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              placeholder="e.g. The Sunken Crypt"
-            />
-          </Field>
-          <div className="map-library">
+        <form className="scene-create-form" onSubmit={create}>
+          <div className="scene-create-top stack">
+            {error ? <div className="auth-error">{error}</div> : null}
+            <Field label="Scene name">
+              <Input
+                autoFocus
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                placeholder="e.g. The Sunken Crypt"
+              />
+            </Field>
+          </div>
+          <div className="map-library scene-create-library">
             <div className="map-library-head">
               <div>
                 <strong>Map library</strong>
@@ -860,91 +864,95 @@ export function SceneManagerModal({
               </p>
             ) : null}
           </div>
-          <div className="map-upload-zone compact" onClick={() => fileRef.current?.click()}>
-            {uploadPreview ? (
-              <img src={uploadPreview} alt="" />
-            ) : (
-              <>
-                <ImagePlus size={24} />
-                <strong>Upload a custom map</strong>
-                <span className="tiny muted">PNG, JPG, WebP, GIF, or AVIF · up to 15 MB</span>
-              </>
-            )}
-            <input
-              ref={fileRef}
-              type="file"
-              hidden
-              accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
-              onChange={(event) => pickFile(event.target.files?.[0] ?? null)}
-            />
-          </div>
-          {file ? (
-            <div className="row-between">
-              <span className="tiny muted">
-                {file.name} · {dimensions.width} × {dimensions.height}
-              </span>
-              <Button size="sm" type="button" variant="ghost" onClick={() => pickFile(null)}>
-                Remove
-              </Button>
-            </div>
-          ) : null}
-          {selectedBuiltin ? (
-            <p className="tiny muted">
-              Selected: <strong>{selectedBuiltin.name}</strong> — {selectedBuiltin.description}{" "}
-              Themes: {selectedBuiltin.themes.map(builtinMapThemeLabel).join(", ")}.
-              {selectedBuiltin.credit ? (
+          <div className="scene-create-bottom stack">
+            <div className="map-upload-zone compact" onClick={() => fileRef.current?.click()}>
+              {uploadPreview ? (
+                <img src={uploadPreview} alt="" />
+              ) : (
                 <>
-                  {" "}
-                  · {selectedBuiltin.credit} ({selectedBuiltin.license})
+                  <ImagePlus size={24} />
+                  <strong>Upload a custom map</strong>
+                  <span className="tiny muted">PNG, JPG, WebP, GIF, or AVIF · up to 15 MB</span>
                 </>
-              ) : null}
-            </p>
-          ) : null}
-          <div className="form-grid">
-            <Field label="Grid size (px)" hint="Leave room for drag and measurement.">
-              <Input
-                type="number"
-                value={gridSize}
-                min={20}
-                max={300}
-                onChange={(event) => setGridSize(event.target.value)}
+              )}
+              <input
+                ref={fileRef}
+                type="file"
+                hidden
+                accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
+                onChange={(event) => pickFile(event.target.files?.[0] ?? null)}
               />
-            </Field>
-            <Field label="Dimensions" hint="Auto-detected from the map; editable for alignment.">
-              <div className="row" style={{ gap: 6 }}>
-                <Input
-                  type="number"
-                  value={dimensions.width}
-                  onChange={(event) =>
-                    setDimensions((d) => ({ ...d, width: Number(event.target.value) || 1600 }))
-                  }
-                />
-                <span className="muted">×</span>
-                <Input
-                  type="number"
-                  value={dimensions.height}
-                  onChange={(event) =>
-                    setDimensions((d) => ({ ...d, height: Number(event.target.value) || 1000 }))
-                  }
-                />
+            </div>
+            {file ? (
+              <div className="row-between">
+                <span className="tiny muted">
+                  {file.name} · {dimensions.width} × {dimensions.height}
+                </span>
+                <Button size="sm" type="button" variant="ghost" onClick={() => pickFile(null)}>
+                  Remove
+                </Button>
               </div>
-            </Field>
+            ) : null}
+            {selectedBuiltin ? (
+              <p className="tiny muted">
+                Selected: <strong>{selectedBuiltin.name}</strong> — {selectedBuiltin.description}{" "}
+                Themes: {selectedBuiltin.themes.map(builtinMapThemeLabel).join(", ")}.
+                {selectedBuiltin.credit ? (
+                  <>
+                    {" "}
+                    · {selectedBuiltin.credit} ({selectedBuiltin.license})
+                  </>
+                ) : null}
+              </p>
+            ) : null}
+            <div className="form-grid">
+              <Field label="Grid size (px)" hint="Leave room for drag and measurement.">
+                <Input
+                  type="number"
+                  value={gridSize}
+                  min={20}
+                  max={300}
+                  onChange={(event) => setGridSize(event.target.value)}
+                />
+              </Field>
+              <Field label="Dimensions" hint="Auto-detected from the map; editable for alignment.">
+                <div className="row" style={{ gap: 6 }}>
+                  <Input
+                    type="number"
+                    value={dimensions.width}
+                    onChange={(event) =>
+                      setDimensions((d) => ({ ...d, width: Number(event.target.value) || 1600 }))
+                    }
+                  />
+                  <span className="muted">×</span>
+                  <Input
+                    type="number"
+                    value={dimensions.height}
+                    onChange={(event) =>
+                      setDimensions((d) => ({ ...d, height: Number(event.target.value) || 1000 }))
+                    }
+                  />
+                </div>
+              </Field>
+            </div>
+            <div className="scene-create-toggles">
+              <Toggle
+                checked={visibleOnCreate}
+                onChange={setVisibleOnCreate}
+                label={
+                  visibleOnCreate
+                    ? "Visible to players"
+                    : "GM only - players will not receive this scene"
+                }
+              />
+              <Toggle
+                checked={activateOnCreate}
+                onChange={setActivateOnCreate}
+                label="Activate this scene after creating it"
+              />
+            </div>
           </div>
-          <Toggle
-            checked={visibleOnCreate}
-            onChange={setVisibleOnCreate}
-            label={
-              visibleOnCreate
-                ? "Visible to players"
-                : "GM only - players will not receive this scene"
-            }
-          />
-          <Toggle
-            checked={activateOnCreate}
-            onChange={setActivateOnCreate}
-            label="Activate this scene after creating it"
-          />
-          <div className="modal-foot" style={{ margin: "4px -22px -20px", paddingTop: 14 }}>
+          <div className="modal-foot">
             <Button type="button" variant="ghost" onClick={() => setCreating(false)}>
               Back
             </Button>

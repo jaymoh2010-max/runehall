@@ -2240,6 +2240,71 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Create-scene layout: the map library scrolls while the upload, options, and
+   footer stay pinned at the bottom of the modal. */
+.modal.modal-scene-create {
+  max-height: min(92vh, 980px);
+}
+.modal-body.scene-create-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0;
+}
+.scene-create-form {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+.scene-create-top {
+  flex: 0 0 auto;
+  padding: 14px 22px 10px;
+}
+.scene-create-library {
+  flex: 1 100 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding: 0 22px;
+}
+.scene-create-bottom {
+  flex: 0 1 auto;
+  gap: 10px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 10px 22px 12px;
+  border-top: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.12);
+}
+.scene-create-bottom .map-upload-zone {
+  gap: 3px;
+  min-height: 72px;
+  padding: 6px 12px;
+}
+.scene-create-bottom .map-upload-zone img {
+  max-height: 92px;
+}
+.scene-create-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+.scene-create-form > .modal-foot {
+  flex: 0 0 auto;
+}
+@media (max-width: 620px) {
+  .scene-create-top,
+  .scene-create-library,
+  .scene-create-bottom {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+}
 .grid-calibration {
   border: 1px solid var(--line);
   border-radius: 8px;
