@@ -34,7 +34,13 @@ import { BUILTIN_MAPS } from "../../../shared/builtinMaps";
 import { lightColorRgba } from "../../../shared/lighting";
 import { evaluateCover } from "../../../shared/cover";
 import { loadExplored, saveExplored } from "./explored";
-import { fogBrushCells, fogBrushLabel, type FogBrushShape, type FogMode } from "./fogBrush";
+import {
+  fogBrushCells,
+  fogBrushLabel,
+  fogRectCells,
+  type FogBrushShape,
+  type FogMode,
+} from "./fogBrush";
 import { initialsForName, Tag } from "../ui";
 import { HoverCard } from "../HoverCard";
 import { DrawingToolbar, type DrawingTool } from "./DrawingToolbar";
@@ -70,6 +76,7 @@ interface SceneCanvasProps {
   onMoveToken: (tokenId: string, x: number, y: number) => void;
   onFog: (cells: string[], mode: FogMode) => void;
   fogBrush: FogMode | null;
+  fogDrag: boolean;
   brushSize: number;
   brushShape: FogBrushShape;
   measureMode: boolean;
@@ -126,6 +133,7 @@ export function SceneCanvas({
   onMoveToken,
   onFog,
   fogBrush,
+  fogDrag,
   brushSize,
   brushShape,
   measureMode,
@@ -197,6 +205,12 @@ export function SceneCanvas({
   } | null>(null);
   const [fogPreview, setFogPreview] = useState<Set<string>>(() => new Set(scene.revealed));
   const [fogCursor, setFogCursor] = useState<{ x: number; y: number } | null>(null);
+  const [fogRect, setFogRect] = useState<{
+    startX: number;
+    startY: number;
+    x: number;
+    y: number;
+  } | null>(null);
   const [exploredCells, setExploredCells] = useState<Set<string>>(() => new Set());
   const [wallDraft, setWallDraft] = useState<{
     x1: number;
@@ -354,6 +368,10 @@ export function SceneCanvas({
   useEffect(() => {
     if (!fogBrush || !isGm) setFogCursor(null);
   }, [fogBrush, isGm]);
+
+  useEffect(() => {
+    if (!fogDrag || !isGm) setFogRect(null);
+  }, [fogDrag, isGm]);
 
   useEffect(() => {
     setMeasuring(null);
@@ -568,6 +586,20 @@ export function SceneCanvas({
     setFogCursor((current) => (current?.x === x && current?.y === y ? current : { x, y }));
   };
 
+  const fogCellAt = (clientX: number, clientY: number) => {
+    const point = scenePoint(clientX, clientY);
+    return {
+      x: Math.max(
+        0,
+        Math.min(cols - 1, Math.floor((point.x - scene.gridOffsetX) / scene.gridSize))
+      ),
+      y: Math.max(
+        0,
+        Math.min(rows - 1, Math.floor((point.y - scene.gridOffsetY) / scene.gridSize))
+      ),
+    };
+  };
+
   const snap = (value: number, offset: number) => {
     const cell = Math.round((value - offset - scene.gridSize / 2) / scene.gridSize);
     return offset + cell * scene.gridSize + scene.gridSize / 2;
@@ -746,6 +778,12 @@ export function SceneCanvas({
       viewportRef.current?.setPointerCapture(event.pointerId);
       return;
     }
+    if (fogDrag && isGm) {
+      const cell = fogCellAt(event.clientX, event.clientY);
+      setFogRect({ startX: cell.x, startY: cell.y, x: cell.x, y: cell.y });
+      viewportRef.current?.setPointerCapture(event.pointerId);
+      return;
+    }
     if (fogBrush && isGm) {
       const point = scenePoint(event.clientX, event.clientY);
       const cx = Math.floor((point.x - scene.gridOffsetX) / scene.gridSize);
@@ -788,6 +826,15 @@ export function SceneCanvas({
   };
 
   const onViewportPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (fogRect) {
+      const cell = fogCellAt(event.clientX, event.clientY);
+      setFogRect((current) =>
+        current && (current.x !== cell.x || current.y !== cell.y)
+          ? { ...current, x: cell.x, y: cell.y }
+          : current
+      );
+      return;
+    }
     if (fogBrush && isGm) updateFogCursor(event.clientX, event.clientY);
     if (pointerMode && pointerHeld.current) {
       const point = scenePoint(event.clientX, event.clientY);
@@ -858,6 +905,14 @@ export function SceneCanvas({
       if (viewportRef.current?.hasPointerCapture(event.pointerId)) {
         viewportRef.current.releasePointerCapture(event.pointerId);
       }
+      return;
+    }
+    if (fogRect) {
+      const end = fogCellAt(event.clientX, event.clientY);
+      const cells = fogRectCells(fogRect.startX, fogRect.startY, end.x, end.y, cols, rows);
+      setFogRect(null);
+      onFog(cells, "reveal");
+      viewportRef.current?.releasePointerCapture(event.pointerId);
       return;
     }
     if (wallDraft) {
@@ -949,6 +1004,11 @@ export function SceneCanvas({
   };
 
   const onViewportPointerCancel = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (fogRect) {
+      setFogRect(null);
+      viewportRef.current?.releasePointerCapture(event.pointerId);
+      return;
+    }
     if (wallDraft) {
       setWallDraft(null);
       wallClickStart.current = null;
@@ -1306,11 +1366,19 @@ export function SceneCanvas({
     : null;
   const dragEnd = dragging && draggedToken ? dragging.positions[dragging.tokenId] : null;
   const builtinMapColor = BUILTIN_MAPS.some((map) => map.imageUrl === scene.imageUrl && map.color);
+  const fogRectPreview = fogRect
+    ? {
+        left: scene.gridOffsetX + Math.min(fogRect.startX, fogRect.x) * scene.gridSize,
+        top: scene.gridOffsetY + Math.min(fogRect.startY, fogRect.y) * scene.gridSize,
+        width: (Math.abs(fogRect.x - fogRect.startX) + 1) * scene.gridSize,
+        height: (Math.abs(fogRect.y - fogRect.startY) + 1) * scene.gridSize,
+      }
+    : null;
 
   return (
     <div
       ref={viewportRef}
-      className={`scene-viewport ${fogBrush ? "is-fogging" : ""} ${measureMode ? "is-measuring" : ""} ${wallMode ? "is-walling" : ""} ${propMode ? "is-propping" : ""} ${pendingProp ? "is-placing-prop" : ""} ${templateKind ? "is-templating" : ""} ${drawingTool ? "is-drawing" : ""} ${drawingTool === "eraser" ? "is-erasing" : ""} ${pointerMode ? "is-pointing" : ""}`}
+      className={`scene-viewport ${fogBrush || fogDrag ? "is-fogging" : ""} ${measureMode ? "is-measuring" : ""} ${wallMode ? "is-walling" : ""} ${propMode ? "is-propping" : ""} ${pendingProp ? "is-placing-prop" : ""} ${templateKind ? "is-templating" : ""} ${drawingTool ? "is-drawing" : ""} ${drawingTool === "eraser" ? "is-erasing" : ""} ${pointerMode ? "is-pointing" : ""}`}
       onPointerDown={onViewportPointerDown}
       onPointerMove={onViewportPointerMove}
       onPointerUp={onViewportPointerUp}
@@ -1585,6 +1653,14 @@ export function SceneCanvas({
             }}
           />
         ) : null}
+        {fogDrag && isGm && fogRectPreview ? (
+          <div
+            className="fog-drag-preview"
+            data-testid="fog-drag-preview"
+            aria-hidden="true"
+            style={fogRectPreview}
+          />
+        ) : null}
         {isGm && (scene.walls.length || wallDraft) ? (
           <svg className="wall-layer" width={scene.width} height={scene.height} aria-hidden="true">
             {scene.walls.map((wall) => {
@@ -1833,6 +1909,11 @@ export function SceneCanvas({
             <Move size={11} /> {fogBrush === "reveal" ? "Reveal" : "Hide"} fog (
             {brushShape === "circle" ? "circle " : ""}
             {fogBrushLabel(brushShape, brushSize)})
+          </Tag>
+        ) : null}
+        {fogDrag ? (
+          <Tag tone="gold">
+            <Move size={11} /> Drag a rectangle to reveal
           </Tag>
         ) : null}
         {measureMode ? (

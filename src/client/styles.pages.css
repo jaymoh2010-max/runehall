@@ -7752,6 +7752,14 @@ body.table-fullscreen-active {
   border-color: rgba(181, 138, 214, 0.9);
   background: rgba(181, 138, 214, 0.08);
 }
+.fog-drag-preview {
+  position: absolute;
+  z-index: 6;
+  border: 1px dashed rgba(229, 202, 145, 0.95);
+  background: rgba(229, 202, 145, 0.14);
+  box-shadow: 0 0 0 1px rgba(5, 7, 11, 0.55);
+  pointer-events: none;
+}
 .measure-layer {
   position: absolute;
   inset: 0;

@@ -47,7 +47,8 @@ import { CharacterSheetView } from "../sheet/CharacterSheetView";
 import { EncounterBuilder } from "../campaign/EncounterBuilder";
 import { DiceRollOverlay } from "../DiceRollOverlay";
 import { useCampaignTable, type LiveRollReveal } from "./useCampaignTable";
-import { clampFogBrushSize, type FogBrushShape, type FogMode } from "./fogBrush";
+import { sceneFogCells } from "../../../shared/fog";
+import { clampFogBrushSize, type FogBrushShape, type FogMode, type FogTool } from "./fogBrush";
 
 interface VttTableProps {
   initial: CampaignTable;
@@ -104,7 +105,8 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
     refreshTable,
   } = useCampaignTable({ initial, campaignId, toast, onRollRevealed: queueRollReveal });
 
-  const [fogBrush, setFogBrush] = useState<FogMode | null>(null);
+  const [fogTool, setFogTool] = useState<FogTool | null>(null);
+  const fogBrush: FogMode | null = fogTool === "reveal" || fogTool === "hide" ? fogTool : null;
   const [brushShape, setBrushShape] = useState<FogBrushShape>("grid");
   const [brushSize, setBrushSize] = useState(3);
   const [measureMode, setMeasureMode] = useState(false);
@@ -302,6 +304,24 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
     getSocket().emit("fog:update", { campaignId, sceneId: activeSceneId, cells, mode });
   };
 
+  const revealAllFog = () => {
+    if (!activeSceneId || !isGm) return;
+    if (!window.confirm("Reveal the entire map for everyone?")) return;
+    setFogTool(null);
+    setScenes((current) =>
+      current.map((scene) =>
+        scene.id === activeSceneId
+          ? {
+              ...scene,
+              revealed: sceneFogCells(scene.width, scene.height, scene.gridSize),
+            }
+          : scene
+      )
+    );
+    getSocket().emit("fog:reveal-all", { campaignId, sceneId: activeSceneId });
+    toast("Revealed the entire map.", "success");
+  };
+
   const createToken = (partial: Partial<Token>) => {
     if (!activeSceneId) return;
     getSocket().emit(
@@ -432,7 +452,7 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
     setTemplateKind("burst");
     setTemplateSize(20);
     setTemplateDurationRounds(null);
-    setFogBrush(null);
+    setFogTool(null);
     setMeasureMode(false);
     setPointerMode(false);
     setDrawingTool(null);
@@ -445,7 +465,7 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
     setTemplatePlacement({ ...request, casterTokenId: casterToken?.id ?? null });
     setTemplateKind(request.kind);
     setTemplateSize(request.size);
-    setFogBrush(null);
+    setFogTool(null);
     setMeasureMode(false);
     setPointerMode(false);
     setDrawingTool(null);
@@ -462,7 +482,7 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
     (next: boolean) => {
       setPointerMode(next);
       if (next) {
-        setFogBrush(null);
+        setFogTool(null);
         setMeasureMode(false);
         setDrawingTool(null);
       } else if (activeScene) {
@@ -871,7 +891,7 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
         return;
       const key = event.key.toLowerCase();
       if (event.key === "Escape") {
-        setFogBrush(null);
+        setFogTool(null);
         setMeasureMode(false);
         setPointerMode(false);
         setDrawingTool(null);
@@ -888,7 +908,7 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
       if (key === "m") {
         event.preventDefault();
         setMeasureMode((current) => !current);
-        setFogBrush(null);
+        setFogTool(null);
         setPointerMode(false);
         setDrawingTool(null);
         return;
@@ -896,7 +916,7 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
       if (key === "d") {
         event.preventDefault();
         setDrawingTool((current) => (current === "pen" ? null : "pen"));
-        setFogBrush(null);
+        setFogTool(null);
         setMeasureMode(false);
         setPointerMode(false);
         return;
@@ -904,7 +924,7 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
       if (key === "e") {
         event.preventDefault();
         setDrawingTool((current) => (current === "eraser" ? null : "eraser"));
-        setFogBrush(null);
+        setFogTool(null);
         setMeasureMode(false);
         setPointerMode(false);
         return;
@@ -923,16 +943,24 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
       if (!isGm) return;
       if (key === "r" && activeScene?.fogEnabled) {
         event.preventDefault();
-        setFogBrush((current) => (current === "reveal" ? null : "reveal"));
+        setFogTool((current) => (current === "reveal" ? null : "reveal"));
         setMeasureMode(false);
         setPointerMode(false);
         return;
       }
       if (key === "h" && activeScene?.fogEnabled) {
         event.preventDefault();
-        setFogBrush((current) => (current === "hide" ? null : "hide"));
+        setFogTool((current) => (current === "hide" ? null : "hide"));
         setMeasureMode(false);
         setPointerMode(false);
+        return;
+      }
+      if (key === "g" && activeScene?.fogEnabled) {
+        event.preventDefault();
+        setFogTool((current) => (current === "drag" ? null : "drag"));
+        setMeasureMode(false);
+        setPointerMode(false);
+        setDrawingTool(null);
         return;
       }
       if (key === "t") {
@@ -1037,7 +1065,7 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
         bestiaryOpen={bestiaryOpen}
         onToggleBestiary={() => {
           setBestiaryOpen((open) => !open);
-          setFogBrush(null);
+          setFogTool(null);
           setMeasureMode(false);
           setPointerMode(false);
           setDrawingTool(null);
@@ -1045,18 +1073,19 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
         onOpenEncounters={() => {
           setEncounterBuilderOpen(true);
           setBestiaryOpen(false);
-          setFogBrush(null);
+          setFogTool(null);
           setMeasureMode(false);
           setPointerMode(false);
           setDrawingTool(null);
         }}
-        fogBrush={fogBrush}
-        onFogBrush={(next) => {
-          setFogBrush(next);
+        fogTool={fogTool}
+        onFogTool={(next) => {
+          setFogTool(next);
           setMeasureMode(false);
           setPointerMode(false);
           setDrawingTool(null);
         }}
+        onRevealAll={revealAllFog}
         brushSize={brushSize}
         onBrushSize={setBrushSize}
         brushShape={brushShape}
@@ -1067,7 +1096,7 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
         measureMode={measureMode}
         onMeasureMode={(next) => {
           setMeasureMode(next);
-          setFogBrush(null);
+          setFogTool(null);
           setPointerMode(false);
           setDrawingTool(null);
         }}
@@ -1226,6 +1255,7 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
             onMoveToken={moveToken}
             onFog={applyFog}
             fogBrush={activeScene.fogEnabled ? fogBrush : null}
+            fogDrag={activeScene.fogEnabled && fogTool === "drag"}
             brushSize={brushSize}
             brushShape={brushShape}
             measureMode={measureMode}
@@ -1261,7 +1291,7 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
             onDrawingToolChange={(next) => {
               setDrawingTool(next);
               if (next) {
-                setFogBrush(null);
+                setFogTool(null);
                 setMeasureMode(false);
                 setPointerMode(false);
               }
