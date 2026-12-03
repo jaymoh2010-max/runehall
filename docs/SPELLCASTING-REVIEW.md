@@ -621,7 +621,7 @@ Status: fixed in Sprint 8. The sheet starts, lists, and ends sustained spells, a
 
 `src/shared/sustain.ts` implements `beginSustainedSpell`, `endSustainedSpell`, `sustainedSpellFor`, and a 12-spell UI safety cap. Casting a sustain spell now records it, Restore clears it, and the Spells tab lists active sustained spells with an End action.
 
-Impact: The sheet now starts and ends sustained spells, but the table still has no automatic turn prompt to remind the player to spend the Sustain action.
+Impact: The sheet starts and ends sustained spells, and the table shows a turn-start reminder with a one-click Sustain acknowledgement and per-spell End. The remaining boundary is action-pip spending: the table acknowledges Sustain but does not track the action cost.
 
 Fix: The table reminder now appears below the initiative bar for an active character with sustained spells, with Sustain and End controls. Further automation can add action-pip spending once the table tracks actions.
 

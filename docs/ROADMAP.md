@@ -2,8 +2,10 @@
 
 > **Product reset.** The current core is the table plus the character sheet:
 > maps, tokens, fog, dice/chat, soundtrack, manual initiative, compendium/bestiary,
-> and campaign invites/party/journal. Combat automation is intentionally off.
-> Sprints below are historical notes unless the section says otherwise.
+> and campaign invites/party/journal. Combat decisions and movement stay manual;
+> **End turn** resolves numeric turn effects (persistent damage, round-based
+> afflictions, dying recovery, fast healing, regeneration). Sprints below are
+> historical notes unless the section says otherwise.
 
 ## Review snapshot
 
@@ -16,9 +18,9 @@
 - The UI has a distinct identity and deliberately responsive layouts.
 
 ### What is still prototype-level
-- **Rules automation is partial.** Feat prerequisites are enforced for mechanical requirements, while complex/story prerequisites are flagged for review; some subclass/feature/item effects are manual; companions and split-caster casting restrictions are not automated. This can make a sheet look correct while missing situational bonuses.
+- **Rules automation is partial.** Feat prerequisites are enforced for mechanical requirements, while complex/story prerequisites are flagged for review; some subclass/feature/item effects are manual, and companions plus unusual split-caster/archetype interactions are not automated. This can make a sheet look correct while missing situational bonuses.
 - **Realtime recovery is revision-aware.** Reconnects refetch the authoritative table, campaign revisions detect missed events, character saves reject stale writes, and the table socket/state layer now lives in a tested hook with pure event reducers.
-- **Table polish is deep.** AoE templates, condition values/durations, multi-select, group drag, bulk actions, scene playlists, generated thumbnails, combat-log filters, group checks, delay/ready/ties, first-run setup, GM-drawn walls/doors, line-of-sight fog, a grid or circular fog-reveal brush with size presets, drag-to-reveal rectangles, Reveal All, per-token vision radii, light sources, normal/low-light/darkvision senses, shared/per-player vision, explored-area memory, ten categorized built-in battle maps, layered scene props, wall/closed-door movement collision, per-token light colors, cover/concealment readouts, shared freehand drawing tools with GM erase/clear controls, a Golarion calendar, quest handouts with one-time XP rewards, and a campaign soundtrack are built. Sample-accurate audio sync and full dynamic shadow-casting remain future work.
+- **Table polish is deep.** AoE templates, condition values/durations, multi-select, group drag, bulk actions, scene playlists, generated thumbnails, combat-log filters, first-run setup, GM-drawn walls/doors, line-of-sight fog, a grid or circular fog-reveal brush with size presets, drag-to-reveal rectangles, Reveal All, per-token vision radii, light sources, normal/low-light/darkvision senses, shared/per-player vision, explored-area memory, 37 categorized built-in battle maps, layered scene props, wall/closed-door movement collision, per-token light colors, cover/concealment readouts, shared freehand drawing tools with GM erase/clear controls, a Golarion calendar, quest handouts with one-time XP rewards, and a campaign soundtrack are built. Condition duration ticking, movement budgets, and delay/ready/ties remain manual or future work; group-check request creation is retired, and full dynamic shadow-casting remains future work.
 - **Content volume needs curation.** The builder exposes 540 backgrounds and 29 classes by default. That is impressive, but overwhelming; not every option has the same automation quality.
 - **Test coverage is unit + smoke + browser E2E + simulation.** Dice, rules math, compendium integrity, content tiers, security, and migrations are unit-tested; the GM/player campaign flow and registration/admin flows have an automated smoke test; Playwright covers registration, admin audit controls, campaign creation, the character builder and sheet, compendium routes, player-safe campaign access, and table interactions (token placement, chat, dice rolls, and the scenes manager). Upload edge cases (bad signatures, mismatched/unsupported types, empty files, oversized files and dimensions, foreign campaigns, and cleanup after rejection) are covered by the smoke test.
 - **Code health has guardrails.** Route-level splitting keeps the entry bundle near 107–122 KB gzip, and `npm run check` now covers types, lint (ESLint), formatting (Prettier), tests, build, and bundle budgets. The table state layer is tested; some large components remain.
@@ -77,7 +79,7 @@ The character builder is already good enough for a core campaign at low levels. 
   - `npm run restore -- --from <dir> --yes` refuses to run while the server is live, keeps a pre-restore safety copy, and restores DB + uploads.
   - Documented in `docs/BACKUP.md`.
 - [x] **Campaign JSON export**
-  - GM → Settings → Campaign archive exports campaign, members, characters, scenes, tokens, messages, journal, initiative, and asset URLs. Import is still a future item.
+  - GM → Settings → Campaign archive exports campaign, members, characters, scenes, tokens, messages, journal, initiative, and asset URLs. Import shipped later; see Sprint 5.
 - [x] **Realtime resynchronization**
   - The table refetches its authoritative snapshot after socket reconnects and when the tab wakes from hidden.
   - Chat is merged by message ID; scenes/tokens/initiative/fog are replaced from the snapshot.
@@ -120,12 +122,12 @@ The character builder is already good enough for a core campaign at low levels. 
   - GM roll requests (“Perception · 1d20+7 · DC 18”) post a card with **Open dice tray**.
   - The player card prefills formula, label, and DC.
   - Covered by the two-user smoke test.
-  - Remaining: group checks, history filters, GM message deletion, combat log, and a character modifier picker.
+  - Remaining: history filters, GM message deletion, combat log, and a character modifier picker.
 - [x] **Initiative and combat bar (core)**
   - Chips show HP, AC, and condition count with full details on hover; wounded chips change color.
   - Individual reroll is available to the GM and is covered by the smoke test.
   - Encounter state already persists through `campaign_state`; late joiners receive the current order.
-  - Remaining: delay/ready actions, tie handling, and explicit NPC add flow.
+  - Remaining: explicit NPC add flow. Delay/ready were later retired; ties still sort by Perception.
 - [x] **Table ergonomics (core)**
   - Focusable, keyboard-operable map tokens; party rail avatars remain keyboard accessible.
   - Full-screen button with a theater-mode fallback for embedded browsers.
@@ -138,7 +140,7 @@ The character builder is already good enough for a core campaign at low levels. 
   - Click selects the token; double-click opens the sheet.
   - Remaining: quick damage and ping actions directly from the hover card.
 
-**Acceptance status:** the desktop table can run a combat with token editing, fog, grid calibration, scene duplication, initiative, HP/condition tracking, roll requests, presence, and keyboard/full-screen operation. Group checks, combat-log filters, and some scene-management niceties remain for a later polish pass.
+**Acceptance status:** the desktop table can run a combat with token editing, fog, grid calibration, scene duplication, initiative, HP/condition tracking, roll requests, presence, and keyboard/full-screen operation. Combat-log filters and some scene-management niceties remain for a later polish pass.
 
 ---
 
@@ -262,12 +264,9 @@ Then immediately add **guided level-up**: a dedicated “Level up” flow that e
   - **Place token** creates a token on the active or chosen scene with the saved combat basics.
   - Hidden entries never reach players; visible NPCs are shared through the People tab, while hazards stay GM-only.
   - Remaining: import/duplicate an NPC from the bestiary in one step, and bundle compendium hazard presets.
-- [x] **GM screen**
-  - Quick level-based DC reference with Easy/Normal/Hard/Very Hard/Incredibly Hard adjustments.
-  - Simple DCs for Untrained through Legendary, clickable into the roll form.
-  - Searchable condition reference with full descriptions.
-  - Secret rolls post only to GM chat; roll requests go to the shared table chat.
-  - Live socket status and last secret-roll result.
+- [x] **GM screen (retired)**
+  - The separate GM screen was removed in the manual-first reset. The Rules page keeps the
+    condition/action reference, while secret rolls and roll requests remain in table chat.
 - [x] **Campaign import (core)**
   - Imports a `.runehall.json` export as a new campaign.
   - Remaps campaign, scene, token, character, encounter, and message IDs.
@@ -410,11 +409,9 @@ Acceptance: a GM can prepare a full session in Runehall and start it with one �
 - [x] **Starting wealth budget**
   - A fresh level-1 character’s 15 gp budget covers both equipment value and carried coins, with a one-click **Take remaining as coins** action.
   - Pathbuilder and transfer characters are explicitly unbudgeted so play-history wealth does not trigger false creation warnings.
-- [x] **Session zero and safety**
-  - A shared Session zero tab publishes the campaign pitch, genre, tone, themes, expectations, house rules, content limits, safety tools, and a GM checklist.
-  - Each member can save private lines, veils, and notes. Anonymous responses hide the player's name from the GM's response list; private safety preferences are never included in campaign export.
-  - The GM receives a live pause/X-card signal as a toast and GM-only chat card, without the player's identity attached.
-  - No automated source checklist, party-hook questionnaire, or third-party anonymous channel yet.
+- [x] **Session zero and safety (retired)**
+  - The Session zero tab, private lines/veils, and anonymous pause signal were removed with the manual-first reset. Legacy session-zero, faction, lore, and chapter data remains export/import-only archive data.
+  - No in-app safety-tool workflow remains; use table agreements outside the app.
 - [x] **Area templates**
   - Burst, emanation, cone, line, and square templates with size in feet.
   - Click-drag placement on the map, with a live preview and a size label.
@@ -429,12 +426,11 @@ Acceptance: a GM can prepare a full session in Runehall and start it with one �
   - Token conditions store name, optional value, and optional duration in rounds.
   - Legacy string conditions are normalized automatically on load.
   - The token editor, token panel, and initiative tooltip show labels such as “Frightened 2 (3r)”.
-  - Advancing initiative ticks the active entry’s timed conditions and removes expired ones.
-  - Character-sheet conditions also track value and round duration, with a one-click −1 duration button that removes a condition when its last round expires.
+  - Condition values and durations are stored and displayed, but duration ticking is manual; **End turn** does not decrement timed conditions.
+  - Character-sheet conditions also track value and round duration.
   - A linked character sheet and token share one condition list: GM token edits update the sheet’s AC/saves/attacks/DCs, and sheet edits update the token.
-  - Legacy names such as “Drained 2” are normalized during ticking and rest reduction.
-  - Character-sheet condition durations tick automatically when that character’s linked token ends its turn in initiative.
-  - Remaining: sheet ticking without a linked token.
+  - Legacy names such as “Drained 2” are normalized on load and rest reduction.
+  - Remaining: automatic condition-duration ticking.
 - [x] **Multi-select, marquee, and group drag**
   - Shift/Ctrl/Cmd-click toggles tokens in the selection; a plain click selects one token.
   - Shift-drag on empty map space draws a marquee and selects every token inside it.
@@ -452,21 +448,16 @@ Acceptance: a GM can prepare a full session in Runehall and start it with one �
   - Creating a scene can activate it immediately.
   - The GM can preview any scene as players see it without changing the active scene.
   - Remaining: generated scene thumbnails and player-facing preview controls.
-- [x] **Combat-log filters and group checks**
+- [x] **Combat-log filters**
   - Chat log filters for All, Talk, Rolls, Requests, and GM-only messages.
   - Empty-filter states explain when nothing matches.
-  - GM Screen can mark a roll request as a **Group check**.
-  - Group check cards are labeled in the shared chat and still open the prefilled dice tray.
   - Secret chat and secret rolls use independent toggles, so a whispered message no longer makes the next public roll private.
-  - Player rolls made from a request are linked back to it, and the request card shows each responder, total, degree of success, and a pass/fail tally for group checks.
+  - Player rolls made from a request are linked back to it, and the request card shows each responder, total, and degree of success.
+  - Group-check request creation was retired with the GM screen; existing group-check cards still render their label.
   - Remaining: GM-only response filtering and exportable check summaries.
-- [x] **Delay, ready, and initiative ties**
-  - The active combatant can **Delay** their turn, moving to the end of the order with a Delayed badge.
-  - **Ready** marks the readied state and advances the turn (and round when needed).
-  - A readied action can be **triggered** from the chip, posting a table message and clearing the state.
-  - Readied state expires automatically when that combatant's next turn begins.
-  - Tied entries use Perception as the default tie break and can still be reordered manually.
-  - Remaining: ready-trigger text/conditions and full PF2e Perception tie automation.
+- [x] **Delay, ready, and initiative ties (delay/ready retired)**
+  - Tied entries still sort by Perception and then name, and the GM can reorder entries manually.
+  - The Delay/Ready badges, readied-action trigger, and automatic ready expiry were removed in the manual-first reset; track those states at the table.
 - [x] **Token HP ↔ sheet HP source of truth**
   - Current HP is explicitly two-way: token damage/healing updates the linked character's `play.hp` and summary, and saving the sheet updates every linked token.
   - Max HP is owned by the character sheet; linked token max HP is read-only in the token editor and panel.
@@ -483,13 +474,13 @@ Acceptance: a GM can prepare a full session in Runehall and start it with one �
   - Each token light has a hex color; a blended overlay renders warm gold by default or any chosen color as a tinted glow.
   - Wall data is persisted per scene, copied on duplication, exported/imported with campaigns, and broadcast to connected clients.
   - A scene-level **Wall collision** switch makes walls and closed doors block token movement; open doors pass freely.
-  - Blocked moves follow the shortest path around walls using the same A* route preview and remaining-Speed truncation as prop collision.
+  - Blocked moves follow the shortest path around walls using the same A* route preview as prop collision. Speed is not enforced.
   - Wall collision is off by default so scenes that only use walls for sight keep their current movement behavior.
   - Covered by shared vision, lighting, cover, wall-collision, and pathfinding tests, a two-socket smoke check of token light colors and a wall detour, and a browser wall-drawing flow.
 - [x] **Built-in map library**
-  - Ten categorized vector battle maps ship with the app: tavern, cavern, forest, mountain, battlefield, crypt, village, ship, desert, and swamp.
-  - Every built-in map is 1536×1024 with an exact 24×16 grid at 64 px per square, so the overlay aligns without manual calibration.
-  - The New Scene form filters by category and fills the scene name, dimensions, and grid size when a map is selected.
+  - 37 categorized battle maps ship with the app, covering tavern, town, dungeon, cavern, crypt, temple, sewer, forest, mountain, arctic, desert, swamp, coast, ship, battlefield, road, fey, volcanic, festival, and academy scenes.
+  - Each built-in map stores its own dimensions, grid size, and grid offset; the New Scene form fills the scene name, dimensions, and grid from that metadata.
+  - Maps also carry credits/licenses and Pathfinder adventure-theme tags; see `public/maps/ATTRIBUTION.md`.
   - Custom uploads and blank scenes remain available alongside the library.
   - Covered by metadata unit tests and a browser flow that creates a scene from the library and then edits it.
 - [x] **Layered scene props**
@@ -498,11 +489,11 @@ Acceptance: a GM can prepare a full session in Runehall and start it with one �
   - Built-in prop categories cover furniture, nature, dungeon pieces, and camp equipment.
   - Custom prop images upload through the campaign asset library and count as used assets.
   - A single GM-controlled **Prop collision** switch turns collision on for every prop or off for purely decorative scenes.
-  - When enabled, a blocked move automatically follows the shortest PF2e grid path around the props instead of being rejected.
-  - On the active combatant's turn, the detour stops at the last square the remaining Speed can pay for, so the token gets as close to the destination as its movement allows. Diagonal steps on the detour keep the 5/10-foot alternation.
+  - When enabled, a blocked move automatically follows the shortest PF2e grid path around the props instead of being rejected. Speed is not enforced; the token reaches the destination if a path exists.
+  - Diagonal steps on the detour keep the 5/10-foot alternation.
   - A dashed route and distance label preview the detour while dragging; tokens already overlapping a prop can move out.
   - Prop data is persisted per scene, copied on duplication, exported/imported with campaigns, and broadcast to connected clients.
-  - Covered by prop normalization, collision, and pathfinding tests, a two-socket smoke check of detours and Speed limits, and a browser drag/collision-toggle flow.
+  - Covered by prop normalization, collision, and pathfinding tests, a two-socket smoke check of detours, and a browser drag/collision-toggle flow.
 
 **Acceptance:** a complete combat with an AoE template, condition values, multiple selected tokens, and a filtered log needs no other tool.
 
@@ -625,13 +616,9 @@ Acceptance: a GM can prepare a full session in Runehall and start it with one �
   - A rough-rest option halves natural healing, with a minimum of 1.
   - GMs can apply the same rest to the whole party from the Party tab, with linked tokens and summaries updated.
   - Covered by shared unit tests, the two-user smoke test, and the character-sheet browser flow.
-- [x] **Per-turn movement tracking**
-  - Moving the active combatant's token adds grid distance to their turn, using the actual path when a route bends around blocking props.
-  - The diagonal count carries across separate moves in the same turn, so the first diagonal costs 5 feet and the second 10.
-  - The active initiative chip shows movement used against character Speed and turns red when over budget.
-  - Advancing or stepping back a turn resets movement; the GM also has an explicit reset control.
-  - Corrections made through the token editor do not count as movement.
-  - Covered by shared movement unit tests and a two-socket smoke check of diagonal carryover and turn reset.
+- [x] **Per-turn movement tracking (retired)**
+  - The movement-budget UI was removed in the manual-first reset. The initiative bar does not show movement used or enforce Speed, and the token drag readout is informational only.
+  - Shared movement helpers remain for distance and path math, but movement and action economy are tracked at the table.
 - [x] **GM-controlled advancement and XP awards**
   - The default advancement mode is Milestone, where the GM decides when the party or an individual character levels up.
   - Optional XP tracking adds PF2e encounter budgets plus an award flow for one character, several characters, or the whole party.
@@ -643,17 +630,17 @@ Acceptance: a GM can prepare a full session in Runehall and start it with one �
   - Campaign characters can only change level through the GM; the builder disables level changes for players, and the server rejects attempts to bypass it. Uncampaigned characters stay owner-editable.
   - XP awards are GM-only, audited, and covered by unit tests, the two-user smoke test, and the browser suite.
 - [x] **Turn-start and turn-end automation**
-  - Advancing initiative resolves linked characters' start-of-turn dying recovery checks and end-of-turn persistent damage.
-  - Persistent damage rolls all types, applies the total once, updates dying once, then attempts one DC 15 flat check per type.
-  - Hidden-token automation rolls stay in the GM room; visible rolls appear as “Turn automation” cards in chat.
-  - Per-round/entry/phase marks prevent duplicate resolution when stepping backward and forward.
-  - The sheet's manual recovery and end-turn buttons remain for out-of-combat use. Recovery-frame templates cover common poison, disease, and curse shapes; stage effects remain manual.
+  - **End turn** resolves the outgoing combatant's end-of-turn persistent damage and round-based affliction timers, then the incoming combatant's start-of-turn fast healing, regeneration, and dying recovery.
+  - Persistent damage rolls all types, applies the total once, updates dying once, then attempts one DC 15 flat check per type. Afflictions advance onset, interval, and maximum-duration timers, and roll the stage save when an interval expires.
+  - A dying character with a Hero Point gets a Heroic Recovery reminder instead of an automatic recovery check or Hero Point spend.
+  - Hidden-token automation rolls stay in the GM room; visible rolls appear as **Combat automation** cards in chat.
+  - Out-of-combat effects are resolved with manual HP/condition edits; there is no separate sheet end-turn button. Recovery-frame templates cover common poison, disease, and curse shapes; stage effects remain manual.
 - [x] **Monster turn effects**
   - Unlinked tokens store fast healing, regeneration, persistent damage, and activation/suppression notes.
   - Encounter launch seeds numeric fast healing/regeneration from monster ability names; conditional fast healing starts inactive.
   - Bestiary placement seeds the same effects on each grouped token.
   - Start of turn applies fast healing/regeneration; end of turn rolls persistent damage once and then one flat check per type.
-  - The token editor exposes the fields and a manual “Regeneration suppressed” toggle. Damage-type suppression and linked-PC fast healing remain manual.
+  - Damage-type suppression and conditional effects remain manual. Numeric fields already present on a token or imported character are used by the automation.
 - [x] **Browser E2E**
   - Playwright covers first-user registration, Hall controls (retention, CSV export, filtering), campaign creation, the invite code, the character builder and sheet, lazy library/compendium/rules/account routes, a second player joining with the invite code, and table interactions (token placement, chat, dice rolls, and the scenes manager).
   - Player-safe campaign navigation is checked: GM-only tabs are absent for the player, and the GM sees the new member in Settings.

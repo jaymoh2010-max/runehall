@@ -132,8 +132,10 @@ server {
   ssl_certificate     /etc/letsencrypt/live/runehall.example.com/fullchain.pem;
   ssl_certificate_key /etc/letsencrypt/live/runehall.example.com/privkey.pem;
 
-  # Maps are 15 MB, soundtrack audio is 25 MB, and campaign JSON is 3 MB.
-  client_max_body_size 30m;
+  # Image uploads cap at 15 MB and audio at 25 MB. Campaign imports accept up to
+  # 128 MB of JSON; 50 MB of embedded assets expands to about 67 MB in base64.
+  # Leave headroom above CAMPAIGN_IMPORT_MAX_MB.
+  client_max_body_size 140m;
 
   location / {
     proxy_pass http://127.0.0.1:3001;
@@ -168,7 +170,7 @@ Runehall already enables `trustProxy`, so keep `Host`, `X-Forwarded-For`, and `X
 | `UPLOAD_MIN_FREE_MB` | `512` | Refuse uploads when the data volume has less free space than this. |
 | `IMPORT_RATE_LIMIT_MAX` | `5` | Campaign imports per IP per window. |
 | `IMPORT_RATE_LIMIT_WINDOW_MS` | `600000` | Campaign import rate-limit window in milliseconds. |
-| `CAMPAIGN_IMPORT_MAX_MB` | `128` | JSON body cap for a campaign import; keep it large enough for the 50 MB embedded-asset budget. |
+| `CAMPAIGN_IMPORT_MAX_MB` | `128` | JSON body cap for a campaign import; keep it large enough for the 50 MB embedded-asset budget, and set the reverse proxy's `client_max_body_size` above it (the Nginx example uses `140m`). |
 
 Campaign imports are rate limited and bounded. A large archive is imported in one synchronous transaction, so the table can pause briefly; import during downtime rather than mid-session. The importer validates row counts and embedded-asset sizes before opening the transaction.
 
