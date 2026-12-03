@@ -427,7 +427,9 @@ describe("PF2e character rules", () => {
       ...gearContext,
       automaticBonusProgression: true,
     });
-    expect(apex.abilities.str - apexBase.abilities.str).toBe(2);
+    // Str starts below 18, so the apex raises it to 18 instead of merely +2.
+    expect(apexBase.abilities.str).toBeLessThan(18);
+    expect(apex.abilities.str).toBe(18);
     expect(apex.validation.some((issue) => issue.message.includes("17th-level apex"))).toBe(false);
   });
 
@@ -1407,6 +1409,14 @@ describe("PF2e character rules", () => {
       type: "untyped",
       label: "Rage",
     });
+    // Finesse alone does not halve Rage; only agile attacks do.
+    expect(
+      classSituationalDamage(barbarian, 11, false, { weaponTraits: ["finesse"] })
+    ).toContainEqual({
+      formula: "2",
+      type: "untyped",
+      label: "Rage",
+    });
     expect(classSituationalDamage(barbarian, 11, true)).toEqual([]);
     expect(
       classSituationalDamage(swashbuckler, 5, false, { weaponTraits: ["finesse"] })
@@ -1890,5 +1900,162 @@ describe("PF2e character rules", () => {
     expect(derived.attacks.find((attack) => attack.name === "Longsword")?.damageFormula).toBe(
       "1d8+6"
     );
+  });
+
+  it("treats a magic weapon's potency as an attack bonus, not damage", () => {
+    const human = ancestries.find((entry) => entry.name === "Human")!;
+    const fighter = classes.find((entry) => entry.name === "Fighter")!;
+    const ankylostar = equipment.find((entry) => entry.name === "Ankylostar")!;
+    const draft = emptyCharacterDraft("Ankylostar Fighter");
+    draft.ancestryId = human.id;
+    draft.classId = fighter.id;
+    draft.keyAbility = "str";
+    draft.boosts.ancestry = ["str", "dex"];
+    draft.boosts.free = ["str", "dex", "con", "wis"];
+    draft.equipment = [{ itemId: ankylostar.id, quantity: 1, equipped: true }];
+    const derived = computeCharacter(draft, {
+      ancestry: human,
+      classData: fighter,
+      feats: {},
+      spells: {},
+      equipment: { [ankylostar.id]: ankylostar },
+    });
+    const attack = derived.attacks.find((entry) => entry.name === "Ankylostar")!;
+    // Proficiency 5 + Strength 3 + potency 2. Greater striking supplies 3d6
+    // and the potency bonus does not add a flat +2 to damage.
+    expect(attack.attackBonus).toBe(10);
+    expect(attack.damageFormula).toBe("3d6+3");
+    expect(attack.criticalFormula).toBe("6d6+6");
+  });
+
+  it("builds deadly and fatal critical damage formulas", () => {
+    const human = ancestries.find((entry) => entry.name === "Human")!;
+    const fighter = classes.find((entry) => entry.name === "Fighter")!;
+    const rapier = equipment.find((entry) => entry.name === "Rapier")!;
+    const pick = equipment.find((entry) => entry.name === "Pick")!;
+    const draft = emptyCharacterDraft("Critical Fighter");
+    draft.ancestryId = human.id;
+    draft.classId = fighter.id;
+    draft.keyAbility = "str";
+    draft.boosts.ancestry = ["str", "dex"];
+    draft.boosts.free = ["str", "dex", "con", "wis"];
+    draft.equipment = [
+      { itemId: rapier.id, quantity: 1, equipped: true },
+      { itemId: pick.id, quantity: 1, equipped: true },
+    ];
+    const derived = computeCharacter(draft, {
+      ancestry: human,
+      classData: fighter,
+      feats: {},
+      spells: {},
+      equipment: { [rapier.id]: rapier, [pick.id]: pick },
+    });
+    expect(derived.attacks.find((entry) => entry.name === "Rapier")?.criticalFormula).toBe(
+      "2d6+1d8+6"
+    );
+    expect(derived.attacks.find((entry) => entry.name === "Pick")?.criticalFormula).toBe("3d10+6");
+  });
+
+  it("rolls thrown weapons with Dexterity to attack and Strength to damage", () => {
+    const human = ancestries.find((entry) => entry.name === "Human")!;
+    const fighter = classes.find((entry) => entry.name === "Fighter")!;
+    const dagger = equipment.find((entry) => entry.name === "Dagger")!;
+    const draft = emptyCharacterDraft("Dagger Fighter");
+    draft.ancestryId = human.id;
+    draft.classId = fighter.id;
+    draft.keyAbility = "str";
+    draft.boosts.ancestry = ["str", "dex"];
+    draft.boosts.free = ["str", "dex", "con", "wis"];
+    draft.equipment = [{ itemId: dagger.id, quantity: 1, equipped: true }];
+    const derived = computeCharacter(draft, {
+      ancestry: human,
+      classData: fighter,
+      feats: {},
+      spells: {},
+      equipment: { [dagger.id]: dagger },
+    });
+    const attack = derived.attacks.find((entry) => entry.name === "Dagger")!;
+    expect(attack.ranged).toBe(true);
+    expect(attack.attackBonus).toBe(7); // proficiency 5 + Dexterity 2
+    expect(attack.damageFormula).toBe("1d4+3"); // Strength 3
+  });
+
+  it("rounds light Bulk down and reduces only the worn suit of armor", () => {
+    const { draft, context } = buildCleric();
+    const dagger = equipment.find((entry) => entry.name === "Dagger")!;
+    const chainMail = equipment.find((entry) => entry.name === "Chain Mail")!;
+    draft.equipment = [{ itemId: dagger.id, quantity: 9, equipped: false }];
+    let derived = computeCharacter(draft, {
+      ...context,
+      equipment: { ...context.equipment, [dagger.id]: dagger },
+    });
+    expect(derived.bulk.total).toBe(0);
+    draft.equipment = [{ itemId: dagger.id, quantity: 11, equipped: false }];
+    derived = computeCharacter(draft, {
+      ...context,
+      equipment: { ...context.equipment, [dagger.id]: dagger },
+    });
+    expect(derived.bulk.total).toBe(1);
+    draft.equipment = [{ itemId: chainMail.id, quantity: 2, equipped: true }];
+    derived = computeCharacter(draft, {
+      ...context,
+      equipment: { ...context.equipment, [chainMail.id]: chainMail },
+    });
+    // Two chain mails are 4 Bulk; wearing one reduces the total by 1, not 2.
+    expect(derived.bulk.total).toBe(3);
+  });
+
+  it("raises a low ability score to 18 with Automatic Bonus Progression apex", () => {
+    const { draft, context } = buildCleric();
+    draft.level = 17;
+    draft.abpApex = "int";
+    const derived = computeCharacter(draft, { ...context, automaticBonusProgression: true });
+    expect(derived.abilities.int).toBe(18);
+    expect(derived.abilityMods.int).toBe(4);
+  });
+
+  it("applies Thief Dexterity damage to finesse unarmed strikes", () => {
+    const human = ancestries.find((entry) => entry.name === "Human")!;
+    const rogue = classes.find((entry) => entry.name === "Rogue")!;
+    const racket = rogue.choiceGroups.find((group) => group.tag === "rogue-racket")!;
+    const thief = racket.options.find((option) => option.name === "Thief")!;
+    const draft = emptyCharacterDraft("Thief");
+    draft.ancestryId = human.id;
+    draft.classId = rogue.id;
+    draft.keyAbility = "dex";
+    draft.boosts.ancestry = ["dex", "con"];
+    draft.boosts.background = ["dex", "str"];
+    draft.boosts.free = ["dex", "str", "con", "wis"];
+    draft.classChoices[racket.key] = [thief.id];
+    const derived = computeCharacter(draft, {
+      ancestry: human,
+      classData: rogue,
+      feats: {},
+      spells: {},
+      equipment: {},
+    });
+    expect(derived.abilityMods.dex).toBe(3);
+    expect(derived.attacks.find((entry) => entry.name === "Fist")?.damageFormula).toBe("1d4+3");
+  });
+
+  it("applies Handwraps of Mighty Blows potency to unarmed attacks", () => {
+    const human = ancestries.find((entry) => entry.name === "Human")!;
+    const fighter = classes.find((entry) => entry.name === "Fighter")!;
+    const handwraps = equipment.find((entry) => entry.name === "Handwraps of Mighty Blows")!;
+    const draft = emptyCharacterDraft("Handwraps Fighter");
+    draft.ancestryId = human.id;
+    draft.classId = fighter.id;
+    draft.keyAbility = "str";
+    draft.boosts.ancestry = ["str", "dex"];
+    draft.boosts.free = ["str", "dex", "con", "wis"];
+    draft.equipment = [{ itemId: handwraps.id, quantity: 1, equipped: true, invested: true }];
+    const derived = computeCharacter(draft, {
+      ancestry: human,
+      classData: fighter,
+      feats: {},
+      spells: {},
+      equipment: { [handwraps.id]: handwraps },
+    });
+    expect(derived.attacks.find((entry) => entry.name === "Fist")?.attackBonus).toBe(9);
   });
 });

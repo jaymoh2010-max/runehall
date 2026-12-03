@@ -618,7 +618,7 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
     }
   };
 
-  const applyResolveDamage = (token: Token, multiplier: number) => {
+  const applyResolveDamage = (token: Token, multiplier: number, critical = false) => {
     if (!resolveArea) return;
     if (resolveDamageTotal === null) {
       toast("Roll area damage before applying it.", "info");
@@ -629,7 +629,7 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
     if (!amount) return;
     resolveApplyingRef.current.add(token.id);
     setResolveApplying((current) => ({ ...current, [token.id]: true }));
-    damageToken(token.id, amount, resolveArea.damageType ?? "", false, false, (applied) => {
+    damageToken(token.id, amount, resolveArea.damageType ?? "", false, critical, (applied) => {
       resolveApplyingRef.current.delete(token.id);
       setResolveApplying((current) => {
         const next = { ...current };
@@ -1668,7 +1668,9 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
                               size="sm"
                               variant="secondary"
                               disabled={resolveDamageTotal === null || alreadyApplied || applying}
-                              onClick={() => applyResolveDamage(token, autoMultiplier)}
+                              onClick={() =>
+                                applyResolveDamage(token, autoMultiplier, autoMultiplier > 1)
+                              }
                             >
                               {alreadyApplied
                                 ? "Applied"

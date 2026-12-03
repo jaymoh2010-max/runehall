@@ -2,7 +2,7 @@
 
 **Reviewed:** 3 December 2026  
 **Scope:** PF2e Remastered play from campaign setup through level 20, compared with GM Core, Player Core, and the practical needs of a long-running table.  
-**Verification:** 979 unit tests and 52 Playwright scenarios recorded on the December 2026 hardening branch; see [Current verification](#current-verification).
+**Verification:** 994 unit tests and 52 Playwright scenarios recorded on the December 2026 hardening branch; see [Current verification](#current-verification).
 
 > **Current status:** Runehall can run a full 1-20 campaign with a GM and roughly 4-10 players. The core loop - invite, party, builder, sheet, table, encounter, initiative, conditions, rest, journal, archive, and restore - is implemented and covered by tests. Free Archetype and Automatic Bonus Progression are supported as campaign variants. Multiclass-archetype spellcasting is implemented for the spellcasting dedications the builder supports, including slots, cantrips, ranked spells, and separate DC/attack; unusual focus and feat interactions remain manual.
 
@@ -23,7 +23,7 @@ The rest of this document records what is verified and what remains manual, so a
 
 ## Current verification
 
-**Snapshot:** 3 December 2026, December 2026 hardening branch. `npm run check` passed with **979 unit tests**, and `npm run e2e` passed **52 Playwright browser scenarios**. The campaign, party, feat, character-sample, restore, data, and dependency checks were re-run on the same branch. Re-run the commands under [Reproduce](#reproduce) against the revision you deploy; this page does not claim they passed on every later commit.
+**Snapshot:** 3 December 2026, December 2026 hardening branch. `npm run check` passed with **994 unit tests**, and `npm run e2e` passed **52 Playwright browser scenarios**. The campaign, party, feat, character-sample, restore, data, and dependency checks were re-run on the same branch. Re-run the commands under [Reproduce](#reproduce) against the revision you deploy; this page does not claim they passed on every later commit.
 
 **Docs check:** this documentation update passed `npm run typecheck`, `npm run lint` (0 errors; the existing `react-hooks/exhaustive-deps` warnings remain), and `npm run format:check`.
 
@@ -33,8 +33,8 @@ The campaign simulation exercises two complete 1-20 campaigns per run, one XP an
 
 | Check | Result |
 | --- | --- |
-| `npm run check` | Typecheck, lint, formatting, unit tests, production build, and bundle budget (979 unit tests, December 2026) |
-| Unit tests | 979 passing (December 2026) |
+| `npm run check` | Typecheck, lint, formatting, unit tests, production build, and bundle budget (994 unit tests, December 2026) |
+| Unit tests | 994 passing (December 2026) |
 | `npm run e2e` | 52 passing browser scenarios (December 2026) |
 | `npm run smoke` | End-to-end smoke suite passes (December 2026) |
 | `npm run audit:prod` | 0 production dependency vulnerabilities (December 2026) |
@@ -185,3 +185,4 @@ See [BACKUP.md](BACKUP.md), [DEPLOY.md](DEPLOY.md), and [FIRST-CAMPAIGN.md](FIRS
 - Afflictions: <https://2e.aonprd.com/Rules.aspx?ID=2749>
 - Bulk and encumbrance: <https://2e.aonprd.com/Rules.aspx?ID=2581>
 - Automatic bonus progression: <https://2e.aonprd.com/Rules.aspx?ID=2741>
+

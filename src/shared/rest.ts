@@ -95,17 +95,16 @@ function restoreConditions(
       continue;
     }
     if (name === "doomed" || name === "drained") {
-      const value = conditionNumericValue(condition);
-      if (value !== null) {
-        if (value <= 1) {
-          removed.push(condition.name);
-          continue;
-        }
-        const baseName = conditionNameWithoutValue(condition.name);
-        reduced.push({ name: baseName, from: value, to: value - 1 });
-        next.push({ ...condition, name: baseName, value: value - 1 });
+      // A condition entered as plain "Drained" or "Doomed" counts as 1.
+      const value = conditionNumericValue(condition) ?? 1;
+      if (value <= 1) {
+        removed.push(condition.name);
         continue;
       }
+      const baseName = conditionNameWithoutValue(condition.name);
+      reduced.push({ name: baseName, from: value, to: value - 1 });
+      next.push({ ...condition, name: baseName, value: value - 1 });
+      continue;
     }
     next.push(condition);
   }

@@ -145,6 +145,11 @@ const DAMAGE_RUNES: { match: RegExp; formula: string; type: string }[] = [
   { match: /^corrosive/i, formula: "1d6", type: "acid" },
   { match: /^decaying/i, formula: "1d4", type: "void" },
   { match: /^impactful/i, formula: "1d6", type: "force" },
+  { match: /^astral/i, formula: "1d6", type: "spirit" },
+  { match: /^brilliant/i, formula: "1d4", type: "fire" },
+  { match: /^holy/i, formula: "1d4", type: "spirit" },
+  { match: /^unholy/i, formula: "1d4", type: "spirit" },
+  { match: /^wounding/i, formula: "1d6", type: "bleed" },
 ];
 
 export function propertyRuneDamage(

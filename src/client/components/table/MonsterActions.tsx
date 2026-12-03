@@ -35,7 +35,7 @@ const SAVE_SHORT: Record<SaveKey, string> = {
 export function MonsterActions({
   monster,
   tokenName,
-  conditions,
+  conditions = [],
   secret,
   onSecretChange,
   onRoll,
@@ -43,7 +43,7 @@ export function MonsterActions({
 }: {
   monster: Monster;
   tokenName: string;
-  conditions: TokenCondition[];
+  conditions?: TokenCondition[];
   secret: boolean;
   onSecretChange: (value: boolean) => void;
   onRoll: (formula: string, label: string, dc: number | null, gmOnly: boolean) => void;
@@ -69,11 +69,14 @@ export function MonsterActions({
   }
   const abilityActions = monster.abilities
     .filter((ability) => ability.type !== "spell")
-    .map((ability) => ({
-      ability,
-      save: parseSaveDc(ability.description),
-      damage: parseDamageFromText(ability.description),
-    }))
+    .map((ability) => {
+      const save = parseSaveDc(ability.description);
+      return {
+        ability,
+        save: save ? { ...save, dc: save.dc + conditionPenalties.dc } : null,
+        damage: parseDamageFromText(ability.description),
+      };
+    })
     .filter((entry) => entry.save || entry.damage.length);
 
   const roll = (formula: string, label: string) => onRoll(formula, label, null, secret);

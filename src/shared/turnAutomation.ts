@@ -138,19 +138,10 @@ export function resolveStartOfTurn(
       dead: hasDead(current),
     };
   }
-  if (current.play.heroPoints > 0) {
-    return {
-      draft: current,
-      changed: current !== draft,
-      dyingBefore,
-      recovery: null,
-      heroicRecoveryAvailable: true,
-      healing,
-      notes: [...notes, "Heroic Recovery is available."],
-      ended: false,
-      dead: false,
-    };
-  }
+  // Having a Hero Point does not replace the mandatory recovery check. The
+  // player chooses whether to spend one on Heroic Recovery.
+  const heroicRecoveryAvailable = current.play.heroPoints > 0;
+  if (heroicRecoveryAvailable) notes.push("Heroic Recovery is available.");
 
   const recovery = rollFormula("1d20", {
     dc: recoveryDcForDraft(current, dyingBefore),
@@ -165,7 +156,7 @@ export function resolveStartOfTurn(
     changed: applied.draft !== draft,
     dyingBefore,
     recovery,
-    heroicRecoveryAvailable: false,
+    heroicRecoveryAvailable,
     healing,
     notes: [...notes, ...applied.notes],
     ended: applied.ended,
@@ -249,6 +240,10 @@ export function resolveEndOfTurn(
       label: label(options.labelPrefix, `Persistent ${instance.type} flat check`),
       rng: options.rng,
     });
+    // Flat checks automatically succeed at DC 1 or lower and automatically
+    // fail at DC 21 or higher, regardless of the natural d20.
+    if (instance.dc <= 1) flatCheck.degree = "success";
+    else if (instance.dc >= 21) flatCheck.degree = "failure";
     const ended = flatCheck.degree === "success" || flatCheck.degree === "critical-success";
     if (ended) endedIds.add(instance.id);
     rolls.push({ instance, damage, flatCheck, ended });
@@ -333,6 +328,8 @@ export function resolveTokenEndOfTurn(
       label: label(options.labelPrefix, `Persistent ${instance.type} flat check`),
       rng: options.rng,
     });
+    if (instance.dc <= 1) flatCheck.degree = "success";
+    else if (instance.dc >= 21) flatCheck.degree = "failure";
     const ended = flatCheck.degree === "success" || flatCheck.degree === "critical-success";
     if (ended) endedIds.add(instance.id);
     rolls.push({ instance, damage, flatCheck, ended });

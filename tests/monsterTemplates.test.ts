@@ -108,7 +108,8 @@ describe("monster templates", () => {
     const elite = applyMonsterTemplate(goblin(), "elite");
     expect(elite.name).toContain("Elite");
     expect(elite.level).toBe(2);
-    expect(elite.hp).toBe(31);
+    // Starting level 1 is in the "1 or lower" HP band: +10.
+    expect(elite.hp).toBe(30);
     expect(elite.ac).toBe(18);
     expect(elite.perception).toBe(6);
     expect(elite.attacks[0].bonus).toBe(9);
@@ -118,11 +119,73 @@ describe("monster templates", () => {
 
   it("lowers a weak creature's stats and never drops HP below one", () => {
     const weak = applyMonsterTemplate(goblin({ hp: 5 }), "weak");
-    expect(weak.level).toBe(0);
+    expect(weak.level).toBe(-1);
     expect(weak.hp).toBe(1);
     expect(weak.ac).toBe(14);
     expect(weak.attacks[0].bonus).toBe(5);
     expect(weak.attacks[0].damage).toBe("1d6 slashing");
+  });
+
+  it("uses the starting-level HP bands and low-level level exceptions", () => {
+    const lowElite = applyMonsterTemplate(goblin({ level: 0, hp: 10 }), "elite");
+    expect(lowElite.level).toBe(2);
+    expect(lowElite.hp).toBe(20);
+
+    const midElite = applyMonsterTemplate(goblin({ level: 5, hp: 60 }), "elite");
+    expect(midElite.level).toBe(6);
+    expect(midElite.hp).toBe(80);
+
+    const highElite = applyMonsterTemplate(goblin({ level: 20, hp: 300 }), "elite");
+    expect(highElite.hp).toBe(330);
+
+    const midWeak = applyMonsterTemplate(goblin({ level: 4, hp: 40 }), "weak");
+    expect(midWeak.level).toBe(3);
+    expect(midWeak.hp).toBe(25);
+  });
+
+  it("adjusts spellcasting DCs, spell attacks, and limited-use damage", () => {
+    const caster = goblin({
+      abilities: [
+        {
+          name: "Ignition",
+          type: "spell",
+          actions: "2",
+          actionType: null,
+          traits: ["attack", "fire"],
+          description: "DC 17 fire damage.",
+          rank: 0,
+          damage: [{ formula: "1d4", type: "fire" }],
+        },
+        {
+          name: "Fireball",
+          type: "spell",
+          actions: "2",
+          actionType: null,
+          traits: ["fire"],
+          description: "DC 17 basic Reflex.",
+          rank: 3,
+          damage: [{ formula: "6d6", type: "fire" }],
+        },
+        {
+          name: "Poison Breath",
+          type: "ability",
+          actions: "2",
+          actionType: null,
+          traits: ["poison"],
+          description: "DC 17 basic Fortitude.",
+          damage: [{ formula: "4d6", type: "poison" }],
+        },
+      ],
+      spellcasting: [
+        { id: "cast", name: "Arcane", tradition: "arcane", type: "prepared", attack: 7, dc: 17 },
+      ],
+    });
+    const elite = applyMonsterTemplate(caster, "elite");
+    expect(elite.spellcasting?.[0]).toMatchObject({ attack: 9, dc: 19 });
+    expect(elite.abilities[0].damage?.[0].formula).toBe("1d4+2");
+    expect(elite.abilities[1].damage?.[0].formula).toBe("6d6+4");
+    expect(elite.abilities[2].damage?.[0].formula).toBe("4d6+2");
+    expect(elite.abilities[1].description).toContain("DC 19");
   });
 
   it("does not clone standard creatures", () => {
@@ -142,12 +205,12 @@ describe("monster templates", () => {
 
   it("adjusts spell and ability damage once without double-scaling Strikes", () => {
     const elite = applyMonsterTemplate(spellcaster(), "elite");
-    expect(elite.abilities[0].damage).toEqual([{ formula: "2d10+2", type: "void" }]);
+    expect(elite.abilities[0].damage).toEqual([{ formula: "2d10+4", type: "void" }]);
     expect(elite.abilities[1].damage).toBeUndefined();
     expect(elite.attacks[0].damage).toBe("1d6+4 slashing");
 
     const weak = applyMonsterTemplate(spellcaster(), "weak");
-    expect(weak.abilities[0].damage).toEqual([{ formula: "2d10-2", type: "void" }]);
+    expect(weak.abilities[0].damage).toEqual([{ formula: "2d10-4", type: "void" }]);
     expect(weak.attacks[0].damage).toBe("1d6 slashing");
   });
 
@@ -162,6 +225,7 @@ describe("monster templates", () => {
 
   it("recovers the template from the generated token name", () => {
     expect(monsterTemplateFromName("Goblin Warrior (Elite)")).toBe("elite");
+    expect(monsterTemplateFromName("Goblin Warrior (Elite) 2")).toBe("elite");
     expect(monsterTemplateFromName("Goblin Warrior (Weak)")).toBe("weak");
     expect(monsterTemplateFromName("Goblin Warrior")).toBe("standard");
   });

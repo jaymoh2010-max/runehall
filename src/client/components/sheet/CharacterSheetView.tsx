@@ -85,7 +85,7 @@ import { activateItemOnDraft, itemUseInfo } from "../../../shared/itemActivation
 import { SpellPicker } from "../builder/pickers";
 import { applyHpEditToDraft } from "../../../shared/damage";
 import { clearRecoveryImmunities } from "../../../shared/recovery";
-import { applyAttackPenalty, rollFormula } from "../../../shared/dice";
+import { applyAttackPenalty, rollFormula, upgradeDegreeOfSuccess } from "../../../shared/dice";
 import type { LongRestResult } from "../../../shared/rest";
 import {
   canRestoreSpellUse,
@@ -944,7 +944,11 @@ export function CharacterSheetView({
       }
       if (!character?.campaignId) {
         try {
-          const result = rollFormula(formula, { dc: targetDc, label });
+          const result = rollFormula(formula, { dc, label });
+          if (upgradeSuccess && result.degree === "success") {
+            result.degree = upgradeDegreeOfSuccess(result.degree);
+            result.degreeUpgraded = true;
+          }
           const total = result.total ?? 0;
           setLastRoll({ label, total, breakdown: result.breakdown ?? formula });
           revealRoll(result);
@@ -1306,13 +1310,13 @@ export function CharacterSheetView({
     const bonus = Math.round(derived.saves[affliction.save] ?? 0);
     const formula = `1d20${signed(bonus)}`;
     const label = `${affliction.name} ${titleCase(affliction.save)} save`;
+    const upgradeSuccess = Boolean(derived.saveUpgrades[affliction.save]);
     if (!character?.campaignId) {
       const roll = rollFormula(formula, { dc: affliction.dc, label });
-      void applyAfflictionSaveResult(
-        affliction,
-        roll.degree ?? "failure",
-        `${roll.total} vs DC ${affliction.dc}`
-      );
+      const degree = upgradeSuccess
+        ? (upgradeDegreeOfSuccess(roll.degree) ?? "failure")
+        : (roll.degree ?? "failure");
+      void applyAfflictionSaveResult(affliction, degree, `${roll.total} vs DC ${affliction.dc}`);
       return;
     }
     getSocket().emit(
@@ -1325,6 +1329,7 @@ export function CharacterSheetView({
         visibility: sheetSecret ? "gm" : "all",
         characterId: character.id,
         requestId: null,
+        upgradeSuccess,
       },
       (message) => {
         if (!message?.data || !("total" in message.data)) {
@@ -1448,7 +1453,7 @@ export function CharacterSheetView({
     if (!saved) return;
     for (const note of result.notes) toast(note, "success");
     if (result.healingFormula) {
-      postRoll(result.healingFormula, `${item.name} healing`);
+      postRoll(result.healingFormula, `${item.name} healing`, null);
     }
   };
 
@@ -1606,7 +1611,7 @@ export function CharacterSheetView({
     }
   };
 
-  const openAreaPlacement = (spell: Spell, rank: number): void => {
+  const openAreaPlacement = (spell: Spell, rank: number, group = ""): void => {
     const scaled = spellDamageAtRank(spell, rank);
     const area = parseSpellArea(spell.area, scaled.areaDelta ?? 0);
     if (!area) return;
@@ -1615,8 +1620,24 @@ export function CharacterSheetView({
     const save = spell.defense?.save
       ? `${spell.defense.save.slice(0, 1).toUpperCase()}${spell.defense.save.slice(1).toLowerCase()}`
       : "";
+    // The spell row already uses the focus/innate/multiclass profile's DC.
+    // The area template must use the same DC, not always the base spell DC.
+    const saveDc =
+      group === "Focus"
+        ? (derived?.focusSpellDc ?? derived?.spellDc ?? null)
+        : group === "Innate"
+          ? (derived?.innateSpellDc ?? derived?.spellDc ?? null)
+          : group === "Multiclass"
+            ? (derived?.multiclassCaster?.spellDc ?? derived?.spellDc ?? null)
+            : group === "Item"
+              ? (derived?.spellDc ??
+                derived?.multiclassCaster?.spellDc ??
+                derived?.focusSpellDc ??
+                derived?.innateSpellDc ??
+                null)
+              : (derived?.spellDc ?? null);
     const effect = [
-      save ? `${save}${derived?.spellDc ? ` DC ${derived.spellDc}` : ""}` : "",
+      save ? `${save}${saveDc !== null ? ` DC ${saveDc}` : ""}` : "",
       damage ? `${damage} damage` : "",
       spell.duration ? `Duration ${spell.duration}` : "",
     ]
@@ -1645,7 +1666,7 @@ export function CharacterSheetView({
         sustained,
         maxDurationRounds: sustained ? durationRounds : null,
         save,
-        saveDc: derived?.spellDc ?? null,
+        saveDc,
         basicSave: Boolean(spell.defense?.basic),
         damageFormula: scaled.parts.map((part) => part.formula).join(" + "),
         damageType: scaled.parts[0]?.type ?? "",
@@ -1704,7 +1725,7 @@ export function CharacterSheetView({
         visibility: "all",
       });
     }
-    openAreaPlacement(spell, rank);
+    openAreaPlacement(spell, rank, "Item");
   };
 
   const castItemSpell = async (spell: Spell) => {
@@ -1733,7 +1754,7 @@ export function CharacterSheetView({
         visibility: "all",
       });
     }
-    openAreaPlacement(spell, rank);
+    openAreaPlacement(spell, rank, "Item");
   };
 
   const castStaffSpell = async (item: Equipment, spell: Spell, rank: number) => {
@@ -1786,7 +1807,7 @@ export function CharacterSheetView({
         visibility: "all",
       });
     }
-    openAreaPlacement(spell, rank);
+    openAreaPlacement(spell, rank, "Item");
   };
 
   const chargeStaff = async (item: Equipment, mode: "prepare" | "expend" | "clear", rank = 0) => {
@@ -1890,7 +1911,7 @@ export function CharacterSheetView({
         visibility: "all",
       });
     }
-    openAreaPlacement(spell, rank);
+    openAreaPlacement(spell, rank, "Item");
   };
 
   const staffPool = (item: Equipment): { max: number; remaining: number } => {
@@ -2092,7 +2113,7 @@ export function CharacterSheetView({
         visibility: "all",
       });
     }
-    openAreaPlacement(spell, effectiveRank);
+    openAreaPlacement(spell, effectiveRank, group);
   };
 
   const selectedChoiceFor = (
@@ -2376,6 +2397,23 @@ export function CharacterSheetView({
       `Learned ${spell.name} for ${formatCp(cost)}. Attempt the DC ${learnSpellDc(spell.rank)} check with your GM; remove it if the check fails.`,
       "success"
     );
+  };
+
+  const spendHeroicRecovery = async () => {
+    if (!character || !canEdit) return;
+    try {
+      const result = await api<{ character: CharacterRecord; spent: number }>(
+        `/api/characters/${character.id}/heroic-recovery`,
+        { method: "POST" }
+      );
+      await applyRecord(result.character);
+      toast(
+        `Heroic Recovery: spent ${result.spent} Hero Point${result.spent === 1 ? "" : "s"} and lost the dying condition.`,
+        "success"
+      );
+    } catch (error) {
+      toast(errorMessage(error), "error");
+    }
   };
 
   const takeLongRest = async (result: LongRestResult) => {
@@ -2765,23 +2803,26 @@ export function CharacterSheetView({
               <em>Speed</em>
               <strong>{derived.speed} ft.</strong>
             </div>
-            {(Object.keys(ABILITY_LABELS) as AbilityKey[]).map((ability) => (
-              <button
-                key={ability}
-                type="button"
-                className="pb-ability"
-                title={`Roll a ${ABILITY_LABELS[ability]} check`}
-                onClick={() =>
-                  postRoll(
-                    `1d20${signed(derived.abilityMods[ability])}`,
-                    `${ABILITY_LABELS[ability]} check`
-                  )
-                }
-              >
-                <em>{ABILITY_LABELS[ability]}</em>
-                <strong>{signed(derived.abilityMods[ability])}</strong>
-              </button>
-            ))}
+            {(Object.keys(ABILITY_LABELS) as AbilityKey[]).map((ability) => {
+              // Conditions such as Frightened, Enfeebled, and Clumsy apply to
+              // ability checks too.
+              const checkMod =
+                derived.abilityMods[ability] + derived.conditionEffects.checks[ability];
+              return (
+                <button
+                  key={ability}
+                  type="button"
+                  className="pb-ability"
+                  title={`Roll a ${ABILITY_LABELS[ability]} check`}
+                  onClick={() =>
+                    postRoll(`1d20${signed(checkMod)}`, `${ABILITY_LABELS[ability]} check`)
+                  }
+                >
+                  <em>{ABILITY_LABELS[ability]}</em>
+                  <strong>{signed(checkMod)}</strong>
+                </button>
+              );
+            })}
           </div>
 
           <div className="pb-vitals">
@@ -2910,6 +2951,16 @@ export function CharacterSheetView({
                   />
                 ))}
               </div>
+              {derived.conditionEffects.dying > 0 && draft.play.heroPoints > 0 ? (
+                <button
+                  type="button"
+                  className="pb-small-button"
+                  title="Spend all remaining Hero Points to lose the dying condition"
+                  onClick={() => void spendHeroicRecovery()}
+                >
+                  Heroic Recovery
+                </button>
+              ) : null}
             </div>
             <div className="pb-point-stat">
               <span>Class DC</span>
@@ -3121,10 +3172,29 @@ export function CharacterSheetView({
                         <button
                           type="button"
                           className="pb-small-button"
-                          onClick={() => postRoll(attack.damageFormula, `${attack.name} damage`)}
+                          onClick={() =>
+                            postRoll(attack.damageFormula, `${attack.name} damage`, null)
+                          }
                         >
                           {attack.damageFormula} {attack.damageType}
                         </button>
+                        {attack.criticalFormula ? (
+                          <button
+                            type="button"
+                            className="pb-small-button"
+                            aria-label={`Roll ${attack.name} critical damage`}
+                            title="Critical damage (deadly/fatal included; roll extra damage separately)"
+                            onClick={() =>
+                              postRoll(
+                                attack.criticalFormula!,
+                                `${attack.name} critical damage`,
+                                null
+                              )
+                            }
+                          >
+                            Crit {attack.criticalFormula} {attack.damageType}
+                          </button>
+                        ) : null}
                         {attack.extraDamage?.map((extra, index) => (
                           <button
                             key={`${extra.label}:${index}`}
@@ -3135,7 +3205,8 @@ export function CharacterSheetView({
                             onClick={() =>
                               postRoll(
                                 extra.formula,
-                                `${attack.name} ${extra.label} (${extra.type})`
+                                `${attack.name} ${extra.label} (${extra.type})`,
+                                null
                               )
                             }
                           >
@@ -3173,6 +3244,26 @@ export function CharacterSheetView({
                     </strong>
                   </div>
                 </div>
+                {derived.shield ? (
+                  <label className="pb-shield-raised">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(draft?.play.shieldRaised)}
+                      onChange={(event) =>
+                        void persist((current) => ({
+                          ...current,
+                          play: { ...current.play, shieldRaised: event.target.checked },
+                        }))
+                      }
+                    />
+                    Raise Shield
+                    <span className="tiny muted">
+                      {draft?.play.shieldRaised
+                        ? `+${derived.shieldBonus} AC`
+                        : "not raised (no AC bonus)"}
+                    </span>
+                  </label>
+                ) : null}
                 {(["fortitude", "reflex", "will"] as SaveKey[]).map((save) => (
                   <div className="pb-defense-row" key={save}>
                     <Link to={`/rules?tab=basics&q=${SAVE_LABELS[save]}`}>
@@ -3492,8 +3583,16 @@ export function CharacterSheetView({
                           );
                           const wandMax = Math.max(1, Math.round(entry.usesMax ?? 1));
                           const wandUsed = Math.max(0, Math.round(entry.usesUsed ?? 0)) >= wandMax;
+                          const itemCasterTradition =
+                            derived?.casterTradition ??
+                            derived?.multiclassCaster?.tradition ??
+                            null;
+                          // A spellcasting archetype's own DC and tradition are
+                          // enough to activate scrolls, wands, and staves.
                           const canCastItem =
-                            derived?.spellDc != null && Boolean(derived.casterTradition);
+                            Boolean(itemCasterTradition) &&
+                            (derived?.spellDc != null ||
+                              derived?.multiclassCaster?.spellDc != null);
                           const fixedWand = item ? specificWandSpell(item) : null;
                           const fixedWandSpell = fixedWand
                             ? (spellsByName.get(fixedWand.name.toLowerCase()) ?? null)
@@ -3506,9 +3605,9 @@ export function CharacterSheetView({
                             Boolean(fixedWandSpell && fixedWandRank && canCastItem) &&
                             Boolean(
                               fixedWandSpell &&
-                              derived?.casterTradition &&
+                              itemCasterTradition &&
                               (fixedWandSpell.traditions.length === 0 ||
-                                fixedWandSpell.traditions.includes(derived.casterTradition))
+                                fixedWandSpell.traditions.includes(itemCasterTradition))
                             );
                           return (
                             <div className="pb-inventory-row" key={entry.itemId}>
@@ -4960,7 +5059,7 @@ export function CharacterSheetView({
                 <button
                   key={sides}
                   type="button"
-                  onClick={() => postRoll(`1d${sides}`, `d${sides}`)}
+                  onClick={() => postRoll(`1d${sides}`, `d${sides}`, null)}
                 >
                   d{sides}
                 </button>
@@ -4970,7 +5069,7 @@ export function CharacterSheetView({
               className="pb-dice-form"
               onSubmit={(event) => {
                 event.preventDefault();
-                postRoll(trayFormula, trayFormula);
+                postRoll(trayFormula, trayFormula, null);
               }}
             >
               <input

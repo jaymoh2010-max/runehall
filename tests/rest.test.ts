@@ -151,6 +151,17 @@ describe("PF2e long rest", () => {
     expect(result.summary.reducedConditions).toEqual([{ name: "Drained", from: 2, to: 1 }]);
   });
 
+  it("removes blank-valued doomed and drained conditions on a long rest", () => {
+    const draft = hero(5);
+    draft.play.conditions = [
+      { name: "Doomed", value: null, duration: null },
+      { name: "Drained", value: null, duration: null },
+    ];
+    const result = applyLongRest(draft, derived);
+    expect(result.draft.play.conditions).toEqual([]);
+    expect(result.summary.removedConditions).toEqual(["Doomed", "Drained"]);
+  });
+
   it("clears wounded at full HP but keeps it below full HP", () => {
     const full = hero(5);
     full.play.hp = 60;
