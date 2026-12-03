@@ -389,7 +389,7 @@
     "diacritic": false,
     "description": "This circular mark allows travelers to always find their way home. The rune-bearer gains a +15-foot status bonus to its Speeds, but only when its movement would end closer to you than where the creature started its turn.",
     "invocation": "(teleportation) You call the rune-bearer to your side. You teleport the target to any unoccupied square adjacent to you. If the bearer is unwilling, it must succeed at a Will save to negate the effect.",
-    "heightening": "5th-Level Runes",
+    "heightening": "",
     "special": "",
     "aonId": 16
   },
@@ -587,7 +587,7 @@
     "remaster": true,
     "playtest": false,
     "diacritic": true,
-    "description": "This diacritic accentuates the base rune with bolder lines to give greater weight to its effects. When the base rune is invoked, its invocation gains a status bonus to damage equal to 2 plus half your level.9th-Level Runes",
+    "description": "This diacritic accentuates the base rune with bolder lines to give greater weight to its effects. When the base rune is invoked, its invocation gains a status bonus to damage equal to 2 plus half your level.",
     "invocation": "",
     "heightening": "",
     "special": "",
@@ -885,7 +885,7 @@
     "diacritic": false,
     "description": "This majestic rune grants the shield's wielder the conviction to aid their allies. While a shield bearing this rune is raised, its bearer emits an aura in a 10-foot emanation that grants their allies a +1 circumstance bonus to AC.",
     "invocation": "The shield regains 40 Hit Points, and all of the bearer's allies in a 10-foot emanation gain a +1 status bonus to attack rolls and skill checks for 1 round.",
-    "heightening": "<strong>Level (+3)</strong> The Hit Points restored increases by 10.13th-Level Runes",
+    "heightening": "<strong>Level (+3)</strong> The Hit Points restored increases by 10.",
     "special": "",
     "aonId": 36
   },
@@ -987,7 +987,7 @@
     "diacritic": true,
     "description": "Clean arcs of gold faintly glow on the base rune, evoking celestial order and serenity. The base rune gains the holy trait, as does any damage it deals. If applied to an unholy creature, that creature is enfeebled 2 for as long as it bears the rune.",
     "invocation": "When the base rune is invoked, it shines with holy light that harshly judges the target for any of its sins. In addition to the base rune's normal effect, the target is drained 1.",
-    "heightening": "17th-Level Runes",
+    "heightening": "",
     "special": "",
     "aonId": 40
   },
@@ -1085,7 +1085,7 @@
     "diacritic": false,
     "description": "This complex rune comprises many different ligatures from the ancient Thassilonian runes representing the seven virtues of rule, before they were corrupted by the runelords. When drawn, it creates a well of glowing energy that occupies the square it's drawn on and creates an aura of swirling, virtuous runes in a 30-foot emanation. While in the aura, you or any of your allies gain a +1 status bonus to AC against magic, a +1 status bonus to saving throws against magic, and resistance 10 to damage from magical effects.",
     "invocation": "(healing, vitality) The well explodes outward with invigorating force. The well heals any number of creatures in its area for a total of 70 Hit Points divided as you choose, and you and each of your allies in the area gain a +20-foot status bonus to your Speeds and are quickened for 1 round. The extra action from quickened can be used only to Stride or Strike.",
-    "heightening": "Site Owner: Rose-Winds LLC (Blake Davis) <em></em> Character Creation + <em></em> Ancestries <em></em> Archetypes <em></em> Backgrounds <em></em> Classes <em></em> Skills <em></em> Companions <em></em> Familiars <em></em> Equipment + <em></em> All Equipment <em></em> Adventuring Gear <em></em> Alchemical Items <em></em> Armor <em></em> Held Items <em></em> Runes <em></em> Shields <em></em> Weapons <em></em> Worn Items <em></em> Feats + <em></em> All Feats <em></em> General <em></em> General (No Skill) <em></em> Skill <em></em> Game Mastery + <em></em> Afflictions <em></em> Creatures <em></em> Hazards <em></em> Rules + <em></em> All Rules Actions/Activities <em></em> Conditions GM Screen <em></em> Player's Guide <em></em> Traits <em></em> Sources <em></em> Setting + <em></em> Adventures <em></em> Articles <em></em> Deities <em></em> Domains <em></em> Languages <em></em> Planes <em></em> Scenarios <em></em> Spells/Rituals + <em></em> All Spells <em></em> Arcane <em></em> Divine <em></em> Occult <em></em> Primal <em></em> Focus Spells <em></em> Rituals <em></em> Mythic + <em></em> Mythic Rules <em></em> Callings <em></em> Mythic Feats <em></em> Destinies <em></em> Mythic Spells <em></em> Mythic Rituals <em></em> About the Archives + <em></em> Contact Us <em></em> Contributors <em></em> Licenses <em></em> Support the Archives Shelyn's Corner × Prefer Pathfinder Remastered Core? Dyslexia friendly fonts Expand sidebar on hover Sidebar can be shrunk Reduce page width Modern menu Link previews Link previews in search bar Classic Feel Classic Feel Classic Feel <p>The classic look for the Archives of Nethys.</p> Table Data More Data Book Feel Book Feel Book Feel <p>An alternative feel, based on the Rulebooks.</p> Table Data More Data Round Feel Round Feel Round Feel <p>A rounded, modern look for the archives.</p> Table Data More Data Slim Feel Slim Feel Slim Feel <p>A variant of the Round feel, more compact.</p> Table Data More Data More Orc? <strong>BOAR?</strong>",
+    "heightening": "",
     "special": "",
     "aonId": 44
   }

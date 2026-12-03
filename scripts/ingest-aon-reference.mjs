@@ -78,34 +78,127 @@ function markdownToHtml(value) {
 }
 
 function stripSource(markdown) {
-  return String(markdown ?? "")
-    .replace(/<title[^>]*>[\s\S]*?<\/title>/gi, "")
-    .replace(/<traits>[\s\S]*?<\/traits>/gi, "")
-    .replace(/<column[^>]*>[\s\S]*?<\/column>/gi, "")
-    .replace(/\*\*Source\*\*\s*\[[^\]]+\]\([^)]*\)[^\n]*\n?/gi, "")
-    .replace(/\*\*Source\*\*[^\n]*\n?/gi, "")
-    .replace(/\r/g, "")
-    .trim();
+  return (
+    String(markdown ?? "")
+      .replace(/<title[^>]*>[\s\S]*?<\/title>/gi, "")
+      .replace(/<traits>[\s\S]*?<\/traits>/gi, "")
+      // Keep the contents of columns: AoN puts the Saving Throw and Effect block
+      // inside a column, and discarding the whole element lost every stage. Drop
+      // only item-stat columns (Price/Usage/Bulk/Activate), which duplicate fields
+      // already stored on the affliction record.
+      .replace(/<column[^>]*>([\s\S]*?)<\/column>/gi, (match, inner) =>
+        /\*\*(?:Price|Usage|Bulk|Activate)\*\*/i.test(inner) ? "" : inner
+      )
+      .replace(/<\/?column[^>]*>/gi, "")
+      .replace(/\*\*Source\*\*\s*\[[^\]]+\]\([^)]*\)[^\n]*\n?/gi, "")
+      .replace(/\*\*Source\*\*[^\n]*\n?/gi, "")
+      .replace(/\r/g, "")
+      .trim()
+  );
 }
 
 function cleanText(value) {
   return cleanAonTemplates(decodeEntities(value ?? ""))
     .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
     .replace(/<\/?[^>]+>/g, " ")
     .replace(/\s+/g, " ")
     .trim();
 }
 
+/** The prose after the Saving Throw line, including any Effect/stage block. */
+function afterSavingThrow(markdown) {
+  const text = stripSource(markdown);
+  const match = text.match(/\*\*Saving Throw\*\*/i);
+  if (!match) return "";
+  return text.slice(match.index + match[0].length).trim();
+}
+
+/** Remove the save value when it shares a line with Duration/Stages. */
+function withoutSavePrefix(text) {
+  return String(text)
+    .replace(/^DC\s+\d+\s+(?:Fortitude|Reflex|Will)\b[^;*]*;?\s*/i, "")
+    .replace(/^(?:Fortitude|Reflex|Will)\s+save[^;*]*;?\s*/i, "")
+    .trim();
+}
+
+/** Remove timing labels that are already stored in onset/duration fields. */
+function stripTimingLabels(value) {
+  return String(value)
+    .replace(
+      /\*\*(?:Onset|Maximum Duration)(?:\s+[0-9][^*]*)?\*\*\s*\n?\s*[^;\n*]*;?[ \t]*\n?/gi,
+      ""
+    )
+    .replace(/(^|[;\n])\s*(?:Onset|Maximum Duration)\s+[^;\n*]*;?[ \t]*/gi, "$1")
+    .replace(/^\s*[;,]+\s*/, "")
+    .replace(/;\s*;+/g, ";")
+    .trim();
+}
+
+function effectMarkdown(markdown) {
+  const after = afterSavingThrow(markdown);
+  if (!after) return "";
+  const effect = after.match(/\*\*Effect\*\*/i);
+  const body = effect
+    ? after.slice(effect.index + effect[0].length).trim()
+    : withoutSavePrefix(after);
+  return stripTimingLabels(body);
+}
+
+/** Normalize structured stage arrays that sometimes absorb the next heading. */
+function stageValues(values) {
+  const out = [];
+  for (const value of values) {
+    const cleaned = cleanText(value).replace(/^Stage\s+\d+\b\s*[:.]?\s*/i, "");
+    for (const part of cleaned.split(/\s+(?=Stage\s+\d+\b)/i)) {
+      const text = part.replace(/^Stage\s+\d+\b\s*[:.]?\s*/i, "").trim();
+      if (text && !out.includes(text)) out.push(text);
+    }
+  }
+  return out;
+}
+
 /** AoN occasionally leaves `stage` empty for poisons whose stages share one effect. */
 function stagesFromMarkdown(markdown) {
-  const text = stripSource(markdown);
-  return [...text.matchAll(/\*\*(Stages?)\s*([0-9][0-9–—\-, ]*)?\*\*\s*([^*\n]+)/gi)]
-    .map(([, label, range, effect]) => {
-      const cleaned = cleanText(effect).replace(/[;\s]+$/, "");
+  const effect = effectMarkdown(markdown);
+  if (!effect) return [];
+  const markers = [...effect.matchAll(/\*\*(Stages?)\s*([0-9][0-9–—\-, ]*)?\*\*/gi)];
+  return markers
+    .map((match, index) => {
+      const start = match.index + match[0].length;
+      const end = markers[index + 1]?.index ?? effect.length;
+      let value = effect.slice(start, end);
+      // Do not absorb a following "Tempted Curse" or other bold heading.
+      const heading = value.search(/\n\s*\*\*(?!Stages?\b)/i);
+      if (heading >= 0) value = value.slice(0, heading);
+      const cleaned = cleanText(value).replace(/^[;:\s]+|[;\s]+$/g, "");
       if (!cleaned) return "";
-      return range ? `${label} ${range.trim()}: ${cleaned}` : cleaned;
+      const range = match[2]?.trim();
+      return range ? `${match[1]} ${range}: ${cleaned}` : cleaned;
     })
     .filter(Boolean);
+}
+
+/** Effect prose that is not itself one of the parsed stages. */
+function effectProse(markdown) {
+  const effect = effectMarkdown(markdown);
+  if (!effect) return "";
+  const markers = [...effect.matchAll(/\*\*(Stages?)\s*([0-9][0-9–—\-, ]*)?\*\*/gi)];
+  if (!markers.length) return cleanText(effect);
+  const pieces = [];
+  const before = effect.slice(0, markers[0].index).trim();
+  if (before) pieces.push(before);
+  for (let index = 0; index < markers.length; index += 1) {
+    const start = markers[index].index + markers[index][0].length;
+    const end = markers[index + 1]?.index ?? effect.length;
+    let value = effect.slice(start, end);
+    const heading = value.search(/\n\s*\*\*(?!Stages?\b)/i);
+    if (heading >= 0) {
+      const tail = value.slice(heading).trim();
+      if (tail) pieces.push(tail);
+    }
+  }
+  return pieces.map(cleanText).filter(Boolean).join(" ");
 }
 
 async function fetchCategory(category) {
@@ -220,8 +313,15 @@ const afflictions = [...afflictionsByKey.values()]
   .map((entry) => {
     const category =
       entry.category === "curse" ? "curse" : entry.category === "equipment" ? "poison" : "disease";
-    const description = stripSource(entry.markdown).split(/\*\*Saving Throw\*\*/i)[0] ?? "";
-    const savingThrow = cleanText(entry.saving_throw);
+    const markdown = stripSource(entry.markdown);
+    const intro = stripTimingLabels(markdown.split(/\*\*Saving Throw\*\*/i)[0] ?? "");
+    const extra = effectProse(entry.markdown);
+    const description = [intro.trim(), extra].filter(Boolean).join("\n\n");
+    const parsedStages = stagesFromMarkdown(entry.markdown);
+    const stageField = Array.isArray(entry.stage) ? stageValues(entry.stage) : [];
+    const savingThrow =
+      cleanText(entry.saving_throw) ||
+      cleanText(markdown.match(/\*\*Saving Throw\*\*\s*([^\n*]+)/i)?.[1] ?? "");
     return {
       id: `aff:${entry.id}`,
       name: entry.name,
@@ -233,10 +333,7 @@ const afflictions = [...afflictionsByKey.values()]
       description: markdownToHtml(description),
       savingThrow: /DC\s*-1\b/i.test(savingThrow) ? "" : savingThrow,
       onset: cleanText(entry.onset_raw),
-      stages:
-        Array.isArray(entry.stage) && entry.stage.length
-          ? entry.stage.map(cleanText)
-          : stagesFromMarkdown(entry.markdown),
+      stages: stageField.length ? stageField : parsedStages,
       usage: cleanText(entry.usage),
       duration: cleanText(entry.duration_raw),
       priceCp: entry.category === "equipment" ? Number(entry.price) || undefined : undefined,

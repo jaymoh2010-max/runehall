@@ -241,7 +241,7 @@ export const BACKGROUND_OVERRIDES = {
       },
     ],
   },
-  "Second Chance Champion": { trainedSkills: ["athletics"] },
+  "Second Chance Champion": { trainedSkills: ["acrobatics"] },
   "Streetfood Vendor": {
     skillChoices: [
       {
@@ -253,7 +253,7 @@ export const BACKGROUND_OVERRIDES = {
   },
   "Archival Assistant": {
     boosts: [
-      { from: ["int", "wis"], fixed: false },
+      { from: ["con", "wis"], fixed: false },
       { from: [...ALL_ABILITIES], fixed: false },
     ],
   },
@@ -313,8 +313,10 @@ export const MONSTER_OVERRIDES = {
         name: "Divine Innate Spells",
         tradition: "divine",
         type: "innate",
-        attack: 4,
-        dc: 14,
+        // Published statblock lists DC 17 and no spell attack (the esobok has
+        // no attack spells); derive the standard DC - 10 attack modifier.
+        attack: 7,
+        dc: 17,
       },
     ],
   },
@@ -337,8 +339,10 @@ export const MONSTER_OVERRIDES = {
         name: "Occult Innate Spells",
         tradition: "occult",
         type: "innate",
-        attack: 26,
-        dc: 36,
+        // Published statblock lists DC 38 and no spell attack; derive the
+        // standard DC - 10 attack modifier.
+        attack: 28,
+        dc: 38,
       },
     ],
   },
@@ -348,6 +352,8 @@ export const MONSTER_OVERRIDES = {
 export const EQUIPMENT_OVERRIDES = {
   Switchscythe: { bulk: 2 },
   Polytool: { bulk: 0.1 },
+  "Holy Water": { weapon: { group: "bomb" } },
+  "Unholy Water": { weapon: { group: "bomb" } },
   Donchak: { traits: ["hampering", "reach", "reload-1", "tethered", "thrown-20"] },
   "Clockwork Macuahuitl": { traits: ["backswing", "clockwork", "forceful", "versatile-b"] },
   "Rotary Bow": { weapon: { group: "bow" } },
@@ -383,23 +389,30 @@ export function applyNameOverrides(items, overrides) {
 
 /** Deity weapons are stored as Foundry slugs; publish normal English names. */
 export function normalizeDeityWeapons(deities, equipment = []) {
-  const byName = new Map(
-    equipment.map((item) => [
-      String(item.name)
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, " ")
-        .trim(),
-      item.name.toLowerCase(),
-    ])
-  );
+  const key = (value) =>
+    String(value)
+      .normalize("NFKD")
+      .toLowerCase()
+      .replace(/['’`]/g, "")
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim();
+  const byName = new Map(equipment.map((item) => [key(item.name), item.name.toLowerCase()]));
+  // Foundry uses slugs for category-like weapons that have no single item row.
+  const aliases = new Map([
+    ["shuriken drone", "shuriken (drone)"],
+    ["alchemical bomb", "alchemical bomb"],
+    ["natural attacks", "natural attacks"],
+    ["unarmed attacks", "unarmed attacks"],
+  ]);
   for (const deity of deities) {
     deity.weapons = (deity.weapons ?? []).map((weapon) => {
       const slug = String(weapon);
-      const key = slug
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, " ")
-        .trim();
-      return byName.get(key) ?? slug.replace(/-/g, " ").replace(/\s+/g, " ").trim();
+      const normalized = key(slug);
+      return (
+        byName.get(normalized) ??
+        aliases.get(normalized) ??
+        slug.replace(/-/g, " ").replace(/\s+/g, " ").trim()
+      );
     });
   }
   return deities;

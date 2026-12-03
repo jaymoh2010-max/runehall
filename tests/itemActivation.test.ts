@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { emptyCharacterDraft } from "../src/shared/rules";
 import {
@@ -10,6 +12,18 @@ import {
   setItemInvested,
 } from "../src/shared/itemActivation";
 import type { CharacterEquipment, Equipment } from "../src/shared/types";
+
+function readEquipment(): Equipment[] {
+  return JSON.parse(
+    fs.readFileSync(path.resolve("data", "compendium", "equipment.json"), "utf8")
+  ) as Equipment[];
+}
+
+function equipmentByName(name: string): Equipment {
+  const found = readEquipment().find((item) => item.name === name);
+  if (!found) throw new Error(`Missing ${name}`);
+  return found;
+}
 
 function item(overrides: Partial<Equipment> & Record<string, unknown>): Equipment {
   return {
@@ -42,7 +56,35 @@ describe("item activation descriptions", () => {
     expect(itemHealingFormula("You regain (2d8+5)[healing] Hit Points.")).toBe("2d8+5");
     expect(itemHealingFormula("restore (2d6 + 7)[vitality,healing] Hit Points")).toBe("2d6+7");
     expect(itemHealingFormula("regain 3d6 Hit Points")).toBe("3d6");
+    expect(itemHealingFormula("regain 2d8+5 healing Hit Points")).toBe("2d8+5");
+    expect(itemHealingFormula("regain 1d8 healing Hit Points")).toBe("1d8");
+    expect(itemHealingFormula("regain (2d6 + 7 healing) Hit Points")).toBe("2d6+7");
     expect(itemHealingFormula("The bomb deals 2d6 fire damage.")).toBeNull();
+  });
+
+  it("finds healing in the real potion and elixir entries", () => {
+    const lesser = equipmentByName("Healing Potion (Lesser)");
+    expect(lesser.description).toContain("2d8+5 healing Hit Points");
+    expect(itemHealingFormula(lesser.description)).toBe("2d8+5");
+    expect(itemUseInfo(lesser)?.healingFormula).toBe("2d8+5");
+
+    const expected: Record<string, string> = {
+      "Healing Potion (Minor)": "1d8",
+      "Healing Potion (Lesser)": "2d8+5",
+      "Healing Potion (Moderate)": "3d8+10",
+      "Healing Potion (Greater)": "6d8+20",
+      "Healing Potion (Major)": "8d8+30",
+      "Elixir of Life (Minor)": "1d6",
+      "Elixir of Life (Lesser)": "3d6+6",
+      "Elixir of Life (Moderate)": "5d6+12",
+      "Elixir of Life (Greater)": "7d6+18",
+      "Elixir of Life (Major)": "8d6+21",
+      "Elixir of Life (True)": "10d6+27",
+    };
+    for (const [name, formula] of Object.entries(expected)) {
+      const entry = equipmentByName(name);
+      expect(itemUseInfo(entry)?.healingFormula, `${name} formula`).toBe(formula);
+    }
   });
 
   it("classifies consumables, wands, per-day items, staves, and plain gear", () => {

@@ -105,6 +105,9 @@ describe("compendium data", () => {
       expect(rune.license).toBe("ORC");
       expect(rune.diacritic).toBe(rune.traits.some((trait) => trait.toLowerCase() === "diacritic"));
       if (!rune.diacritic) expect(rune.invocation).toBeTruthy();
+      const body = `${rune.description} ${rune.invocation} ${rune.heightening} ${rune.special}`;
+      expect(body, `${rune.name} level heading`).not.toMatch(/\b\d+(?:st|nd|rd|th)-Level Runes\b/i);
+      expect(body, `${rune.name} site chrome`).not.toMatch(/Site Owner|Archives of Nethys/);
     }
   });
 
@@ -191,6 +194,13 @@ describe("compendium data", () => {
       equipment.filter((item) => item.usage.startsWith("etched-onto")).length,
       "etched runes"
     ).toBeGreaterThan(100);
+    for (const item of equipment) {
+      if (item.type === "weapon") {
+        expect(item.weapon?.group, `${item.name} weapon group`).toBeTruthy();
+      }
+    }
+    expect(byName(equipment, "Holy Water").weapon?.group).toBe("bomb");
+    expect(byName(equipment, "Unholy Water").weapon?.group).toBe("bomb");
   });
 
   it("keeps spell damage formulas and heightening data", () => {
@@ -216,6 +226,28 @@ describe("compendium data", () => {
         expect(part.type, `${spell.name} damage type`).not.toBe("");
       }
     }
+  });
+
+  it("marks focus spells even when Foundry omits the focus trait", () => {
+    for (const name of [
+      "Courageous Anthem",
+      "Allegro",
+      "Boost Eidolon",
+      "Buzzing Bites",
+      "Telekinetic Rend",
+    ]) {
+      const spell = byName(spells, name);
+      expect(spell.traits, `${name} focus trait`).toContain("focus");
+    }
+    const classOnly = spells.filter(
+      (spell) =>
+        !spell.ritual && !(spell.traditions ?? []).length && !spell.traits.includes("focus")
+    );
+    expect(
+      classOnly.map((spell) => spell.name),
+      "non-ritual spells without a tradition should be focus spells"
+    ).toEqual([]);
+    expect(byName(spells, "Courageous Anthem").traditions).toEqual([]);
   });
 
   it("restores ritual and embedded equipment rules text", () => {
@@ -280,6 +312,24 @@ describe("compendium data", () => {
 
     const shelyn = byName(deities, "Shelyn");
     expect(shelyn.skill).toEqual(["crafting", "performance"]);
+    // Apostrophe-insensitive weapon matching must preserve the equipment name.
+    expect(byName(deities, "Liisglan").weapons).toEqual(["dancer's spear"]);
+    expect(byName(deities, "Inna").weapons).toEqual(["alchemical bomb"]);
+    expect(byName(deities, "Laudinmio").weapons).toEqual(["alchemical bomb"]);
+    // "shuriken drone" is a source slug for the shuriken category; keep the
+    // drone label but make the parenthetical strip cleanly for proficiency.
+    expect(byName(deities, "Lao Shu Po").weapons).toEqual(["dagger", "shuriken (drone)"]);
+    expect(byName(deities, "Alocer").domains).toEqual(["nature", "pain", "zeal"]);
+    expect(byName(deities, "Imot").font).toEqual(["harm"]);
+    expect(byName(deities, "Treerazer").font).toEqual(["harm"]);
+    expect(byName(deities, "Baphomet").attribute).toEqual(["con", "wis"]);
+    expect(byName(deities, "Shyka").attribute).toEqual(["con", "int"]);
+    expect(byName(deities, "Laudinmio").attribute).toEqual(["str", "cha"]);
+    for (const deity of deities) {
+      for (const weapon of deity.weapons) {
+        expect(weapon, `${deity.name} weapon`).toBe(weapon.toLowerCase());
+      }
+    }
     const heiFeng = byName(deities, "Hei Feng");
     expect(heiFeng.sanctificationNote).toMatch(/tengu/i);
     expect(heiFeng.sanctification).toMatchObject({ modal: "can", what: ["unholy", "holy"] });
@@ -513,6 +563,16 @@ describe("compendium data", () => {
     expect(concordance.loreChoices[0]).toMatchObject({ count: 4 });
     expect(concordance.loreChoices[0].options).toContain("Plane of Air Lore");
 
+    // These two were previously encoded from a bad manual override; the
+    // published background and Foundry source both agree on the corrected data.
+    expect(byName(backgrounds, "Second Chance Champion").trainedSkills).toEqual(["acrobatics"]);
+    expect([...byName(backgrounds, "Archival Assistant").boosts[0].from].sort()).toEqual([
+      "con",
+      "wis",
+    ]);
+    expect(byName(backgrounds, "Bachuan Revolutionary").lore).toEqual(["Law Lore"]);
+    expect(byName(backgrounds, "Bekyar Restorer").lore).toEqual(["Abyss Lore"]);
+
     const intentionallyEmpty = new Set([
       "Amnesiac",
       "Discarded Duplicate",
@@ -587,7 +647,22 @@ describe("compendium data", () => {
       expect(description, `${item.name} @Check macro`).not.toContain("@Check[");
       expect(description, `${item.name} level macro`).not.toMatch(/\.(level|rank)\b/);
       expect(description, `${item.name} doubled check`).not.toMatch(/\bcheck\s+check\b/i);
+      expect(description, `${item.name} raw actor path`).not.toContain("@actor");
+      expect(description, `${item.name} raw item path`).not.toContain("@item");
+      expect(description, `${item.name} flags leak`).not.toContain(".flags.");
+      expect(description, `${item.name} repeated macro words`).not.toMatch(
+        /\b(damage,\s*damage,\s*\d|basic\s+basic|mental\s+mental|type:\s*will)/i
+      );
     }
+
+    const acrid = byName(actions, "Acrid Barrage");
+    expect(acrid.description).toContain("5d6 acid");
+    expect(acrid.description).not.toMatch(/damage,\s*damage/i);
+    const massacre = byName(spells, "Massacre");
+    expect(massacre.description).toContain("100 void damage");
+    expect(massacre.description).not.toMatch(/damage,\s*damage/i);
+    const destructive = byName(actions, "Destructive Vengeance");
+    expect(destructive.description).not.toMatch(/\bby damage,\s*and\b/i);
 
     const venom = byName(feats, "Disorienting Venom");
     expect(venom.description).toContain("Fortitude save");
@@ -681,9 +756,13 @@ describe("compendium data", () => {
       attack: 10,
       dc: 18,
     });
+    expect(byName(monsters, "Esobok").spellcasting?.[0]).toMatchObject({
+      attack: 7,
+      dc: 17,
+    });
     expect(byName(monsters, "Tzitzimitl").spellcasting?.[0]).toMatchObject({
-      attack: 26,
-      dc: 36,
+      attack: 28,
+      dc: 38,
     });
   });
 
@@ -756,5 +835,24 @@ describe("compendium data", () => {
     expect(byName(afflictions, "Unending Itch").stages).toEqual([
       "Stages 1–5: 1d6 poison damage (1 round)",
     ]);
+    const blackfrost = byName(afflictions, "Blackfrost");
+    expect(blackfrost.savingThrow).toBe("DC 27 Fortitude");
+    expect(blackfrost.stages).toHaveLength(3);
+    expect(blackfrost.stages[0]).toContain("4d6 cold damage");
+    expect(blackfrost.stages[2]).toContain("drained 2");
+    const nightmares = byName(afflictions, "Curse of Nightmares");
+    expect(nightmares.savingThrow).toBe("DC 16 Will");
+    expect(nightmares.description).toContain("12 hours instead of 8");
+    expect(nightmares.stages).toEqual([]);
+    // Save-bearing curses without stages must still retain their effect prose.
+    for (const affliction of afflictions) {
+      if (!affliction.savingThrow) continue;
+      const hasEffect =
+        affliction.stages.length > 0 ||
+        String(affliction.description)
+          .replace(/<[^>]+>/g, " ")
+          .trim().length >= 40;
+      expect(hasEffect, `${affliction.name} mechanics`).toBe(true);
+    }
   });
 });
