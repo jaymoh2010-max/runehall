@@ -22,6 +22,7 @@ import type {
 } from "../src/shared/types";
 import type { DomainEntry } from "../src/shared/domains";
 import { vehicleSummary } from "../src/shared/compendium";
+import { parseMonsterDamage } from "../src/shared/monsterActions";
 
 function read<T>(file: string): T[] {
   return JSON.parse(fs.readFileSync(path.resolve("data", "compendium", file), "utf8")) as T[];
@@ -664,6 +665,55 @@ describe("compendium data", () => {
       attack: 9,
       dc: 17,
     });
+  });
+
+  it("keeps source passive notes and restores missing spell DCs", () => {
+    expect(byName(monsters, "Hryngar Sharpshooter").abilities).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: "+2 Status to All Saves vs. Magic",
+          description: "",
+        }),
+      ])
+    );
+    expect(byName(monsters, "Kitsune Trickster").spellcasting?.[0]).toMatchObject({
+      name: "Primal Spontaneous Spells",
+      attack: 10,
+      dc: 18,
+    });
+    expect(byName(monsters, "Tzitzimitl").spellcasting?.[0]).toMatchObject({
+      attack: 26,
+      dc: 36,
+    });
+  });
+
+  it("has complete strike and spellcasting metadata", () => {
+    for (const monster of monsters) {
+      const entries = monster.spellcasting ?? [];
+      const entryIds = new Set(entries.map((entry) => entry.id));
+      for (const entry of entries) {
+        expect(entry.dc, `${monster.name}: ${entry.name} DC`).not.toBeNull();
+        expect(entry.attack, `${monster.name}: ${entry.name} attack`).not.toBeNull();
+      }
+      for (const spell of monster.abilities.filter((ability) => ability.type === "spell")) {
+        expect(typeof spell.rank, `${monster.name}: ${spell.name} rank`).toBe("number");
+        if (spell.spellcastingId && spell.spellcastingId !== "rituals") {
+          expect(
+            entryIds.has(spell.spellcastingId),
+            `${monster.name}: ${spell.name} spellcasting entry`
+          ).toBe(true);
+        }
+      }
+      for (const attack of monster.attacks) {
+        if (!attack.damage) continue;
+        for (const part of attack.damage.split(/\s+plus\s+/i)) {
+          expect(
+            parseMonsterDamage(part).length,
+            `${monster.name}: ${attack.name} damage "${part}"`
+          ).toBeGreaterThan(0);
+        }
+      }
+    }
   });
 
   it("includes reference hazards, vehicles, familiars, and boons/curses", () => {

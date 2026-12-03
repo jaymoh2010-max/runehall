@@ -776,8 +776,8 @@ function renderBody(kind: CompendiumEntryKind, entry: CompendiumEntry): ReactNod
               <h3>
                 <Swords size={14} /> Attacks
               </h3>
-              {monster.attacks.map((attack) => (
-                <div key={`${attack.name}-${attack.bonus}`} className="monster-attack-row">
+              {monster.attacks.map((attack, index) => (
+                <div key={`${attack.name}-${attack.bonus}-${index}`} className="monster-attack-row">
                   <strong>{attack.name}</strong>
                   <span className="mono">
                     {attack.bonus >= 0 ? `+${attack.bonus}` : attack.bonus}
@@ -809,7 +809,7 @@ function renderBody(kind: CompendiumEntryKind, entry: CompendiumEntry): ReactNod
                     {[
                       entry.tradition,
                       entry.type,
-                      entry.dc !== null ? `DC ${entry.dc}` : null,
+                      entry.dc !== null ? `DC ${entry.dc}` : "DC not set",
                       entry.attack !== null ? `spell attack ${signed(entry.attack)}` : null,
                     ]
                       .filter(Boolean)
@@ -824,8 +824,8 @@ function renderBody(kind: CompendiumEntryKind, entry: CompendiumEntry): ReactNod
               <h3>
                 <Sparkles size={14} /> Abilities
               </h3>
-              {monster.abilities.map((ability) => (
-                <details key={`${ability.name}-${ability.type}`}>
+              {monster.abilities.map((ability, index) => (
+                <details key={`${ability.name}-${ability.type}-${index}`}>
                   <summary>
                     <strong>{ability.name}</strong>
                     {ability.type === "spell" && typeof ability.rank === "number" ? (
@@ -841,7 +841,11 @@ function renderBody(kind: CompendiumEntryKind, entry: CompendiumEntry): ReactNod
                       </span>
                     ) : null}
                   </summary>
-                  <RichText html={ability.description} />
+                  {ability.description ? (
+                    <RichText html={ability.description} />
+                  ) : (
+                    <p className="tiny muted">No additional rules text.</p>
+                  )}
                 </details>
               ))}
             </section>

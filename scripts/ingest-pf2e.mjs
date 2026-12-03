@@ -2020,13 +2020,14 @@ function normalizeMonster(j) {
     .map((item) => {
       const attack = Number(item.system?.spelldc?.value);
       const dc = Number(item.system?.spelldc?.dc);
+      const hasDc = Number.isFinite(dc) && dc > 0;
       return {
         id: item._id,
         name: item.name,
         tradition: item.system?.tradition?.value ?? "",
         type: item.system?.prepared?.value ?? item.system?.preparedType?.value ?? "",
-        attack: Number.isFinite(attack) ? attack : null,
-        dc: Number.isFinite(dc) && dc > 0 ? dc : null,
+        attack: hasDc && Number.isFinite(attack) ? attack : null,
+        dc: hasDc ? dc : null,
       };
     })
     .filter((entry) => entry.id && entry.name);
@@ -2062,7 +2063,7 @@ function normalizeMonster(j) {
       }
       return ability;
     })
-    .filter((a) => a.description || a.traits.length);
+    .filter((a) => a.name);
   const usedSpellcasting = spellcasting.filter((entry) =>
     abilities.some((ability) => ability.type === "spell" && ability.spellcastingId === entry.id)
   );

@@ -280,6 +280,68 @@ export const MONSTER_OVERRIDES = {
     skills: { society: { base: 3 } },
     will: 5,
   },
+  // Foundry omits spelldc on these entries; restore the published DC and the
+  // rules-derived spell attack modifier (DC - 10).
+  "Kitsune Trickster": {
+    spellcasting: [
+      {
+        id: "MvhfdrtoGXFUqvIO",
+        name: "Primal Spontaneous Spells",
+        tradition: "primal",
+        type: "spontaneous",
+        attack: 10,
+        dc: 18,
+      },
+    ],
+  },
+  Dvorovoi: {
+    spellcasting: [
+      {
+        id: "VbQ3aBtjsFtweu9k",
+        name: "Primal Innate Spells",
+        tradition: "primal",
+        type: "innate",
+        attack: 10,
+        dc: 20,
+      },
+    ],
+  },
+  Esobok: {
+    spellcasting: [
+      {
+        id: "LMPfxeF6hmAkRpyE",
+        name: "Divine Innate Spells",
+        tradition: "divine",
+        type: "innate",
+        attack: 4,
+        dc: 14,
+      },
+    ],
+  },
+  Jyoti: {
+    spellcasting: [
+      {
+        id: "tO7xFjOE4FLorRTK",
+        name: "Occult Innate Spells",
+        tradition: "occult",
+        type: "innate",
+        attack: 20,
+        dc: 28,
+      },
+    ],
+  },
+  Tzitzimitl: {
+    spellcasting: [
+      {
+        id: "1r5gMk85DnCBJX6E",
+        name: "Occult Innate Spells",
+        tradition: "occult",
+        type: "innate",
+        attack: 26,
+        dc: 36,
+      },
+    ],
+  },
 };
 
 /** Equipment bulk/trait values corrected against the published item pages. */

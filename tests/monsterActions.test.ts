@@ -37,6 +37,11 @@ describe("monster attack rolls", () => {
       { formula: "1d6+1", type: "piercing" },
       { formula: "1d6", type: "fire" },
     ]);
+    expect(parseMonsterDamage("1 acid plus 1d6 acid plus 1 acid")).toEqual([
+      { formula: "1", type: "acid" },
+      { formula: "1d6", type: "acid" },
+      { formula: "1", type: "acid" },
+    ]);
     expect(parseMonsterDamage("")).toEqual([]);
   });
 
@@ -50,6 +55,9 @@ describe("monster attack rolls", () => {
       { formula: "1d6", type: "persistent fire" },
     ]);
     expect(parseDamageFromText("<p>It regains 5d6 Hit Points.</p>")).toEqual([]);
+    expect(parseDamageFromText("<p>It deals 1 fire damage.</p>")).toEqual([
+      { formula: "1", type: "fire" },
+    ]);
     expect(parseDamageFromText("<p>1d6 fire damage and 1d6 fire damage.</p>")).toEqual([
       { formula: "1d6", type: "fire" },
     ]);

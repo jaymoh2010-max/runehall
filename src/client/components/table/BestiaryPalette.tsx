@@ -179,7 +179,14 @@ export function BestiaryPalette({
                     {adjusted.abilities.length ? (
                       <div>
                         <strong>Abilities</strong>{" "}
-                        {adjusted.abilities
+                        {[
+                          ...adjusted.abilities.filter(
+                            (ability) => ability.actionType !== "passive"
+                          ),
+                          ...adjusted.abilities.filter(
+                            (ability) => ability.actionType === "passive"
+                          ),
+                        ]
                           .slice(0, 8)
                           .map((ability) => ability.name)
                           .join(", ")}

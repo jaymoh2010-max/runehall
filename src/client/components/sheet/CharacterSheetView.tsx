@@ -4548,13 +4548,20 @@ export function CharacterSheetView({
                                     <summary className="tiny gold-text">
                                       {monster.abilities.length} abilities
                                     </summary>
-                                    {monster.abilities.map((ability) => (
-                                      <div key={ability.name} className="companion-ability">
+                                    {monster.abilities.map((ability, abilityIndex) => (
+                                      <div
+                                        key={`${ability.name}-${abilityIndex}`}
+                                        className="companion-ability"
+                                      >
                                         <strong>{ability.name}</strong>
                                         {ability.actions ? (
                                           <span className="tiny muted"> · {ability.actions}</span>
                                         ) : null}
-                                        <RichText html={ability.description} />
+                                        {ability.description ? (
+                                          <RichText html={ability.description} />
+                                        ) : (
+                                          <p className="tiny muted">No additional rules text.</p>
+                                        )}
                                       </div>
                                     ))}
                                   </details>

@@ -102,12 +102,15 @@ export function MonsterActions({
           <span className="monster-action-label">
             <Swords size={12} /> Strikes
           </span>
-          {monster.attacks.map((attack) => {
+          {monster.attacks.map((attack, attackIndex) => {
             const label = `${tokenName}: ${attack.name}`;
             const parts = parseMonsterDamage(attack.damage);
             const agile = attack.traits.includes("agile");
             return (
-              <div className="monster-action-row" key={`${attack.name}-${attack.bonus}`}>
+              <div
+                className="monster-action-row"
+                key={`${attack.name}-${attack.bonus}-${attackIndex}`}
+              >
                 <div className="monster-action-title">
                   <strong>{attack.name}</strong>
                   <span className="tiny muted">
@@ -214,11 +217,13 @@ export function MonsterActions({
               open={groupSpells.length <= 10}
             >
               <summary className="monster-spell-head">
-                <strong>{entry?.name ?? "Spells"}</strong>
+                <strong>{entry?.name ?? "Rituals & unlinked spells"}</strong>
                 <span className="tiny muted">
-                  {[entry?.tradition, entry?.dc ? `DC ${entry.dc}` : null]
-                    .filter(Boolean)
-                    .join(" · ") || "No spellcasting data"}
+                  {entry
+                    ? [entry.tradition, entry.dc ? `DC ${entry.dc}` : "DC not set"]
+                        .filter(Boolean)
+                        .join(" · ")
+                    : "No spellcasting entry"}
                 </span>
                 <span className="tiny muted">
                   {groupSpells.length} {groupSpells.length === 1 ? "spell" : "spells"}
@@ -242,12 +247,15 @@ export function MonsterActions({
                     </Button>
                   </div>
                 ) : null}
-                {groupSpells.map((spell) => {
+                {groupSpells.map((spell, spellIndex) => {
                   const entryForSpell = spellcastingEntryFor(monster, spell);
                   const damage = monsterSpellDamage(spell);
                   const save = spellSaveLabel(entryForSpell, spell);
                   return (
-                    <div className="monster-spell-row" key={`${spell.name}-${spell.rank ?? ""}`}>
+                    <div
+                      className="monster-spell-row"
+                      key={`${spell.name}-${spell.rank ?? ""}-${spellIndex}`}
+                    >
                       <div className="monster-action-title">
                         <strong>{spell.name}</strong>
                         <span className="tiny muted">
@@ -317,8 +325,11 @@ export function MonsterActions({
           open={abilityActions.length <= 4}
         >
           <summary className="monster-action-label">Abilities ({abilityActions.length})</summary>
-          {abilityActions.map(({ ability, save, damage }) => (
-            <div className="monster-action-row" key={`${ability.name}-${ability.type}`}>
+          {abilityActions.map(({ ability, save, damage }, abilityIndex) => (
+            <div
+              className="monster-action-row"
+              key={`${ability.name}-${ability.type}-${abilityIndex}`}
+            >
               <div className="monster-action-title">
                 <strong>{ability.name}</strong>
                 <span className="tiny muted">

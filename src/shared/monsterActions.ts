@@ -12,7 +12,7 @@ import { SAVE_LABELS } from "./types";
 const DAMAGE_TYPES =
   "acid|cold|electricity|fire|force|mental|poison|sonic|vitality|void|bleed|bludgeoning|piercing|slashing|spirit";
 const DAMAGE_PATTERN = new RegExp(
-  `\\b(\\d+d\\d+(?:\\s*[+-]\\s*\\d+)?)\\s+((?:persistent\\s+)?(?:${DAMAGE_TYPES}))\\b`,
+  `\\b((?:\\d+d\\d+(?:\\s*[+-]\\s*\\d+)?)|(?:\\d+))\\s+((?:persistent\\s+)?(?:${DAMAGE_TYPES}))\\b`,
   "gi"
 );
 const SAVE_PATTERN = /DC\s+(\d+)\s+(basic\s+)?(Fortitude|Reflex|Will)(?:\s+save)?/i;
@@ -30,7 +30,7 @@ export function parseMonsterDamage(damage: string): MonsterSpellDamage[] {
   return String(damage ?? "")
     .split(/\s+plus\s+/i)
     .flatMap((part) => {
-      const match = part.trim().match(/^(\d+d\d+(?:\s*[+-]\s*\d+)?)\s+(.+)$/i);
+      const match = part.trim().match(/^((?:\d+d\d+(?:\s*[+-]\s*\d+)?)|(?:\d+))\s+(.+)$/i);
       if (!match) return [];
       const formula = match[1].replace(/\s+/g, "");
       const type = match[2].trim();
