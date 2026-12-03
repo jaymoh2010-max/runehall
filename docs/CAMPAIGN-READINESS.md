@@ -130,7 +130,7 @@ These are optional campaign variants; the base Remastered rules do not require t
 - Compendium affliction statblocks are available in the library and can prefill the recovery tracker from the sheet; stage effects and unusual removal conditions remain manual.
 - Some action-count spell variants, fixed-rank heightening, and data conflicts stay manual.
 - Difficult terrain, elevation/flying, squeezing, forced movement, flanking automation, and token-to-token collision are not automated.
-- AoE templates list affected tokens and track round durations, but do not apply saves or damage automatically.
+- AoE templates list affected tokens and track round durations, including manual round durations and transient instantaneous markers; they do not apply saves or damage automatically.
 
 ### Campaign depth
 

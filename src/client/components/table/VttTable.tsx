@@ -103,6 +103,7 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
   const [fullscreenMode, setFullscreenMode] = useState(false);
   const [templateKind, setTemplateKind] = useState<TemplateKind | null>(null);
   const [templateSize, setTemplateSize] = useState(20);
+  const [templateDurationRounds, setTemplateDurationRounds] = useState<number | null>(null);
   const [templatePlacement, setTemplatePlacement] = useState<CastAreaRequest | null>(null);
 
   useEffect(() => {
@@ -377,6 +378,7 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
     setTemplatePlacement(null);
     setTemplateKind("burst");
     setTemplateSize(20);
+    setTemplateDurationRounds(null);
     setFogBrush(null);
     setMeasureMode(false);
     setPointerMode(false);
@@ -400,6 +402,7 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
   const cancelAreaPlacement = () => {
     setTemplateKind(null);
     setTemplatePlacement(null);
+    setTemplateDurationRounds(null);
   };
 
   const changePointerMode = useCallback(
@@ -425,7 +428,8 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
       color: meta?.color ?? TEMPLATE_COLOR,
       spellId: meta?.spellId ?? null,
       casterTokenId: meta?.casterTokenId ?? null,
-      durationRounds: meta?.durationRounds ?? null,
+      durationRounds: meta?.durationRounds ?? (meta ? null : templateDurationRounds),
+      transient: meta?.transient ?? false,
       effect: meta?.effect ?? "",
     };
     getSocket().emit("template:add", {
@@ -996,6 +1000,22 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
                     {TEMPLATE_SIZES.map((size) => (
                       <option key={size} value={size}>
                         {size} ft.
+                      </option>
+                    ))}
+                  </Select>
+                  <Select
+                    aria-label="Area duration in rounds"
+                    value={templateDurationRounds ?? ""}
+                    onChange={(event) =>
+                      setTemplateDurationRounds(
+                        event.target.value ? Number(event.target.value) : null
+                      )
+                    }
+                  >
+                    <option value="">Until cleared</option>
+                    {[1, 2, 3, 5, 10].map((rounds) => (
+                      <option key={rounds} value={rounds}>
+                        {rounds} round{rounds === 1 ? "" : "s"}
                       </option>
                     ))}
                   </Select>

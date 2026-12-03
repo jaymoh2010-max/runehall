@@ -25,6 +25,8 @@ export interface AoeTemplate {
   durationRounds?: number | null;
   /** First round in which the template is no longer active. */
   expiresRound?: number | null;
+  /** Instantaneous marker; clears at the next round instead of waiting to be cleared. */
+  transient?: boolean;
   /** Short save/damage summary shown in the placement prompt and area list. */
   effect?: string;
 }
@@ -38,6 +40,7 @@ export interface CastAreaRequest {
   color: string;
   spellId: string;
   durationRounds: number | null;
+  transient?: boolean;
   effect: string;
   casterTokenId?: string | null;
 }
@@ -120,6 +123,13 @@ const ROUNDS_PER_UNIT: Record<string, number> = {
 /** Convert a printed duration into table rounds for area expiry. */
 export function spellDurationRounds(duration: string): number | null {
   const text = String(duration ?? "").toLowerCase();
+  if (
+    /\buntil\s+(?:the\s+)?(?:end|start|beginning)\s+of\s+(?:your|the)\s+(?:next\s+)?turn\b/.test(
+      text
+    )
+  ) {
+    return 1;
+  }
   const match = text.match(/(\d+)\s*(round|minute|hour|day|week)s?/);
   if (!match) return null;
   const amount = Number(match[1]);
@@ -228,6 +238,7 @@ export function normalizeAoeTemplate(value: unknown): AoeTemplate | null {
     casterUserId: optionalText(record.casterUserId, 80),
     durationRounds: optionalRound(record.durationRounds),
     expiresRound: optionalRound(record.expiresRound),
+    transient: record.transient === true ? true : undefined,
     effect: textValue(record.effect, 300),
   };
 }
