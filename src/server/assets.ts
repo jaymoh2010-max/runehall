@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { db, type UploadedAssetRow } from "./db";
+import { db, transaction, type UploadedAssetRow } from "./db";
 import { newId, parseJson, uploadsDir } from "./util";
 import type { CampaignAsset } from "../shared/types";
 
@@ -227,8 +227,18 @@ export function deleteCampaignAsset(
   if (path.dirname(filePath) !== uploadsDir()) {
     return { ok: false, code: 400, error: "That filename is not valid." };
   }
-  fs.rmSync(filePath, { force: true });
-  db.prepare("DELETE FROM uploaded_assets WHERE filename = ?").run(filename);
+  // Remove the metadata first. If the unlink then fails, the file is an orphan
+  // that cleanup-assets can remove later; the asset library never points at a
+  // file that is already gone.
+  transaction(() => {
+    db.prepare("DELETE FROM uploaded_assets WHERE filename = ?").run(filename);
+  });
+  try {
+    fs.rmSync(filePath, { force: true });
+  } catch {
+    // Keep the metadata deletion: a leftover unreferenced file is harmless and
+    // cleanup-assets will retry it.
+  }
   return { ok: true };
 }
 

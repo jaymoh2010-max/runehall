@@ -36,6 +36,7 @@ import {
 } from "../db";
 import {
   serializeAudioTrack,
+  serializeArchivedToken,
   serializeCampaignFaction,
   serializeCampaignKnowledge,
   serializeCampaignChapter,
@@ -55,6 +56,7 @@ import {
   touchCampaign,
 } from "../serialize";
 import { tokenEventsFor } from "../tokenEvents";
+import { updateCampaignPresenceRole, type TypedServer } from "../socket";
 import { globalAssetReferences } from "../assets";
 import { broadcastCampaignSummary } from "../campaignEvents";
 import {
@@ -174,6 +176,7 @@ function syncUserCampaignRooms(
     else socket.leave(`gm:${campaignId}`);
     data.campaigns?.add(campaignId);
   }
+  updateCampaignPresenceRole(app.io as unknown as TypedServer, campaignId, userId, role);
 }
 
 function broadcastJournalCreated(
@@ -522,6 +525,10 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
         "INSERT INTO campaign_members (campaign_id, user_id, role, joined_at) VALUES (?, ?, 'player', ?)"
       ).run(row.id, request.user.id, now());
     }
+    const role = roleFor(getCampaign(row.id)!, request.user.id) ?? "player";
+    // A join can come from an already-open tab. Put its sockets in the campaign
+    // room now so the new member's own client sees the membership broadcast.
+    syncUserCampaignRooms(app, row.id, request.user.id, role);
 
     let serializedCharacter = null as ReturnType<typeof serializeCharacter> | null;
     if (character && character.campaign_id !== row.id) {
@@ -562,11 +569,14 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
       });
     }
 
+    const updatedCampaign = getCampaign(row.id)!;
+    broadcastCampaignSummary(app, updatedCampaign);
     return reply.send({
       campaign: serializeCampaignSummary(
-        getCampaign(row.id)!,
-        existing?.role ?? "player",
-        campaignCounts(row)
+        updatedCampaign,
+        role,
+        campaignCounts(updatedCampaign),
+        getUser(updatedCampaign.gm_id)?.display_name ?? ""
       ),
       character: serializedCharacter,
     });
@@ -787,7 +797,7 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
            WHERE s.campaign_id = ? ORDER BY t.sort_order ASC, t.created_at ASC`
         )
         .all(id) as TokenRow[]
-    ).map((token) => serializeToken(token));
+    ).map((token) => serializeArchivedToken(token));
     const messages = (
       db
         .prepare("SELECT * FROM messages WHERE campaign_id = ? ORDER BY created_at ASC")
@@ -1085,12 +1095,14 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
       const references = globalAssetReferences();
       for (const filename of campaignAssets) {
         if (references.has(filename)) continue;
+        // Delete the row before the file so a crash leaves an orphan file for
+        // cleanup-assets, not a library entry pointing at a missing file.
+        db.prepare("DELETE FROM uploaded_assets WHERE filename = ?").run(filename);
         try {
           fs.rmSync(path.join(uploadsDir(), filename), { force: true });
-        } catch {
-          // A file that cannot be removed is still removed from the asset row.
+        } catch (error) {
+          request.log.warn({ err: error, filename }, "could not remove campaign upload");
         }
-        db.prepare("DELETE FROM uploaded_assets WHERE filename = ?").run(filename);
       }
     }
     logAudit({
@@ -1152,12 +1164,13 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
       request,
     });
     broadcastCampaignSummary(app, getCampaign(id)!);
+    const updatedCampaign = getCampaign(id)!;
     return reply.send({
       campaign: serializeCampaignSummary(
-        getCampaign(id)!,
+        updatedCampaign,
         "gm",
-        campaignCounts(getCampaign(id)!),
-        request.user.displayName
+        campaignCounts(updatedCampaign),
+        getUser(updatedCampaign.gm_id)?.display_name ?? ""
       ),
     });
   });
@@ -1167,6 +1180,9 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
     const { id } = request.params as { id: string };
     const row = getCampaign(id);
     if (!row) return reply.code(404).send({ error: "Campaign not found." });
+    if (!getMembership(id, request.user.id)) {
+      return reply.code(403).send({ error: "You're not a member of that campaign." });
+    }
     if (row.gm_id === request.user.id) {
       return reply
         .code(400)
@@ -1178,7 +1194,7 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
     );
     unassignCampaignCharacters(app, id, request.user.id);
     ejectUserSockets(app, id, request.user.id);
-    broadcastCampaignSummary(app, row);
+    broadcastCampaignSummary(app, getCampaign(id) ?? row);
     touchCampaign(id);
     return reply.send({ ok: true });
   });
@@ -1240,7 +1256,18 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
       now(),
       id
     );
-    return reply.send({ inviteCode: code });
+    const updated = getCampaign(id)!;
+    broadcastCampaignSummary(app, updated);
+    touchCampaign(id);
+    return reply.send({
+      inviteCode: code,
+      campaign: serializeCampaignSummary(
+        updated,
+        "gm",
+        campaignCounts(updated),
+        getUser(updated.gm_id)?.display_name ?? ""
+      ),
+    });
   });
 
   app.post("/api/campaigns/:id/level-up", async (request, reply) => {

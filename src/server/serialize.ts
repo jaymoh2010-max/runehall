@@ -377,6 +377,11 @@ export function serializeToken(row: TokenRow, ownerName?: string): Token {
   };
 }
 
+/** Tokens in a campaign archive keep the encounter that launched them. */
+export function serializeArchivedToken(row: TokenRow): Token & { encounterId: string | null } {
+  return { ...serializeToken(row), encounterId: row.encounter_id ?? null };
+}
+
 export function serializeMessage(row: MessageRow): ChatMessage {
   return {
     id: row.id,

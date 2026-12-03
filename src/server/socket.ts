@@ -805,6 +805,11 @@ function postCombatAutomation(
   else io.to(room(campaignId)).emit("chat:message", message);
 }
 
+/** A token on a GM-only scene is as private as a hidden token. */
+function tokenIsGmOnly(token: Pick<TokenRow, "hidden" | "scene_id">): boolean {
+  return Boolean(token.hidden) || !sceneVisible(token.scene_id);
+}
+
 function applyCharacterTurnDraft(
   io: TypedServer,
   campaignId: string,
@@ -843,7 +848,7 @@ function applyCharacterTurnDraft(
       );
     }
   }
-  const target = token?.hidden ? gmRoom(campaignId) : room(campaignId);
+  const target = !token || tokenIsGmOnly(token) ? gmRoom(campaignId) : room(campaignId);
   io.to(target).emit("character:updated", characterUpdatedPayload(characterId, nextDraft, summary));
 }
 
@@ -876,7 +881,7 @@ function resolveCharacterEndOfTurn(io: TypedServer, campaignId: string, token: T
       ]),
     ];
     if (changed || lines.length > 1) {
-      postCombatAutomation(io, campaignId, lines, Boolean(token.hidden));
+      postCombatAutomation(io, campaignId, lines, tokenIsGmOnly(token));
     }
   } catch {
     // A malformed draft must not block the turn advance.
@@ -902,7 +907,7 @@ function resolveCharacterStartOfTurn(io: TypedServer, campaignId: string, token:
       ...automationRollLines(start.recovery ? [start.recovery] : []),
     ];
     if (start.changed || lines.length > 1) {
-      postCombatAutomation(io, campaignId, lines, Boolean(token.hidden));
+      postCombatAutomation(io, campaignId, lines, tokenIsGmOnly(token));
     }
   } catch {
     // A malformed draft must not block the turn advance.
@@ -968,7 +973,7 @@ function resolveUnlinkedTokenEndOfTurn(io: TypedServer, campaignId: string, toke
     }
   }
   if (result.changed || lines.length > 1) {
-    postCombatAutomation(io, campaignId, lines, Boolean(token.hidden));
+    postCombatAutomation(io, campaignId, lines, tokenIsGmOnly(token));
   }
 }
 
@@ -1033,7 +1038,7 @@ function resolveUnlinkedTokenStartOfTurn(
     ...automationRollLines(start.recovery ? [start.recovery] : []),
   ];
   if (start.changed || lines.length > 1) {
-    postCombatAutomation(io, campaignId, lines, Boolean(token.hidden));
+    postCombatAutomation(io, campaignId, lines, tokenIsGmOnly(token));
   }
 }
 
@@ -2550,4 +2555,22 @@ export function registerSocketServer(io: TypedServer): void {
 
 export function onlinePresence(campaignId: string): PresenceUser[] {
   return presenceList(campaignId);
+}
+
+/** Update live presence rows after a GM transfer or role change. */
+export function updateCampaignPresenceRole(
+  io: TypedServer,
+  campaignId: string,
+  userId: string,
+  role: "gm" | "player"
+): void {
+  const entries = presence.get(campaignId);
+  if (!entries) return;
+  let changed = false;
+  for (const entry of entries.values()) {
+    if (entry.userId !== userId || entry.role === role) continue;
+    entry.role = role;
+    changed = true;
+  }
+  if (changed) emitPresence(io, campaignId);
 }

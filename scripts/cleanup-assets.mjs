@@ -123,28 +123,71 @@ if (!deletable.length) {
   console.log("\nNo files are older than the one-hour grace period yet.");
   process.exit(0);
 }
-for (const file of deletable) {
-  fs.rmSync(path.join(uploadsDir, file), { force: true });
-}
-
-// Uploaded files are tracked in uploaded_assets. Remove the metadata rows for
-// the files we just deleted so the asset library does not keep stale records.
+// Uploaded files are tracked in uploaded_assets. Remove metadata first, then
+// delete the files. A crash between the two leaves an orphan file for the next
+// cleanup run instead of a library row pointing at a missing file. A database
+// failure aborts before any file is touched and is reported as an error.
+let cleanupDb;
 try {
-  const cleanupDb = new DatabaseSync(databasePath);
+  cleanupDb = new DatabaseSync(databasePath);
+  cleanupDb.exec("PRAGMA busy_timeout = 5000;");
   const hasAssetTable = cleanupDb
     .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'uploaded_assets'")
     .get();
   if (hasAssetTable) {
-    const removeRecord = cleanupDb.prepare("DELETE FROM uploaded_assets WHERE filename = ?");
-    for (const file of deletable) removeRecord.run(file);
+    cleanupDb.exec("BEGIN");
+    try {
+      const removeRecord = cleanupDb.prepare("DELETE FROM uploaded_assets WHERE filename = ?");
+      for (const file of deletable) removeRecord.run(file);
+      cleanupDb.exec("COMMIT");
+    } catch (error) {
+      try {
+        cleanupDb.exec("ROLLBACK");
+      } catch {
+        // The original database error is more useful.
+      }
+      throw error;
+    }
   }
-  cleanupDb.close();
+} catch (error) {
+  console.error(
+    `Could not remove uploaded-asset metadata; no files were deleted. ${
+      error instanceof Error ? error.message : String(error)
+    }`
+  );
+  try {
+    cleanupDb?.close();
+  } catch {
+    // Ignore a close failure while reporting the database error.
+  }
+  process.exit(1);
+}
+try {
+  cleanupDb?.close();
 } catch {
-  // File cleanup is still successful if an older database cannot be updated.
+  // The work is committed; ignore a close failure.
+}
+
+let removed = 0;
+const failed = [];
+for (const file of deletable) {
+  try {
+    fs.rmSync(path.join(uploadsDir, file), { force: true });
+    removed += 1;
+  } catch (error) {
+    failed.push(file);
+    console.error(
+      `Could not delete ${file}: ${error instanceof Error ? error.message : String(error)}`
+    );
+  }
 }
 
 console.log(
-  `\nDeleted ${deletable.length} unused upload${deletable.length === 1 ? "" : "s"}${
+  `\nDeleted ${removed} unused upload${removed === 1 ? "" : "s"}${
     recent.length ? `; kept ${recent.length} recent file${recent.length === 1 ? "" : "s"}` : ""
   }.`
 );
+if (failed.length) {
+  console.error(`Failed to delete ${failed.length} file${failed.length === 1 ? "" : "s"}.`);
+  process.exitCode = 1;
+}

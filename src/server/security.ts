@@ -1,8 +1,94 @@
+import net from "node:net";
 import type { FastifyInstance } from "fastify";
 import { createRateLimiter } from "./rateLimit";
 import { campaignImportBodyLimit, campaignImportMaxMb } from "./campaignImportLimits";
 
 type Env = Record<string, string | undefined>;
+
+/**
+ * Fastify matches routes after percent-decoding, but `request.url` is still the
+ * raw path. Use the matched route template whenever possible so every security
+ * check sees the same canonical path as the handler. A safe one-time decode is
+ * the fallback for unmatched requests (404s still go through the origin check).
+ */
+export function canonicalRequestPath(url: string, routeUrl?: string | null): string {
+  const raw = (routeUrl || url).split("?")[0] || "/";
+  try {
+    const decoded = decodeURIComponent(raw);
+    return decoded.startsWith("/") ? decoded : `/${decoded}`;
+  } catch {
+    return raw.startsWith("/") ? raw : `/${raw}`;
+  }
+}
+
+function ipv4Number(address: string): number | null {
+  if (net.isIP(address) !== 4) return null;
+  return address
+    .split(".")
+    .map(Number)
+    .reduce((value, part) => value * 256 + part, 0);
+}
+
+function inCidr(address: string, cidr: string): boolean {
+  const [network, prefixText] = cidr.trim().split("/");
+  const prefix = Number(prefixText);
+  const addressValue = ipv4Number(address);
+  const networkValue = ipv4Number(network);
+  if (addressValue === null || networkValue === null || !Number.isInteger(prefix)) return false;
+  if (prefix < 0 || prefix > 32) return false;
+  if (prefix === 0) return true;
+  const mask = (0xffffffff << (32 - prefix)) >>> 0;
+  return (addressValue & mask) === (networkValue & mask);
+}
+
+function isPrivateOrLoopbackAddress(address: string): boolean {
+  const normalized = address.replace(/^\[|\]$/g, "").replace(/%.+$/, "");
+  const ipv4 = normalized.startsWith("::ffff:") ? normalized.slice(7) : normalized;
+  if (net.isIP(ipv4) === 4) {
+    return (
+      inCidr(ipv4, "127.0.0.0/8") ||
+      inCidr(ipv4, "10.0.0.0/8") ||
+      inCidr(ipv4, "172.16.0.0/12") ||
+      inCidr(ipv4, "192.168.0.0/16") ||
+      inCidr(ipv4, "169.254.0.0/16")
+    );
+  }
+  if (net.isIP(normalized) === 6) {
+    const lower = normalized.toLowerCase();
+    return (
+      lower === "::1" ||
+      lower.startsWith("fc") ||
+      lower.startsWith("fd") ||
+      lower.startsWith("fe8") ||
+      lower.startsWith("fe9") ||
+      lower.startsWith("fea") ||
+      lower.startsWith("feb")
+    );
+  }
+  return false;
+}
+
+/**
+ * A hop count alone is not enough: a client connecting directly to the server
+ * must not be able to spoof X-Forwarded-For. Only trust the configured proxy
+ * addresses, loopback, and private/link-local networks. Public proxy addresses
+ * must be listed explicitly in TRUST_PROXY_ADDRESSES.
+ */
+export function isTrustedProxyAddress(
+  address: string | undefined,
+  env: Env = process.env
+): boolean {
+  if (!address) return false;
+  const normalized = address.replace(/^\[|\]$/g, "").replace(/%.+$/, "");
+  const configured = (env.TRUST_PROXY_ADDRESSES ?? "")
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+  for (const entry of configured) {
+    if (entry.includes("/") ? inCidr(normalized, entry) : entry === normalized) return true;
+  }
+  return isPrivateOrLoopbackAddress(normalized);
+}
 
 function integerEnv(env: Env, key: string, fallback: number, min: number, max: number): number {
   const value = Number(env[key]);
@@ -85,13 +171,12 @@ export function registerSecurity(app: FastifyInstance): void {
 
   app.addHook("onRequest", async (request, reply) => {
     for (const [name, value] of Object.entries(headers)) reply.header(name, value);
-    const path = request.url.split("?")[0];
+    const path = canonicalRequestPath(request.url, request.routeOptions?.url);
     const method = request.method.toUpperCase();
 
     if (
       enforceOrigin &&
       ["POST", "PUT", "PATCH", "DELETE"].includes(method) &&
-      path.startsWith("/api/") &&
       !isTrustedOrigin(request.headers.origin, request.headers.host, env)
     ) {
       return reply.code(403).send({ error: "Cross-origin request blocked." });

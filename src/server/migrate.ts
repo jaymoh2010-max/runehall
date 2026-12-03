@@ -16,6 +16,8 @@ export interface MigrationRunOptions {
   migrationsList?: Migration[];
   backupDir?: string;
   backupKeep?: number;
+  /** Explicitly allow an older build to open a schema created by a newer one. */
+  allowNewerSchema?: boolean;
 }
 
 export interface MigrationRunResult {
@@ -31,6 +33,19 @@ function describe(error: unknown): string {
 
 function migrationChecksum(migration: Migration): string {
   return crypto.createHash("sha256").update(migration.sql).digest("hex");
+}
+
+function allowNewerSchema(options: MigrationRunOptions): boolean {
+  if (options.allowNewerSchema !== undefined) return options.allowNewerSchema;
+  const value = (process.env.MIGRATION_ALLOW_NEWER_SCHEMA ?? "").trim().toLowerCase();
+  return ["1", "true", "yes", "on"].includes(value);
+}
+
+function databaseUserVersion(connection: DatabaseSync): number {
+  const row = connection.prepare("PRAGMA user_version").get() as
+    { user_version?: number } | undefined;
+  const version = Number(row?.user_version ?? 0);
+  return Number.isFinite(version) ? version : 0;
 }
 
 function tableColumns(connection: DatabaseSync, table: string): Set<string> {
@@ -145,8 +160,19 @@ export function applyMigrationsTo(
   const hadSchemaTable = hasSchemaMigrationsTable(connection);
   const appliedRows = hadSchemaTable ? validateAppliedMigrations(connection, list) : [];
   const appliedVersions = new Set(appliedRows.map((row) => Number(row.version)));
+  const knownLatest = list.length ? list[list.length - 1].version : 0;
+  const newestApplied = appliedRows.reduce(
+    (newest, row) => Math.max(newest, Number(row.version)),
+    0
+  );
+  const newestSchema = Math.max(newestApplied, databaseUserVersion(connection));
+  if (newestSchema > knownLatest && !allowNewerSchema(options)) {
+    throw new Error(
+      `Database schema version ${newestSchema} is newer than this build supports (${knownLatest}). Upgrade Runehall before opening it, or set MIGRATION_ALLOW_NEWER_SCHEMA=1 only when you understand the risk.`
+    );
+  }
   const pending = list.filter((migration) => !appliedVersions.has(migration.version));
-  const current = list.length ? list[list.length - 1].version : 0;
+  const current = Math.max(knownLatest, newestSchema);
   if (!pending.length) {
     connection.exec(`
       CREATE TABLE IF NOT EXISTS schema_migrations (

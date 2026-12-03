@@ -19,7 +19,7 @@ import { registerInviteRoutes } from "./routes/invites";
 import { registerSystemRoutes } from "./routes/system";
 import { registerTableRoutes } from "./routes/table";
 import { registerUploadRoutes } from "./routes/uploads";
-import { isTrustedOrigin, registerSecurity } from "./security";
+import { isTrustedOrigin, isTrustedProxyAddress, registerSecurity } from "./security";
 import { setRevisionBroadcaster } from "./revisions";
 import { compendiumCounts, compendiumManifest } from "./compendium";
 import { backfillUploadedAssets } from "./assets";
@@ -45,10 +45,13 @@ const app = Fastify({
           },
   },
   // Trust no proxy unless explicitly configured. Set TRUST_PROXY_HOPS=1 for a
-  // single Caddy/Nginx, or 2 for a CDN + reverse proxy chain.
-  trustProxy: (_address, hop) => {
+  // single Caddy/Nginx, or 2 for a CDN + reverse proxy chain. A hop count alone
+  // is not enough: the connecting address must also be loopback/private or be
+  // listed in TRUST_PROXY_ADDRESSES (comma-separated IPs or IPv4 CIDRs).
+  trustProxy: (address, hop) => {
     const hops = Number(process.env.TRUST_PROXY_HOPS ?? 0);
-    return Number.isFinite(hops) && hop < hops;
+    if (!Number.isFinite(hops) || hop >= hops) return false;
+    return isTrustedProxyAddress(address);
   },
   bodyLimit: 3 * 1024 * 1024,
 });
