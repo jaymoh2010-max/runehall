@@ -137,7 +137,7 @@ export function conditionModifiers(
   if (drained) {
     addNote(
       `Drained ${drained}`,
-      `−${drained} status penalty to Constitution checks and DCs; −${drained * Math.max(1, context.level)} max HP.`
+      `−${drained} status penalty to Constitution checks and DCs; −${drained * Math.max(1, context.level)} max HP; current HP is capped at the new maximum.`
     );
   }
   if (fatigued) addNote("Fatigued", "−1 status penalty to AC and saving throws.");

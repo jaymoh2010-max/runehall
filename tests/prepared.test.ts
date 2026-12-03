@@ -223,6 +223,21 @@ describe("rank-aware prepared spells", () => {
     expect(next.spells.fontUsed).toEqual({});
   });
 
+  it("clamps prepared-use counters when one of several copies is removed", () => {
+    const draft = clericAt(5, { "1": [bless.id, bless.id] });
+    const context = { spells: contextForDraft(draft).spells, deity: abadar, classData: cleric };
+    let next = {
+      ...draft,
+      spells: { ...draft.spells, preparedUsed: { [`1:${bless.id}`]: 2 } },
+    };
+    next = removePreparedCopy(next, context, bless.id, 1);
+    expect(next.spells.preparedByRank["1"]).toEqual([bless.id]);
+    expect(next.spells.preparedUsed).toEqual({ [`1:${bless.id}`]: 1 });
+    next = removePreparedCopy(next, context, bless.id, 1);
+    expect(next.spells.preparedByRank["1"]).toBeUndefined();
+    expect(next.spells.preparedUsed).toEqual({});
+  });
+
   it("rejects a rank-3 spell prepared in a rank-1 slot", () => {
     const draft = clericAt(5, { "1": [heroism.id] });
     const derived = computeCharacter(draft, contextForDraft(draft));

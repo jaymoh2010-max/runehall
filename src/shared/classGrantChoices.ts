@@ -9,8 +9,8 @@ import {
   WIZARD_BRANCH_SPELLS,
 } from "./classSpellData";
 
-function focus(id: string, name: string, source?: string): ClassGrantSpell {
-  return { id, name, rank: 1, kind: "focus", source };
+function focus(id: string, name: string, source?: string, rank = 1): ClassGrantSpell {
+  return { id, name, rank, kind: "focus", source };
 }
 
 function repertoire(id: string, name: string, rank = 1, source?: string): ClassGrantSpell {
@@ -407,7 +407,8 @@ const ADVANCED_BLOODLINE_OPTIONS: GrantChoiceOption[] = Object.entries(
       id: `advanced-bloodline:${featureId}`,
       name: spell.name,
       requiresClassOption: featureId,
-      grant: { spells: [focus(spell.id, spell.name)] },
+      // Advanced Bloodline is a 6th-level feat and grants a 3rd-rank focus spell.
+      grant: { spells: [focus(spell.id, spell.name, undefined, 3)] },
       hint: `${focusData.name} advanced bloodline spell`,
     },
   ];
@@ -423,7 +424,8 @@ const GREATER_BLOODLINE_OPTIONS: GrantChoiceOption[] = Object.entries(
       id: `greater-bloodline:${featureId}`,
       name: spell.name,
       requiresClassOption: featureId,
-      grant: { spells: [focus(spell.id, spell.name)] },
+      // Greater Bloodline is a 12th-level feat and grants a 5th-rank focus spell.
+      grant: { spells: [focus(spell.id, spell.name, undefined, 5)] },
       hint: `${focusData.name} greater bloodline spell`,
     },
   ];
@@ -438,7 +440,8 @@ const ADVANCED_REVELATION_OPTIONS: GrantChoiceOption[] = Object.entries(ORACLE_R
         id: `advanced-revelation:${featureId}`,
         name: spell.name,
         requiresClassOption: featureId,
-        grant: { spells: [focus(spell.id, spell.name)] },
+        // Advanced Revelation is a 6th-level feat and grants a 3rd-rank spell.
+        grant: { spells: [focus(spell.id, spell.name, undefined, 3)] },
         hint: `${mystery.name} advanced revelation`,
       },
     ];
@@ -454,7 +457,8 @@ const GREATER_REVELATION_OPTIONS: GrantChoiceOption[] = Object.entries(ORACLE_RE
         id: `greater-revelation:${featureId}`,
         name: spell.name,
         requiresClassOption: featureId,
-        grant: { spells: [focus(spell.id, spell.name)] },
+        // Greater Revelation is a 12th-level feat and grants a 5th-rank spell.
+        grant: { spells: [focus(spell.id, spell.name, undefined, 5)] },
         hint: `${mystery.name} greater revelation`,
       },
     ];
@@ -881,6 +885,7 @@ export function activeGrantChoiceGroups(
     ...Object.values(draft.feats.class),
     ...Object.values(draft.feats.skill),
     ...Object.values(draft.feats.general),
+    ...Object.values(draft.feats.freeArchetype),
     ...draft.feats.extras,
     ...Object.values(draft.featChoices).flat(),
     ...(draft.backgroundFeat ? [draft.backgroundFeat] : []),

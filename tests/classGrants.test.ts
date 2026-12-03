@@ -41,6 +41,7 @@ const spells = read<Spell>("spells.json");
 const human = byName(ancestries, "Human");
 const warrior = byName(backgrounds, "Warrior");
 const druid = byName(classes, "Druid");
+const magus = byName(classes, "Magus");
 const bard = byName(classes, "Bard");
 const wizard = byName(classes, "Wizard");
 const cleric = byName(classes, "Cleric");
@@ -120,6 +121,27 @@ describe("class-choice grants", () => {
     expect(derived.grantedSpells.some((spell) => spell.name === "Heal Animal")).toBe(true);
     expect(derived.selectedFeats.some((feat) => feat.name === "Animal Companion")).toBe(false);
     expect(derived.focusPointsMax).toBe(1);
+  });
+
+  it("grants a 1st-level magus conflux spell and focus point", () => {
+    const draft = draftFor(magus);
+    chooseOption(draft, magus, "cf:ZslXrvYRxHBXc1Ds");
+    const context = contextForDraft(draft);
+    const grants = selectedClassGrants(draft, magus);
+    expect(grants.spells).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: "Thunderous Strike",
+          kind: "focus",
+          rank: 1,
+        }),
+      ])
+    );
+    expect(grants.focusPoints).toBe(1);
+    expect(context.spells["spell:r82rqcm0MmGaBFkM"]?.name).toBe("Thunderous Strike");
+    const derived = computeCharacter(draft, context);
+    expect(derived.focusPointsMax).toBe(1);
+    expect(derived.grantedSpells.map((spell) => spell.name)).toContain("Thunderous Strike");
   });
 
   it("keeps a Bard muse spell in the repertoire, not the focus pool", () => {

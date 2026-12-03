@@ -3,7 +3,12 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { automationForEquipment } from "../src/shared/automation";
 import { ITEM_EFFECTS, collectItemEffects, mergeEffects } from "../src/shared/effects";
-import { computeCharacter, emptyCharacterDraft } from "../src/shared/rules";
+import {
+  computeCharacter,
+  emptyCharacterDraft,
+  intrinsicArmorRunes,
+  requiredExtraSkills,
+} from "../src/shared/rules";
 import type {
   Ancestry,
   Background,
@@ -43,6 +48,9 @@ const kinshipAmulet = byName(equipment, "Amulet of Kinship's Strength");
 const storytellingAmulet = byName(equipment, "Uzunjati Storytelling Amulet");
 const assassinBracers = byName(equipment, "Assassin's Bracers (Type I)");
 const chainMail = byName(equipment, "Chain Mail");
+const assassinSkin = byName(equipment, "Assassin's Skin");
+const alkenstarPhalanx = byName(equipment, "Alkenstar Phalanx");
+const crownOfIntellect = byName(equipment, "Crown of Intellect");
 const armorPotency = byName(equipment, "Armor Potency (+1)");
 const resilient = byName(equipment, "Resilient");
 const handwraps = byName(equipment, "Handwraps of Mighty Blows");
@@ -200,6 +208,70 @@ describe("curated item effects", () => {
     // Resilient gives +1 to saves and the greater bands give +2; the higher
     // item bonus wins instead of adding to +3.
     expect(both.saves.fortitude).toBe(armorOnly.saves.fortitude + 1);
+  });
+
+  it("applies intrinsic runes from named magic armor without double-counting", () => {
+    expect(intrinsicArmorRunes(assassinSkin)).toEqual({ armorPotency: 2, resilient: 2 });
+    expect(intrinsicArmorRunes(alkenstarPhalanx)).toEqual({ armorPotency: 2, resilient: 1 });
+    for (const [item, potency, resilience] of [
+      [assassinSkin, 2, 2],
+      [alkenstarPhalanx, 2, 1],
+    ] as const) {
+      const stripped: Equipment = { ...item, description: "" };
+      const baseDraft = fighterDraft([], [stripped]);
+      baseDraft.level = item.level;
+      const namedDraft = fighterDraft([], [item]);
+      namedDraft.level = item.level;
+      const base = computeCharacter(baseDraft, context([stripped]));
+      const named = computeCharacter(namedDraft, context([item]));
+      expect(named.ac).toBe(base.ac + potency);
+      expect(named.saves.reflex).toBe(base.saves.reflex + resilience);
+    }
+    const stripped: Equipment = { ...assassinSkin, description: "" };
+    const etchedBaseDraft = fighterDraft([], [stripped]);
+    etchedBaseDraft.equipment[0].runes = [armorPotency.id];
+    const etchedNamedDraft = fighterDraft([], [assassinSkin]);
+    etchedNamedDraft.equipment[0].runes = [armorPotency.id];
+    const etchedBase = computeCharacter(etchedBaseDraft, context([stripped, armorPotency]));
+    const etchedNamed = computeCharacter(etchedNamedDraft, context([assassinSkin, armorPotency]));
+    expect(etchedNamed.ac).toBe(etchedBase.ac + 1);
+  });
+
+  it("exposes Bulwark and cover Reflex alternatives", () => {
+    const draft = fighterDraft([], [alkenstarPhalanx]);
+    draft.level = 14;
+    const derived = computeCharacter(draft, context([alkenstarPhalanx]));
+    expect(derived.reflexAlternates.vsDamagingEffect).toBe(
+      derived.saves.reflex - derived.abilityMods.dex + 3
+    );
+    const covered = computeCharacter(draft, {
+      ...context([alkenstarPhalanx]),
+      coverLevel: "greater-cover",
+    });
+    expect(covered.reflexAlternates.coverBonus).toBe(4);
+    expect(covered.reflexAlternates.vsAreaEffect).toBe(covered.saves.reflex + 4);
+    expect(covered.reflexAlternates.vsDamagingAreaEffect).toBe(
+      covered.reflexAlternates.vsDamagingEffect + 4
+    );
+  });
+
+  it("applies Apex Intelligence to trained skills and records the language", () => {
+    const unequipped = fighterDraft([]);
+    unequipped.level = 18;
+    unequipped.equipment = [
+      { itemId: crownOfIntellect.id, quantity: 1, equipped: false, invested: true },
+    ];
+    const base = computeCharacter(unequipped, context([crownOfIntellect]));
+    const equipped = fighterDraft([], [crownOfIntellect]);
+    equipped.level = 18;
+    const apex = computeCharacter(equipped, context([crownOfIntellect]));
+    const expectedInt = Math.max(base.abilityMods.int + 1, 4);
+    expect(apex.abilityMods.int).toBe(expectedInt);
+    expect(requiredExtraSkills(equipped, context([crownOfIntellect]))).toBe(
+      requiredExtraSkills(unequipped, context([crownOfIntellect])) +
+        (expectedInt - base.abilityMods.int)
+    );
+    expect(apex.notes.join(" ")).toMatch(/Apex Intelligence.*language/);
   });
 
   it("applies greater skill items at +2", () => {

@@ -127,6 +127,33 @@ export const MAGUS_STUDIOUS_BY_STUDY: Record<
   },
 };
 
+/**
+ * Each magus hybrid study grants its conflux spell at 1st level. These are
+ * focus spells, so taking the study also starts the magus's 1-point focus pool.
+ */
+export const MAGUS_CONFLUX_BY_STUDY: Record<string, { id: string; name: string }> = {
+  // Aloof Firmament
+  "cf:9CC5Ek0Mq768Lhgx": { id: "spell:2C0ftvzTwYgzb3Qt", name: "Sky Laughs at Waves" },
+  // Inexorable Iron
+  "cf:ZslXrvYRxHBXc1Ds": { id: "spell:r82rqcm0MmGaBFkM", name: "Thunderous Strike" },
+  // Laughing Shadow
+  "cf:3gVDqDPSz4fB5T9G": { id: "spell:5p9Y4ACrtRM4gTpN", name: "Dimensional Assault" },
+  // Resurgent Maelstrom
+  "cf:X3nPGnqh6rkRJ75i": { id: "spell:eCwsj7wGQK1uBwiH", name: "Turbulent Tide" },
+  // Sparkling Targe
+  "cf:maGzhKLmgubAdUlN": { id: "spell:53NqGTJOf4LcjVyD", name: "Shielding Strike" },
+  // Starlit Span
+  "cf:Pew7duAozEeAemif": { id: "spell:nVfP43Xbs6I1PO8v", name: "Shooting Star" },
+  // Twisting Tree
+  "cf:6YJ8KFl7THkVy6Gm": { id: "spell:KAapTzGKJMbMQCL1", name: "Spinning Staff" },
+  // Twofold Tine
+  "cf:h6WJ9Se8ahvOG3XB": { id: "spell:cd6cVkRwleJvAY68", name: "Force Fling" },
+  // Unfurling Brocade
+  "cf:y0WQzzshwGIymZsr": { id: "spell:JIphJbkWHndtFk72", name: "Home Among Mulberry Leaves" },
+  // Volatile Spark
+  "cf:aRDNtB0mh6MMRSKf": { id: "spell:DNvfKfDSs9DstDfT", name: "Booming Blast" },
+};
+
 export const CLASS_GRANTS: Record<string, ClassGrant> = {
   // Druid orders
   "cf:POBvoXifa9HaejAg": {
@@ -651,6 +678,17 @@ export const CLASS_GRANTS: Record<string, ClassGrant> = {
   },
 };
 
+// The conflux spell is a 1st-level focus spell tied to the chosen hybrid study.
+for (const [featureId, spell] of Object.entries(MAGUS_CONFLUX_BY_STUDY)) {
+  const grant = CLASS_GRANTS[featureId] ?? {};
+  CLASS_GRANTS[featureId] = grant;
+  grant.spells = [
+    focus(spell.id, spell.name),
+    ...(grant.spells ?? []).filter((entry) => entry.id !== spell.id),
+  ];
+  grant.focusPoints = Math.max(grant.focusPoints ?? 0, 1);
+}
+
 // The compendium descriptions list every bloodline gift, mystery spell, and
 // school curriculum entry. Use the generated data as the source of truth so
 // higher-rank grants stay in sync with the class features.
@@ -696,7 +734,7 @@ const CLASS_NOTES: Record<string, string[]> = {
   ],
   magus: [
     "Studious spell slots are not tracked separately; add their specific spells manually.",
-    "Spellstrike, Arcane Cascade, and conflux spell recharge remain manual.",
+    "The hybrid study's conflux focus spell is granted, but Spellstrike, Arcane Cascade, and focus recharge remain manual.",
   ],
   animist: [
     "Prepared animist slots and spontaneous apparition slots are tracked separately; attune apparitions during daily preparations. The primary apparition's vessel focus spell is granted automatically.",

@@ -42,11 +42,12 @@ const FEAT_OVERRIDES: Record<string, AutomationInfo> = {
     reason:
       "Runehall adds the extra recovery healing and shortens Battle Medicine immunity to 1 hour.",
   },
-  // Skill Training is repeatable; the sheet stores one choice per feat id.
+  // Skill Training is repeatable; every stored pick is applied, but the
+  // builder must record each repeat separately.
   "feat:P6icK2DbRoZ3H6kc": {
     level: "partial",
     reason:
-      "The first Skill Training pick is applied to the sheet; additional repeatable picks need manual tracking.",
+      "Every stored Skill Training pick is applied to the sheet; repeat picks need a separate choice entry.",
   },
   "feat:W6Gl9ePmItfDHji0": {
     level: "partial",

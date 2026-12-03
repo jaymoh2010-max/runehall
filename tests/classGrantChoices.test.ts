@@ -401,6 +401,56 @@ describe("free class grant choices", () => {
     expect(derived.focusPointsMax).toBe(1);
   });
 
+  it("activates grant choices from a free-archetype feat", () => {
+    const draft = draftFor(cleric);
+    draft.level = 4;
+    draft.deityId = abadar.id;
+    draft.feats.freeArchetype["2"] = "feat:hT4INKGtly4QY8KN";
+    const group = groupFor(draft, cleric, abadar, GRANT_CHOICE_KEYS.clericDomain);
+    expect(group).toBeDefined();
+    expect(group!.options.length).toBeGreaterThan(0);
+  });
+
+  it("records the correct rank for advanced bloodline and revelation spells", () => {
+    const sorcererDraft = draftFor(sorcerer);
+    sorcererDraft.level = 12;
+    chooseTag(sorcererDraft, sorcerer, "sorcerer-bloodline", "cf:RXRnJcG4XSabZ35a");
+    sorcererDraft.feats.class["6"] = "feat:eZrftEihfuJBldG5";
+    sorcererDraft.feats.class["12"] = "feat:DpRMdytpPiCypmkJ";
+    sorcererDraft.grantChoices[GRANT_CHOICE_KEYS.sorcererAdvancedBloodline] = [
+      "advanced-bloodline:cf:RXRnJcG4XSabZ35a",
+    ];
+    sorcererDraft.grantChoices[GRANT_CHOICE_KEYS.sorcererGreaterBloodline] = [
+      "greater-bloodline:cf:RXRnJcG4XSabZ35a",
+    ];
+    const sorcererGrants = selectedClassGrants(sorcererDraft, sorcerer);
+    expect(sorcererGrants.spells).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: "Elemental Motion", kind: "focus", rank: 3 }),
+        expect.objectContaining({ name: "Elemental Blast", kind: "focus", rank: 5 }),
+      ])
+    );
+
+    const oracleDraft = draftFor(oracle);
+    oracleDraft.level = 12;
+    chooseTag(oracleDraft, oracle, "oracle-mystery", "cf:RI2EMRBBPNSoTJXu");
+    oracleDraft.feats.class["6"] = "feat:FPVe3o7YctBicSQa";
+    oracleDraft.feats.class["12"] = "feat:HSW3N9pfHhM7upRB";
+    oracleDraft.grantChoices[GRANT_CHOICE_KEYS.oracleAdvancedRevelation] = [
+      "advanced-revelation:cf:RI2EMRBBPNSoTJXu",
+    ];
+    oracleDraft.grantChoices[GRANT_CHOICE_KEYS.oracleGreaterRevelation] = [
+      "greater-revelation:cf:RI2EMRBBPNSoTJXu",
+    ];
+    const oracleGrants = selectedClassGrants(oracleDraft, oracle);
+    expect(oracleGrants.spells).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: "Interstellar Void", kind: "focus", rank: 3 }),
+        expect.objectContaining({ name: "Moonlight Bridge", kind: "focus", rank: 5 }),
+      ])
+    );
+  });
+
   it("grants a Runelord sin's focus spell and rank-0/1 curriculum", () => {
     const draft = draftFor(wizard);
     chooseTag(draft, wizard, "wizard-arcane-school", "cf:HYTaibaCGE85rhbZ");

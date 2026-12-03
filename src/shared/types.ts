@@ -1230,6 +1230,10 @@ export interface DerivedAttack {
   traits: string[];
   hands: number;
   ranged: boolean;
+  /** Range increment in feet for ranged and thrown attacks, when known. */
+  range?: number | null;
+  /** Damage formula when the weapon is wielded in two hands. */
+  twoHandDamageFormula?: string;
   notes: string;
   /** Alchemical bombs spend one of their own stack when thrown. */
   consumesSource?: boolean;
@@ -1256,6 +1260,11 @@ export interface CharacterContext {
   freeArchetype?: boolean;
   /** Campaign variant: apply automatic bonus progression to attacks and defenses. */
   automaticBonusProgression?: boolean;
+  /**
+   * Cover the character currently benefits from against area effects, when
+   * the caller knows it. Used only for the alternate Reflex totals.
+   */
+  coverLevel?: "none" | "cover" | "greater-cover" | "blocked";
 }
 
 export interface DerivedSkill {
@@ -1306,6 +1315,21 @@ export interface DerivedCharacter {
   saves: Record<SaveKey, number>;
   /** Class features that turn a successful save into a critical success. */
   saveUpgrades: Record<SaveKey, boolean>;
+  /**
+   * Alternate Reflex totals for effect-specific rules the base save cannot
+   * infer. Mirrors the cover/Bulwark helpers in cover.ts; the sheet UI still
+   * needs to choose the right total for a given effect.
+   */
+  reflexAlternates: {
+    /** Reflex against a damaging effect while wearing bulwark armor. */
+    vsDamagingEffect: number;
+    /** Reflex against an area effect with the current cover level. */
+    vsAreaEffect: number;
+    /** Reflex against a damaging area effect with both adjustments. */
+    vsDamagingAreaEffect: number;
+    /** Cover bonus included in the area-effect totals (0 when unknown). */
+    coverBonus: number;
+  };
   skills: DerivedSkill[];
   lore: DerivedLore[];
   classDc: number;

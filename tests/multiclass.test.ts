@@ -10,16 +10,22 @@ import { emptyCharacterDraft } from "../src/shared/rules";
 import { contextForDraft } from "../src/server/compendium";
 import { computeCharacter } from "../src/shared/rules";
 import { spellCastOptions } from "../src/shared/spellcasting";
-import type { ClassData, Spell } from "../src/shared/types";
+import type { Ancestry, ClassData, Heritage, Spell } from "../src/shared/types";
 
 function read<T>(file: string): T[] {
   return JSON.parse(fs.readFileSync(path.resolve("data", "compendium", file), "utf8")) as T[];
 }
 
 const classes = read<ClassData>("classes.json");
+const ancestries = read<Ancestry>("ancestries.json");
+const heritages = read<Heritage>("heritages.json");
 const spells = read<Spell>("spells.json");
 const fighter = classes.find((entry) => entry.name === "Fighter")!;
+const wizard = classes.find((entry) => entry.name === "Wizard")!;
+const elf = ancestries.find((entry) => entry.name === "Elf")!;
+const ancientElf = heritages.find((entry) => entry.name === "Ancient Elf")!;
 const shield = spells.find((entry) => entry.name === "Shield")!;
+const wizardDedicationId = "feat:oQ6EZRFXbHWCx08C";
 
 describe("multiclass dedication cantrips", () => {
   it("recognizes fixed-tradition spellcasting dedications", () => {
@@ -45,6 +51,32 @@ describe("multiclass dedication cantrips", () => {
       variableTradition: true,
     });
     expect(multiclassDedicationFor(["feat:unknown"])).toBeNull();
+  });
+
+  it("rejects a multiclass dedication for the character's own class", () => {
+    const draft = emptyCharacterDraft("Same-Class Dedication");
+    draft.classId = wizard.id;
+    draft.keyAbility = "int";
+    draft.level = 2;
+    draft.feats.class["2"] = wizardDedicationId;
+    const derived = computeCharacter(draft, contextForDraft(draft));
+    expect(
+      derived.validation.some(
+        (issue) => issue.severity === "error" && issue.message.includes("own class")
+      )
+    ).toBe(true);
+  });
+
+  it("keeps Ancient Elf's cross-class dedication grant legal", () => {
+    const draft = emptyCharacterDraft("Ancient Elf Fighter");
+    draft.ancestryId = elf.id;
+    draft.heritageId = ancientElf.id;
+    draft.classId = fighter.id;
+    draft.keyAbility = "str";
+    draft.level = 1;
+    draft.featChoices[ancientElf.id] = [wizardDedicationId];
+    const derived = computeCharacter(draft, contextForDraft(draft));
+    expect(derived.validation.some((issue) => issue.message.includes("own class"))).toBe(false);
   });
 
   it("derives basic, expert, and master archetype slots", () => {

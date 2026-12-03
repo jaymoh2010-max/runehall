@@ -264,6 +264,29 @@ describe("spell casting", () => {
     ).toBeNull();
   });
 
+  it("casts rank-0 focus cantrips at will without spending focus", () => {
+    const draft = draftFor(wizard);
+    const context = contextFor(wizard, [telekineticProjectile]);
+    draft.level = 5;
+    draft.spells.focus = [telekineticProjectile.id];
+    draft.play.focusPoints = 1;
+    const options = spellCastOptions(telekineticProjectile, draft, context, {
+      focus: true,
+      focusPointsMax: 1,
+    });
+    expect(options).toEqual([
+      { rank: 3, resource: "cantrip", remaining: null, label: "Focus cantrip (at will)" },
+    ]);
+    const result = castSpell(
+      draft,
+      telekineticProjectile,
+      context,
+      { rank: 3, resource: "cantrip" },
+      { focus: true, focusPointsMax: 1 }
+    );
+    expect(result?.draft.play.focusPoints).toBe(1);
+  });
+
   it("clamps focus points below the derived maximum", () => {
     const draft = draftFor(cleric);
     const context = contextFor(cleric, [forceBolt]);

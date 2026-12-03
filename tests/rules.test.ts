@@ -30,10 +30,14 @@ import {
   ordinarySpellSlotsFor,
   preparedSlotSplits,
   proficiencyBonus,
+  requiredExtraSkills,
   saveUpgradesFrom,
   spellRepertoireLimits,
   spellSlotsFor,
   spellSourceLabel,
+  twoHandDamageDie,
+  weaponCriticalTraitDamage,
+  weaponTraitDamageNotes,
 } from "../src/shared/rules";
 import type {
   Ancestry,
@@ -220,6 +224,17 @@ describe("PF2e character rules", () => {
     expect(prone.spellAttack).toBe((derived.spellAttack ?? 0) - 2);
     expect(prone.innateSpellAttack).toBe((derived.innateSpellAttack ?? 0) - 2);
     expect(prone.focusSpellAttack).toBe((derived.focusSpellAttack ?? 0) - 2);
+  });
+
+  it("reduces max HP and caps current HP for drained", () => {
+    const { draft, context } = buildCleric();
+    draft.level = 5;
+    const baseline = computeCharacter(draft, context);
+    draft.play.conditions = [{ name: "Drained", value: 2, duration: null }];
+    const drained = computeCharacter(draft, context);
+    expect(drained.maxHp).toBe(baseline.maxHp - 10);
+    draft.play.hp = drained.maxHp + 20;
+    expect(computeCharacter(draft, context).currentHp).toBe(drained.maxHp);
   });
 
   it("advances monk and ranger focus proficiency at 9th and 17th level", () => {
@@ -443,6 +458,28 @@ describe("PF2e character rules", () => {
     expect(derived.divineFontSlots).toBe(5);
     expect(derived.divineFontRank).toBe(3);
     expect(derived.attacks.find((attack) => attack.name === "Fist")?.attackBonus).toBe(10);
+  });
+
+  it("forbids a background free boost from repeating a fixed boost", () => {
+    const bookish = backgrounds.find((entry) => entry.name === "Bookish Providence")!;
+    const wizard = classes.find((entry) => entry.name === "Wizard")!;
+    const draft = emptyCharacterDraft("Bookish Wizard");
+    draft.backgroundId = bookish.id;
+    draft.classId = wizard.id;
+    draft.keyAbility = "int";
+    draft.boosts.background = ["int", "dex"];
+    const derived = computeCharacter(draft, {
+      background: bookish,
+      classData: wizard,
+      feats: {},
+      spells: {},
+      equipment: {},
+    });
+    expect(
+      derived.validation.some((issue) =>
+        issue.message.includes("isn't already boosted by your background")
+      )
+    ).toBe(true);
   });
 
   it("normalizes partial drafts safely", () => {
@@ -1042,6 +1079,93 @@ describe("PF2e character rules", () => {
     expect(derived.attacks.find((attack) => attack.name === "Longsword")?.attackBonus).toBe(5);
   });
 
+  it("does not add weapon potency to damage", () => {
+    const fighter = classes.find((entry) => entry.name === "Fighter")!;
+    const ankylostar = equipment.find((entry) => entry.name === "Ankylostar")!;
+    expect(ankylostar.weapon?.bonus).toBe(2);
+    const draft = emptyCharacterDraft("Magic Weapon");
+    draft.classId = fighter.id;
+    draft.keyAbility = "str";
+    draft.boosts.free = ["str", "dex", "con", "wis"];
+    draft.equipment = [{ itemId: ankylostar.id, quantity: 1, equipped: true }];
+    const derived = computeCharacter(draft, {
+      classData: fighter,
+      feats: {},
+      spells: {},
+      equipment: { [ankylostar.id]: ankylostar },
+    });
+    const attack = derived.attacks.find((entry) => entry.sourceItemId === ankylostar.id);
+    // Potency improves the attack roll, while the +2 greater striking rune is
+    // already reflected in the 3d6 base damage. Strength is +2 here.
+    expect(attack?.damageFormula).toBe("3d6+2");
+    expect(attack?.notes).toContain("+2 attack potency");
+  });
+
+  it("gives thrown weapons a Dexterity attack and Strength damage profile", () => {
+    const fighter = classes.find((entry) => entry.name === "Fighter")!;
+    const dagger = equipment.find((entry) => entry.name === "Dagger")!;
+    const spear = equipment.find((entry) => entry.name === "Spear")!;
+    const draft = emptyCharacterDraft("Thrown Weapons");
+    draft.classId = fighter.id;
+    draft.keyAbility = "str";
+    draft.boosts.free = ["str", "dex", "con", "wis"];
+    draft.equipment = [
+      { itemId: dagger.id, quantity: 1, equipped: true },
+      { itemId: spear.id, quantity: 1, equipped: true },
+    ];
+    const derived = computeCharacter(draft, {
+      classData: fighter,
+      feats: {},
+      spells: {},
+      equipment: { [dagger.id]: dagger, [spear.id]: spear },
+    });
+    const daggerAttack = derived.attacks.find((entry) => entry.sourceItemId === dagger.id);
+    const spearAttack = derived.attacks.find((entry) => entry.sourceItemId === spear.id);
+    expect(daggerAttack).toMatchObject({ ranged: true, range: 10, damageFormula: "1d4+2" });
+    expect(spearAttack).toMatchObject({ ranged: true, range: 20, damageFormula: "1d6+2" });
+    expect(daggerAttack?.notes).toContain("Thrown 10 ft");
+    expect(spearAttack?.notes).toContain("Thrown 20 ft");
+    expect(daggerAttack?.attackBonus).toBe(proficiencyBonus(2, 1) + derived.abilityMods.dex);
+  });
+
+  it("exposes the two-handed damage profile for a one-handed weapon", () => {
+    const fighter = classes.find((entry) => entry.name === "Fighter")!;
+    const bastardSword = equipment.find((entry) => entry.name === "Bastard Sword")!;
+    const draft = emptyCharacterDraft("Two-Hand Weapon");
+    draft.classId = fighter.id;
+    draft.keyAbility = "str";
+    draft.boosts.free = ["str", "dex", "con", "wis"];
+    draft.equipment = [{ itemId: bastardSword.id, quantity: 1, equipped: true }];
+    const derived = computeCharacter(draft, {
+      classData: fighter,
+      feats: {},
+      spells: {},
+      equipment: { [bastardSword.id]: bastardSword },
+    });
+    const attack = derived.attacks.find((entry) => entry.sourceItemId === bastardSword.id);
+    expect(attack?.twoHandDamageFormula).toBe("1d12+2");
+    expect(attack?.notes).toContain("Two-handed 1d12+2");
+  });
+
+  it("reports two-hand, deadly, fatal, forceful, and backstabber trait effects", () => {
+    expect(twoHandDamageDie(["two-hand-d10"])).toBe("d10");
+    expect(twoHandDamageDie(["versatile-p"])).toBeNull();
+    expect(weaponCriticalTraitDamage(["deadly-d10"], 3)).toEqual([
+      expect.objectContaining({ trait: "deadly", formula: "2d10", extraDice: 2 }),
+    ]);
+    expect(weaponCriticalTraitDamage(["fatal-d12"], 1)).toEqual([
+      expect.objectContaining({ trait: "fatal", formula: "1d12", extraDice: 1 }),
+    ]);
+    const notes = weaponTraitDamageNotes(["deadly-d8", "forceful", "backstabber"], 2);
+    expect(notes).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining("Deadly d8"),
+        expect.stringContaining("Forceful"),
+        expect.stringContaining("Backstabber"),
+      ])
+    );
+  });
+
   it("matches a hyphenated deity weapon slug to the item name", () => {
     const { draft, context } = buildCleric();
     const achaekek = deities.find((entry) => entry.name === "Achaekek")!;
@@ -1296,6 +1420,23 @@ describe("PF2e character rules", () => {
     expect(monkUnarmedDamage(20)).toBe("4d6");
   });
 
+  it("scales Rage damage for Fury and Animal instincts", () => {
+    const barbarian = classes.find((entry) => entry.name === "Barbarian")!;
+    const rage = (level: number, choices: string[], unarmed = false, traits: string[] = []) =>
+      classSituationalDamage(barbarian, level, false, {
+        choices,
+        unarmed,
+        weaponTraits: traits,
+      }).find((entry) => entry.label === "Rage")?.formula;
+    expect(rage(1, ["Fury Instinct"])).toBe("3");
+    expect(rage(7, ["Fury Instinct"])).toBe("7");
+    expect(rage(15, ["Fury Instinct"])).toBe("13");
+    expect(rage(7, ["Fury Instinct"], false, ["agile"])).toBe("5");
+    expect(rage(7, ["Animal Instinct"], true)).toBe("5");
+    expect(rage(15, ["Animal Instinct"], true)).toBe("12");
+    expect(rage(7, ["Animal Instinct"], false)).toBe("2");
+  });
+
   it("enforces spontaneous spell repertoire limits", () => {
     const bard = classes.find((entry) => entry.name === "Bard")!;
     const summoner = classes.find((entry) => entry.name === "Summoner")!;
@@ -1473,6 +1614,50 @@ describe("PF2e character rules", () => {
     ).toBe(false);
   });
 
+  it("does not treat unarmed training as martial weapon proficiency", () => {
+    const monk = classes.find((entry) => entry.name === "Monk")!;
+    const fighter = classes.find((entry) => entry.name === "Fighter")!;
+    const monkDraft = emptyCharacterDraft("Martial Prereq Monk");
+    monkDraft.classId = monk.id;
+    monkDraft.keyAbility = "str";
+    const monkContext: CharacterContext = {
+      classData: monk,
+      feats: {},
+      spells: {},
+      equipment: {},
+    };
+    const monkDerived = computeCharacter(monkDraft, monkContext);
+    expect(
+      checkFeatPrerequisite("trained in all martial weapons", monkDraft, monkContext, monkDerived)
+    ).toBe("unmet");
+    expect(
+      checkFeatPrerequisite(
+        "trained in martial weapons and unarmed attacks",
+        monkDraft,
+        monkContext,
+        monkDerived
+      )
+    ).toBe("met");
+
+    const fighterDraft = emptyCharacterDraft("Martial Prereq Fighter");
+    fighterDraft.classId = fighter.id;
+    fighterDraft.keyAbility = "str";
+    const fighterContext: CharacterContext = {
+      classData: fighter,
+      feats: {},
+      spells: {},
+      equipment: {},
+    };
+    expect(
+      checkFeatPrerequisite(
+        "trained in all martial weapons",
+        fighterDraft,
+        fighterContext,
+        computeCharacter(fighterDraft, fighterContext)
+      )
+    ).toBe("met");
+  });
+
   it("marks story and campaign prerequisites as needing review", () => {
     const rogue = classes.find((entry) => entry.name === "Rogue")!;
     const draft = emptyCharacterDraft("Story Rogue");
@@ -1496,6 +1681,59 @@ describe("PF2e character rules", () => {
         derived
       )
     ).toBe("unknown");
+  });
+
+  it("enforces the archetype dedication lockout", () => {
+    const rogue = classes.find((entry) => entry.name === "Rogue")!;
+    const acrobat = feats.find((entry) => entry.name === "Acrobat Dedication")!;
+    const contortionist = feats.find((entry) => entry.name === "Contortionist")!;
+    const dodgeAway = feats.find((entry) => entry.name === "Dodge Away")!;
+    const fighterDedication = feats.find((entry) => entry.name === "Fighter Dedication")!;
+    const base = emptyCharacterDraft("Archetype Rogue");
+    base.classId = rogue.id;
+    base.keyAbility = "dex";
+    base.level = 8;
+    base.boosts.free = ["str", "dex", "con", "wis"];
+    base.boosts.levels["5"] = ["str", "dex", "con", "wis"];
+    base.skills.trained = ["acrobatics"];
+    base.feats.class["2"] = acrobat.id;
+    base.feats.class["4"] = contortionist.id;
+    base.feats.class["6"] = dodgeAway.id;
+    base.feats.class["8"] = fighterDedication.id;
+
+    const allowed = computeCharacter(base, contextForDraft(base));
+    expect(
+      allowed.validation.some((issue) => issue.message.includes("requires two other Acrobat"))
+    ).toBe(false);
+
+    const locked = structuredClone(base);
+    delete locked.feats.class["6"];
+    const rejected = computeCharacter(locked, contextForDraft(locked));
+    expect(
+      rejected.validation.some((issue) =>
+        issue.message.includes("requires two other Acrobat archetype feats")
+      )
+    ).toBe(true);
+  });
+
+  it("validates prerequisites on a feat granted by another feat", () => {
+    const fighter = classes.find((entry) => entry.name === "Fighter")!;
+    const naturalAmbition = feats.find((entry) => entry.name === "Natural Ambition")!;
+    const punishingShove = feats.find((entry) => entry.name === "Punishing Shove")!;
+    const draft = emptyCharacterDraft("Granted Feat Prerequisite");
+    draft.classId = fighter.id;
+    draft.keyAbility = "str";
+    draft.feats.ancestry["1"] = naturalAmbition.id;
+    draft.featChoices[naturalAmbition.id] = [punishingShove.id];
+    const derived = computeCharacter(draft, contextForDraft(draft));
+    expect(
+      derived.validation.some((issue) =>
+        issue.message.includes(`${punishingShove.name} prerequisites are not met`)
+      )
+    ).toBe(true);
+    expect(derived.validation.some((issue) => issue.message.includes("trained in Athletics"))).toBe(
+      true
+    );
   });
 
   it("applies fundamental and property runes to attacks, AC, and saves", () => {
