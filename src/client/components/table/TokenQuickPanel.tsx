@@ -15,6 +15,7 @@ import type { CharacterRecord, Monster, Token } from "../../../shared/types";
 import { creatureAvatarDataUrl } from "../../../shared/creatureAvatar";
 import { DAMAGE_TYPE_GROUPS, DEFAULT_DAMAGE_TYPE } from "../../../shared/damageDefenses";
 import { canSeeCreatureStats } from "../../../shared/tokenVisibility";
+import { applyMonsterTemplate, monsterTemplateFromName } from "../../../shared/monsterTemplates";
 import { api, uploadImage } from "../../api";
 import { useConditionOptions } from "../../conditionOptions";
 import { errorMessage } from "../../stores";
@@ -122,7 +123,10 @@ export function TokenQuickPanel({
     api<{ item: Monster }>(`/api/compendium/monsters/${encodeURIComponent(token.monsterId)}`)
       .then((result) => {
         if (!cancelled) {
-          setMonster(result.item);
+          // Elite/weak tokens keep the base monster id, so recover the
+          // template from the generated token name before showing or rolling
+          // the statblock.
+          setMonster(applyMonsterTemplate(result.item, monsterTemplateFromName(token.name)));
           setMonsterError("");
         }
       })
@@ -135,7 +139,7 @@ export function TokenQuickPanel({
     return () => {
       cancelled = true;
     };
-  }, [token.monsterId]);
+  }, [token.monsterId, token.name]);
 
   const setHp = (value: number) => {
     const next =
@@ -391,6 +395,7 @@ export function TokenQuickPanel({
         <MonsterActions
           monster={monster}
           tokenName={token.name}
+          conditions={token.conditions}
           secret={secretRolls}
           onSecretChange={setSecretRolls}
           onRoll={onRoll}

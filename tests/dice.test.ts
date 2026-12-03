@@ -31,6 +31,15 @@ describe("dice engine", () => {
   it("supports parentheses and multiplication", () => {
     const result = rollFormula("2*(1d8+2)", { rng: () => 0.5 });
     expect(result.total).toBe(2 * (5 + 2));
+    expect(result.breakdown).toContain("(1d8 (5) + 2)");
+    expect(result.breakdown).toContain("*");
+  });
+
+  it("keeps the signs and operators in the breakdown", () => {
+    expect(rollFormula("1d20-5", { rng: () => 0.5 }).breakdown).toBe("1d20 (11) - 5");
+    expect(rollFormula("1d20-1d4", { rng: sequence([0.5, 0.5]) }).breakdown).toBe(
+      "1d20 (11) - 1d4 (3)"
+    );
   });
 
   it("keeps the highest die and uses it for natural 20 checks", () => {
@@ -58,9 +67,11 @@ describe("dice engine", () => {
     expect(getDegreeOfSuccess(4, 15, 10)).toBe("critical-failure");
   });
 
-  it("rejects malformed formulas", () => {
+  it("rejects malformed formulas and impossible keep counts", () => {
     expect(validateFormula("1d20+").ok).toBe(false);
     expect(validateFormula("hello").ok).toBe(false);
+    expect(validateFormula("1d20kh0").ok).toBe(false);
+    expect(validateFormula("2d20kh5").ok).toBe(false);
     expect(() => rollFormula("1d20+")).toThrow();
   });
 });

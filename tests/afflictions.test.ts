@@ -291,6 +291,31 @@ describe("afflictions", () => {
     );
     expect(second.changed).toBe(false);
     expect(second.rolls).toHaveLength(0);
+    expect(second.draft.play.afflictions[0].durationRemaining).toBe(
+      manualInterval.play.afflictions[0].durationRemaining
+    );
+  });
+
+  it("upgrades an affliction save success with Evasion or Juggernaut", () => {
+    const draft = withAffliction({
+      save: "reflex",
+      stage: 2,
+      onset: "",
+      onsetRemaining: 0,
+      interval: "1 round",
+      intervalRemaining: 1,
+    });
+    const saves = { fortitude: 0, reflex: 10, will: 0 };
+    const normal = resolveAfflictionTurnEnd(draft, saves, { rng: () => 0.5 });
+    expect(normal.rolls[0].degree).toBe("success");
+    expect(normal.draft.play.afflictions[0].stage).toBe(1);
+
+    const upgraded = resolveAfflictionTurnEnd(draft, saves, {
+      rng: () => 0.5,
+      saveUpgrades: { fortitude: false, reflex: true, will: false },
+    });
+    expect(upgraded.rolls[0].degree).toBe("success");
+    expect(upgraded.draft.play.afflictions).toHaveLength(0);
   });
 
   it("does not tick afflictions for a dead character", () => {

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   attachRuneIds,
   isHandwrapsOfMightyBlows,
+  propertyRuneDamage,
   propertyRuneSlots,
   runeCategory,
   runeUsageForTarget,
@@ -49,6 +50,20 @@ describe("rune helpers", () => {
     expect(isHandwrapsOfMightyBlows(handwraps)).toBe(true);
     expect(runeUsageForTarget(handwraps)).toBe("etched-onto-a-weapon");
     expect(runeUsageForTarget(byName("Chain Mail"))).toBe("etched-onto-armor");
+  });
+
+  it("recognizes unconditional damage from newer property runes", () => {
+    expect(propertyRuneDamage(byName("Astral"))).toMatchObject({
+      formula: "1d6",
+      type: "spirit",
+    });
+    expect(propertyRuneDamage(byName("Brilliant"))).toMatchObject({
+      formula: "1d4",
+      type: "fire",
+    });
+    expect(propertyRuneDamage(byName("Holy"))).toMatchObject({ formula: "1d4", type: "spirit" });
+    expect(propertyRuneDamage(byName("Unholy"))).toMatchObject({ formula: "1d4", type: "spirit" });
+    expect(propertyRuneDamage(byName("Wounding"))).toMatchObject({ formula: "1d6", type: "bleed" });
   });
 
   it("parses reinforcing rune durability and recognizes its category", () => {

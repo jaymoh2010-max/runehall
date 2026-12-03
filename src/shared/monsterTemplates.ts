@@ -4,14 +4,17 @@ export type MonsterTemplate = "standard" | "elite" | "weak";
 
 export const MONSTER_TEMPLATE_LABELS: Record<MonsterTemplate, string> = {
   standard: "Standard",
-  elite: "Elite (+1 level)",
-  weak: "Weak (-1 level)",
+  // The low-level level exceptions make a fixed (+1/-1) label misleading.
+  elite: "Elite",
+  weak: "Weak",
 };
 
 /** Recover the template from the generated token name. */
 export function monsterTemplateFromName(name: string): MonsterTemplate {
-  if (/\(elite\)\s*$/i.test(name)) return "elite";
-  if (/\(weak\)\s*$/i.test(name)) return "weak";
+  // Group placement appends a number ("Goblin Warrior (Elite) 2"), so allow
+  // a trailing counter after the template tag.
+  if (/\(elite\)(?:\s+\d+)?\s*$/i.test(name)) return "elite";
+  if (/\(weak\)(?:\s+\d+)?\s*$/i.test(name)) return "weak";
   return "standard";
 }
 
@@ -42,17 +45,40 @@ function adjustSkill(value: Monster["skills"][string], delta: number) {
   return value;
 }
 
+/** HP adjustment from the Monster Core elite/weak tables. */
+function templateHpDelta(level: number, template: MonsterTemplate): number {
+  if (template === "elite") {
+    if (level <= 1) return 10;
+    if (level <= 4) return 15;
+    if (level <= 19) return 20;
+    return 30;
+  }
+  if (level <= 2) return -10;
+  if (level <= 5) return -15;
+  if (level <= 20) return -20;
+  return -30;
+}
+
+function adjustProseDc(description: string, delta: number): string {
+  return String(description ?? "").replace(/\bDC\s*(\d+)/gi, (_match, value: string) => {
+    const next = Math.max(1, Number(value) + delta);
+    return `DC ${next}`;
+  });
+}
+
 /**
- * Apply the PF2e elite or weak adjustment. The template raises or lowers the
- * creature by one level, shifts AC, saves, Perception, attacks, and skills by
- * 2, adds or removes 10 + level HP, and shifts damage by 2.
+ * Apply the PF2e elite or weak adjustment. The template changes the level
+ * using the low-level exceptions, shifts AC, saves, Perception, attacks,
+ * skills, spell attacks, and DCs by 2, changes HP using the starting-level
+ * table, and shifts damage by 2 (+4 for limited-use abilities such as spells).
  */
 export function applyMonsterTemplate(monster: Monster, template: MonsterTemplate): Monster {
   if (template === "standard") return monster;
   const delta = template === "elite" ? 2 : -2;
-  const levelDelta = template === "elite" ? 1 : -1;
+  const levelDelta =
+    template === "elite" ? (monster.level <= 0 ? 2 : 1) : monster.level <= 1 ? -2 : -1;
   const level = clampLevel(monster.level + levelDelta);
-  const hpDelta = (template === "elite" ? 1 : -1) * (10 + Math.max(1, monster.level));
+  const hpDelta = templateHpDelta(monster.level, template);
   return {
     ...monster,
     id: monster.id,
@@ -75,6 +101,26 @@ export function applyMonsterTemplate(monster: Monster, template: MonsterTemplate
       bonus: attack.bonus + delta,
       damage: adjustMonsterDamage(attack.damage, delta),
     })),
+    spellcasting: (monster.spellcasting ?? []).map((entry) => ({
+      ...entry,
+      attack: entry.attack === null ? null : entry.attack + delta,
+      dc: entry.dc === null ? null : entry.dc + delta,
+    })),
+    abilities: (monster.abilities ?? []).map((ability) => {
+      // Cantrips are reusable and use the normal +2/-2. Ranked spells and
+      // limited-use abilities use +4/-4 damage.
+      const limitedUse =
+        ability.type === "spell" && typeof ability.rank === "number" && ability.rank > 0;
+      const damageDelta = limitedUse ? delta * 2 : delta;
+      return {
+        ...ability,
+        description: adjustProseDc(ability.description, delta),
+        damage: ability.damage?.map((part) => ({
+          ...part,
+          formula: adjustMonsterDamage(part.formula, damageDelta),
+        })),
+      };
+    }),
     traits: [...monster.traits.filter((trait) => trait !== "elite" && trait !== "weak"), template],
   };
 }

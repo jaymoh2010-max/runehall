@@ -4,9 +4,12 @@ import type {
   MonsterAbility,
   MonsterSpellcastingEntry,
   SaveKey,
+  TokenCondition,
 } from "../../../shared/types";
 import { SAVE_LABELS } from "../../../shared/types";
 import { signed } from "../../../shared/dice";
+import { conditionModifiers } from "../../../shared/conditions";
+import { adjustMonsterDamage } from "../../../shared/monsterTemplates";
 import {
   monsterAttackFormula,
   monsterAttackPenaltyFormula,
@@ -16,7 +19,7 @@ import {
   parseDamageFromText,
   parseSaveDc,
   parseMonsterDamage,
-  spellAttackFormula,
+  spellAttackBonus,
   spellSaveLabel,
   spellcastingEntryFor,
 } from "../../../shared/monsterActions";
@@ -31,6 +34,7 @@ const SAVE_SHORT: Record<SaveKey, string> = {
 export function MonsterActions({
   monster,
   tokenName,
+  conditions = [],
   secret,
   onSecretChange,
   onRoll,
@@ -38,11 +42,14 @@ export function MonsterActions({
 }: {
   monster: Monster;
   tokenName: string;
+  conditions?: TokenCondition[];
   secret: boolean;
   onSecretChange: (value: boolean) => void;
   onRoll: (formula: string, label: string, dc: number | null, gmOnly: boolean) => void;
   onChat: (content: string, gmOnly: boolean) => void;
 }) {
+  const conditionEffects = conditionModifiers(conditions, { level: monster.level });
+  const dcPenalty = conditionEffects.allChecks;
   const spellcasting = monster.spellcasting ?? [];
   const spells = monster.abilities.filter((ability) => ability.type === "spell");
   const spellGroups: { entry: MonsterSpellcastingEntry | null; spells: MonsterAbility[] }[] =
@@ -61,11 +68,14 @@ export function MonsterActions({
   }
   const abilityActions = monster.abilities
     .filter((ability) => ability.type !== "spell")
-    .map((ability) => ({
-      ability,
-      save: parseSaveDc(ability.description),
-      damage: parseDamageFromText(ability.description),
-    }))
+    .map((ability) => {
+      const save = parseSaveDc(ability.description);
+      return {
+        ability,
+        save: save ? { ...save, dc: save.dc + dcPenalty } : null,
+        damage: parseDamageFromText(ability.description),
+      };
+    })
     .filter((entry) => entry.save || entry.damage.length);
 
   const roll = (formula: string, label: string) => onRoll(formula, label, null, secret);
@@ -104,7 +114,17 @@ export function MonsterActions({
           </span>
           {monster.attacks.map((attack, attackIndex) => {
             const label = `${tokenName}: ${attack.name}`;
-            const parts = parseMonsterDamage(attack.damage);
+            const attackAbility =
+              attack.type === "ranged" || attack.traits.includes("finesse") ? "dex" : "str";
+            const attackPenalty =
+              Math.abs(conditionEffects.checks[attackAbility]) +
+              Math.abs(conditionEffects.attackCircumstance);
+            const adjustedBonus = attack.bonus - attackPenalty;
+            const damageDelta = attack.type === "ranged" ? 0 : conditionEffects.damage;
+            const parts = parseMonsterDamage(attack.damage).map((part) => ({
+              ...part,
+              formula: adjustMonsterDamage(part.formula, damageDelta),
+            }));
             const agile = attack.traits.includes("agile");
             return (
               <div
@@ -126,9 +146,9 @@ export function MonsterActions({
                     variant="secondary"
                     icon={<Dices size={12} />}
                     title={`Roll ${attack.name} attack`}
-                    onClick={() => roll(monsterAttackFormula(attack.bonus), `${label} attack`)}
+                    onClick={() => roll(monsterAttackFormula(adjustedBonus), `${label} attack`)}
                   >
-                    {signed(attack.bonus)}
+                    {signed(adjustedBonus)}
                   </Button>
                   <Button
                     size="sm"
@@ -136,7 +156,10 @@ export function MonsterActions({
                     title="Second attack with the multiple attack penalty"
                     onClick={() =>
                       roll(
-                        monsterAttackPenaltyFormula(attack, agile ? 4 : 5),
+                        monsterAttackPenaltyFormula(
+                          { ...attack, bonus: adjustedBonus },
+                          agile ? 4 : 5
+                        ),
                         `${label} attack (2nd)`
                       )
                     }
@@ -149,7 +172,10 @@ export function MonsterActions({
                     title="Third attack with the multiple attack penalty"
                     onClick={() =>
                       roll(
-                        monsterAttackPenaltyFormula(attack, agile ? 8 : 10),
+                        monsterAttackPenaltyFormula(
+                          { ...attack, bonus: adjustedBonus },
+                          agile ? 8 : 10
+                        ),
                         `${label} attack (3rd)`
                       )
                     }
@@ -185,9 +211,14 @@ export function MonsterActions({
             size="sm"
             variant="ghost"
             title="Roll Perception"
-            onClick={() => roll(monsterPerceptionFormula(monster), `${tokenName}: Perception`)}
+            onClick={() =>
+              roll(
+                monsterPerceptionFormula(monster, Math.abs(conditionEffects.perception)),
+                `${tokenName}: Perception`
+              )
+            }
           >
-            Perception {signed(monster.perception)}
+            Perception {signed(monster.perception + conditionEffects.perception)}
           </Button>
           {(["fortitude", "reflex", "will"] as SaveKey[]).map((save) => (
             <Button
@@ -196,10 +227,13 @@ export function MonsterActions({
               variant="ghost"
               title={`Roll ${SAVE_LABELS[save]} save`}
               onClick={() =>
-                roll(monsterSaveFormula(monster, save), `${tokenName}: ${SAVE_LABELS[save]} save`)
+                roll(
+                  monsterSaveFormula(monster, save, Math.abs(conditionEffects.saves[save])),
+                  `${tokenName}: ${SAVE_LABELS[save]} save`
+                )
               }
             >
-              {SAVE_SHORT[save]} {signed(monster[save])}
+              {SAVE_SHORT[save]} {signed(monster[save] + conditionEffects.saves[save])}
             </Button>
           ))}
         </div>
@@ -210,112 +244,126 @@ export function MonsterActions({
           <span className="monster-action-label">
             <Sparkles size={12} /> Spells
           </span>
-          {spellGroups.map(({ entry, spells: groupSpells }) => (
-            <details
-              className="monster-spell-group"
-              key={entry?.id ?? "unlinked"}
-              open={groupSpells.length <= 10}
-            >
-              <summary className="monster-spell-head">
-                <strong>{entry?.name ?? "Rituals & unlinked spells"}</strong>
-                <span className="tiny muted">
-                  {entry
-                    ? [entry.tradition, entry.dc ? `DC ${entry.dc}` : "DC not set"]
-                        .filter(Boolean)
-                        .join(" · ")
-                    : "No spellcasting entry"}
-                </span>
-                <span className="tiny muted">
-                  {groupSpells.length} {groupSpells.length === 1 ? "spell" : "spells"}
-                </span>
-              </summary>
-              <div className="monster-spell-list">
-                {entry?.attack != null ? (
-                  <div className="monster-roll-row">
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      icon={<Dices size={12} />}
-                      onClick={() =>
-                        roll(
-                          spellAttackFormula(entry, groupSpells[0])!,
-                          `${tokenName}: Spell attack`
-                        )
-                      }
-                    >
-                      Spell attack {signed(entry.attack)}
-                    </Button>
-                  </div>
-                ) : null}
-                {groupSpells.map((spell, spellIndex) => {
-                  const entryForSpell = spellcastingEntryFor(monster, spell);
-                  const damage = monsterSpellDamage(spell);
-                  const save = spellSaveLabel(entryForSpell, spell);
-                  return (
-                    <div
-                      className="monster-spell-row"
-                      key={`${spell.name}-${spell.rank ?? ""}-${spellIndex}`}
-                    >
-                      <div className="monster-action-title">
-                        <strong>{spell.name}</strong>
-                        <span className="tiny muted">
-                          {typeof spell.rank === "number"
-                            ? spell.rank === 0
-                              ? "Cantrip"
-                              : `Rank ${spell.rank}`
-                            : "Spell"}
-                          {spell.actions
-                            ? ` · ${spell.actions} action${spell.actions === 1 ? "" : "s"}`
-                            : ""}
-                          {spell.traits.includes("attack") ? " · attack" : ""}
-                        </span>
-                      </div>
-                      <div className="monster-roll-row">
-                        {spell.traits.includes("attack") && entryForSpell?.attack != null ? (
+          {spellGroups.map(({ entry, spells: groupSpells }) => {
+            const adjustedDc = entry?.dc ? entry.dc + dcPenalty : null;
+            const baseSpellAttack = spellAttackBonus(entry);
+            const adjustedSpellAttack =
+              baseSpellAttack === null ? null : baseSpellAttack + dcPenalty;
+            return (
+              <details
+                className="monster-spell-group"
+                key={entry?.id ?? "unlinked"}
+                open={groupSpells.length <= 10}
+              >
+                <summary className="monster-spell-head">
+                  <strong>{entry?.name ?? "Rituals & unlinked spells"}</strong>
+                  <span className="tiny muted">
+                    {entry
+                      ? [entry.tradition, adjustedDc !== null ? `DC ${adjustedDc}` : "DC not set"]
+                          .filter(Boolean)
+                          .join(" · ")
+                      : "No spellcasting entry"}
+                  </span>
+                  <span className="tiny muted">
+                    {groupSpells.length} {groupSpells.length === 1 ? "spell" : "spells"}
+                  </span>
+                </summary>
+                <div className="monster-spell-list">
+                  {adjustedSpellAttack !== null ? (
+                    <div className="monster-roll-row">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        icon={<Dices size={12} />}
+                        onClick={() =>
+                          roll(`1d20${signed(adjustedSpellAttack)}`, `${tokenName}: Spell attack`)
+                        }
+                      >
+                        Spell attack {signed(adjustedSpellAttack)}
+                      </Button>
+                    </div>
+                  ) : null}
+                  {groupSpells.map((spell, spellIndex) => {
+                    const entryForSpell = spellcastingEntryFor(monster, spell);
+                    const damage = monsterSpellDamage(spell);
+                    const baseSpellAttackForSpell = spellAttackBonus(entryForSpell);
+                    const adjustedSpellAttackForSpell =
+                      baseSpellAttackForSpell === null ? null : baseSpellAttackForSpell + dcPenalty;
+                    const baseSave = spellSaveLabel(entryForSpell, spell);
+                    const save =
+                      baseSave && dcPenalty
+                        ? baseSave.replace(
+                            /DC\s*(\d+)/i,
+                            (_match, value: string) => `DC ${Number(value) + dcPenalty}`
+                          )
+                        : baseSave;
+                    return (
+                      <div
+                        className="monster-spell-row"
+                        key={`${spell.name}-${spell.rank ?? ""}-${spellIndex}`}
+                      >
+                        <div className="monster-action-title">
+                          <strong>{spell.name}</strong>
+                          <span className="tiny muted">
+                            {typeof spell.rank === "number"
+                              ? spell.rank === 0
+                                ? "Cantrip"
+                                : `Rank ${spell.rank}`
+                              : "Spell"}
+                            {spell.actions
+                              ? ` · ${spell.actions} action${spell.actions === 1 ? "" : "s"}`
+                              : ""}
+                            {spell.traits.includes("attack") ? " · attack" : ""}
+                          </span>
+                        </div>
+                        <div className="monster-roll-row">
+                          {spell.traits.includes("attack") &&
+                          adjustedSpellAttackForSpell !== null ? (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              icon={<Dices size={12} />}
+                              onClick={() =>
+                                roll(
+                                  `1d20${signed(adjustedSpellAttackForSpell)}`,
+                                  `${tokenName}: ${spell.name} spell attack`
+                                )
+                              }
+                            >
+                              Attack {signed(adjustedSpellAttackForSpell)}
+                            </Button>
+                          ) : null}
+                          {damage.map((part) => (
+                            <Button
+                              key={`${part.formula}-${part.type}`}
+                              size="sm"
+                              variant="ghost"
+                              onClick={() =>
+                                roll(
+                                  part.formula,
+                                  `${tokenName}: ${spell.name} damage (${part.type})`
+                                )
+                              }
+                            >
+                              {part.formula} {part.type}
+                            </Button>
+                          ))}
+                          {save ? <Tag tone="neutral">{save}</Tag> : null}
                           <Button
-                            size="sm"
-                            variant="secondary"
-                            icon={<Dices size={12} />}
-                            onClick={() =>
-                              roll(
-                                spellAttackFormula(entryForSpell, spell)!,
-                                `${tokenName}: ${spell.name} spell attack`
-                              )
-                            }
-                          >
-                            Attack
-                          </Button>
-                        ) : null}
-                        {damage.map((part) => (
-                          <Button
-                            key={`${part.formula}-${part.type}`}
                             size="sm"
                             variant="ghost"
-                            onClick={() =>
-                              roll(
-                                part.formula,
-                                `${tokenName}: ${spell.name} damage (${part.type})`
-                              )
-                            }
+                            onClick={() => castSpell(spell, entryForSpell)}
                           >
-                            {part.formula} {part.type}
+                            Cast
                           </Button>
-                        ))}
-                        {save ? <Tag tone="neutral">{save}</Tag> : null}
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => castSpell(spell, entryForSpell)}
-                        >
-                          Cast
-                        </Button>
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </details>
-          ))}
+                    );
+                  })}
+                </div>
+              </details>
+            );
+          })}
         </div>
       ) : null}
 

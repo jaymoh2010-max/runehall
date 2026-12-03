@@ -716,6 +716,9 @@ function startCombat(
     "UPDATE campaign_state SET initiative = ?, round = ?, turn_index = 0, active_scene_id = ?, updated_at = ? WHERE campaign_id = ?"
   ).run(JSON.stringify(entries), pending ? 0 : 1, sceneId, now(), campaignId);
   broadcastInitiative(io, campaignId, ensureState(campaignId));
+  if (!pending && entries.length) {
+    resolveCombatantStartOfTurn(io, campaignId, entries[0]);
+  }
   return pending;
 }
 
@@ -736,6 +739,7 @@ function beginCombat(io: TypedServer, campaignId: string): void {
     "UPDATE campaign_state SET initiative = ?, round = 1, turn_index = 0, updated_at = ? WHERE campaign_id = ?"
   ).run(JSON.stringify(sorted), now(), campaignId);
   broadcastInitiative(io, campaignId, ensureState(campaignId));
+  if (sorted.length) resolveCombatantStartOfTurn(io, campaignId, sorted[0]);
 }
 
 function submitInitiativeRoll(
@@ -858,6 +862,7 @@ function resolveCharacterEndOfTurn(io: TypedServer, campaignId: string, token: T
     const end = resolveEndOfTurn(draft, derived.maxHp, { labelPrefix: character.name });
     const affliction = resolveAfflictionTurnEnd(end.draft, derived.saves, {
       labelPrefix: character.name,
+      saveUpgrades: derived.saveUpgrades,
     });
     const nextDraft = affliction.draft;
     const changed = end.changed || affliction.changed;
@@ -976,10 +981,21 @@ function resolveCombatantEndOfTurn(
   campaignId: string,
   entry: InitiativeEntry
 ): void {
-  if (!entry.tokenId || entry.groupId) return;
+  if (!entry.tokenId) return;
+  if (entry.groupId) {
+    const anchor = tokenRow(entry.tokenId);
+    const sceneId = entry.sceneId ?? anchor?.scene_id ?? "";
+    if (!sceneId) return;
+    for (const token of groupTokens(sceneId, entry.groupId)) {
+      if (token.character_id) resolveCharacterEndOfTurn(io, campaignId, token);
+      else resolveUnlinkedTokenEndOfTurn(io, campaignId, token);
+    }
+    return;
+  }
   const token = tokenRow(entry.tokenId);
   if (!token) return;
-  resolveUnlinkedTokenEndOfTurn(io, campaignId, token);
+  if (token.character_id) resolveCharacterEndOfTurn(io, campaignId, token);
+  else resolveUnlinkedTokenEndOfTurn(io, campaignId, token);
 }
 
 function resolveUnlinkedTokenStartOfTurn(
@@ -1041,7 +1057,17 @@ function resolveCombatantStartOfTurn(
   campaignId: string,
   entry: InitiativeEntry
 ): void {
-  if (!entry.tokenId || entry.groupId || entry.pending) return;
+  if (!entry.tokenId || entry.pending) return;
+  if (entry.groupId) {
+    const anchor = tokenRow(entry.tokenId);
+    const sceneId = entry.sceneId ?? anchor?.scene_id ?? "";
+    if (!sceneId) return;
+    for (const token of groupTokens(sceneId, entry.groupId)) {
+      if (token.character_id) resolveCharacterStartOfTurn(io, campaignId, token);
+      else resolveUnlinkedTokenStartOfTurn(io, campaignId, token);
+    }
+    return;
+  }
   const token = tokenRow(entry.tokenId);
   if (!token) return;
   if (token.character_id) resolveCharacterStartOfTurn(io, campaignId, token);
@@ -2162,7 +2188,10 @@ export function registerSocketServer(io: TypedServer): void {
           return;
         }
         try {
-          const result = rollFormula(safeString(formula, "1d20", 300), {
+          const rawFormula = String(formula ?? "").trim();
+          if (!rawFormula) throw new Error("Enter a dice formula, e.g. 1d20+7.");
+          if (rawFormula.length > 300) throw new Error("Dice formula is too long.");
+          const result = rollFormula(rawFormula, {
             dc: typeof dc === "number" ? dc : null,
             label: safeString(label, "", 120),
           });
@@ -2215,7 +2244,12 @@ export function registerSocketServer(io: TypedServer): void {
         ack?.(null);
         return;
       }
-      const cleanFormula = safeString(formula, "1d20", 300).trim();
+      const cleanFormula = String(formula ?? "").trim();
+      if (cleanFormula.length > 300) {
+        sendError(socket, "Dice formula is too long.");
+        ack?.(null);
+        return;
+      }
       const validation = validateFormula(cleanFormula);
       if (!validation.ok) {
         sendError(socket, validation.error ?? "That roll formula is invalid.");
@@ -2423,7 +2457,7 @@ export function registerSocketServer(io: TypedServer): void {
             : initiativeEntryForToken(row, typeof value === "number" ? value : undefined)
         );
       }
-      entries.sort((a, b) => b.initiative - a.initiative || a.name.localeCompare(b.name));
+      entries.splice(0, entries.length, ...sortInitiative(entries));
       const nextTurn = activeId
         ? Math.max(
             0,
@@ -2461,7 +2495,7 @@ export function registerSocketServer(io: TypedServer): void {
         actionsUsed: current.actionsUsed ?? 0,
         reactionsUsed: current.reactionsUsed ?? 0,
       };
-      entries.sort((a, b) => b.initiative - a.initiative || a.name.localeCompare(b.name));
+      entries.splice(0, entries.length, ...sortInitiative(entries));
       const nextTurn = activeId
         ? Math.max(
             0,

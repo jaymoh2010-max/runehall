@@ -1,4 +1,4 @@
-import { rollFormula } from "./dice";
+import { rollFormula, upgradeDegreeOfSuccess } from "./dice";
 import type {
   Affliction,
   AfflictionType,
@@ -443,6 +443,8 @@ export interface AfflictionTurnAutomationResult {
 export interface AfflictionTurnOptions {
   rng?: () => number;
   labelPrefix?: string;
+  /** Evasion, Juggernaut, and similar features apply to affliction saves too. */
+  saveUpgrades?: Record<SaveKey, boolean>;
 }
 
 function signed(value: number): string {
@@ -481,9 +483,12 @@ export function resolveAfflictionTurnEnd(
 
   for (const affliction of draft.play.afflictions) {
     let entry = affliction;
-    if (entry.onsetRemaining === null) {
-      // A non-round onset is adjudicated manually. Do not consume the
-      // maximum duration while the affliction has not started yet.
+    if (
+      (entry.interval.trim() && afflictionRounds(entry.interval) === null) ||
+      entry.onsetRemaining === null
+    ) {
+      // Non-round onsets and intervals are adjudicated manually. Do not
+      // consume the maximum duration on a per-turn basis.
       next.push(entry);
       continue;
     }
@@ -525,7 +530,10 @@ export function resolveAfflictionTurnEnd(
           rng: options.rng,
         });
         rolls.push(roll);
-        const applied = applyAfflictionSave(entry, roll.degree ?? "failure");
+        const degree = options.saveUpgrades?.[entry.save]
+          ? (upgradeDegreeOfSuccess(roll.degree) ?? "failure")
+          : (roll.degree ?? "failure");
+        const applied = applyAfflictionSave(entry, degree);
         notes.push(applied.message);
         if (applied.affliction) {
           entry = {

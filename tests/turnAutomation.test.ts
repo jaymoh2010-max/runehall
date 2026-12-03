@@ -62,13 +62,14 @@ describe("start-of-turn automation", () => {
     expect(result.dead).toBe(false);
   });
 
-  it("defers the recovery check when Heroic Recovery is available", () => {
+  it("still rolls the recovery check when Heroic Recovery is available", () => {
     const draft = hero([{ name: "Dying", value: 1 }], 0, 1);
     const result = resolveStartOfTurn(draft, 20, { rng: () => 0.99 });
-    expect(result.recovery).toBeNull();
+    expect(result.recovery?.d20).toBe(20);
     expect(result.heroicRecoveryAvailable).toBe(true);
-    expect(result.changed).toBe(false);
+    expect(result.changed).toBe(true);
     expect(result.dyingBefore).toBe(1);
+    expect(result.notes).toContain("Heroic Recovery is available.");
   });
 
   it("critically fails a recovery check and dies at the threshold", () => {
@@ -197,6 +198,26 @@ describe("end-of-turn persistent damage", () => {
     expect(result.dead).toBe(true);
     expect(result.rolls[0].flatCheck).toBeNull();
     expect(conditionValue(result.draft, "dead")).toBe(1);
+  });
+
+  it("automatically fails DC 21+ and succeeds DC 1 or lower flat checks", () => {
+    const impossible = hero([], 20);
+    impossible.play.persistentDamage = [
+      { id: "pd-fire", formula: "1d6", type: "fire", dc: 21, notes: "" },
+    ];
+    const failed = resolveEndOfTurn(impossible, 30, { rng: sequence([0.5, 0.99]) });
+    expect(failed.rolls[0].flatCheck?.degree).toBe("failure");
+    expect(failed.rolls[0].ended).toBe(false);
+    expect(failed.draft.play.persistentDamage).toHaveLength(1);
+
+    const trivial = hero([], 20);
+    trivial.play.persistentDamage = [
+      { id: "pd-fire", formula: "1d6", type: "fire", dc: 1, notes: "" },
+    ];
+    const succeeded = resolveEndOfTurn(trivial, 30, { rng: sequence([0.5, 0]) });
+    expect(succeeded.rolls[0].flatCheck?.degree).toBe("success");
+    expect(succeeded.rolls[0].ended).toBe(true);
+    expect(succeeded.draft.play.persistentDamage).toHaveLength(0);
   });
 
   it("ignores invalid persistent formulas", () => {

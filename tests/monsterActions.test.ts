@@ -86,9 +86,11 @@ describe("monster saves", () => {
     expect(parseSaveDc("<p>DC 15 flat check</p>")).toBeNull();
   });
 
-  it("builds save and perception formulas", () => {
+  it("builds save and perception formulas with condition penalties", () => {
     expect(monsterSaveFormula(monster, "reflex")).toBe("1d20+9");
     expect(monsterPerceptionFormula(monster)).toBe("1d20+3");
+    expect(monsterSaveFormula(monster, "reflex", 2)).toBe("1d20+7");
+    expect(monsterPerceptionFormula(monster, 2)).toBe("1d20+1");
   });
 });
 
@@ -131,6 +133,13 @@ describe("monster spellcasting", () => {
     expect(spellAttackFormula(entry, spell)).toBe("1d20+26");
     expect(spellSaveLabel(entry, spell)).toBe("DC 36 basic Reflex");
     expect(spellAttackFormula(null, spell)).toBeNull();
+  });
+
+  it("derives a missing spell attack from the DC instead of exposing +0", () => {
+    const dcOnly: MonsterSpellcastingEntry = { ...entry, attack: 0, dc: 17 };
+    expect(spellAttackFormula(dcOnly, spell)).toBe("1d20+9");
+    const noAttack: MonsterSpellcastingEntry = { ...entry, attack: 0, dc: null };
+    expect(spellAttackFormula(noAttack, spell)).toBeNull();
   });
 
   it("uses structured spell damage and falls back to prose", () => {

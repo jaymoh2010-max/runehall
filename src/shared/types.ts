@@ -1225,6 +1225,8 @@ export interface DerivedAttack {
   attackBonus: number;
   attackFormula: string;
   damageFormula: string;
+  /** Base critical damage, including deadly/fatal dice but not extra damage. */
+  criticalFormula?: string;
   damageType: string;
   extraDamage?: { formula: string; type: string; label: string }[];
   traits: string[];

@@ -45,6 +45,9 @@ function tokenize(input: string): Token[] {
         : null;
       if (count < 1 || count > 100) throw new Error("Dice count must be between 1 and 100.");
       if (sides < 2 || sides > 1000) throw new Error("Dice sides must be between 2 and 1000.");
+      if (keep && (keep.n < 1 || keep.n > count)) {
+        throw new Error("Keep count must be between 1 and the number of dice rolled.");
+      }
       tokens.push({ type: "dice", value: JSON.stringify({ count, sides, keep }) });
       i += raw.length;
       continue;
@@ -149,15 +152,25 @@ function rollDie(sides: number, rng: Rng): number {
   return Math.floor(rng() * sides) + 1;
 }
 
-function evaluate(node: Node, ctx: EvalContext): number {
+interface Evaluated {
+  value: number;
+  text: string;
+}
+
+function evaluate(node: Node, ctx: EvalContext): Evaluated {
   switch (node.kind) {
     case "number":
       ctx.constants.push({ value: node.value, sign: 1 });
-      return node.value;
+      return { value: node.value, text: String(node.value) };
     case "unary": {
-      const value = evaluate(node.node, ctx);
-      if (node.sign === -1) ctx.constants.push({ value: Math.abs(value), sign: -1 });
-      return value * node.sign;
+      const evaluated = evaluate(node.node, ctx);
+      if (node.sign === -1) {
+        ctx.constants.push({ value: Math.abs(evaluated.value), sign: -1 });
+      }
+      return {
+        value: evaluated.value * node.sign,
+        text: node.sign === -1 ? `-${evaluated.text}` : evaluated.text,
+      };
     }
     case "dice": {
       const results: number[] = [];
@@ -185,14 +198,27 @@ function evaluate(node: Node, ctx: EvalContext): number {
         subtotal,
       });
       if (node.sides === 20 && ctx.d20 === null && kept.length) ctx.d20 = kept[0];
-      return subtotal;
+      const rolled = results.join(", ");
+      const keptNote =
+        kept.length === results.length ? "" : `; keep ${kept.length ? kept.join(", ") : "none"}`;
+      return {
+        value: subtotal,
+        text: `${node.count}d${node.sides} (${rolled}${keptNote})`,
+      };
     }
     case "binary": {
       const left = evaluate(node.left, ctx);
       const right = evaluate(node.right, ctx);
-      if (node.op === "+") return left + right;
-      if (node.op === "-") return left - right;
-      return left * right;
+      if (node.op === "+") {
+        return { value: left.value + right.value, text: `${left.text} + ${right.text}` };
+      }
+      if (node.op === "-") {
+        return { value: left.value - right.value, text: `${left.text} - ${right.text}` };
+      }
+      return {
+        value: left.value * right.value,
+        text: `(${left.text}) * (${right.text})`,
+      };
     }
   }
 }
@@ -272,7 +298,8 @@ export function rollFormula(
     constants: [],
     d20: null,
   };
-  const total = evaluate(ast, ctx);
+  const evaluated = evaluate(ast, ctx);
+  const total = evaluated.value;
   const dc = typeof options.dc === "number" && Number.isFinite(options.dc) ? options.dc : null;
   const degree = dc !== null && ctx.d20 !== null ? getDegreeOfSuccess(total, dc, ctx.d20) : null;
   return {
@@ -280,17 +307,7 @@ export function rollFormula(
     total,
     terms: ctx.terms,
     constants: ctx.constants,
-    breakdown: describeRoll({
-      formula: clean,
-      total,
-      terms: ctx.terms,
-      constants: ctx.constants,
-      breakdown: "",
-      d20: ctx.d20,
-      dc,
-      degree,
-      label: options.label ?? "",
-    }),
+    breakdown: evaluated.text,
     d20: ctx.d20,
     dc,
     degree,

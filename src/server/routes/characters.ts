@@ -44,7 +44,7 @@ import {
 } from "../../shared/inventory";
 import { conditionNumericValue, conditionsFromSheet } from "../../shared/tokens";
 import { characterTokenTurnEffects } from "../../shared/characterTurnEffects";
-import { applyHeroicRecovery } from "../../shared/damage";
+import { applyHeroicRecovery, recoveryDcForDraft } from "../../shared/damage";
 import { rollFormula, signed } from "../../shared/dice";
 import {
   RECOVERY_ACTIVITIES,
@@ -55,7 +55,6 @@ import {
   recoveryActivityLabel,
   recoveryDcsForRank,
   recoveryHealingFormula,
-  stabilizeDc,
   type RecoveryActivity,
 } from "../../shared/recovery";
 import { logAudit } from "../audit";
@@ -570,10 +569,11 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
     if (activity === "stabilize" && dying <= 0) {
       return reply.code(400).send({ error: "Stabilize requires a dying creature." });
     }
-    // Stabilize is untrained and its DC is 5 + the recovery-roll DC.
+    // Stabilize is untrained and its DC is 5 + the recovery-roll DC. Use the
+    // target's recovery DC so Toughness reduces the Stabilize DC too.
     const allowedDcs =
       activity === "stabilize"
-        ? [stabilizeDc(dying)]
+        ? [5 + recoveryDcForDraft(targetDraft, dying)]
         : recoveryDcsForRank(medicine?.rank ?? 0, activity);
     const requestedDc =
       body.dc === undefined || body.dc === null

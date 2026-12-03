@@ -3403,9 +3403,9 @@ export function classSituationalDamage(
     out.push({ formula: `${dice}d6`, type: "precision", label: "Strategic Strike" });
   }
   if (name === "barbarian" && !ranged) {
-    // Rage is a flat 2 damage; only agile weapons halve it. Instinct
-    // specialization and other class feats add their own damage separately.
-    const bonus = agileOrFinesse ? 1 : 2;
+    // Rage is a flat 2 damage; only agile attacks halve it. Finesse alone
+    // does not (an unarmed fist is agile, which callers pass explicitly).
+    const bonus = traits.has("agile") ? 1 : 2;
     out.push({ formula: `${bonus}`, type: "untyped", label: "Rage" });
   }
   if (name === "ranger" && (details.choices ?? []).includes("Precision")) {
@@ -3479,7 +3479,9 @@ export function computeCharacter(
     draft.abpApex &&
     ABILITIES.includes(draft.abpApex)
   ) {
-    abilities[draft.abpApex] += 2;
+    // Automatic Bonus Progression ability apex: increase the score by 2 or
+    // to 18, whichever grants the higher score.
+    abilities[draft.abpApex] = Math.max(abilities[draft.abpApex] + 2, 18);
   }
   // Validate the 1st-level allocation independently of later milestones.
   const rawAbilities = baseAbilityScores({ ...draft, level: 1 }, context, false);
@@ -3562,13 +3564,15 @@ export function computeCharacter(
     .filter((x): x is { entry: (typeof draft.equipment)[number]; item: Equipment } =>
       Boolean(x.item)
     );
-  const bulkTotal = ownedEquipment.reduce((sum, { entry, item }) => {
-    // Worn armor counts as 1 less Bulk (Player Core: "If you wear a suit of
-    // armor, its Bulk is reduced by 1").
-    const wornArmorReduction = entry.equipped && item.armor ? 1 : 0;
-    const unitBulk = Math.max(0, (item.bulk || 0) - wornArmorReduction);
-    return sum + unitBulk * entry.quantity;
-  }, currencyBulk(draft.currency));
+  const bulkTotal = Math.floor(
+    ownedEquipment.reduce((sum, { entry, item }) => {
+      // Only the suit actually worn has its Bulk reduced by 1. The reduction
+      // applies once, not once per item in a stack (Player Core: "If you wear
+      // a suit of armor, its Bulk is reduced by 1").
+      const wornArmorReduction = entry.equipped && item.armor ? 1 : 0;
+      return sum + Math.max(0, (item.bulk || 0) * entry.quantity - wornArmorReduction);
+    }, currencyBulk(draft.currency))
+  );
   const capacity = 5 + abilityMods.str;
   const maxBulk = 10 + abilityMods.str;
   const carriesEncumberedCondition = draft.play.conditions.some(
@@ -4169,9 +4173,15 @@ export function computeCharacter(
       if (adjusted) speedPenalties.push(adjusted);
     }
   } else {
+    // Bands of Force and Assassin's Bracers act as armor with a maximum
+    // Dexterity modifier of +5.
+    const treatsAsArmor = (itemMods.notes ?? []).some((note) =>
+      /maximum Dexterity modifier of \+5/i.test(note)
+    );
+    const unarmoredDex = treatsAsArmor ? Math.min(abilityMods.dex, 5) : abilityMods.dex;
     ac =
       10 +
-      abilityMods.dex +
+      unarmoredDex +
       Math.max(abp.defense, itemMods.acItemBonus ?? 0) +
       proficiencyBonus(prof.defenses.unarmored ?? 0, draft.level) +
       shieldBonus;
@@ -4186,7 +4196,8 @@ export function computeCharacter(
     }
     speedPenalties[index] = Math.min(0, speedPenalties[index] + featMods.speedPenaltyReduction);
   }
-  speed = Math.max(5, speed + speedPenalties.reduce((sum, penalty) => sum + penalty, 0));
+  const speedPenaltyTotal = speedPenalties.reduce((sum, penalty) => sum + penalty, 0);
+  speed = Math.max(5, speed + speedPenaltyTotal);
   ac += conditionEffects.ac;
 
   const saves: Record<SaveKey, number> = {
@@ -4421,9 +4432,10 @@ export function computeCharacter(
     if (weapon.damage.dice <= 0 || !/^d\d+$/.test(weapon.damage.die)) continue;
     const rank = attackRankFor(item, prof, classData, context.deity);
     const runes = summarizeRunes(entry.runes, context.equipment);
-    const ranged = weapon.range !== null || item.traits.includes("thrown");
-    const isThrown =
-      item.traits.includes("thrown") || item.traits.some((t) => t.startsWith("thrown-"));
+    // Thrown weapons are ranged attacks when thrown. The data spells the
+    // trait as "thrown-10", "thrown-20", and so on.
+    const isThrown = item.traits.some((trait) => trait === "thrown" || trait.startsWith("thrown-"));
+    const ranged = weapon.range !== null || isThrown;
     const finesse = item.traits.includes("finesse");
     let attackAbility = abilityMods.str;
     let attackAbilityKey: AbilityKey = "str";
@@ -4451,17 +4463,36 @@ export function computeCharacter(
       conditionEffects.attackCircumstance;
     const damageDice = Math.max(weapon.damage.dice, runes.strikingDice, abp.damageDice);
     const damageBase = `${damageDice}${weapon.damage.die}`;
-    // Alchemical bombs have an item bonus to attack rolls but not to damage.
-    const weaponDamageBonus = isBomb(item) ? 0 : weapon.bonus || 0;
+    // A weapon's +N magic bonus is potency on the attack roll, never a flat
+    // damage bonus. Striking dice are already included above.
+    const usesDexForDamage = finesse && thief && abilityMods.dex >= abilityMods.str;
     const strengthBasedDamage = ranged
       ? isThrown || item.traits.includes("propulsive")
-      : !(finesse && thief);
+      : !usesDexForDamage;
     const damageMod =
       damageAbility +
-      weaponDamageBonus +
       weaponSpecializationBonus(activeFeatures, rank) +
       (strengthBasedDamage ? conditionEffects.damage : 0);
     const damageFormula = damageMod === 0 ? damageBase : `${damageBase}${signed(damageMod)}`;
+    // Critical damage doubles the weapon dice and modifiers. Fatal replaces
+    // the die size and adds one die; deadly adds extra dice of its listed
+    // size (1, 2, or 3 with greater/major striking).
+    const fatalTrait = item.traits.find((trait) => /^fatal-d\d+$/i.test(trait));
+    const deadlyTrait = item.traits.find((trait) => /^deadly-d\d+$/i.test(trait));
+    let criticalBase: string;
+    if (fatalTrait) {
+      const sides = fatalTrait.split("-d")[1];
+      criticalBase = `${damageDice * 2 + 1}d${sides}`;
+    } else if (deadlyTrait) {
+      const sides = deadlyTrait.split("-d")[1];
+      const deadlyDice = Math.max(1, damageDice - 1);
+      criticalBase = `${damageDice * 2}${weapon.damage.die}+${deadlyDice}d${sides}`;
+    } else {
+      criticalBase = `${damageDice * 2}${weapon.damage.die}`;
+    }
+    const criticalMod = damageMod * 2;
+    const criticalFormula =
+      criticalMod === 0 ? criticalBase : `${criticalBase}${signed(criticalMod)}`;
     const extraDamage = runes.property
       .map((rune) => propertyRuneDamage(rune))
       .filter((entry): entry is { formula: string; type: string; label: string } => Boolean(entry));
@@ -4487,6 +4518,7 @@ export function computeCharacter(
       attackBonus,
       attackFormula: `1d20${signed(attackBonus)}`,
       damageFormula,
+      criticalFormula,
       damageType: weapon.damage.type,
       extraDamage,
       traits: item.traits,
@@ -4505,27 +4537,44 @@ export function computeCharacter(
       return isHandwrapsOfMightyBlows(context.equipment[entry.itemId]);
     }) ?? null;
   const handwrapsRunes = summarizeRunes(handwrapsEntry?.runes, context.equipment);
+  const handwrapsItem = handwrapsEntry ? context.equipment[handwrapsEntry.itemId] : null;
   const fistRank = Math.max(
     prof.attacks.unarmed ?? 0,
     deityFist ? (prof.attacks.favoredWeapon ?? 0) : 0
   );
   const fistAbilityKey: AbilityKey = abilityMods.dex > abilityMods.str ? "dex" : "str";
-  const fistPotency = Math.max(handwrapsRunes.weaponPotency, abp.attack);
+  const fistPotency = Math.max(
+    handwrapsItem?.weapon?.bonus || 0,
+    handwrapsRunes.weaponPotency,
+    abp.attack
+  );
   const fistAttack =
     proficiencyBonus(fistRank, draft.level) +
     Math.max(abilityMods.str, abilityMods.dex) +
     fistPotency +
     conditionEffects.checks[fistAbilityKey] +
     conditionEffects.attackCircumstance;
+  // The Thief racket applies to finesse unarmed attacks as well as finesse
+  // melee weapons.
+  const fistUsesDex = thief && abilityMods.dex >= abilityMods.str;
   const fistDamage =
-    abilityMods.str + weaponSpecializationBonus(activeFeatures, fistRank) + conditionEffects.damage;
+    (fistUsesDex ? abilityMods.dex : abilityMods.str) +
+    weaponSpecializationBonus(activeFeatures, fistRank) +
+    (fistUsesDex ? 0 : conditionEffects.damage);
   const unarmedStriking = Math.max(handwrapsRunes.strikingDice, abp.damageDice);
   const unarmedBase = bumpDamageDice(
     classData?.name.toLowerCase() === "monk" ? monkUnarmedDamage(draft.level) : "1d4",
     unarmedStriking
   );
+  const fistDice = unarmedBase.match(/^(\d+)d(\d+)/);
+  const fistCriticalBase = fistDice ? `${Number(fistDice[1]) * 2}d${fistDice[2]}` : unarmedBase;
+  const fistCriticalMod = fistDamage * 2;
+  const fistCriticalFormula =
+    fistCriticalMod === 0 ? fistCriticalBase : `${fistCriticalBase}${signed(fistCriticalMod)}`;
   const fistExtraDamage = classSituationalDamage(classData, draft.level, false, {
     unarmed: true,
+    // Fist strikes are agile, so Rage's damage is halved for them.
+    weaponTraits: ["agile"],
     choices: chosenOptions.map((option) => option.name),
   });
   for (const rune of handwrapsRunes.property) {
@@ -4545,6 +4594,7 @@ export function computeCharacter(
     attackBonus: fistAttack,
     attackFormula: `1d20${signed(fistAttack)}`,
     damageFormula: fistDamage === 0 ? unarmedBase : `${unarmedBase}${signed(fistDamage)}`,
+    criticalFormula: fistCriticalFormula,
     damageType: "bludgeoning",
     extraDamage: fistExtraDamage,
     traits: ["agile", "finesse", "nonlethal", "unarmed"],
@@ -5395,7 +5445,12 @@ export function computeCharacter(
       const merged = new Map<string, { type: string; value: number }>();
       for (const entry of ancestry?.otherSpeeds ?? []) merged.set(entry.type, entry);
       for (const entry of context.heritage?.speeds?.other ?? []) merged.set(entry.type, entry);
-      return [...merged.values()];
+      // Armor, shield, and Encumbered Speed penalties apply to every Speed,
+      // not only the land Speed.
+      return [...merged.values()].map((entry) => ({
+        ...entry,
+        value: Math.max(5, entry.value + speedPenaltyTotal),
+      }));
     })(),
     perception,
     initiative,

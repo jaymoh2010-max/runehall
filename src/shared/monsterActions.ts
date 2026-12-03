@@ -74,12 +74,12 @@ export function parseSaveDc(
   return { dc, save: save in SAVE_LABELS ? save : null, basic: Boolean(match[2]) };
 }
 
-export function monsterSaveFormula(monster: Monster, save: SaveKey): string {
-  return `1d20${signed(monster[save])}`;
+export function monsterSaveFormula(monster: Monster, save: SaveKey, penalty = 0): string {
+  return `1d20${signed(monster[save] - Math.max(0, penalty))}`;
 }
 
-export function monsterPerceptionFormula(monster: Monster): string {
-  return `1d20${signed(monster.perception)}`;
+export function monsterPerceptionFormula(monster: Monster, penalty = 0): string {
+  return `1d20${signed(monster.perception - Math.max(0, penalty))}`;
 }
 
 export function spellcastingEntryFor(
@@ -93,12 +93,25 @@ export function spellcastingEntryFor(
   return monster.spellcasting[0] ?? null;
 }
 
+/**
+ * The published spell attack modifier. Some compendium entries store only a
+ * spell DC and leave attack as a 0 placeholder; use the source convention
+ * attack = DC - 8 rather than exposing a rollable +0.
+ */
+export function spellAttackBonus(entry: MonsterSpellcastingEntry | null): number | null {
+  if (!entry) return null;
+  if (typeof entry.attack === "number" && entry.attack !== 0) return entry.attack;
+  if (typeof entry.dc === "number" && entry.dc > 0) return entry.dc - 8;
+  return null;
+}
+
 export function spellAttackFormula(
   entry: MonsterSpellcastingEntry | null,
   spell: MonsterAbility
 ): string | null {
-  if (!entry || entry.attack === null) return null;
-  return `1d20${signed(entry.attack)}`;
+  const bonus = spellAttackBonus(entry);
+  if (bonus === null) return null;
+  return `1d20${signed(bonus)}`;
 }
 
 export function spellSaveLabel(
