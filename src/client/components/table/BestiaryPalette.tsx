@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { BookOpen, GripVertical, Plus, Search, X } from "lucide-react";
+import { BookOpen, GripVertical, Plus, ScrollText, Search, X } from "lucide-react";
 import type { Monster } from "../../../shared/types";
 import {
   MONSTER_TEMPLATE_LABELS,
@@ -10,7 +10,9 @@ import { api } from "../../api";
 import { errorMessage } from "../../stores";
 import { stripHtml } from "../../../shared/compendium";
 import { creatureAvatarUrl } from "../../../shared/creatureAvatar";
-import { Button, Field, IconButton, Input, Select, Spinner } from "../ui";
+import { traitLabel } from "../../../shared/rules";
+import { CompendiumDetail } from "../CompendiumDetail";
+import { Button, Field, IconButton, Input, Modal, Select, Spinner, Tag } from "../ui";
 import { HoverCard } from "../HoverCard";
 import { BESTIARY_DRAG_TYPE, type BestiaryDragPayload } from "./bestiaryDrag";
 
@@ -29,6 +31,7 @@ export function BestiaryPalette({
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [statblock, setStatblock] = useState<Monster | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -137,19 +140,56 @@ export function BestiaryPalette({
         <div className="vtt-bestiary-list">
           {monsters.map((monster) => {
             const adjusted = applyMonsterTemplate(monster, template);
+            const summary = stripHtml(adjusted.description || adjusted.blurb, 220);
+            const otherSpeeds = adjusted.speeds.other
+              .map((speed) => `${speed.value} ft. ${speed.type}`)
+              .join(", ");
             return (
               <HoverCard
                 key={monster.id}
                 title={adjusted.name}
-                subtitle={`Level ${adjusted.level} · ${adjusted.size} · ${adjusted.source}`}
+                subtitle={`Level ${adjusted.level} · ${adjusted.size} · ${
+                  adjusted.traits.slice(0, 5).join(", ") || adjusted.source
+                }`}
                 meta={
-                  <span>
-                    HP {adjusted.hp} · AC {adjusted.ac} · Fort {adjusted.fortitude} · Ref{" "}
-                    {adjusted.reflex} · Will {adjusted.will}
-                  </span>
+                  <>
+                    <div>
+                      HP {adjusted.hp} · AC {adjusted.ac} · Fort {adjusted.fortitude} · Ref{" "}
+                      {adjusted.reflex} · Will {adjusted.will}
+                    </div>
+                    <div>
+                      Perception {adjusted.perception} · Speed {adjusted.speeds.base} ft.
+                      {otherSpeeds ? `, ${otherSpeeds}` : ""}
+                    </div>
+                  </>
                 }
-                body={stripHtml(adjusted.description || adjusted.blurb, 240) || undefined}
-                footer="Drag onto the map or press Add"
+                body={
+                  <div className="bestiary-hover-body">
+                    {adjusted.attacks.length ? (
+                      <div>
+                        <strong>Attacks</strong>{" "}
+                        {adjusted.attacks
+                          .map(
+                            (attack) =>
+                              `${attack.name} ${attack.bonus >= 0 ? "+" : ""}${attack.bonus} (${attack.damage})`
+                          )
+                          .join("; ")}
+                      </div>
+                    ) : null}
+                    {adjusted.abilities.length ? (
+                      <div>
+                        <strong>Abilities</strong>{" "}
+                        {adjusted.abilities
+                          .slice(0, 8)
+                          .map((ability) => ability.name)
+                          .join(", ")}
+                        {adjusted.abilities.length > 8 ? ", …" : ""}
+                      </div>
+                    ) : null}
+                    {summary ? <p>{summary}</p> : null}
+                  </div>
+                }
+                footer={`${adjusted.source} · Drag onto the map or press Add`}
               >
                 <div
                   className="vtt-bestiary-row"
@@ -165,21 +205,35 @@ export function BestiaryPalette({
                 >
                   <GripVertical size={13} className="muted" />
                   <img className="vtt-bestiary-avatar" src={creatureAvatarUrl(adjusted)} alt="" />
-                  <span className="vtt-bestiary-mark">L{adjusted.level}</span>
                   <span className="grow">
                     <strong>{adjusted.name}</strong>
                     <span className="tiny muted">
-                      {adjusted.hp} HP · AC {adjusted.ac}
+                      Level {adjusted.level} · {adjusted.size} · {adjusted.hp} HP · AC {adjusted.ac}
                     </span>
+                    {adjusted.traits.length ? (
+                      <span className="vtt-bestiary-traits">
+                        {adjusted.traits.slice(0, 6).map((trait) => (
+                          <Tag key={trait}>{traitLabel(trait)}</Tag>
+                        ))}
+                      </span>
+                    ) : null}
                   </span>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    icon={<Plus size={12} />}
-                    onClick={() => onAdd(adjusted, groupCount)}
-                  >
-                    Add
-                  </Button>
+                  <span className="vtt-bestiary-row-actions">
+                    <IconButton
+                      label={`Open ${adjusted.name} statblock`}
+                      onClick={() => setStatblock(adjusted)}
+                    >
+                      <ScrollText size={13} />
+                    </IconButton>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      icon={<Plus size={12} />}
+                      onClick={() => onAdd(adjusted, groupCount)}
+                    >
+                      Add
+                    </Button>
+                  </span>
                 </div>
               </HoverCard>
             );
@@ -187,6 +241,15 @@ export function BestiaryPalette({
           {!monsters.length ? <p className="muted small">No creatures match that search.</p> : null}
         </div>
       )}
+
+      <Modal
+        open={statblock !== null}
+        onClose={() => setStatblock(null)}
+        title={statblock?.name ?? "Monster statblock"}
+        wide
+      >
+        {statblock ? <CompendiumDetail kind="monster" entry={statblock} /> : null}
+      </Modal>
     </aside>
   );
 }

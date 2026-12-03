@@ -76,7 +76,7 @@ The target table size is one GM plus 4-10 players. That means the product should
 - GM-only asset library with usage labels, in-app deletion for unreferenced campaign images, and upload tracking per campaign.
 - Grouped bestiary tokens with formation dragging, aggregate group HP, and one initiative roll per group.
 - GM-only NPC statblock library with optional art and one-click token placement.
-- Persistent bestiary palette with drag-to-map group placement.
+- Persistent bestiary palette with full statblock previews, search, templates, and drag-to-map group placement. Monster tokens expose the same statblock in their quick panel.
 - GM screen with level/simple DCs, condition lookup, secret rolls, and player roll requests.
 - Campaign import with ID remapping and player-account matching, Pathbuilder 2e character import with a best-effort unmatched report, and a dry-run-first unused-asset cleanup command for legacy files.
 - Next: off-machine backup shipping and optional scale adapters.

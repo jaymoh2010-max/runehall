@@ -35,7 +35,7 @@ Four campaign sections:
 - Click a skill, attack, spell, feat, or item **name** to open its compendium page. Click the **dice icon** to roll it into table chat.
 - Spellcasting tracks ordinary slots, divine font, focus points, prepared cantrips, and daily preparations by hand. **Cast** spends the selected slot and posts the spell to table chat. If the spell has an area, the sheet closes and the map switches to placement mode with the spell's burst/cone/line/emanation/square size and colour; placing it lists affected tokens in chat and the active-area panel, and round-based durations expire as initiative advances. A long rest restores slots and focus, then prompts prepared casters to choose today's spells.
 - **Minimize** returns to the map without losing table state. Rolls from the sheet post to the same chat as the manual dice tray.
-- The bestiary palette for dragging monsters onto the map.
+- The bestiary palette for searching and inspecting full statblocks, then dragging monsters onto the map. Monster tokens keep the same statblock, traits, attacks, and abilities in their quick panel.
 - A shared soundtrack player with GM uploads and a bundled music library.
 - Global compendium search (`Ctrl+K`) for feats, spells, items, creatures, ancestries, backgrounds, deities, domains, conditions, and actions.
 - The **Library** browses the full compendium by category: ancestries, heritages, backgrounds, classes, class features, feats, spells, items, creatures, deities, domains, conditions, and actions.

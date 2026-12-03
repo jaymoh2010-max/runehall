@@ -1,12 +1,24 @@
 import { useEffect, useRef, useState, type InputHTMLAttributes } from "react";
-import { Dices, Eye, EyeOff, ImagePlus, Lock, Unlock, Trash2, UserRound, X } from "lucide-react";
-import type { CharacterRecord, Token } from "../../../shared/types";
+import {
+  BookOpen,
+  Dices,
+  Eye,
+  EyeOff,
+  ImagePlus,
+  Lock,
+  Unlock,
+  Trash2,
+  UserRound,
+  X,
+} from "lucide-react";
+import type { CharacterRecord, Monster, Token } from "../../../shared/types";
 import { creatureAvatarDataUrl } from "../../../shared/creatureAvatar";
 import { DAMAGE_TYPE_GROUPS, DEFAULT_DAMAGE_TYPE } from "../../../shared/damageDefenses";
 import { canSeeCreatureStats } from "../../../shared/tokenVisibility";
-import { uploadImage } from "../../api";
+import { api, uploadImage } from "../../api";
 import { useConditionOptions } from "../../conditionOptions";
 import { errorMessage } from "../../stores";
+import { CompendiumDetail } from "../CompendiumDetail";
 import { PortraitPicker } from "../PortraitPicker";
 import { Avatar, Button, IconButton, Tag } from "../ui";
 
@@ -78,6 +90,8 @@ export function TokenQuickPanel({
   const [imageBusy, setImageBusy] = useState(false);
   const [imageError, setImageError] = useState("");
   const [portraitOpen, setPortraitOpen] = useState(false);
+  const [monster, setMonster] = useState<Monster | null>(null);
+  const [monsterError, setMonsterError] = useState("");
   const imageInputRef = useRef<HTMLInputElement>(null);
   const conditions = useConditionOptions();
   const character = token.characterId
@@ -91,6 +105,31 @@ export function TokenQuickPanel({
     character?.summary?.portraitUrl ??
     token.defaultImageUrl ??
     (token.characterId ? null : creatureAvatarDataUrl(token.name, token.monsterId ?? token.name));
+
+  useEffect(() => {
+    if (!token.monsterId) {
+      setMonster(null);
+      setMonsterError("");
+      return;
+    }
+    let cancelled = false;
+    api<{ item: Monster }>(`/api/compendium/monsters/${encodeURIComponent(token.monsterId)}`)
+      .then((result) => {
+        if (!cancelled) {
+          setMonster(result.item);
+          setMonsterError("");
+        }
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setMonster(null);
+          setMonsterError(errorMessage(error));
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [token.monsterId]);
 
   const setHp = (value: number) => {
     const next =
@@ -159,9 +198,11 @@ export function TokenQuickPanel({
           <span className="tiny muted">
             {character
               ? `Level ${character.summary?.level ?? "?"} ${character.summary?.className ?? ""}`
-              : token.groupId
-                ? "Monster group"
-                : "Token"}
+              : monster
+                ? `Level ${monster.level} · ${monster.traits.slice(0, 4).join(", ") || monster.size}`
+                : token.groupId
+                  ? "Monster group"
+                  : "Token"}
           </span>
         </div>
         <IconButton label="Close token details" onClick={onClose}>
@@ -339,6 +380,17 @@ export function TokenQuickPanel({
           </form>
         ) : null}
       </div>
+
+      {monster ? (
+        <details className="core-token-statblock" open>
+          <summary>
+            <BookOpen size={12} /> Monster statblock
+          </summary>
+          <CompendiumDetail kind="monster" entry={monster} />
+        </details>
+      ) : monsterError ? (
+        <p className="core-token-error">{monsterError}</p>
+      ) : null}
 
       {isGm ? (
         <details className="core-token-edit">

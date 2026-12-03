@@ -1528,7 +1528,13 @@ test("GM adds an elite monster token from the bestiary", async ({ page }) => {
   await page.locator('select:has(option[value="elite"])').selectOption("elite");
   const row = page.locator(".vtt-bestiary-row").filter({ hasText: "Goblin Warrior (Elite)" });
   await expect(row).toBeVisible({ timeout: 15_000 });
-  await expect(row).toContainText("L0");
+  await row.getByRole("button", { name: "Open Goblin Warrior (Elite) statblock" }).click();
+  const statblock = page.getByRole("dialog", { name: "Goblin Warrior (Elite)" });
+  await expect(statblock).toBeVisible();
+  await expect(statblock.locator(".monster-stat-grid")).toBeVisible();
+  await expect(statblock.getByRole("heading", { name: "Abilities" })).toBeVisible();
+  await statblock.getByRole("button", { name: "Close" }).click();
+  await expect(statblock).toBeHidden();
   await row.getByRole("button", { name: "Add" }).click();
 
   const monsterToken = page.locator('.scene-token[aria-label*="Goblin Warrior (Elite)"]');
@@ -1537,6 +1543,8 @@ test("GM adds an elite monster token from the bestiary", async ({ page }) => {
   const quickPanel = page.locator(".core-token-panel");
   await expect(quickPanel).toBeVisible();
   await expect(quickPanel).toContainText("Goblin Warrior (Elite)");
+  await expect(quickPanel.getByText("Monster statblock")).toBeVisible();
+  await expect(quickPanel.locator(".monster-stat-grid")).toBeVisible({ timeout: 15_000 });
   await expect(quickPanel.getByLabel("Armor class")).toBeVisible();
   await expect(quickPanel.getByRole("button", { name: "Add to initiative" })).toBeVisible();
   const hpField = quickPanel.getByLabel("Current hit points");

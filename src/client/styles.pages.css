@@ -7165,7 +7165,8 @@ body.table-fullscreen-active {
   padding-right: 2px;
 }
 .vtt-bestiary-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto 28px minmax(0, 1fr) auto;
   align-items: center;
   gap: 7px;
   padding: 6px 7px;
@@ -7203,15 +7204,20 @@ body.table-fullscreen-active {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.vtt-bestiary-mark {
-  display: grid;
-  place-items: center;
-  min-width: 26px;
-  height: 24px;
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  color: var(--muted);
-  font-size: 0.65rem;
+.vtt-bestiary-traits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-top: 2px;
+}
+.vtt-bestiary-traits .tag {
+  padding: 1px 4px;
+  font-size: 0.6rem;
+}
+.vtt-bestiary-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
 }
 .scene-viewport {
   position: relative;
@@ -10059,6 +10065,57 @@ body.table-fullscreen-active {
 }
 .core-damage-apply {
   margin-left: auto;
+}
+.core-token-statblock {
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.015);
+}
+.core-token-statblock > summary {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+.core-token-statblock .compendium-detail {
+  margin-top: 8px;
+}
+.core-token-statblock .library-detail-head {
+  display: none;
+}
+.core-token-statblock .monster-stat-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  margin: 8px 0 10px;
+}
+.core-token-statblock .monster-stat-grid > div {
+  padding: 4px 6px;
+}
+.core-token-statblock .monster-stat-grid strong {
+  font-size: 0.8rem;
+}
+.core-token-statblock .monster-attacks,
+.core-token-statblock .monster-abilities {
+  margin: 10px 0;
+}
+.core-token-statblock .monster-attack-row {
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 0.75rem;
+}
+.core-token-statblock .monster-attack-row strong {
+  min-width: 0;
+}
+.core-token-statblock .monster-abilities summary {
+  padding: 6px 7px;
+}
+.core-token-statblock .monster-abilities .rich-text {
+  padding: 0 7px 7px;
+  font-size: 0.75rem;
 }
 .core-token-actions {
   display: flex;

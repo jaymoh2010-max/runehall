@@ -1404,6 +1404,17 @@ hr {
   font-size: 0.76rem;
   line-height: 1.45;
 }
+.bestiary-hover-body {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.bestiary-hover-body strong {
+  color: var(--text-2);
+}
+.bestiary-hover-body p {
+  margin: 4px 0 0;
+}
 .hover-card-footer {
   margin-top: 8px;
   padding-top: 6px;
