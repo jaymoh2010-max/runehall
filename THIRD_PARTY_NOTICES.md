@@ -59,12 +59,13 @@ audio remains the responsibility of the uploader.
 
 ## Bundled map, portrait, and token art
 
-The built-in art libraries use openly licensed work. Full credits and license links live beside
-the files:
+The built-in art libraries use open or free-to-use work. Full credits and license links live
+beside the files:
 
-- `public/maps/ATTRIBUTION.md` — Dyson Logos, Free Fantasy Maps, and mbround18 VTT maps.
-- `public/portraits/ATTRIBUTION.md` — built-in portrait art.
-- `public/tokens/creature/ATTRIBUTION.md` — creature token icons.
+- `public/maps/ATTRIBUTION.md` - Dyson Logos, Free Fantasy Maps, and mbround18 VTT maps.
+- `public/portraits/ATTRIBUTION.md` - WarheadDnC's free fantasy portraits and Oozejar's
+  CC BY-SA 4.0 Illustrated Bestiary art.
+- `public/tokens/creature/ATTRIBUTION.md` - creature token icons.
 
 Check each file before redistributing the bundled art. User-uploaded art remains the
 responsibility of the uploader and their table.

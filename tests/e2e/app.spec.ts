@@ -1561,6 +1561,17 @@ test("builder completes a level-1 Fighter and reaches the sheet", async ({ page 
   await expect(page.getByText("No spellcasting preparation required.")).toBeVisible();
   await goToStep(page, "Gear");
   await page.getByRole("button", { name: /Take .* as coins/ }).click();
+  await page.getByTitle("Choose portrait").click();
+  const portraitDialog = page.getByRole("dialog", { name: "Choose a portrait" });
+  await expect(portraitDialog).toBeVisible();
+  await portraitDialog.getByLabel("Filter portraits by ancestry").selectOption("Orc");
+  await portraitDialog.getByLabel("Filter portraits by role").selectOption("divine");
+  const orcPortrait = portraitDialog
+    .locator(".portrait-library-card")
+    .filter({ hasText: "Ancestor shaman" });
+  await expect(orcPortrait).toBeVisible();
+  await orcPortrait.click();
+  await expect(portraitDialog).toBeHidden();
   await goToStep(page, "Review");
   await expect(page.getByRole("heading", { name: "Your hero is ready" })).toBeVisible();
 
