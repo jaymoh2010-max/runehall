@@ -1396,8 +1396,8 @@ test("GM places a token, chats, rolls, and opens the scenes manager", async ({ p
   const sheetRollReveal = page.locator(".dice-roll-overlay");
   await expect(sheetRollReveal).toBeVisible();
   await expect(sheetRollReveal).toContainText("Perception");
+  await expect(page.getByRole("heading", { name: "E2E Hero" })).toBeHidden();
   await expect(sheetRollReveal).toBeHidden({ timeout: 5_000 });
-  await page.getByRole("button", { name: "Minimize sheet" }).click();
   await expect(page.getByRole("heading", { name: "The First Step" })).toBeVisible();
 
   await page.getByPlaceholder(/Message the table/).fill("E2E table hello");

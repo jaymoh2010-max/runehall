@@ -871,6 +871,7 @@ export function CharacterSheetView({
     ) => {
       if (onRoll) {
         onRoll(formula, label, dc, gmOnly, null, upgradeSuccess);
+        if (mode === "overlay") requestClose();
         return;
       }
       if (!character?.campaignId) {
@@ -916,7 +917,7 @@ export function CharacterSheetView({
         }
       );
     },
-    [character?.campaignId, onRoll, revealRoll, sheetSecret, targetDc, toast]
+    [character?.campaignId, mode, onRoll, requestClose, revealRoll, sheetSecret, targetDc, toast]
   );
 
   const persist = async (
