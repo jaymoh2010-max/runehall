@@ -236,11 +236,20 @@ describe("invested items", () => {
     expect(blocked.draft).toBe(draft);
   });
 
-  it("counts each item in an invested stack", () => {
+  it("counts an invested stack once regardless of quantity", () => {
     const draft = draftWith([
       { itemId: "item:rings", quantity: 3, equipped: true, invested: true },
+      { itemId: "item:rations", quantity: 10, equipped: false, invested: true },
     ]);
-    expect(investedCount(draft)).toBe(3);
+    expect(investedCount(draft)).toBe(2);
+  });
+
+  it("counts duplicate invested entries of the same item once", () => {
+    const draft = draftWith([
+      { itemId: "item:ring", quantity: 1, equipped: true, invested: true },
+      { itemId: "item:ring", quantity: 2, equipped: false, invested: true },
+    ]);
+    expect(investedCount(draft)).toBe(1);
   });
 
   it("invests and uninvests an item below the limit", () => {

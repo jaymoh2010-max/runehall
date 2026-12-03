@@ -501,6 +501,16 @@ describe("PF2e character rules", () => {
     );
   });
 
+  it("counts an invested stack as one item against the limit", () => {
+    const draft = emptyCharacterDraft("Stacked");
+    draft.equipment = [
+      { itemId: "item:rations", quantity: 25, equipped: true, invested: true },
+      { itemId: "item:ring", quantity: 1, equipped: true, invested: true },
+    ];
+    const derived = computeCharacter(draft, { feats: {}, spells: {}, equipment: {} });
+    expect(derived.validation.some((issue) => issue.message.includes("Invested "))).toBe(false);
+  });
+
   it("normalizes free class grant choices safely", () => {
     expect(emptyCharacterDraft("Defaults").grantChoices).toEqual({});
     const draft = normalizeCharacterDraft({
