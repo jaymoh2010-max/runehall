@@ -5,7 +5,7 @@ import type { RollResult } from "../../shared/types";
 import { DEGREE_LABELS } from "../../shared/dice";
 
 const ROLL_MS = 900;
-const HOLD_MS = 1550;
+const HOLD_MS = 3550;
 const FADE_MS = 300;
 
 function degreeTone(result: RollResult): string {
@@ -195,7 +195,7 @@ export function DiceRollOverlay({
 
   useEffect(() => {
     const rollMs = reduced ? 0 : ROLL_MS;
-    const holdMs = reduced ? 1800 : HOLD_MS;
+    const holdMs = reduced ? 3800 : HOLD_MS;
     const resultTimer = window.setTimeout(() => setPhase("result"), rollMs);
     const leaveTimer = window.setTimeout(() => setLeaving(true), rollMs + holdMs);
     const doneTimer = window.setTimeout(() => onDoneRef.current(), rollMs + holdMs + FADE_MS);
@@ -246,7 +246,15 @@ export function DiceRollOverlay({
         aria-label={`${roll.label || "Dice"} roll`}
       >
         <div className="dice-roll-head">
-          <span className="dice-roll-kicker">{roller ? `${roller} rolls` : "Dice roll"}</span>
+          <span className="dice-roll-kicker">
+            {roller ? (
+              <>
+                <strong>{roller}</strong> rolls
+              </>
+            ) : (
+              "Dice roll"
+            )}
+          </span>
           <button
             type="button"
             className="dice-roll-close"

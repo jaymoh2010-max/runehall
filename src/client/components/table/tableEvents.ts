@@ -5,6 +5,7 @@ import type {
   Scene,
   Token,
 } from "../../../shared/types";
+import { sceneFogCells } from "../../../shared/fog";
 
 export function applyTokenMoved(
   tokens: Token[],
@@ -33,10 +34,13 @@ export function toggleTokenSelection(current: string[], tokenId: string): string
 
 export function applyFogUpdated(
   scenes: Scene[],
-  payload: { sceneId: string; cells: string[]; mode: "reveal" | "hide" | "replace" }
+  payload: { sceneId: string; cells: string[]; mode: "reveal" | "hide" | "replace" | "all" }
 ): Scene[] {
   return scenes.map((scene) => {
     if (scene.id !== payload.sceneId) return scene;
+    if (payload.mode === "all") {
+      return { ...scene, revealed: sceneFogCells(scene.width, scene.height, scene.gridSize) };
+    }
     const next = new Set(scene.revealed);
     if (payload.mode === "replace") next.clear();
     for (const cell of payload.cells) {

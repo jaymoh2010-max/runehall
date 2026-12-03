@@ -1342,6 +1342,80 @@ test("GM places a token, chats, rolls, and opens the scenes manager", async ({ p
     timeout: 15_000,
   });
 
+  const fogSize = page.getByLabel("Fog brush size");
+  await expect(fogSize).toHaveValue("3");
+  await page.getByRole("button", { name: "Reveal", exact: true }).click();
+  await page.getByRole("button", { name: "Circular fog brush" }).click();
+  await expect(page.getByRole("button", { name: "Circular fog brush" })).toHaveAttribute(
+    "aria-pressed",
+    "true"
+  );
+  await expect(fogSize.locator("option")).toHaveText(["15 ft", "25 ft", "35 ft", "45 ft"]);
+  await fogSize.selectOption({ label: "45 ft" });
+  await expect(fogSize).toHaveValue("9");
+  const preview = page.getByTestId("fog-brush-preview");
+  const viewport = page.locator(".scene-viewport");
+  const viewportBox = await viewport.boundingBox();
+  expect(viewportBox).toBeTruthy();
+  await page.mouse.move(
+    viewportBox!.x + viewportBox!.width * 0.5,
+    viewportBox!.y + viewportBox!.height * 0.5
+  );
+  await expect(preview).toBeVisible();
+  await expect(preview).toHaveClass(/is-circle/);
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.getByRole("button", { name: "Reveal", exact: true }).click();
+  await page.getByRole("button", { name: "Grid fog brush" }).click();
+  await expect(fogSize).toHaveValue("5");
+  await expect(fogSize.locator("option")).toHaveText(["1×1", "3×3", "5×5"]);
+
+  const readScene = async () => {
+    const table = (await (await page.request.get(`/api/campaigns/${campaignId}/table`)).json()) as {
+      scenes: {
+        name: string;
+        revealed: string[];
+        width: number;
+        height: number;
+        gridSize: number;
+      }[];
+    };
+    const scene = table.scenes.find((entry) => entry.name === "The First Step");
+    expect(scene).toBeTruthy();
+    return scene!;
+  };
+
+  const revealedBeforeDrag = (await readScene()).revealed.length;
+  await page.getByRole("button", { name: "Drag reveal" }).click();
+  await expect(page.getByRole("button", { name: "Drag reveal" })).toHaveClass(/is-active/);
+  await expect(fogSize).toBeHidden();
+  await page.mouse.move(
+    viewportBox!.x + viewportBox!.width * 0.34,
+    viewportBox!.y + viewportBox!.height * 0.34
+  );
+  await page.mouse.down();
+  await page.mouse.move(
+    viewportBox!.x + viewportBox!.width * 0.46,
+    viewportBox!.y + viewportBox!.height * 0.46,
+    { steps: 6 }
+  );
+  const dragPreview = page.getByTestId("fog-drag-preview");
+  await expect(dragPreview).toBeVisible();
+  await page.mouse.up();
+  await expect(dragPreview).toBeHidden();
+  await expect
+    .poll(async () => (await readScene()).revealed.length)
+    .toBeGreaterThan(revealedBeforeDrag);
+  await page.getByRole("button", { name: "Drag reveal" }).click();
+
+  const sceneBeforeRevealAll = await readScene();
+  const expectedAll =
+    Math.ceil(sceneBeforeRevealAll.width / sceneBeforeRevealAll.gridSize) *
+    Math.ceil(sceneBeforeRevealAll.height / sceneBeforeRevealAll.gridSize);
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Reveal all", exact: true }).click();
+  await expect.poll(async () => (await readScene()).revealed.length).toBe(expectedAll);
+
   await page.getByRole("button", { name: "Add token", exact: true }).click();
   const addToken = page.getByRole("dialog", { name: "Add a token" });
   await expect(addToken).toBeVisible();
@@ -1400,7 +1474,7 @@ test("GM places a token, chats, rolls, and opens the scenes manager", async ({ p
   await expect(sheetRollReveal).toBeVisible();
   await expect(sheetRollReveal).toContainText("Perception");
   await expect(page.getByRole("heading", { name: "E2E Hero" })).toBeHidden();
-  await expect(sheetRollReveal).toBeHidden({ timeout: 5_000 });
+  await expect(sheetRollReveal).toBeHidden({ timeout: 8_000 });
   await expect(page.getByRole("heading", { name: "The First Step" })).toBeVisible();
 
   await page.getByPlaceholder(/Message the table/).fill("E2E table hello");
@@ -1414,7 +1488,7 @@ test("GM places a token, chats, rolls, and opens the scenes manager", async ({ p
   const manualRollReveal = page.locator(".dice-roll-overlay");
   await expect(manualRollReveal).toBeVisible();
   await expect(manualRollReveal).toContainText("E2E roll");
-  await expect(manualRollReveal).toBeHidden({ timeout: 5_000 });
+  await expect(manualRollReveal).toBeHidden({ timeout: 8_000 });
   await page.getByRole("button", { name: "Table talk" }).click();
   await expect(page.locator(".chat-roll").getByText("E2E roll", { exact: true })).toBeVisible();
 
@@ -1461,6 +1535,58 @@ test("GM places a token, chats, rolls, and opens the scenes manager", async ({ p
   await page.locator("summary").filter({ hasText: "Soundtrack" }).click();
   await page.getByRole("button", { name: "Show soundtrack" }).click();
   await expect(page.getByRole("button", { name: "Upload audio" })).toBeVisible();
+});
+
+test("roll reveals are shared and queue in rolled order", async ({ page, browser }) => {
+  test.setTimeout(60_000);
+  await signIn(page, admin);
+  await page.goto(campaignPath);
+  await expect(page.locator(".core-connection")).toHaveClass(/is-online/, { timeout: 15_000 });
+
+  const playerContext = await browser.newContext();
+  const playerPage = await playerContext.newPage();
+  await signIn(playerPage, importer);
+  await playerPage.goto(campaignPath);
+  await expect(playerPage.locator(".core-connection")).toHaveClass(/is-online/, {
+    timeout: 15_000,
+  });
+
+  await page.getByRole("button", { name: "Dice tray" }).click();
+  await page.getByPlaceholder("1d20+5").fill("1d20");
+  await page.getByPlaceholder("Perception").fill("GM queued roll");
+
+  await playerPage.getByRole("button", { name: "Dice tray" }).click();
+  await playerPage.getByPlaceholder("1d20+5").fill("1d20");
+  await playerPage.getByPlaceholder("Perception").fill("Player opening roll");
+
+  await playerPage.getByRole("button", { name: "Roll", exact: true }).click();
+
+  const gmReveal = page.locator(".dice-roll-overlay");
+  await expect(gmReveal).toContainText("E2E Importer rolls");
+  await expect(gmReveal).toContainText("Player opening roll");
+
+  const playerReveal = playerPage.locator(".dice-roll-overlay");
+  await expect(playerReveal).toContainText("E2E Importer rolls");
+  await expect(playerReveal).toContainText("Player opening roll");
+
+  // Fire the GM roll from the page even though the shared reveal covers the tray.
+  await page.evaluate(() => {
+    const tray = document.querySelector(".dice-tray");
+    const rollButton = Array.from(tray?.querySelectorAll("button") ?? []).find(
+      (entry) => entry.textContent?.trim() === "Roll"
+    );
+    rollButton?.click();
+  });
+
+  // The first reveal keeps playing, then the queued GM roll follows.
+  await expect(gmReveal).toContainText("Player opening roll");
+  await expect(gmReveal).toContainText("GM queued roll", { timeout: 8_000 });
+  await expect(gmReveal).toContainText("E2E GM rolls");
+
+  await expect(playerReveal).toContainText("GM queued roll", { timeout: 8_000 });
+  await expect(playerReveal).toContainText("E2E GM rolls");
+
+  await playerContext.close();
 });
 
 test("GM prompts only selected players for initiative", async ({ page }) => {
@@ -1721,25 +1847,25 @@ test("GM rolls monster strikes and spells from the token panel", async ({ page }
   await actions.getByRole("button", { name: "2nd", exact: true }).first().click();
   const strikeRoll = page.getByRole("dialog", { name: /Air Scamp: Jaws attack \(2nd\) roll/ });
   await expect(strikeRoll).toBeVisible();
-  await expect(strikeRoll).toBeHidden({ timeout: 5_000 });
+  await expect(strikeRoll).toBeHidden({ timeout: 8_000 });
 
   await actions.getByRole("button", { name: "Spell attack +9" }).click();
   const spellRoll = page.getByRole("dialog", { name: /Air Scamp: Spell attack roll/ });
   await expect(spellRoll).toBeVisible();
-  await expect(spellRoll).toBeHidden({ timeout: 5_000 });
+  await expect(spellRoll).toBeHidden({ timeout: 8_000 });
 
   await actions.getByRole("button", { name: "2d6 bludgeoning", exact: true }).click();
   const damageRoll = page.getByRole("dialog", {
     name: /Air Scamp: Gust of Wind damage \(bludgeoning\) roll/,
   });
   await expect(damageRoll).toBeVisible();
-  await expect(damageRoll).toBeHidden({ timeout: 5_000 });
+  await expect(damageRoll).toBeHidden({ timeout: 8_000 });
 
   await actions.getByRole("checkbox", { name: "GM only" }).check();
   await actions.getByRole("button", { name: "+9", exact: true }).first().click();
   const secretRoll = page.getByRole("dialog", { name: /Air Scamp: Jaws attack roll/ });
   await expect(secretRoll).toBeVisible();
-  await expect(secretRoll).toBeHidden({ timeout: 5_000 });
+  await expect(secretRoll).toBeHidden({ timeout: 8_000 });
 });
 
 test("GM prepares and launches an encounter from the table", async ({ page }) => {
@@ -2623,7 +2749,7 @@ test("casting an area spell prompts map placement and lists the effect", async (
   await resolve.getByRole("button", { name: "Roll Reflex", exact: true }).click();
   const saveReveal = page.locator(".dice-roll-overlay");
   await expect(saveReveal).toBeVisible();
-  await expect(saveReveal).toBeHidden({ timeout: 5_000 });
+  await expect(saveReveal).toBeHidden({ timeout: 8_000 });
   await expect(resolve.locator(".aoe-resolve-save")).toContainText("Reflex");
   await resolve.locator(".modal-foot").getByRole("button", { name: "Close" }).click();
   await expect(resolve).toBeHidden();

@@ -26,6 +26,7 @@ import { applyHpEditToDraft, applyHpEditToState } from "../shared/damage";
 import { applyDamageDefenses } from "../shared/damageDefenses";
 import { conditionModifiers } from "../shared/conditions";
 import { pointerLabel } from "../shared/pointer";
+import { sceneFogCells } from "../shared/fog";
 import {
   filterInitiativeForPlayers,
   renameInitiativeEntries,
@@ -1647,6 +1648,24 @@ export function registerSocketServer(io: TypedServer): void {
         io.to(room(campaignId)).emit("fog:updated", { sceneId, cells, mode });
       } else {
         io.to(gmRoom(campaignId)).emit("fog:updated", { sceneId, cells, mode });
+      }
+      touchCampaign(campaignId);
+    });
+
+    on("fog:reveal-all", ({ campaignId, sceneId }) => {
+      if (!requireGm(socket, campaignId)) return;
+      const scene = sceneBelongs(sceneId, campaignId);
+      if (!scene) return;
+      const cells = sceneFogCells(scene.width, scene.height, scene.grid_size);
+      db.prepare("UPDATE scenes SET fog_revealed = ?, updated_at = ? WHERE id = ?").run(
+        JSON.stringify(cells),
+        now(),
+        sceneId
+      );
+      if (scene.visible !== 0) {
+        io.to(room(campaignId)).emit("fog:updated", { sceneId, cells: [], mode: "all" });
+      } else {
+        io.to(gmRoom(campaignId)).emit("fog:updated", { sceneId, cells: [], mode: "all" });
       }
       touchCampaign(campaignId);
     });

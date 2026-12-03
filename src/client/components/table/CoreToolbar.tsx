@@ -3,6 +3,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Circle,
+  CircleDashed,
   Eye,
   EyeOff,
   Grid3X3,
@@ -11,14 +12,17 @@ import {
   MessageSquare,
   Minimize2,
   Plus,
+  RectangleHorizontal,
   Ruler,
   Skull,
+  Sun,
   Swords,
   UserRound,
   Users,
 } from "lucide-react";
 import type { PresenceUser } from "../../../shared/types";
 import { Avatar, Button, IconButton, Select } from "../ui";
+import { FOG_BRUSH_SIZES, fogBrushLabel, type FogBrushShape, type FogTool } from "./fogBrush";
 
 export function CoreToolbar({
   isGm,
@@ -32,10 +36,13 @@ export function CoreToolbar({
   bestiaryOpen,
   onToggleBestiary,
   onOpenEncounters,
-  fogBrush,
-  onFogBrush,
+  fogTool,
+  onFogTool,
+  onRevealAll,
   brushSize,
   onBrushSize,
+  brushShape,
+  onBrushShape,
   measureMode,
   onMeasureMode,
   areaActive,
@@ -64,10 +71,13 @@ export function CoreToolbar({
   bestiaryOpen: boolean;
   onToggleBestiary: () => void;
   onOpenEncounters: () => void;
-  fogBrush: "reveal" | "hide" | null;
-  onFogBrush: (next: "reveal" | "hide" | null) => void;
+  fogTool: FogTool | null;
+  onFogTool: (next: FogTool | null) => void;
+  onRevealAll: () => void;
   brushSize: number;
   onBrushSize: (size: number) => void;
+  brushShape: FogBrushShape;
+  onBrushShape: (shape: FogBrushShape) => void;
   measureMode: boolean;
   onMeasureMode: (next: boolean) => void;
   areaActive: boolean;
@@ -153,9 +163,9 @@ export function CoreToolbar({
             <Button
               size="sm"
               variant="ghost"
-              className={fogBrush === "reveal" ? "is-active" : ""}
+              className={fogTool === "reveal" ? "is-active" : ""}
               icon={<Eye size={14} />}
-              onClick={() => onFogBrush(fogBrush === "reveal" ? null : "reveal")}
+              onClick={() => onFogTool(fogTool === "reveal" ? null : "reveal")}
               title="Reveal fog (R)"
             >
               Reveal
@@ -163,24 +173,67 @@ export function CoreToolbar({
             <Button
               size="sm"
               variant="ghost"
-              className={fogBrush === "hide" ? "is-active" : ""}
+              className={fogTool === "hide" ? "is-active" : ""}
               icon={<EyeOff size={14} />}
-              onClick={() => onFogBrush(fogBrush === "hide" ? null : "hide")}
+              onClick={() => onFogTool(fogTool === "hide" ? null : "hide")}
               title="Hide fog (H)"
             >
               Hide
             </Button>
-            <Select
-              value={brushSize}
-              onChange={(event) => onBrushSize(Number(event.target.value))}
-              className="brush-select"
-              aria-label="Fog brush size"
-              title="Fog brush size"
+            <Button
+              size="sm"
+              variant="ghost"
+              className={fogTool === "drag" ? "is-active" : ""}
+              icon={<RectangleHorizontal size={14} />}
+              onClick={() => onFogTool(fogTool === "drag" ? null : "drag")}
+              title="Drag to reveal an area (G)"
             >
-              <option value={1}>1×1</option>
-              <option value={3}>3×3</option>
-              <option value={5}>5×5</option>
-            </Select>
+              Drag reveal
+            </Button>
+            {fogTool !== "drag" ? (
+              <>
+                <div className="fog-shape-toggle" role="group" aria-label="Fog brush shape">
+                  <IconButton
+                    label="Grid fog brush"
+                    className={brushShape === "grid" ? "is-active" : ""}
+                    aria-pressed={brushShape === "grid"}
+                    onClick={() => onBrushShape("grid")}
+                  >
+                    <Grid3X3 size={14} />
+                  </IconButton>
+                  <IconButton
+                    label="Circular fog brush"
+                    className={brushShape === "circle" ? "is-active" : ""}
+                    aria-pressed={brushShape === "circle"}
+                    onClick={() => onBrushShape("circle")}
+                  >
+                    <CircleDashed size={14} />
+                  </IconButton>
+                </div>
+                <Select
+                  value={brushSize}
+                  onChange={(event) => onBrushSize(Number(event.target.value))}
+                  className="brush-select"
+                  aria-label="Fog brush size"
+                  title="Fog brush size"
+                >
+                  {FOG_BRUSH_SIZES[brushShape].map((size) => (
+                    <option key={size} value={size}>
+                      {fogBrushLabel(brushShape, size)}
+                    </option>
+                  ))}
+                </Select>
+              </>
+            ) : null}
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={<Sun size={14} />}
+              onClick={onRevealAll}
+              title="Reveal the entire map"
+            >
+              Reveal all
+            </Button>
           </>
         ) : null}
         <Button

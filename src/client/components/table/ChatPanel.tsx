@@ -16,7 +16,7 @@ import type {
   RollResult,
   PresenceUser,
 } from "../../../shared/types";
-import { DEGREE_LABELS, validateFormula } from "../../../shared/dice";
+import { DEGREE_LABELS, applyRollMode, validateFormula, type RollMode } from "../../../shared/dice";
 import { filterChatMessages, rollResponsesForRequest, type ChatFilter } from "../../../shared/chat";
 import { formatTime } from "../../api";
 import { Avatar, Badge, Button, Input, Tag } from "../ui";
@@ -54,12 +54,15 @@ export function ChatPanel({
   const [formula, setFormula] = useState("1d20+5");
   const [label, setLabel] = useState("Check");
   const [dc, setDc] = useState("");
+  const [rollMode, setRollMode] = useState<RollMode>("normal");
   const [chatGmOnly, setChatGmOnly] = useState(false);
   const [rollGmOnly, setRollGmOnly] = useState(false);
   const [rollError, setRollError] = useState("");
   const [activeRequestId, setActiveRequestId] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const filteredMessages = filterChatMessages(messages, filter);
+  const effectiveFormula = applyRollMode(formula.trim(), rollMode);
+  const rollLabel = `${label.trim() || "Roll"}${rollMode === "normal" ? "" : ` (${rollMode})`}`;
 
   useEffect(() => {
     const element = listRef.current;
@@ -76,7 +79,7 @@ export function ChatPanel({
   };
 
   const validate = () => {
-    const validation = validateFormula(formula);
+    const validation = validateFormula(effectiveFormula);
     if (!validation.ok) {
       setRollError(validation.error ?? "Invalid formula.");
       return false;
@@ -87,25 +90,20 @@ export function ChatPanel({
 
   const roll = () => {
     if (!validate()) return;
-    onRoll(
-      formula.trim(),
-      label.trim() || "Roll",
-      dc.trim() ? Number(dc) : null,
-      rollGmOnly,
-      activeRequestId
-    );
+    onRoll(effectiveFormula, rollLabel, dc.trim() ? Number(dc) : null, rollGmOnly, activeRequestId);
     setActiveRequestId(null);
   };
 
   const requestRoll = () => {
     if (!validate()) return;
-    onRequest(formula.trim(), label.trim() || "Roll", dc.trim() ? Number(dc) : null);
+    onRequest(effectiveFormula, rollLabel, dc.trim() ? Number(dc) : null);
   };
 
   const applyRequest = (request: RollRequest, requestId: string) => {
     setFormula(request.formula);
     setLabel(request.label);
     setDc(request.dc === null ? "" : String(request.dc));
+    setRollMode("normal");
     setActiveRequestId(requestId);
     setRollError("");
     setTab("dice");
@@ -154,6 +152,29 @@ export function ChatPanel({
             </Button>
           </div>
           {rollError ? <div className="auth-error">{rollError}</div> : null}
+          <div className="segmented dice-roll-mode" role="group" aria-label="Roll mode">
+            {(["normal", "advantage", "disadvantage"] as RollMode[]).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                className={rollMode === mode ? "is-active" : ""}
+                onClick={() => setRollMode(mode)}
+              >
+                {mode === "normal" ? "Normal" : mode === "advantage" ? "Advantage" : "Disadvantage"}
+              </button>
+            ))}
+          </div>
+          {rollMode !== "normal" ? (
+            <p className="tiny muted dice-mode-hint">
+              {effectiveFormula !== formula.trim() ? (
+                <>
+                  Rolls as <span className="mono">{effectiveFormula}</span>
+                </>
+              ) : (
+                "Advantage and disadvantage apply to a single d20 check."
+              )}
+            </p>
+          ) : null}
           <div className="quick-dice">
             {[4, 6, 8, 10, 12, 20].map((sides) => (
               <button key={sides} type="button" onClick={() => setFormula(`1d${sides}`)}>

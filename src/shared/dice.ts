@@ -284,6 +284,26 @@ export function applyAttackPenalty(formula: string, penalty: number): string {
   return `${match[1]}${bonus >= 0 ? "+" : ""}${bonus}${match[3] ?? ""}`;
 }
 
+export type RollMode = "normal" | "advantage" | "disadvantage";
+
+/**
+ * Turn the first plain d20 in a formula into advantage or disadvantage
+ * (2d20 keep highest/lowest). Formulas without a single plain d20 are left
+ * alone so damage rolls and custom notation keep their meaning.
+ */
+export function applyRollMode(formula: string, mode: RollMode): string {
+  if (mode === "normal") return formula;
+  const match = formula.match(/(^|[^\d])(1?)d20(?!\d)(?!\s*(?:kh|kl))/i);
+  if (!match || match.index === undefined) return formula;
+  const prefix = match[1] ?? "";
+  const count = match[2] ?? "";
+  if (count && count !== "1") return formula;
+  const start = match.index + prefix.length;
+  const original = `${count}d20`;
+  const replacement = mode === "advantage" ? "2d20kh1" : "2d20kl1";
+  return formula.slice(0, start) + replacement + formula.slice(start + original.length);
+}
+
 export function rollFormula(
   formula: string,
   options: { dc?: number | null; label?: string; rng?: Rng } = {}

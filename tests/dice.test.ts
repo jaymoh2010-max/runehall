@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   applyAttackPenalty,
+  applyRollMode,
   getDegreeOfSuccess,
   rollFormula,
   validateFormula,
@@ -17,6 +18,26 @@ describe("attack penalties", () => {
     expect(applyAttackPenalty("1d20+3", 5)).toBe("1d20-2");
     expect(applyAttackPenalty("1d20+7", 10)).toBe("1d20-3");
     expect(applyAttackPenalty("1d20+7", 4)).toBe("1d20+3");
+  });
+});
+
+describe("roll modes", () => {
+  it("turns the first d20 into advantage or disadvantage", () => {
+    expect(applyRollMode("1d20+5", "advantage")).toBe("2d20kh1+5");
+    expect(applyRollMode("1d20+5", "disadvantage")).toBe("2d20kl1+5");
+    expect(applyRollMode("d20", "advantage")).toBe("2d20kh1");
+    expect(applyRollMode("1D20 + 5", "disadvantage")).toBe("2d20kl1 + 5");
+  });
+
+  it("leaves non-d20, multiple-d20, and already-kept formulas alone", () => {
+    expect(applyRollMode("1d8+3", "advantage")).toBe("1d8+3");
+    expect(applyRollMode("2d20+5", "advantage")).toBe("2d20+5");
+    expect(applyRollMode("1d200", "advantage")).toBe("1d200");
+    expect(applyRollMode("2d20kh1+5", "advantage")).toBe("2d20kh1+5");
+  });
+
+  it("returns the formula unchanged in normal mode", () => {
+    expect(applyRollMode("1d20+5", "normal")).toBe("1d20+5");
   });
 });
 
