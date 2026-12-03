@@ -47,6 +47,8 @@ describe("area templates", () => {
     expect(spellDurationRounds("1 round")).toBe(1);
     expect(spellDurationRounds("1 minute")).toBe(10);
     expect(spellDurationRounds("sustained up to 1 minute")).toBe(10);
+    expect(spellDurationRounds("until the end of your next turn")).toBe(1);
+    expect(spellDurationRounds("until the start of your next turn")).toBe(1);
     expect(spellDurationRounds("1 hour")).toBe(600);
     expect(spellDurationRounds("until your next daily preparations")).toBeNull();
     expect(spellDurationRounds("")).toBeNull();
@@ -66,6 +68,7 @@ describe("area templates", () => {
       casterUserId: "usr_1",
       durationRounds: 10,
       expiresRound: 4,
+      transient: true,
       effect: "Reflex DC 20 · 6d6 fire damage",
     });
     expect(template).toMatchObject({
@@ -76,6 +79,7 @@ describe("area templates", () => {
       casterUserId: "usr_1",
       durationRounds: 10,
       expiresRound: 4,
+      transient: true,
     });
     expect(templateLabel(template!)).toBe("Fireball");
     expect(spellAreaColor({ damage: [{ type: "fire" }] })).toBe("#e07a3f");

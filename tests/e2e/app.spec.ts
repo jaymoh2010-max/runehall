@@ -1503,6 +1503,7 @@ test("area templates place on the map and stay listed until cleared", async ({ p
   await expect(bar).toBeVisible();
   await bar.getByLabel("Area shape").selectOption("cone");
   await bar.getByLabel("Area size in feet").selectOption("30");
+  await bar.getByLabel("Area duration in rounds").selectOption("2");
 
   const viewport = page.locator(".scene-viewport");
   const box = await viewport.boundingBox();
@@ -1519,7 +1520,7 @@ test("area templates place on the map and stay listed until cleared", async ({ p
   const panel = page.locator(".aoe-active-panel");
   await expect(panel).toBeVisible();
   await expect(panel.getByText("Cone 30 ft.")).toBeVisible();
-  await expect(panel.getByText("until cleared")).toBeVisible();
+  await expect(panel.getByText("2 rd", { exact: true })).toBeVisible();
 
   await panel.getByRole("button", { name: "Clear area Cone 30 ft." }).click();
   await expect(panel).toBeHidden({ timeout: 10_000 });
@@ -2406,6 +2407,12 @@ test("casting an area spell prompts map placement and lists the effect", async (
   await expect(fireball).toBeVisible({ timeout: 15_000 });
   await fireball.getByRole("button", { name: "Cast", exact: true }).click();
 
+  const prompt = page.getByRole("dialog", { name: "Place area on the map?" });
+  await expect(prompt).toBeVisible({ timeout: 15_000 });
+  await expect(prompt).toContainText("instantaneous");
+  await expect(prompt.getByRole("button", { name: "Skip" })).toBeVisible();
+  await prompt.getByRole("button", { name: "Place area" }).click();
+
   const bar = page.locator(".aoe-placement-bar");
   await expect(bar).toBeVisible({ timeout: 15_000 });
   await expect(bar).toContainText("Fireball");
@@ -2428,7 +2435,7 @@ test("casting an area spell prompts map placement and lists the effect", async (
   const panel = page.locator(".aoe-active-panel");
   await expect(panel).toBeVisible();
   await expect(panel).toContainText("Fireball");
-  await expect(panel).toContainText("until cleared");
+  await expect(panel.getByText("1 rd", { exact: true })).toBeVisible();
   await expect(panel.getByText(/Reflex DC|damage/)).toBeVisible();
 
   await panel.getByRole("button", { name: "Clear area Fireball" }).click();

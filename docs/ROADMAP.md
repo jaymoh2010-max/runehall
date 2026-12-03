@@ -416,9 +416,10 @@ Acceptance: a GM can prepare a full session in Runehall and start it with one â€
 - [x] **Area templates**
   - Burst, emanation, cone, line, and square templates with size in feet.
   - Click-drag placement on the map, with a live preview and a size label.
-  - Casting an area spell from the table sheet switches to placement mode automatically with the spell's size and damage-type colour.
+  - Casting an area spell offers the caster an optional placement prompt; skipping keeps the cast without a map marker.
   - Templates store the spell name, save/damage summary, caster, and duration; affected tokens are listed in chat and the active-area panel.
-  - Round-based durations expire as initiative advances, and owners or the GM can clear individual areas.
+  - Automatic spell areas use the parsed duration in rounds, and instantaneous markers clear when the round advances.
+  - Manual areas can set a round duration; round-based durations expire as initiative advances across every scene, and owners or the GM can clear individual areas.
   - Remaining: rotate handles and automatic per-target save/damage application cards.
 - [x] **Conditions with values and durations**
   - Token conditions store name, optional value, and optional duration in rounds.

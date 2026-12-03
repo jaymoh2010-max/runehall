@@ -539,6 +539,7 @@ export function CharacterSheetView({
   const [staffEffect, setStaffEffect] = useState<Equipment | null>(null);
   const staffEffectDetails = staffEffect ? staffEffectInfo(staffEffect) : null;
   const [ritualView, setRitualView] = useState<Spell | null>(null);
+  const [pendingArea, setPendingArea] = useState<CastAreaRequest | null>(null);
   const [learnOpen, setLearnOpen] = useState(false);
   const characterRef = useRef<CharacterRecord | null>(null);
   const loadedCharacterIdRef = useRef<string | null>(null);
@@ -1542,7 +1543,11 @@ export function CharacterSheetView({
       .filter(Boolean)
       .join(" · ");
     if (onCastArea && current) {
-      onCastArea({
+      const durationRounds = spellDurationRounds(spell.duration);
+      const transient =
+        durationRounds === null &&
+        (!spell.duration || /^instantaneous$/i.test(spell.duration.trim()));
+      setPendingArea({
         characterId: current.id,
         characterName: current.name,
         label: spell.name,
@@ -1550,7 +1555,8 @@ export function CharacterSheetView({
         size: area.size,
         color: spellAreaColor(spell),
         spellId: spell.id,
-        durationRounds: spellDurationRounds(spell.duration),
+        durationRounds,
+        transient,
         effect,
       });
     } else {
@@ -5419,6 +5425,52 @@ export function CharacterSheetView({
               </div>
             );
           })()}
+        </Modal>
+      ) : null}
+      {pendingArea ? (
+        <Modal
+          open
+          onClose={() => setPendingArea(null)}
+          title="Place area on the map?"
+          subtitle={`${pendingArea.label} · ${pendingArea.size} ft. ${pendingArea.kind}`}
+          elevated={mode === "overlay"}
+          footer={
+            <>
+              <Button variant="ghost" onClick={() => setPendingArea(null)}>
+                Skip
+              </Button>
+              <Button
+                variant="primary"
+                onClick={() => {
+                  const request = pendingArea;
+                  setPendingArea(null);
+                  onCastArea?.(request);
+                }}
+              >
+                Place area
+              </Button>
+            </>
+          }
+        >
+          <div className="stack">
+            <p>
+              <strong>{pendingArea.label}</strong> creates a {pendingArea.size}-ft.{" "}
+              {pendingArea.kind}.
+            </p>
+            {pendingArea.effect ? <p className="small">{pendingArea.effect}</p> : null}
+            <p className="small">
+              {pendingArea.durationRounds
+                ? `The marker lasts ${pendingArea.durationRounds} round${
+                    pendingArea.durationRounds === 1 ? "" : "s"
+                  }.`
+                : pendingArea.transient
+                  ? "This spell is instantaneous; its marker clears when the round advances."
+                  : "No round duration was parsed, so the marker stays until manually cleared."}
+            </p>
+            <p className="tiny muted">
+              Placing the area is optional. Skip to keep the cast without a map marker.
+            </p>
+          </div>
         </Modal>
       ) : null}
       {staffEffect ? (

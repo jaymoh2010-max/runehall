@@ -338,24 +338,28 @@ function broadcastSceneDrawings(
   io.to(gmRoom(campaignId)).emit("scene:drawings", { sceneId, drawings });
 }
 
-/** Remove spell areas whose round duration ended on the active scene. */
-function expireSceneTemplates(io: TypedServer, campaignId: string, round: number): void {
+/** Remove spell areas whose round duration ended, across every scene. */
+function expireCampaignTemplates(io: TypedServer, campaignId: string, round: number): void {
   const state = ensureState(campaignId);
-  if (!state.active_scene_id) return;
-  const scene = db
-    .prepare("SELECT * FROM scenes WHERE id = ? AND campaign_id = ?")
-    .get(state.active_scene_id, campaignId) as SceneRow | undefined;
-  if (!scene) return;
-  const templates = normalizeAoeTemplates(parseJson(scene.templates, []));
-  const kept = unexpiredAoeTemplates(templates, round);
-  if (kept.length === templates.length) return;
-  db.prepare("UPDATE scenes SET templates = ?, updated_at = ? WHERE id = ?").run(
-    JSON.stringify(kept),
-    now(),
-    scene.id
-  );
-  broadcastSceneTemplates(io, campaignId, scene.id, kept);
-  touchCampaign(campaignId);
+  const scenes = db
+    .prepare("SELECT * FROM scenes WHERE campaign_id = ?")
+    .all(campaignId) as SceneRow[];
+  let changed = false;
+  for (const scene of scenes) {
+    const templates = normalizeAoeTemplates(parseJson(scene.templates, []));
+    const kept = unexpiredAoeTemplates(templates, round);
+    if (kept.length === templates.length) continue;
+    changed = true;
+    db.prepare("UPDATE scenes SET templates = ?, updated_at = ? WHERE id = ?").run(
+      JSON.stringify(kept),
+      now(),
+      scene.id
+    );
+    if (scene.id === state.active_scene_id) {
+      broadcastSceneTemplates(io, campaignId, scene.id, kept);
+    }
+  }
+  if (changed) touchCampaign(campaignId);
 }
 
 export function broadcastCampaignInitiative(io: TypedServer, campaignId: string): void {
@@ -998,7 +1002,7 @@ function advanceInitiativeTurn(io: TypedServer, campaignId: string, direction: 1
     "UPDATE campaign_state SET turn_index = ?, round = ?, updated_at = ? WHERE campaign_id = ?"
   ).run(turn, round, now(), campaignId);
   broadcastInitiative(io, campaignId, ensureState(campaignId));
-  if (round > state.round) expireSceneTemplates(io, campaignId, round);
+  if (round > state.round) expireCampaignTemplates(io, campaignId, round);
   if (direction === 1 && round > 0) {
     const nextEntries = serializeInitiative(JSON.parse(ensureState(campaignId).initiative || "[]"));
     const active = nextEntries[turn] ?? null;
@@ -1743,12 +1747,14 @@ export function registerSocketServer(io: TypedServer): void {
       if (role !== "gm") normalized.hidden = false;
       normalized.id = normalized.id ?? newId("aoe");
       normalized.casterUserId = socket.data.user.id;
-      if (
+      const currentRound = ensureState(campaignId).round;
+      if (normalized.transient && normalized.expiresRound === null) {
+        normalized.expiresRound = Math.max(1, currentRound);
+      } else if (
         normalized.expiresRound === null &&
         normalized.durationRounds !== null &&
         normalized.durationRounds !== undefined
       ) {
-        const currentRound = ensureState(campaignId).round;
         normalized.expiresRound = Math.max(1, currentRound + normalized.durationRounds - 1);
       }
       const templates = [
@@ -2268,7 +2274,7 @@ export function registerSocketServer(io: TypedServer): void {
         "UPDATE campaign_state SET initiative = ?, round = ?, turn_index = ?, updated_at = ? WHERE campaign_id = ?"
       ).run(JSON.stringify(clean), nextRound, nextTurn, now(), campaignId);
       broadcastInitiative(io, campaignId, ensureState(campaignId));
-      if (nextRound > current.round) expireSceneTemplates(io, campaignId, nextRound);
+      if (nextRound > current.round) expireCampaignTemplates(io, campaignId, nextRound);
       touchCampaign(campaignId);
     });
 
