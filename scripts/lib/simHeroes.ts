@@ -5,10 +5,15 @@
  * whole compendium. This smaller helper exists so campaign-level simulations
  * can create representative, valid party members through the real API without
  * depending on random rolls or on a pathbuilder export for every class.
+ *
+ * The hero is built against the same `contextForDraft` the server uses so
+ * background grants, heritage grants, class grants, feat grants, apparition
+ * spells, and custom-item rules are exercised exactly like a real character.
  */
 import fs from "node:fs";
 import path from "node:path";
 import {
+  animistApparitionLimit,
   cantripLimitFor,
   cantripPreparedLimitFor,
   casterInfo,
@@ -16,17 +21,37 @@ import {
   computeCharacter,
   divineFontInfo,
   emptyCharacterDraft,
+  featClassAccess,
+  featPrerequisiteStatus,
+  featSlotsFor,
   flexibleBoosts,
   grantedTrainedSkills,
   isPreparedCasterClass,
   ordinarySpellSlotsFor,
   requiredExtraSkills,
+  spellRepertoireLimits,
+  startingWealthCp,
 } from "../../src/shared/rules";
-import { featAllowedByHeritageGrant, heritageFeatGrant } from "../../src/shared/heritage";
-import { activeGrantChoiceGroups } from "../../src/shared/classGrantChoices";
+import {
+  featChoice,
+  featChoiceOptions,
+  featGrant,
+  featGrantChoiceKey,
+} from "../../src/shared/effects";
+import {
+  featAllowedByHeritageGrant,
+  heritageChosenFeatId,
+  heritageFeatGrant,
+  heritageSkillChoice,
+} from "../../src/shared/heritage";
+import { activeGrantChoiceGroups, deitySupportsClass } from "../../src/shared/classGrantChoices";
 import { selectedClassGrants } from "../../src/shared/classGrants";
 import { applyBackgroundGrantOverrides } from "../../src/shared/backgroundGrants";
+import { ANIMIST_APPARITIONS } from "../../src/shared/apparitions";
+import { cpToCurrency } from "../../src/shared/inventory";
+import { ancestryFeatTraitAllowed, focusSpellPool, isDedicationFeat } from "./simFilters";
 import { SKILLS } from "../../src/shared/types";
+import { contextForDraft } from "../../src/server/compendium";
 import type {
   AbilityKey,
   Ancestry,
@@ -38,8 +63,11 @@ import type {
   Equipment,
   Feat,
   Heritage,
+  RunesmithRune,
   Spell,
 } from "../../src/shared/types";
+
+export { contextForDraft };
 
 const compendiumDir = path.resolve(import.meta.dirname, "..", "..", "data", "compendium");
 const read = <T>(file: string): T[] =>
@@ -53,10 +81,330 @@ const feats = read<Feat>("feats.json");
 const spells = read<Spell>("spells.json");
 const equipment = read<Equipment>("equipment.json");
 const deities = read<Deity>("deities.json");
+const runes = read<RunesmithRune>("runes.json");
+
+const remasterFeats = feats.filter((feat) => feat.remaster);
+const remasterSpells = spells.filter((spell) => spell.remaster);
 
 function byName<T extends { name: string }>(items: T[], name: string): T | null {
   const wanted = name.trim().toLowerCase();
   return items.find((entry) => entry.name.trim().toLowerCase() === wanted) ?? null;
+}
+
+function itemCostCp(item: Equipment): number {
+  const price = item.price;
+  if (!price) return 0;
+  if (Number.isFinite(price.cpTotal)) return Math.max(0, Math.round(price.cpTotal));
+  return Math.max(0, Math.round((price.gp || 0) * 100 + (price.sp || 0) * 10 + (price.cp || 0)));
+}
+
+function isDedication(feat: Feat): boolean {
+  return isDedicationFeat(feat);
+}
+
+function eligibleFocusSpells(
+  pool: Spell[],
+  draft: CharacterDraft,
+  classData: ClassData,
+  context: CharacterContext
+): Spell[] {
+  return focusSpellPool(pool, draft, classData, context);
+}
+
+function fillFeatSelection(
+  draft: CharacterDraft,
+  context: CharacterContext,
+  feat: Feat,
+  slotKey: string,
+  usedNames: Set<string>,
+  depth = 0
+): void {
+  const choice = featChoice(feat.id);
+  if (choice) {
+    if (choice.kind === "text") {
+      const text =
+        (choice.placeholder ?? "").replace(/^e\.g\.\s*/i, "").trim() || "Adventuring Lore";
+      draft.featChoices[feat.id] = [text];
+    } else if (!draft.featChoices[feat.id]?.length) {
+      const options = featChoiceOptions(choice, draft, context);
+      if (options.length) draft.featChoices[feat.id] = [options[0].id];
+    }
+  }
+
+  const grant = featGrant(feat.id);
+  if (!grant || depth >= 3) return;
+  const derived = computeCharacter(draft, context);
+  const candidate = remasterFeats.find((entry) => {
+    if (entry.id === feat.id) return false;
+    if (entry.category !== grant.category || entry.level > grant.level) return false;
+    if (usedNames.has(entry.name.toLowerCase())) return false;
+    if (entry.category === "ancestry") {
+      const ancestry = context.ancestry;
+      if (!ancestry || !ancestryFeatTraitAllowed(entry, ancestry, context.heritage)) return false;
+    }
+    if (entry.category === "class" && !featClassAccess(entry, context).allowed) return false;
+    return featPrerequisiteStatus(entry, draft, context, derived).status !== "unmet";
+  });
+  if (!candidate) return;
+  draft.featChoices[featGrantChoiceKey(feat.id, slotKey)] = [candidate.id];
+  usedNames.add(candidate.name.toLowerCase());
+  const nextContext = contextForDraft(draft);
+  fillFeatSelection(draft, nextContext, candidate, `${slotKey}>grant`, usedNames, depth + 1);
+}
+
+function chooseFeats(
+  draft: CharacterDraft,
+  context: CharacterContext,
+  ancestry: Ancestry,
+  heritage: Heritage | null
+): void {
+  const usedNames = new Set<string>();
+  for (const selected of [
+    ...Object.values(draft.feats.ancestry),
+    ...Object.values(draft.feats.class),
+    ...Object.values(draft.feats.skill),
+    ...Object.values(draft.feats.general),
+    ...draft.feats.extras,
+  ]) {
+    const feat = feats.find((entry) => entry.id === selected);
+    if (feat) usedNames.add(feat.name.toLowerCase());
+  }
+  const backgroundFeat = draft.backgroundFeat
+    ? feats.find((feat) => feat.id === draft.backgroundFeat)
+    : null;
+  if (backgroundFeat) fillFeatSelection(draft, context, backgroundFeat, "background", usedNames);
+
+  for (const slot of featSlotsFor(context.classData, draft.level)) {
+    if (slot.freeArchetype) continue;
+    const bucket = draft.feats[slot.category];
+    if (bucket[String(slot.level)]) continue;
+    const slotContext = contextForDraft(draft);
+    const derived = computeCharacter(draft, slotContext);
+    const expected = slot.category === "class" ? ["class", "archetype"] : [slot.category];
+    const selection = remasterFeats.find((feat) => {
+      if (!expected.includes(feat.category) || feat.level > slot.level) return false;
+      if (usedNames.has(feat.name.toLowerCase())) return false;
+      if (feat.category === "ancestry" && !ancestryFeatTraitAllowed(feat, ancestry, heritage)) {
+        return false;
+      }
+      if (feat.category === "class" && !featClassAccess(feat, slotContext).allowed) return false;
+      if (isDedication(feat)) return false;
+      return featPrerequisiteStatus(feat, draft, slotContext, derived).status !== "unmet";
+    });
+    if (!selection) continue;
+    bucket[String(slot.level)] = selection.id;
+    usedNames.add(selection.name.toLowerCase());
+    const nextContext = contextForDraft(draft);
+    fillFeatSelection(draft, nextContext, selection, `${slot.category}:${slot.level}`, usedNames);
+  }
+}
+
+function chooseGrantChoices(
+  draft: CharacterDraft,
+  classData: ClassData,
+  deity: Deity | null | undefined
+): void {
+  const featIds = selectedClassGrants(draft, classData, deity).feats.map((feat) => feat.id);
+  for (const group of activeGrantChoiceGroups(draft, classData, deity, featIds)) {
+    if (!group.options.length) continue;
+    draft.grantChoices[group.key] = group.options.slice(0, group.count).map((option) => option.id);
+  }
+}
+
+function fillSpells(
+  draft: CharacterDraft,
+  classData: ClassData,
+  deity: Deity | null | undefined,
+  context: CharacterContext
+): void {
+  const caster = casterInfo(classData);
+  if (caster.progression === "none") return;
+
+  const tradition = caster.tradition ?? caster.traditionOptions?.[0] ?? null;
+  draft.spells.tradition = tradition;
+  const pool = remasterSpells.filter((spell) => !tradition || spell.traditions.includes(tradition));
+  const classGrants = selectedClassGrants(draft, classData, deity);
+  const grantedIds = new Set(classGrants.spells.map((spell) => spell.id));
+  const grantedByRank = new Map<number, number>();
+  const repertoire = spellRepertoireLimits(classData, draft.level);
+  if (repertoire?.subtractGranted) {
+    for (const spell of classGrants.spells) {
+      if (spell.kind === "focus" || spell.rank <= 0) continue;
+      grantedByRank.set(spell.rank, (grantedByRank.get(spell.rank) ?? 0) + 1);
+    }
+  }
+
+  const focusPool = eligibleFocusSpells(pool, draft, classData, context);
+  if (caster.progression === "focus") {
+    const focus = focusPool[0];
+    if (focus) {
+      draft.spells.focus.push(focus.id);
+      context.spells[focus.id] = focus;
+    }
+    return;
+  }
+
+  const cantripLimit = cantripLimitFor(classData) ?? repertoire?.cantrips ?? 5;
+  const cantrips = pool
+    .filter((spell) => spell.rank === 0 && !grantedIds.has(spell.id))
+    .slice(0, cantripLimit);
+  for (const spell of cantrips) {
+    draft.spells.cantrips.push(spell.id);
+    context.spells[spell.id] = spell;
+  }
+  if (isPreparedCasterClass(classData.name)) {
+    const preparedLimit = cantripPreparedLimitFor(classData) ?? draft.spells.cantrips.length;
+    draft.spells.preparedCantrips = draft.spells.cantrips.slice(0, preparedLimit);
+  }
+
+  const ordinary = ordinarySpellSlotsFor(draft.level, caster.progression, classData.name) ?? [];
+  const maxRank = spellRepertoireLimits(classData, draft.level)?.ranks.length ?? ordinary.length;
+  for (let rank = 1; rank <= maxRank; rank += 1) {
+    const slotCount = ordinary[rank - 1] ?? 0;
+    const repertoireLimit = repertoire?.ranks[rank - 1];
+    const limit =
+      repertoireLimit !== undefined
+        ? Math.max(0, repertoireLimit - (grantedByRank.get(rank) ?? 0))
+        : Math.max(1, slotCount);
+    if (!limit) continue;
+    const exact = pool.filter(
+      (spell) => spell.rank === rank && !grantedIds.has(spell.id) && !spell.traits.includes("focus")
+    );
+    const lower = pool.filter(
+      (spell) =>
+        spell.rank > 0 &&
+        spell.rank < rank &&
+        !grantedIds.has(spell.id) &&
+        !spell.traits.includes("focus")
+    );
+    const rankPool = exact.length ? exact : lower;
+    for (let index = 0; index < limit && index < rankPool.length; index += 1) {
+      const spell = rankPool[index];
+      if (draft.spells.known.includes(spell.id)) continue;
+      draft.spells.known.push(spell.id);
+      context.spells[spell.id] = spell;
+    }
+    if (isPreparedCasterClass(classData.name) && slotCount) {
+      const curriculum = classGrants.spells
+        .filter((spell) => spell.kind === "curriculum" && spell.rank > 0 && spell.rank <= rank)
+        .map((spell) => context.spells[spell.id])
+        .filter((spell): spell is Spell => Boolean(spell));
+      const knownForRank = draft.spells.known
+        .filter((id) => {
+          const spell = remasterSpells.find((entry) => entry.id === id);
+          return (
+            spell &&
+            spell.rank > 0 &&
+            spell.rank <= rank &&
+            !curriculum.some((entry) => entry.id === id)
+          );
+        })
+        .map((id) => remasterSpells.find((entry) => entry.id === id))
+        .filter((spell): spell is Spell => Boolean(spell));
+      const preparedOrder = [...curriculum.slice(0, 1), ...knownForRank, ...curriculum.slice(1)];
+      const preparedIds = preparedOrder.slice(0, slotCount).map((spell) => spell.id);
+      if (preparedIds.length) {
+        draft.spells.preparedByRank[String(rank)] = preparedIds;
+        draft.spells.prepared.push(...preparedIds);
+      }
+    }
+  }
+
+  if (classData.name.toLowerCase() === "cleric") {
+    const font = divineFontInfo(draft.level, classData.name);
+    const fontNames = (deity?.font?.length ? deity.font : ["heal", "harm"]).map((name) =>
+      name.toLowerCase()
+    );
+    const fontSpell =
+      pool.find((spell) => fontNames.includes(spell.name.toLowerCase())) ??
+      pool.find((spell) => spell.name === "Heal") ??
+      pool.find((spell) => spell.name === "Harm");
+    if (font && fontSpell) {
+      const lower = fontSpell.name.trim().toLowerCase();
+      if (lower === "heal" || lower === "harm") draft.spells.fontChoice = lower;
+      if (!draft.spells.known.includes(fontSpell.id)) {
+        draft.spells.known.push(fontSpell.id);
+        context.spells[fontSpell.id] = fontSpell;
+      }
+      const key = String(font.rank);
+      for (let index = 0; index < font.slots; index += 1) {
+        draft.spells.prepared.push(fontSpell.id);
+        (draft.spells.preparedByRank[key] ??= []).push(fontSpell.id);
+      }
+    }
+  }
+
+  if (classData.name.toLowerCase() === "animist") {
+    const attuned = ANIMIST_APPARITIONS.slice(0, animistApparitionLimit(draft.level)).map(
+      (entry) => entry.id
+    );
+    draft.spells.attunedApparitions = attuned;
+    draft.spells.primaryApparition = attuned[0] ?? null;
+  }
+
+  // Focus spells are optional, but when the class has an eligible one it is
+  // better coverage than leaving the focus pool empty.
+  if (!draft.spells.focus.length && !classGrants.spells.some((spell) => spell.kind === "focus")) {
+    const focus = focusPool[0];
+    if (focus) {
+      draft.spells.focus.push(focus.id);
+      context.spells[focus.id] = focus;
+    }
+  }
+}
+
+function chooseEquipment(draft: CharacterDraft, context: CharacterContext): void {
+  const derived = computeCharacter(draft, context);
+  const budget = draft.wealthBudgetCp ?? startingWealthCp(draft.level);
+  let remaining = budget;
+  const buy = (item: Equipment): boolean => {
+    const cost = itemCostCp(item);
+    if (cost > remaining) return false;
+    remaining -= cost;
+    draft.equipment.push({ itemId: item.id, quantity: 1, equipped: true });
+    context.equipment[item.id] = item;
+    return true;
+  };
+
+  const attacks = derived.prof.attacks;
+  const weaponCategory =
+    attacks.martial > 0
+      ? "martial"
+      : attacks.simple > 0
+        ? "simple"
+        : attacks.unarmed > 0
+          ? "unarmed"
+          : "simple";
+  const weapon = equipment.find(
+    (item) =>
+      item.weapon?.category === weaponCategory &&
+      item.level <= 1 &&
+      item.weapon.damage.dice > 0 &&
+      itemCostCp(item) <= remaining
+  );
+  if (weapon) buy(weapon);
+
+  const armorCategory = derived.prof.defenses.heavy
+    ? "heavy"
+    : derived.prof.defenses.medium
+      ? "medium"
+      : derived.prof.defenses.light
+        ? "light"
+        : null;
+  if (armorCategory) {
+    const armor = equipment.find(
+      (item) =>
+        item.armor?.category === armorCategory && item.level <= 1 && itemCostCp(item) <= remaining
+    );
+    if (armor) buy(armor);
+  }
+
+  const shield = equipment.find(
+    (item) => item.shield && item.level <= 1 && itemCostCp(item) <= remaining
+  );
+  if (shield) buy(shield);
+
+  draft.currency = cpToCurrency(remaining);
 }
 
 export interface SimulatedHeroOptions {
@@ -114,7 +462,12 @@ export function buildSimulatedHero(options: SimulatedHeroOptions): CharacterDraf
   if (backgroundFeat) draft.backgroundFeat = backgroundFeat.id;
 
   if (heritage?.name === "Skilled Human") {
-    draft.featChoices[heritage.id] = ["stealth"];
+    const heritageSkill = heritageSkillChoice(heritage);
+    draft.featChoices[heritage.id] = [
+      heritageSkill?.options.find((skill) => !draft.skills.trained.includes(skill)) ??
+        heritageSkill?.options[0] ??
+        "stealth",
+    ];
   } else if (heritage?.name === "Versatile Human") {
     const toughness = feats.find((feat) => feat.name === "Toughness");
     if (toughness) draft.featChoices[heritage.id] = [toughness.id];
@@ -137,7 +490,7 @@ export function buildSimulatedHero(options: SimulatedHeroOptions): CharacterDraf
     draft.classChoices[group.key] = group.options.slice(0, group.count).map((entry) => entry.id);
   }
 
-  const context = contextForDraft(draft);
+  let context = contextForDraft(draft);
   const fixed = new Set<string>();
   for (const entry of ancestry.boosts) if (entry.fixed) for (const id of entry.from) fixed.add(id);
   for (const entry of background.boosts)
@@ -183,154 +536,71 @@ export function buildSimulatedHero(options: SimulatedHeroOptions): CharacterDraf
   }
   draft.boosts.free = free as CharacterDraft["boosts"]["free"];
 
-  if (classData.name.toLowerCase() === "cleric" || classData.name.toLowerCase() === "champion") {
+  const needsDeity =
+    classData.name.toLowerCase() === "cleric" ||
+    classData.name.toLowerCase() === "champion" ||
+    classData.features.some((feature) => feature.name.toLowerCase().startsWith("deity ("));
+  if (needsDeity) {
+    const legal = deities.filter((entry) => deitySupportsClass(entry, classData));
     const deity =
-      deities.find((entry) => entry.skill?.length || entry.weapons?.length) ?? deities[0] ?? null;
+      legal.find((entry) => entry.skill?.length || entry.weapons?.length) ??
+      legal[0] ??
+      deities[0] ??
+      null;
     draft.deityId = deity?.id ?? null;
+    const skills = deity?.skill ?? [];
+    draft.deitySkill = skills.length > 1 ? skills[0] : null;
   }
 
-  const deity = deities.find((entry) => entry.id === draft.deityId) ?? null;
-  const grantFeatIds = selectedClassGrants(draft, classData, deity).feats.map((feat) => feat.id);
-  for (const group of activeGrantChoiceGroups(draft, classData, deity, grantFeatIds)) {
-    if (!group.options.length) continue;
-    draft.grantChoices[group.key] = group.options.slice(0, group.count).map((option) => option.id);
-  }
+  context = contextForDraft(draft);
+  chooseGrantChoices(draft, classData, context.deity);
+  chooseFeats(draft, contextForDraft(draft), ancestry, heritage);
+  context = contextForDraft(draft);
+  chooseGrantChoices(draft, classData, context.deity);
+  context = contextForDraft(draft);
 
-  const caster = casterInfo(classData);
-  if (caster.progression !== "none" && caster.progression !== "focus") {
-    const tradition = caster.tradition ?? caster.traditionOptions?.[0] ?? null;
-    draft.spells.tradition = tradition;
-    const pool = spells.filter(
-      (spell) => spell.remaster && (!tradition || spell.traditions.includes(tradition))
+  // Fill any feat choices opened by heritage or granted feats.
+  const backgroundFeatData = draft.backgroundFeat
+    ? feats.find((feat) => feat.id === draft.backgroundFeat)
+    : null;
+  if (backgroundFeatData) {
+    fillFeatSelection(
+      draft,
+      context,
+      backgroundFeatData,
+      "background",
+      new Set([backgroundFeatData.name.toLowerCase()])
     );
-    const classGrantSpells = selectedClassGrants(draft, classData, deity).spells;
-    const cantripLimit = cantripLimitFor(classData) ?? 0;
-    for (const spell of pool.filter((spell) => spell.rank === 0).slice(0, cantripLimit)) {
-      draft.spells.cantrips.push(spell.id);
-    }
-    if (isPreparedCasterClass(classData.name)) {
-      const preparedLimit = cantripPreparedLimitFor(classData) ?? draft.spells.cantrips.length;
-      draft.spells.preparedCantrips = draft.spells.cantrips.slice(0, preparedLimit);
-    }
-    const ordinary = ordinarySpellSlotsFor(1, caster.progression, classData.name) ?? [];
-    for (let rank = 1; rank <= ordinary.length; rank += 1) {
-      const count = ordinary[rank - 1] ?? 0;
-      if (!count) continue;
-      const exact = pool.filter((spell) => spell.rank === rank);
-      if (!exact.length) continue;
-      const curriculum = classGrantSpells
-        .filter((spell) => spell.kind === "curriculum" && spell.rank === rank)
-        .map((spell) => exact.find((candidate) => candidate.id === spell.id))
-        .filter((spell): spell is Spell => Boolean(spell));
-      const ordered = [
-        ...curriculum.slice(0, 1),
-        ...exact.filter((spell) => spell.id !== curriculum[0]?.id),
-      ];
-      for (let index = 0; index < count; index += 1) {
-        const spell = ordered[index % ordered.length];
-        if (!draft.spells.known.includes(spell.id)) draft.spells.known.push(spell.id);
-        draft.spells.prepared.push(spell.id);
-        (draft.spells.preparedByRank[String(rank)] ??= []).push(spell.id);
-      }
-    }
-    if (classData.name.toLowerCase() === "cleric") {
-      const font = divineFontInfo(1, classData.name);
-      const fontNames = (deity?.font?.length ? deity.font : ["heal", "harm"]).map((name) =>
-        name.toLowerCase()
-      );
-      const fontSpell =
-        pool.find((spell) => fontNames.includes(spell.name.toLowerCase())) ??
-        pool.find((spell) => spell.name === "Heal") ??
-        pool.find((spell) => spell.name === "Harm");
-      if (font && fontSpell) {
-        const lower = fontSpell.name.trim().toLowerCase();
-        if (lower === "heal" || lower === "harm") draft.spells.fontChoice = lower;
-        if (!draft.spells.known.includes(fontSpell.id)) {
-          draft.spells.known.push(fontSpell.id);
-        }
-        const key = String(font.rank);
-        for (let index = 0; index < font.slots; index += 1) {
-          draft.spells.prepared.push(fontSpell.id);
-          (draft.spells.preparedByRank[key] ??= []).push(fontSpell.id);
-        }
-      }
-    }
+  }
+  const heritageFeatId = heritageChosenFeatId(draft, heritage);
+  const heritageFeat = heritageFeatId
+    ? (feats.find((feat) => feat.id === heritageFeatId) ?? null)
+    : null;
+  if (heritageFeat) {
+    fillFeatSelection(
+      draft,
+      context,
+      heritageFeat,
+      `heritage:${heritage?.id ?? "none"}`,
+      new Set([heritageFeat.name.toLowerCase()])
+    );
   }
 
+  context = contextForDraft(draft);
   const granted = grantedTrainedSkills(draft, context);
   const additional = requiredExtraSkills(draft, context);
   const candidates = SKILLS.map((skill) => skill.id).filter((id) => !granted.has(id));
   draft.skills.trained = candidates.slice(0, additional);
 
-  // One representative weapon and suit of armor so AC/attacks are real.
-  draft.equipment = [];
-  const withEquipment = computeCharacter(draft, context);
-  const weaponCategory =
-    withEquipment.prof.attacks.martial > 0
-      ? "martial"
-      : withEquipment.prof.attacks.simple > 0
-        ? "simple"
-        : null;
-  const weapon = weaponCategory
-    ? (equipment.find(
-        (item) =>
-          item.weapon?.category === weaponCategory && item.level <= 1 && item.weapon.damage.dice > 0
-      ) ?? null)
-    : null;
-  const armorCategory = withEquipment.prof.defenses.heavy
-    ? "heavy"
-    : withEquipment.prof.defenses.medium
-      ? "medium"
-      : withEquipment.prof.defenses.light
-        ? "light"
-        : null;
-  const armor = armorCategory
-    ? (equipment.find((item) => item.armor?.category === armorCategory && item.level <= 1) ?? null)
-    : null;
-  if (weapon) draft.equipment.push({ itemId: weapon.id, quantity: 1, equipped: true });
-  if (armor) draft.equipment.push({ itemId: armor.id, quantity: 1, equipped: true });
-
-  draft.currency = { gp: 10, sp: 0, cp: 0 };
+  draft.wealthBudgetCp = startingWealthCp(draft.level);
+  fillSpells(draft, classData, context.deity, context);
+  if (classData.name.toLowerCase() === "runesmith") {
+    draft.runesmith.repertoire = runes
+      .filter((rune) => rune.level <= draft.level)
+      .slice(0, 4)
+      .map((rune) => rune.id);
+  }
+  context = contextForDraft(draft);
+  chooseEquipment(draft, context);
   return draft;
-}
-
-export function contextForDraft(draft: CharacterDraft): CharacterContext {
-  // Only selected feats/spells belong in the active context. Passing the full
-  // compendium here would apply every feat effect to every character.
-  const selectedFeatIds = new Set<string>([
-    ...Object.values(draft.feats.ancestry),
-    ...Object.values(draft.feats.class),
-    ...Object.values(draft.feats.skill),
-    ...Object.values(draft.feats.general),
-    ...draft.feats.extras,
-    ...Object.keys(draft.featChoices),
-    ...Object.values(draft.featChoices).flat(),
-  ]);
-  const selectedSpellIds = new Set<string>([
-    ...draft.spells.cantrips,
-    ...draft.spells.known,
-    ...draft.spells.prepared,
-    ...Object.values(draft.spells.preparedByRank ?? {}).flat(),
-    ...draft.spells.focus,
-  ]);
-  const selectedEquipmentIds = new Set(draft.equipment.map((entry) => entry.itemId));
-  return {
-    ancestry: ancestries.find((entry) => entry.id === draft.ancestryId) ?? null,
-    heritage: heritages.find((entry) => entry.id === draft.heritageId) ?? null,
-    background: applyBackgroundGrantOverrides(
-      backgrounds.find((entry) => entry.id === draft.backgroundId) ?? null
-    ),
-    classData: classes.find((entry) => entry.id === draft.classId) ?? null,
-    deity: deities.find((entry) => entry.id === draft.deityId) ?? null,
-    feats: Object.fromEntries(
-      feats.filter((feat) => selectedFeatIds.has(feat.id)).map((feat) => [feat.id, feat])
-    ),
-    spells: Object.fromEntries(
-      spells.filter((spell) => selectedSpellIds.has(spell.id)).map((spell) => [spell.id, spell])
-    ),
-    equipment: Object.fromEntries(
-      equipment.filter((item) => selectedEquipmentIds.has(item.id)).map((item) => [item.id, item])
-    ),
-    featNames: feats.map((feat) => feat.name.toLowerCase()),
-  };
 }

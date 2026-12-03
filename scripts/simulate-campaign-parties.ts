@@ -475,6 +475,17 @@ async function runParty(gm: Account, players: Account[], party: Party, index: nu
     const name = `${party.name.split(":")[0]} ${className}`;
     const levelOneBuild = buildSimulatedCharacter({ seed, className, level: 1 });
     levelOneBuild.draft.name = name;
+    assertFiniteSheet(
+      computeCharacter(
+        levelOneBuild.draft,
+        contextForDraft(
+          levelOneBuild.draft,
+          Boolean(party.variants?.freeArchetype),
+          Boolean(party.variants?.automaticBonusProgression)
+        )
+      ),
+      `${name} L1 pre-save`
+    );
     const createdCharacter = await api("/api/characters", {
       method: "POST",
       cookie: player.cookie,
@@ -550,6 +561,17 @@ async function runParty(gm: Account, players: Account[], party: Party, index: nu
         }
         builds.set(hero.characterId, build);
         if (level > 1) {
+          assertFiniteSheet(
+            computeCharacter(
+              build.draft,
+              contextForDraft(
+                build.draft,
+                Boolean(party.variants?.freeArchetype),
+                Boolean(party.variants?.automaticBonusProgression)
+              )
+            ),
+            `${hero.name} L${level} pre-save`
+          );
           const current = characterFor(table, hero.characterId);
           await api(`/api/characters/${hero.characterId}`, {
             method: "PUT",
