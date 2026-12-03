@@ -64,6 +64,10 @@ describe("table event application", () => {
     expect(
       applyFogUpdated(scenes, { sceneId: "scene_a", cells: ["9,9"], mode: "replace" })[0].revealed
     ).toEqual(["9,9"]);
+    const fullScene = { ...scene("scene_a"), width: 160, height: 100, gridSize: 50 };
+    expect(
+      applyFogUpdated([fullScene], { sceneId: "scene_a", cells: [], mode: "all" })[0].revealed
+    ).toHaveLength(4 * 2);
   });
 
   it("creates and updates scenes", () => {

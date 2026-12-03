@@ -2047,6 +2047,7 @@ export interface ClientToServerEvents {
     cells: string[];
     mode: "reveal" | "hide" | "replace";
   }) => void;
+  "fog:reveal-all": (payload: { campaignId: string; sceneId: string }) => void;
   "scene:activate": (
     payload: { campaignId: string; sceneId: string },
     ack?: (result: { ok: boolean; error?: string }) => void
@@ -2164,7 +2165,7 @@ export interface ServerToClientEvents {
   "fog:updated": (payload: {
     sceneId: string;
     cells: string[];
-    mode: "reveal" | "hide" | "replace";
+    mode: "reveal" | "hide" | "replace" | "all";
   }) => void;
   "scene:activated": (payload: { sceneId: string }) => void;
   "scene:updated": (scene: Scene) => void;

@@ -1370,6 +1370,52 @@ test("GM places a token, chats, rolls, and opens the scenes manager", async ({ p
   await expect(fogSize).toHaveValue("5");
   await expect(fogSize.locator("option")).toHaveText(["1×1", "3×3", "5×5"]);
 
+  const readScene = async () => {
+    const table = (await (await page.request.get(`/api/campaigns/${campaignId}/table`)).json()) as {
+      scenes: {
+        name: string;
+        revealed: string[];
+        width: number;
+        height: number;
+        gridSize: number;
+      }[];
+    };
+    const scene = table.scenes.find((entry) => entry.name === "The First Step");
+    expect(scene).toBeTruthy();
+    return scene!;
+  };
+
+  const revealedBeforeDrag = (await readScene()).revealed.length;
+  await page.getByRole("button", { name: "Drag reveal" }).click();
+  await expect(page.getByRole("button", { name: "Drag reveal" })).toHaveClass(/is-active/);
+  await expect(fogSize).toBeHidden();
+  await page.mouse.move(
+    viewportBox!.x + viewportBox!.width * 0.34,
+    viewportBox!.y + viewportBox!.height * 0.34
+  );
+  await page.mouse.down();
+  await page.mouse.move(
+    viewportBox!.x + viewportBox!.width * 0.46,
+    viewportBox!.y + viewportBox!.height * 0.46,
+    { steps: 6 }
+  );
+  const dragPreview = page.getByTestId("fog-drag-preview");
+  await expect(dragPreview).toBeVisible();
+  await page.mouse.up();
+  await expect(dragPreview).toBeHidden();
+  await expect
+    .poll(async () => (await readScene()).revealed.length)
+    .toBeGreaterThan(revealedBeforeDrag);
+  await page.getByRole("button", { name: "Drag reveal" }).click();
+
+  const sceneBeforeRevealAll = await readScene();
+  const expectedAll =
+    Math.ceil(sceneBeforeRevealAll.width / sceneBeforeRevealAll.gridSize) *
+    Math.ceil(sceneBeforeRevealAll.height / sceneBeforeRevealAll.gridSize);
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Reveal all", exact: true }).click();
+  await expect.poll(async () => (await readScene()).revealed.length).toBe(expectedAll);
+
   await page.getByRole("button", { name: "Add token", exact: true }).click();
   const addToken = page.getByRole("dialog", { name: "Add a token" });
   await expect(addToken).toBeVisible();

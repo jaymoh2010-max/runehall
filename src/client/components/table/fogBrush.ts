@@ -1,4 +1,5 @@
 export type FogMode = "reveal" | "hide";
+export type FogTool = FogMode | "drag";
 export type FogBrushShape = "grid" | "circle";
 
 /** Available brush spans in grid cells. Circle spans are diameters. */
@@ -49,6 +50,28 @@ export function fogBrushCells(
         const dy = y - centerY;
         if (dx * dx + dy * dy > circleLimit) continue;
       }
+      cells.push(`${x},${y}`);
+    }
+  }
+  return cells;
+}
+
+/** Cells covered by a drag rectangle, regardless of which corner started it. */
+export function fogRectCells(
+  startX: number,
+  startY: number,
+  endX: number,
+  endY: number,
+  cols: number,
+  rows: number
+): string[] {
+  const minX = Math.max(0, Math.min(startX, endX));
+  const maxX = Math.min(cols - 1, Math.max(startX, endX));
+  const minY = Math.max(0, Math.min(startY, endY));
+  const maxY = Math.min(rows - 1, Math.max(startY, endY));
+  const cells: string[] = [];
+  for (let x = minX; x <= maxX; x++) {
+    for (let y = minY; y <= maxY; y++) {
       cells.push(`${x},${y}`);
     }
   }

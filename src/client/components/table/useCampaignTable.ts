@@ -219,7 +219,7 @@ export function useCampaignTable({
     const onFogUpdated = (payload: {
       sceneId: string;
       cells: string[];
-      mode: "reveal" | "hide" | "replace";
+      mode: "reveal" | "hide" | "replace" | "all";
     }) => setScenes((current) => applyFogUpdated(current, payload));
     const onSceneActivated = ({ sceneId }: { sceneId: string }) => {
       setActiveSceneId(sceneId);
