@@ -492,6 +492,14 @@ for (const item of data.equipment ?? []) {
   if (!item.price || !Number.isFinite(item.price.cpTotal) || item.price.cpTotal < 0)
     fail(`item ${item.name}: invalid price`);
   if (!Number.isFinite(item.bulk) || item.bulk < 0) fail(`item ${item.name}: invalid bulk`);
+  const healingConsumable =
+    item.type === "consumable" && (item.traits ?? []).some((trait) => trait === "healing");
+  if (healingConsumable) {
+    const text = String(item.description ?? "");
+    if (/(?:regain|restores?|heals?)\s+healing\s+(?:Hit Points|vitality)/i.test(text)) {
+      fail(`item ${item.name}: healing consumable has no healing amount`);
+    }
+  }
 }
 for (const monster of data.monsters ?? []) {
   if (!Number.isFinite(monster.level) || monster.level < -1 || monster.level > 30)
@@ -557,6 +565,44 @@ for (const affliction of data.afflictions ?? []) {
   if (!Array.isArray(affliction.stages)) {
     fail(`affliction ${affliction.name}: stages must be an array`);
   }
+  const stages = (affliction.stages ?? []).filter(
+    (stage) => typeof stage === "string" && stage.trim()
+  );
+  const descriptionText = String(affliction.description ?? "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (
+    String(affliction.savingThrow ?? "").trim() &&
+    !stages.length &&
+    descriptionText.length < 40
+  ) {
+    fail(`affliction ${affliction.name}: saving throw present but no stages and no effect prose`);
+  }
+}
+for (const rune of data.runes ?? []) {
+  const text = JSON.stringify(rune);
+  if (/\b\d+(?:st|nd|rd|th)-Level Runes\b/i.test(text)) {
+    fail(`rune ${rune.name}: level heading leaked into the rune body`);
+  }
+  if (/Site Owner|Archives of Nethys|modern-menu/i.test(text)) {
+    fail(`rune ${rune.name}: site chrome leaked into the rune body`);
+  }
+  const runeTraits = (rune.traits ?? []).map((trait) => String(trait).toLowerCase());
+  if (!runeTraits.includes("rune")) {
+    fail(`rune ${rune.name}: missing Rune trait`);
+  }
+}
+const weaponsWithoutGroup = (data.equipment ?? []).filter(
+  (item) => item.type === "weapon" && !String(item.weapon?.group ?? "").trim()
+);
+if (weaponsWithoutGroup.length) {
+  warn(
+    `${weaponsWithoutGroup.length} weapons have no weapon group: ${weaponsWithoutGroup
+      .slice(0, 8)
+      .map((item) => item.name)
+      .join(", ")}${weaponsWithoutGroup.length > 8 ? ", …" : ""}`
+  );
 }
 const attacksWithoutDamage = (data.monsters ?? []).flatMap((monster) =>
   (monster.attacks ?? [])
@@ -603,13 +649,51 @@ if (noTraditions.length) {
   );
 }
 
+// The source focus folder is the authoritative list. Foundry omits the focus
+// trait on many cantrips, which would hide them from focus pickers and let
+// them leak into daily preparations.
+if (Array.isArray(manifest?.focusSpellIds) && manifest.focusSpellIds.length) {
+  const spellsById = new Map((data.spells ?? []).map((spell) => [spell.id, spell]));
+  let missingFocusTrait = 0;
+  for (const id of manifest.focusSpellIds) {
+    const spell = spellsById.get(id);
+    if (!spell) {
+      fail(`manifest focus spell ${id} is missing from spells.json`);
+      continue;
+    }
+    if (!(spell.traits ?? []).includes("focus")) {
+      missingFocusTrait += 1;
+      if (missingFocusTrait <= 8) {
+        fail(`focus spell ${spell.name} is missing the focus trait`);
+      }
+    }
+  }
+  if (missingFocusTrait > 8) {
+    fail(`${missingFocusTrait - 8} additional focus spells are missing the focus trait`);
+  }
+  const traitCount = (data.spells ?? []).filter((spell) =>
+    (spell.traits ?? []).includes("focus")
+  ).length;
+  if (traitCount < manifest.focusSpellIds.length) {
+    warn(
+      `manifest lists ${manifest.focusSpellIds.length} focus spells but only ${traitCount} spells carry the focus trait.`
+    );
+  }
+}
+
 const unresolvedMacro = /@UUID|\[\[\/|@Damage|@Check|@Localize|@Compendium|\{[+-]\d+\}/;
 const expansionArtifacts = [
   /\bcheck\s+(?:save|check)\b/i,
   /\bcheck\s+saving throw\b/i,
   /\bdamage\s+damage\b/i,
-  /\.(?:level|rank)\b/i,
-  /\b(?:floor|ceil)\s*\(\s*[@\d.(]/i,
+  /\bdamage,\s*(?:damage|\d+)(?:,\s*(?:damage|\d+))+/i,
+  /\b(basic|mental|healing|save|check)\s+\1\b/i,
+  /\btype:\s*(?:will|fortitude|reflex|perception|flat)\b/i,
+  /\.flags\./i,
+  /@(?:actor|item|self)\b/i,
+  /\bternary\s*\(/i,
+  /\bgte\s*\(/i,
+  /\b(?:floor|ceil|max|min)\s*\(\s*[@\d.(]/i,
   /\[[a-z-]+(?:,[a-z-]+)*\]/i,
   /@[A-Za-z]+\[/,
 ];

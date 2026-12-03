@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   AFFLICTION_PRESETS,
@@ -18,6 +20,16 @@ import {
 } from "../src/shared/afflictions";
 import { emptyCharacterDraft } from "../src/shared/rules";
 import type { Affliction, CharacterAffliction, CharacterDraft } from "../src/shared/types";
+
+const compendiumAfflictions = JSON.parse(
+  fs.readFileSync(path.resolve("data", "compendium", "afflictions.json"), "utf8")
+) as Affliction[];
+
+function compendiumByName(name: string): Affliction {
+  const found = compendiumAfflictions.find((entry) => entry.name === name);
+  if (!found) throw new Error(`Missing affliction ${name}`);
+  return found;
+}
 
 describe("affliction templates", () => {
   it("bundles unique, valid recovery frames", () => {
@@ -108,6 +120,36 @@ describe("compendium afflictions", () => {
     });
     expect(tracker?.notes).toContain("5d6 poison damage");
     expect(normalizeAffliction(tracker)?.sourceId).toBe("aff:equipment-121");
+  });
+
+  it("keeps real save-bearing curse and affliction mechanics", () => {
+    const blackfrost = compendiumByName("Blackfrost");
+    expect(blackfrost.savingThrow).toBe("DC 27 Fortitude");
+    expect(blackfrost.stages).toHaveLength(3);
+    expect(blackfrost.stages[0]).toContain("4d6 cold damage");
+    const tracker = afflictionFromCompendium(blackfrost);
+    expect(tracker).toMatchObject({
+      name: "Blackfrost",
+      type: "curse",
+      dc: 27,
+      save: "fortitude",
+      stageMax: 3,
+      interval: "1 minute",
+    });
+    expect(tracker?.notes).toContain("4d6 cold damage");
+
+    const nightmares = compendiumByName("Curse of Nightmares");
+    expect(nightmares).toMatchObject({
+      savingThrow: "DC 16 Will",
+      stages: [],
+    });
+    expect(nightmares.description).toContain("rest for 12 hours instead of 8");
+    expect(afflictionFromCompendium(nightmares)).toMatchObject({
+      name: "Curse of Nightmares",
+      type: "curse",
+      dc: 16,
+      save: "will",
+    });
   });
 });
 

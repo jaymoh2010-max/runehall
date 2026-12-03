@@ -57,7 +57,13 @@ function slugify(name) {
 function parseRunes(html) {
   const runes = [];
   const sections = html.split('<h2 class="title">').slice(1);
-  for (const section of sections) {
+  for (const rawSection of sections) {
+    // A level heading ("5th-Level Runes") and the page footer are not part of
+    // the rune. Cut them before extracting the description/heightening blocks.
+    const section = rawSection
+      .split(/<h1\b/i)[0]
+      .split(/<div[^>]*class="[^"]*footer/i)[0]
+      .split(/<footer\b/i)[0];
     const idMatch = section.match(
       /RunesmithRunes\.aspx\?ID=(\d+)">\s*([^<]+)<\/a><span[^>]*>\s*Rune\s+(\d+)<\/span>/
     );

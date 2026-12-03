@@ -21,16 +21,27 @@ function normalizeFormula(value: string): string {
 
 /**
  * Pull the healing formula from item prose. PF2e descriptions use forms such
- * as `(2d8+5)[healing]`, `(2d6+7)[vitality,healing]`, or "regain 2d8 Hit
- * Points". Only healing items return a formula.
+ * as `(2d8+5)[healing]`, `(2d6+7)[vitality,healing]`, "regain 2d8+5 healing
+ * Hit Points", or "regain 1d8 Hit Points". Only healing items return a formula.
  */
 export function itemHealingFormula(description: string): string | null {
   const text = String(description || "");
-  const bracket = text.match(/(\d+d\d+(?:\s*[+-]\s*\d+)?)\s*\[[^\]]*healing[^\]]*\]/i);
-  if (bracket) return normalizeFormula(bracket[1]);
-  const parenthesized = text.match(/\((\d+d\d+(?:\s*[+-]\s*\d+)?)\)\s*\[[^\]]*healing[^\]]*\]/i);
+  const amount = "(\\d+d\\d+(?:\\s*[+-]\\s*\\d+)?|\\d+)";
+  const bracketed = text.match(new RegExp(`${amount}\\s*\\[[^\\]]*healing[^\\]]*\\]`, "i"));
+  if (bracketed) return normalizeFormula(bracketed[1]);
+  const bracketedParenthesized = text.match(
+    new RegExp(`\\(\\s*${amount}\\s*\\)\\s*\\[[^\\]]*healing[^\\]]*\\]`, "i")
+  );
+  if (bracketedParenthesized) return normalizeFormula(bracketedParenthesized[1]);
+  const parenthesized = text.match(
+    new RegExp(`\\(\\s*${amount}\\s+healing(?:\\s+[a-z]+)?\\s*\\)`, "i")
+  );
   if (parenthesized) return normalizeFormula(parenthesized[1]);
-  const regain = text.match(/regain\s+(\d+d\d+(?:\s*[+-]\s*\d+)?)\s+Hit Points/i);
+  const healingHitPoints = text.match(
+    new RegExp(`\\b${amount}\\s+healing(?:\\s+[a-z]+)?\\s+Hit Points\\b`, "i")
+  );
+  if (healingHitPoints) return normalizeFormula(healingHitPoints[1]);
+  const regain = text.match(new RegExp(`regain\\s+${amount}\\s+(?:healing\\s+)?Hit Points`, "i"));
   return regain ? normalizeFormula(regain[1]) : null;
 }
 

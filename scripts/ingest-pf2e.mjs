@@ -123,15 +123,21 @@ function descriptionOf(system, includeGm = false) {
   return "";
 }
 
-/** Split a macro body on top-level delimiters, respecting nested [ ]. */
+/** Split a macro body on top-level delimiters, respecting (), [], and {}. */
 function splitTopLevel(value, delimiter = ",") {
   const parts = [];
-  let depth = 0;
+  let parens = 0;
+  let brackets = 0;
+  let braces = 0;
   let current = "";
   for (const character of String(value)) {
-    if (character === "[") depth += 1;
-    else if (character === "]") depth = Math.max(0, depth - 1);
-    if (character === delimiter && depth === 0) {
+    if (character === "(") parens += 1;
+    else if (character === ")") parens = Math.max(0, parens - 1);
+    else if (character === "[") brackets += 1;
+    else if (character === "]") brackets = Math.max(0, brackets - 1);
+    else if (character === "{") braces += 1;
+    else if (character === "}") braces = Math.max(0, braces - 1);
+    if (character === delimiter && parens === 0 && brackets === 0 && braces === 0) {
       parts.push(current);
       current = "";
     } else {
@@ -140,6 +146,87 @@ function splitTopLevel(value, delimiter = ",") {
   }
   parts.push(current);
   return parts.map((part) => part.trim()).filter(Boolean);
+}
+
+/** Remove balanced parentheses that wrap an entire formula. */
+function stripOuterParentheses(value) {
+  let text = String(value ?? "").trim();
+  while (text.startsWith("(") && text.endsWith(")")) {
+    let depth = 0;
+    let balanced = true;
+    for (let index = 0; index < text.length; index += 1) {
+      const character = text[index];
+      if (character === "(") depth += 1;
+      else if (character === ")") {
+        depth -= 1;
+        if (depth === 0 && index < text.length - 1) {
+          balanced = false;
+          break;
+        }
+      }
+    }
+    if (!balanced || depth !== 0) break;
+    text = text.slice(1, -1).trim();
+  }
+  return text;
+}
+
+function isSimpleFormula(formula) {
+  const value = stripOuterParentheses(formula).replace(/\s+/g, "");
+  return /^\d+d\d+(?:[+-]\d+)?$/i.test(value) || /^\d+$/.test(value);
+}
+
+/** Resolve the lowest branch of a Foundry ternary so base damage survives. */
+function ternaryFallback(formula) {
+  const value = stripOuterParentheses(formula).trim();
+  const dice = value.match(/^\(*\s*ternary\([\s\S]*,\s*(\d+)\s*\)+\)*\s*(d\d+)$/i);
+  if (dice) return `${dice[1]}${dice[2]}`;
+  const flat = value.match(/^\(*\s*ternary\([\s\S]*,\s*(\d+)\s*\)+\)*$/i);
+  if (flat) return flat[1];
+  return "";
+}
+
+/** Turn actor/item property references into readable prose, never raw paths. */
+function readableFormula(formula) {
+  const value = stripOuterParentheses(formula);
+  if (/ternary\s*\(/i.test(value)) {
+    const fallback = ternaryFallback(value);
+    return fallback || "";
+  }
+  if (/[@]|(?:floor|ceil|max|min|gte|lte|gt|lt|if)\s*\(/i.test(value)) {
+    return "";
+  }
+  return value;
+}
+
+function damageTypeList(rawTypes) {
+  return rawTypes
+    .split(",")
+    .map((type) => type.trim().toLowerCase())
+    .filter((type) => /^[a-z][a-z-]*$/.test(type))
+    .filter((type) => type !== "shortlabel" && type !== "options");
+}
+
+function renderDamagePart(part) {
+  const bracket = part.match(/^([\s\S]*?)\[([^\]]*)\]$/);
+  const rawFormula = (bracket?.[1] ?? part).trim();
+  const types = damageTypeList(bracket?.[2] ?? "");
+  const healing = types.includes("healing");
+  const typeText = types.filter((type) => type !== "healing").join(" ");
+
+  let formula = readableFormula(rawFormula);
+  if (formula && !isSimpleFormula(formula)) {
+    // The formula contains actor/item references or helpers we cannot resolve.
+    formula = "";
+  }
+  formula = formula.replace(/\s+/g, "");
+
+  if (formula) {
+    if (healing) return `${formula} healing`;
+    return typeText ? `${formula} ${typeText}` : formula;
+  }
+  if (healing) return "healing";
+  return typeText || "damage";
 }
 
 /**
@@ -198,7 +285,10 @@ function replaceBalancedMacro(html, name, render) {
 function checkMacroText(body, label) {
   if (label.trim()) return label.trim();
   const parts = splitTopLevel(body, "|");
-  const kind = (parts[0] ?? "").toLowerCase();
+  const kind = (parts[0] ?? "")
+    .toLowerCase()
+    .replace(/^type:/, "")
+    .trim();
   const rawDc =
     parts
       .find((part) => part.toLowerCase().startsWith("dc:"))
@@ -207,7 +297,7 @@ function checkMacroText(body, label) {
   // "dc:@self.level" and similar formulas cannot be resolved at ingest time;
   // the surrounding sentence supplies the standard DC.
   const dc = /^\d+$/.test(rawDc) ? rawDc : "";
-  const basic = parts.some((part) => part.toLowerCase() === "basic");
+  const basic = parts.some((part) => /^(?:basic|basic:true)$/i.test(part.trim()));
   if (kind === "flat") return dc ? `DC ${dc} flat check` : "flat check";
   if (!kind) return "check";
   const name = kind === "perception" ? "Perception" : titleCase(kind.replace(/-/g, " "));
@@ -221,22 +311,7 @@ function damageMacroText(body, label) {
   // (for example "options:area-damage,damage:material:silver").
   // Only the damage list before that pipe is comma-delimited.
   const [damagePart = ""] = splitTopLevel(body, "|");
-  const rendered = splitTopLevel(damagePart).map((part) => {
-    const match = part.match(/^([\s\S]*?)\[([^\]]*)\]$/);
-    const formula = (match?.[1] ?? part).trim();
-    const types = (match?.[2] ?? "")
-      .split(",")
-      .map((type) => type.trim())
-      .filter(Boolean);
-    // Keep only simple dice/flat formulas. Level- and actor-dependent formulas
-    // are not resolvable at ingest time; the surrounding prose explains them.
-    const simpleFormula = /^\d+d\d+(?:[+-]\d+)?$/i.test(formula) || /^\d+$/.test(formula);
-    const displayFormula = simpleFormula ? formula : "";
-    if (displayFormula && types.length) return `${displayFormula} ${types.join(" ")}`;
-    if (displayFormula) return displayFormula;
-    if (types.length) return types.join(" ");
-    return "damage";
-  });
+  const rendered = splitTopLevel(damagePart).map(renderDamagePart);
   return rendered.filter(Boolean).join(", ") || "damage";
 }
 
@@ -299,19 +374,27 @@ function expandMacros(html) {
   out = replaceBalancedMacro(out, "Template", templateMacroText);
   out = out.replace(/@Embed\[[^\]]*\](?:\{([^}]*)\})?/g, (m, label) => label || "");
   out = out.replace(/@Localize\[([^\]]+)\]/g, (_, key) => localizeKey(key));
+  // Remove the property path, not just the @actor/@item prefix. The old
+  // prefix-only cleanup left ".flags.system..." fragments in descriptions.
+  out = out.replace(/@(?:actor|item|self)(?:\.[A-Za-z0-9_-]+)+/gi, "");
   out = out.replace(/@[A-Za-z]+\[[^\]]*\](?:\{([^}]*)\})?/g, (m, label) => label || "");
   out = out.replace(/\{@[A-Za-z]+ ([^}]+)\}/g, (_, body) => body.split("|")[0]);
   out = out.replace(/@[A-Za-z]+/g, "");
-  // Macro-aware replacements can leave doubled words such as "save save"
-  // when the source prose already names the check.
+  // Macro-aware replacements can leave doubled words such as "save save" or
+  // "basic basic Will" when the source prose already names the check.
   out = out
-    .replace(/\b(save|check|damage)\s+\1\b/gi, "$1")
+    .replace(/\b(save|check|damage|healing)\s+\1\b/gi, "$1")
+    .replace(/\b(basic|mental|will|fortitude|reflex|perception)\s+\1\b/gi, "$1")
     .replace(/\bHit Points\s+Hit Points\b/gi, "Hit Points")
     .replace(/\b(a|an)\s+\1\b/gi, "$1");
+  // A @Check body can start with "type:will"; never leave the raw option.
+  out = out.replace(/\btype:\s*(will|fortitude|reflex|perception|flat)\b/gi, "$1");
   // Any remaining damage-type annotation should keep its label, not the
   // raw bracketed form.
   out = out.replace(/\[([a-z-]+(?:,[a-z-]+)*)\]\{([^}]*)\}/gi, "$2");
   out = out.replace(/\[([a-z-]+(?:,[a-z-]+)*)\]/gi, "");
+  out = out.replace(/\(\s*\)/g, "");
+  out = out.replace(/\s+([,.;:])/g, "$1");
 
   return out;
 }
@@ -1536,6 +1619,13 @@ const spells = raw.spells
     const s = j.system;
     const pub = publication(s);
     const tr = traits(s);
+    const spellTraits = [...tr.traits];
+    // Foundry files focus spells by folder but omits the focus trait on some
+    // cantrips. The app uses the trait for focus pickers and preparation
+    // exclusion, so restore it from the source folder.
+    if (j.__folder === "focus" && !spellTraits.includes("focus")) {
+      spellTraits.push("focus");
+    }
     const rank = (s.traits?.value ?? []).includes("cantrip") ? 0 : Number(s.level?.value ?? 0);
     const resolveRank = (parts) =>
       parts?.map((part) => ({
@@ -1556,7 +1646,7 @@ const spells = raw.spells
       ritual: j.__folder === "rituals",
       traditions: Array.isArray(s.traits?.traditions) ? s.traits.traditions : [],
       rarity: tr.rarity,
-      traits: tr.traits,
+      traits: spellTraits,
       source: pub.source,
       license: pub.license,
       remaster: pub.remaster,
@@ -2155,7 +2245,14 @@ function write(name, data) {
 
 function writeObject(name, data) {
   const file = path.join(OUT, name);
-  fs.writeFileSync(file, JSON.stringify(data));
+  // Keep object output deterministic and readable; ritual ids sorted so a
+  // filesystem-order change does not rewrite the whole file.
+  const ordered = Object.fromEntries(
+    Object.keys(data)
+      .sort()
+      .map((key) => [key, data[key]])
+  );
+  fs.writeFileSync(file, `${JSON.stringify(ordered, null, 2)}\n`);
   const size = fs.statSync(file).size;
   console.log(
     `  ${name.padEnd(24)} ${String(Object.keys(data).length).padStart(6)} entries  ${(size / 1024).toFixed(0)} KB`
@@ -2208,6 +2305,12 @@ const manifest = {
   sourceCommit,
   sourceRef,
   sourceDirty,
+  /** Spell ids stored in the source focus folder; the verifier uses this to
+   * catch a missing focus trait without relying on a fragile name allowlist. */
+  focusSpellIds: raw.spells
+    .filter((j) => j.__folder === "focus")
+    .map((j) => `spell:${j._id}`)
+    .sort(),
   count: {
     ancestries: ancestries.length,
     heritages: heritages.length,
