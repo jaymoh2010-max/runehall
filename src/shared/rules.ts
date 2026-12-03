@@ -5538,6 +5538,7 @@ export function characterSummary(draft: CharacterDraft, context: CharacterContex
     will: derived.saves.will,
     classDc: derived.classDc,
     spellDc: derived.spellDc,
+    saveUpgrades: derived.saveUpgrades,
     heroPoints: draft.play.heroPoints,
     focusPoints: draft.play.focusPoints,
     xp: draft.play.xp,

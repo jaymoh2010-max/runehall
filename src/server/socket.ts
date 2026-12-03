@@ -31,6 +31,7 @@ import {
   sortInitiativeEntries,
 } from "../shared/initiative";
 import {
+  nextSustainedExpiry,
   normalizeAoeTemplate,
   normalizeAoeTemplates,
   unexpiredAoeTemplates,
@@ -1748,7 +1749,17 @@ export function registerSocketServer(io: TypedServer): void {
       normalized.id = normalized.id ?? newId("aoe");
       normalized.casterUserId = socket.data.user.id;
       const currentRound = ensureState(campaignId).round;
-      if (normalized.transient && normalized.expiresRound === null) {
+      if (normalized.sustained) {
+        normalized.placedRound = normalized.placedRound ?? Math.max(1, currentRound);
+        normalized.maxDurationRounds =
+          normalized.maxDurationRounds ?? normalized.durationRounds ?? null;
+        const maxRound = normalized.maxDurationRounds
+          ? normalized.placedRound + normalized.maxDurationRounds - 1
+          : null;
+        normalized.expiresRound =
+          normalized.expiresRound ??
+          (maxRound ? Math.min(maxRound, currentRound + 1) : currentRound + 1);
+      } else if (normalized.transient && normalized.expiresRound === null) {
         normalized.expiresRound = Math.max(1, currentRound);
       } else if (
         normalized.expiresRound === null &&
@@ -1761,6 +1772,35 @@ export function registerSocketServer(io: TypedServer): void {
         ...normalizeAoeTemplates(parseJson(scene.templates, [])),
         normalized,
       ].slice(-20);
+      db.prepare("UPDATE scenes SET templates = ?, updated_at = ? WHERE id = ?").run(
+        JSON.stringify(templates),
+        now(),
+        sceneId
+      );
+      broadcastSceneTemplates(io, campaignId, sceneId, templates);
+      touchCampaign(campaignId);
+    });
+
+    on("template:sustain", ({ campaignId, sceneId, templateId }) => {
+      const role = getCampaignRole(campaignId, socket.data.user.id);
+      if (!role) return;
+      const scene = sceneBelongs(sceneId, campaignId);
+      if (!scene) return;
+      if (role !== "gm" && scene.visible === 0) {
+        sendError(socket, "That scene is GM-only.");
+        return;
+      }
+      const templates = normalizeAoeTemplates(parseJson(scene.templates, []));
+      const target = templates.find((entry) => entry.id === templateId);
+      if (!target || !target.sustained) return;
+      if (role !== "gm" && target.casterUserId !== socket.data.user.id) return;
+      const currentRound = ensureState(campaignId).round;
+      const placedRound = target.placedRound ?? Math.max(1, currentRound);
+      target.expiresRound = nextSustainedExpiry(
+        placedRound,
+        target.maxDurationRounds,
+        currentRound
+      );
       db.prepare("UPDATE scenes SET templates = ?, updated_at = ? WHERE id = ?").run(
         JSON.stringify(templates),
         now(),

@@ -1,3 +1,5 @@
+import type { DegreeOfSuccess } from "./types";
+
 export type TemplateKind = "burst" | "emanation" | "cone" | "line" | "square";
 
 export interface AoeTemplate {
@@ -27,6 +29,19 @@ export interface AoeTemplate {
   expiresRound?: number | null;
   /** Instantaneous marker; clears at the next round instead of waiting to be cleared. */
   transient?: boolean;
+  /** Sustained effect; its area lasts until the end of the caster's next turn. */
+  sustained?: boolean;
+  /** Maximum rounds from placement, used to cap repeated Sustains. */
+  maxDurationRounds?: number | null;
+  /** Round in which the template was placed. */
+  placedRound?: number | null;
+  /** Save used by the area, when the spell data provides one. */
+  save?: "fortitude" | "reflex" | "will" | null;
+  saveDc?: number | null;
+  basicSave?: boolean;
+  /** Damage roll summary from the spell, for the area resolver. */
+  damageFormula?: string;
+  damageType?: string;
   /** Short save/damage summary shown in the placement prompt and area list. */
   effect?: string;
 }
@@ -41,6 +56,13 @@ export interface CastAreaRequest {
   spellId: string;
   durationRounds: number | null;
   transient?: boolean;
+  sustained?: boolean;
+  maxDurationRounds?: number | null;
+  save?: "fortitude" | "reflex" | "will" | null;
+  saveDc?: number | null;
+  basicSave?: boolean;
+  damageFormula?: string;
+  damageType?: string;
   effect: string;
   casterTokenId?: string | null;
 }
@@ -223,6 +245,10 @@ export function normalizeAoeTemplate(value: unknown): AoeTemplate | null {
     typeof input === "number" && Number.isFinite(input) ? input : fallback;
   const size = Math.max(5, Math.min(500, Math.round(number(record.size, 20))));
   const color = optionalColor(record.color);
+  const save =
+    record.save === "fortitude" || record.save === "reflex" || record.save === "will"
+      ? record.save
+      : null;
   return {
     id: optionalText(record.id, 80) ?? undefined,
     kind,
@@ -239,6 +265,14 @@ export function normalizeAoeTemplate(value: unknown): AoeTemplate | null {
     durationRounds: optionalRound(record.durationRounds),
     expiresRound: optionalRound(record.expiresRound),
     transient: record.transient === true ? true : undefined,
+    sustained: record.sustained === true ? true : undefined,
+    maxDurationRounds: optionalRound(record.maxDurationRounds),
+    placedRound: optionalRound(record.placedRound),
+    save,
+    saveDc: optionalRound(record.saveDc),
+    basicSave: record.basicSave === true ? true : undefined,
+    damageFormula: optionalText(record.damageFormula, 120) ?? undefined,
+    damageType: optionalText(record.damageType, 40) ?? undefined,
     effect: textValue(record.effect, 300),
   };
 }
@@ -251,6 +285,32 @@ export function normalizeAoeTemplates(value: unknown): AoeTemplate[] {
     if (template) templates.push(template);
   }
   return templates;
+}
+
+/** Extend a sustained area to the next round, capped by its maximum duration. */
+export function nextSustainedExpiry(
+  placedRound: number,
+  maxDurationRounds: number | null | undefined,
+  currentRound: number
+): number {
+  const placed = Math.max(1, Math.round(placedRound) || 1);
+  const current = Math.max(1, Math.round(currentRound) || 1);
+  const proposed = current + 1;
+  const maximum = maxDurationRounds
+    ? placed + Math.max(1, Math.round(maxDurationRounds)) - 1
+    : null;
+  return maximum ? Math.min(maximum, proposed) : proposed;
+}
+
+/** PF2e basic save damage: crit success 0, success half, failure full, crit failure double. */
+export function basicSaveDamageMultiplier(
+  degree: DegreeOfSuccess | null | undefined
+): number | null {
+  if (degree === "critical-success") return 0;
+  if (degree === "success") return 0.5;
+  if (degree === "failure") return 1;
+  if (degree === "critical-failure") return 2;
+  return null;
 }
 
 /** Remove areas whose round duration ended at or before the current round. */

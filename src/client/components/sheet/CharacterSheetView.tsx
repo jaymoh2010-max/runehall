@@ -1545,9 +1545,14 @@ export function CharacterSheetView({
       .join(" · ");
     if (onCastArea && current) {
       const durationRounds = spellDurationRounds(spell.duration);
+      const sustained = spellNeedsSustain(spell);
       const transient =
+        !sustained &&
         durationRounds === null &&
         (!spell.duration || /^instantaneous$/i.test(spell.duration.trim()));
+      const rawSave = spell.defense?.save?.toLowerCase();
+      const save =
+        rawSave === "fortitude" || rawSave === "reflex" || rawSave === "will" ? rawSave : null;
       setPendingArea({
         characterId: current.id,
         characterName: current.name,
@@ -1558,6 +1563,13 @@ export function CharacterSheetView({
         spellId: spell.id,
         durationRounds,
         transient,
+        sustained,
+        maxDurationRounds: sustained ? durationRounds : null,
+        save,
+        saveDc: derived?.spellDc ?? null,
+        basicSave: Boolean(spell.defense?.basic),
+        damageFormula: scaled.parts.map((part) => part.formula).join(" + "),
+        damageType: scaled.parts[0]?.type ?? "",
         effect,
       });
     } else {
@@ -5460,13 +5472,19 @@ export function CharacterSheetView({
             </p>
             {pendingArea.effect ? <p className="small">{pendingArea.effect}</p> : null}
             <p className="small">
-              {pendingArea.durationRounds
-                ? `The marker lasts ${pendingArea.durationRounds} round${
-                    pendingArea.durationRounds === 1 ? "" : "s"
+              {pendingArea.sustained
+                ? `Sustained: lasts until the end of your next turn. Sustain it from the area list to extend it${
+                    pendingArea.maxDurationRounds
+                      ? ` (up to ${pendingArea.maxDurationRounds} rounds)`
+                      : ""
                   }.`
-                : pendingArea.transient
-                  ? "This spell is instantaneous; its marker clears when the round advances."
-                  : "No round duration was parsed, so the marker stays until manually cleared."}
+                : pendingArea.durationRounds
+                  ? `The marker lasts ${pendingArea.durationRounds} round${
+                      pendingArea.durationRounds === 1 ? "" : "s"
+                    }.`
+                  : pendingArea.transient
+                    ? "This spell is instantaneous; its marker clears when the round advances."
+                    : "No round duration was parsed, so the marker stays until manually cleared."}
             </p>
             <p className="tiny muted">
               Placing the area is optional. Skip to keep the cast without a map marker.

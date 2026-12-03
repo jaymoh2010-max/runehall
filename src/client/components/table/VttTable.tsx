@@ -11,10 +11,13 @@ import type {
   Token,
   XpMode,
 } from "../../../shared/types";
+import { SAVE_LABELS } from "../../../shared/types";
+import { DEGREE_LABELS, rollFormula, signed } from "../../../shared/dice";
 import { suggestedTokenPosition } from "../../../shared/tokens";
 import { pointerLabel } from "../../../shared/pointer";
 import { DRAWING_COLORS, DRAWING_WIDTHS } from "../../../shared/drawings";
 import {
+  basicSaveDamageMultiplier,
   TEMPLATE_COLOR,
   TEMPLATE_LABELS,
   TEMPLATE_SIZES,
@@ -105,6 +108,10 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
   const [templateSize, setTemplateSize] = useState(20);
   const [templateDurationRounds, setTemplateDurationRounds] = useState<number | null>(null);
   const [templatePlacement, setTemplatePlacement] = useState<CastAreaRequest | null>(null);
+  const [resolveAreaId, setResolveAreaId] = useState<string | null>(null);
+  const [resolveDamageTotal, setResolveDamageTotal] = useState<number | null>(null);
+  const [resolveSaves, setResolveSaves] = useState<Record<string, RollResult>>({});
+  const [resolveApplied, setResolveApplied] = useState<Record<string, number>>({});
 
   useEffect(() => {
     if (window.innerWidth < 1160) setRightOpen(false);
@@ -136,6 +143,7 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
   }, []);
 
   const activeScene = scenes.find((scene) => scene.id === activeSceneId) ?? null;
+  const resolveArea = activeScene?.templates.find((entry) => entry.id === resolveAreaId) ?? null;
   const activeEntry = initiative[turnIndex] ?? null;
   const activeToken = activeEntry?.tokenId
     ? (tokens.find((token) => token.id === activeEntry.tokenId) ?? null)
@@ -347,7 +355,8 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
     amount: number,
     damageType: string,
     nonlethal: boolean,
-    critical: boolean
+    critical: boolean,
+    onApplied?: () => void
   ) => {
     getSocket().emit(
       "token:damage",
@@ -360,6 +369,7 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
         if (result.notes.length) {
           toast(result.notes.join(" "), result.applied > 0 ? "info" : "error");
         }
+        if (result.applied > 0) onApplied?.();
       }
     );
   };
@@ -430,6 +440,13 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
       casterTokenId: meta?.casterTokenId ?? null,
       durationRounds: meta?.durationRounds ?? (meta ? null : templateDurationRounds),
       transient: meta?.transient ?? false,
+      sustained: meta?.sustained ?? false,
+      maxDurationRounds: meta?.maxDurationRounds ?? null,
+      save: meta?.save ?? null,
+      saveDc: meta?.saveDc ?? null,
+      basicSave: meta?.basicSave ?? false,
+      damageFormula: meta?.damageFormula ?? "",
+      damageType: meta?.damageType ?? "",
       effect: meta?.effect ?? "",
     };
     getSocket().emit("template:add", {
@@ -479,6 +496,83 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
     });
   };
 
+  const sustainTemplate = (template: AoeTemplate) => {
+    if (!activeSceneId || !template.id) return;
+    if (!isGm && template.casterUserId !== user.id) return;
+    getSocket().emit("template:sustain", {
+      campaignId,
+      sceneId: activeSceneId,
+      templateId: template.id,
+    });
+    toast(`${templateLabel(template)} sustained for another round.`, "success");
+  };
+
+  const closeResolveArea = () => {
+    setResolveAreaId(null);
+    setResolveDamageTotal(null);
+    setResolveSaves({});
+    setResolveApplied({});
+  };
+
+  const openResolveArea = (template: AoeTemplate) => {
+    setResolveAreaId(template.id ?? null);
+    setResolveDamageTotal(null);
+    setResolveSaves({});
+    setResolveApplied({});
+  };
+
+  const rollResolveDamage = () => {
+    if (!resolveArea?.damageFormula) {
+      toast("No damage formula is stored for this area.", "info");
+      return;
+    }
+    try {
+      const result = rollFormula(resolveArea.damageFormula, {});
+      const total = result.total ?? 0;
+      setResolveDamageTotal(total);
+      toast(`${templateLabel(resolveArea)} damage: ${total}`, "success");
+    } catch {
+      toast("That area damage formula could not be rolled.", "error");
+    }
+  };
+
+  const applyResolveDamage = (token: Token, multiplier: number) => {
+    if (!resolveArea) return;
+    if (resolveDamageTotal === null) {
+      toast("Roll area damage before applying it.", "info");
+      return;
+    }
+    const amount = Math.max(0, Math.floor(resolveDamageTotal * multiplier));
+    if (!amount) return;
+    damageToken(token.id, amount, resolveArea.damageType ?? "", false, false, () =>
+      setResolveApplied((current) => ({ ...current, [token.id]: amount }))
+    );
+  };
+
+  const rollResolveSave = (
+    token: Token,
+    save: "fortitude" | "reflex" | "will",
+    upgradeSuccess = false
+  ) => {
+    const character = token.characterId
+      ? (characters.find((entry) => entry.id === token.characterId) ?? null)
+      : null;
+    const modifier = character?.summary?.[save];
+    if (typeof modifier !== "number") {
+      toast(`No ${SAVE_LABELS[save]} modifier is available for ${token.name}.`, "info");
+      return;
+    }
+    roll(
+      `1d20${signed(modifier)}`,
+      `${token.name}: ${SAVE_LABELS[save]} save`,
+      resolveArea?.saveDc ?? null,
+      false,
+      null,
+      upgradeSuccess,
+      (result) => setResolveSaves((current) => ({ ...current, [token.id]: result }))
+    );
+  };
+
   const clearTemplates = () => {
     if (!activeSceneId || !isGm) return;
     setScenes((current) =>
@@ -493,7 +587,8 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
     dc: number | null,
     gmOnly: boolean,
     requestId?: string | null,
-    upgradeSuccess?: boolean
+    upgradeSuccess?: boolean,
+    onResult?: (result: RollResult) => void
   ) => {
     getSocket().emit(
       "dice:roll",
@@ -518,6 +613,7 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
             `${label}: ${message.data.total}${message.data.degree ? ` · ${message.data.degree.replace("-", " ")}` : ""}`,
             "success"
           );
+          onResult?.(message.data);
         }
       }
     );
@@ -625,6 +721,35 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
     emitInitiative(
       initiative.map((entry) => (entry.id === entryId ? { ...entry, initiative: value } : entry))
     );
+  };
+
+  const sustainTableAreas = (record: CharacterRecord) => {
+    if (!activeSceneId) return;
+    const areas = (activeScene?.templates ?? []).filter(
+      (entry) => entry.sustained && entry.id && entry.casterUserId === record.userId
+    );
+    for (const area of areas) {
+      getSocket().emit("template:sustain", {
+        campaignId,
+        sceneId: activeSceneId,
+        templateId: area.id!,
+      });
+    }
+    if (areas.length) {
+      toast(`Sustained ${areas.length} area${areas.length === 1 ? "" : "s"}.`, "success");
+    }
+  };
+
+  const endTableAreas = (record: CharacterRecord, spellId: string) => {
+    if (!activeSceneId) return;
+    for (const area of activeScene?.templates ?? []) {
+      if (!area.id || area.spellId !== spellId || area.casterUserId !== record.userId) continue;
+      getSocket().emit("template:remove", {
+        campaignId,
+        sceneId: activeSceneId,
+        templateId: area.id,
+      });
+    }
   };
 
   const endTableSustain = async (record: CharacterRecord, spellId: string) => {
@@ -956,7 +1081,11 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
               key={`${activeCharacter.id}:${round}:${turnIndex}`}
               character={activeCharacter}
               canEnd={isGm || activeCharacter.userId === user.id}
-              onEnd={(spellId) => void endTableSustain(activeCharacter, spellId)}
+              onEnd={(spellId) => {
+                void endTableSustain(activeCharacter, spellId);
+                endTableAreas(activeCharacter, spellId);
+              }}
+              onSustain={() => sustainTableAreas(activeCharacter)}
               onOpenSheet={() => setSheetCharacterId(activeCharacter.id)}
             />
           ) : null}
@@ -1123,6 +1252,10 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
                   const remaining = entry.expiresRound
                     ? Math.max(0, entry.expiresRound - round + 1)
                     : null;
+                  const sustainedAtMax =
+                    entry.sustained && entry.placedRound && entry.maxDurationRounds
+                      ? round - entry.placedRound + 1 >= entry.maxDurationRounds
+                      : false;
                   return (
                     <div className="aoe-active-row" key={entry.id ?? `${entry.kind}-${index}`}>
                       <span
@@ -1130,21 +1263,46 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
                         style={{ background: entry.color ?? TEMPLATE_COLOR }}
                       />
                       <div className="grow">
-                        <div>{templateLabel(entry)}</div>
+                        <div className="aoe-active-name">{templateLabel(entry)}</div>
                         {entry.effect ? <span className="tiny muted">{entry.effect}</span> : null}
                       </div>
-                      <span className="tiny muted">
-                        {remaining === null ? "until cleared" : `${remaining} rd`}
-                      </span>
+                      <div className="aoe-active-meta">
+                        {entry.sustained ? <span className="aoe-badge">Sustained</span> : null}
+                        <span className="tiny muted">
+                          {remaining === null ? "until cleared" : `${remaining} rd`}
+                        </span>
+                      </div>
                       {entry.id && (isGm || entry.casterUserId === user.id) ? (
-                        <button
-                          type="button"
-                          className="aoe-clear"
-                          aria-label={`Clear area ${templateLabel(entry)}`}
-                          onClick={() => removeTemplate(entry)}
-                        >
-                          <X size={12} />
-                        </button>
+                        <div className="aoe-row-actions">
+                          {entry.sustained && !sustainedAtMax ? (
+                            <button
+                              type="button"
+                              className="aoe-action"
+                              aria-label={`Sustain area ${templateLabel(entry)}`}
+                              onClick={() => sustainTemplate(entry)}
+                            >
+                              Sustain
+                            </button>
+                          ) : null}
+                          {isGm ? (
+                            <button
+                              type="button"
+                              className="aoe-action"
+                              aria-label={`Resolve area ${templateLabel(entry)}`}
+                              onClick={() => openResolveArea(entry)}
+                            >
+                              Resolve
+                            </button>
+                          ) : null}
+                          <button
+                            type="button"
+                            className="aoe-clear"
+                            aria-label={`Clear area ${templateLabel(entry)}`}
+                            onClick={() => removeTemplate(entry)}
+                          >
+                            <X size={12} />
+                          </button>
+                        </div>
                       ) : null}
                     </div>
                   );
@@ -1274,6 +1432,156 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
         />
       </Modal>
 
+      {resolveArea ? (
+        <Modal
+          open
+          onClose={closeResolveArea}
+          title={`Resolve ${templateLabel(resolveArea)}`}
+          subtitle={
+            resolveArea.save
+              ? `${SAVE_LABELS[resolveArea.save]}${resolveArea.saveDc ? ` DC ${resolveArea.saveDc}` : ""}${resolveArea.basicSave ? " · basic save" : ""}`
+              : "Area resolution"
+          }
+          footer={
+            <Button variant="ghost" onClick={closeResolveArea}>
+              Close
+            </Button>
+          }
+        >
+          <div className="stack">
+            {resolveArea.effect ? <p className="small">{resolveArea.effect}</p> : null}
+            {resolveArea.damageFormula ? (
+              <div className="aoe-resolve-damage">
+                <code>{resolveArea.damageFormula}</code>
+                {resolveArea.damageType ? (
+                  <span className="muted">{resolveArea.damageType}</span>
+                ) : null}
+                <Button size="sm" variant="secondary" onClick={rollResolveDamage}>
+                  Roll damage
+                </Button>
+                {resolveDamageTotal !== null ? (
+                  <strong className="aoe-resolve-total">{resolveDamageTotal}</strong>
+                ) : null}
+              </div>
+            ) : (
+              <p className="muted small">No damage formula is stored for this area.</p>
+            )}
+            <div className="aoe-resolve-targets">
+              <h4>Targets</h4>
+              {(() => {
+                const targets = tokensInTemplate(
+                  sceneTokens,
+                  resolveArea,
+                  activeScene?.gridSize ?? 70
+                );
+                if (!targets.length) {
+                  return <p className="muted small">No tokens are inside this area.</p>;
+                }
+                return targets.map((token) => {
+                  const summary = token.characterId
+                    ? (characters.find((entry) => entry.id === token.characterId)?.summary ?? null)
+                    : null;
+                  const saveResult = resolveSaves[token.id] ?? null;
+                  const autoMultiplier =
+                    resolveArea.basicSave && saveResult
+                      ? basicSaveDamageMultiplier(saveResult.degree)
+                      : null;
+                  const autoAmount =
+                    resolveDamageTotal !== null && autoMultiplier !== null
+                      ? Math.max(0, Math.floor(resolveDamageTotal * autoMultiplier))
+                      : null;
+                  const appliedAmount = resolveApplied[token.id];
+                  return (
+                    <div className="aoe-resolve-target" key={token.id}>
+                      <div className="aoe-resolve-target-info">
+                        <div className="aoe-resolve-target-head">
+                          <strong>{token.name}</strong>
+                          <span className="tiny muted">
+                            {token.hpCurrent ?? "?"} / {token.hpMax ?? "?"} HP
+                          </span>
+                        </div>
+                        {saveResult && resolveArea.save ? (
+                          <span
+                            className={`aoe-resolve-save${
+                              saveResult.degree ? ` is-${saveResult.degree}` : ""
+                            }`}
+                          >
+                            {SAVE_LABELS[resolveArea.save]} {saveResult.total}
+                            {resolveArea.saveDc ? ` vs DC ${resolveArea.saveDc}` : ""}
+                            {saveResult.degree ? ` · ${DEGREE_LABELS[saveResult.degree]}` : ""}
+                          </span>
+                        ) : null}
+                      </div>
+                      <div className="aoe-resolve-actions">
+                        {resolveArea.save ? (
+                          summary ? (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() =>
+                                rollResolveSave(
+                                  token,
+                                  resolveArea.save!,
+                                  summary?.saveUpgrades?.[resolveArea.save!] ?? false
+                                )
+                              }
+                            >
+                              Roll {SAVE_LABELS[resolveArea.save]}
+                            </Button>
+                          ) : (
+                            <span className="tiny muted">No sheet save</span>
+                          )
+                        ) : null}
+                        {autoMultiplier !== null ? (
+                          autoMultiplier === 0 ? (
+                            <span className="aoe-resolve-no-damage">No damage</span>
+                          ) : (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              disabled={resolveDamageTotal === null}
+                              onClick={() => applyResolveDamage(token, autoMultiplier)}
+                            >
+                              {autoAmount !== null ? `Apply ${autoAmount}` : "Apply"}
+                            </Button>
+                          )
+                        ) : (
+                          <>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              disabled={resolveDamageTotal === null}
+                              onClick={() => applyResolveDamage(token, 1)}
+                            >
+                              Full
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              disabled={resolveDamageTotal === null}
+                              onClick={() => applyResolveDamage(token, 0.5)}
+                            >
+                              Half
+                            </Button>
+                          </>
+                        )}
+                        {appliedAmount ? (
+                          <span className="aoe-resolve-applied">Applied {appliedAmount}</span>
+                        ) : null}
+                      </div>
+                    </div>
+                  );
+                });
+              })()}
+            </div>
+            <p className="tiny muted">
+              Roll area damage once, then roll each target's save. Basic saves apply the damage
+              automatically from the rolled degree; other areas use Full or Half. The first listed
+              damage type is used for resistances.
+            </p>
+          </div>
+        </Modal>
+      ) : null}
       {sheetCharacterId ? (
         <CharacterSheetView
           characterId={sheetCharacterId}

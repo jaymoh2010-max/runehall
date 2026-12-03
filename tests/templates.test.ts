@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  basicSaveDamageMultiplier,
+  nextSustainedExpiry,
   normalizeAoeTemplate,
   normalizeAoeTemplates,
   parseSpellArea,
@@ -84,6 +86,23 @@ describe("area templates", () => {
     expect(templateLabel(template!)).toBe("Fireball");
     expect(spellAreaColor({ damage: [{ type: "fire" }] })).toBe("#e07a3f");
     expect(spellAreaColor({ damage: [{ type: "untyped" }] })).toBe("#e5ca91");
+  });
+
+  it("extends sustained areas one round at a time up to their maximum", () => {
+    expect(nextSustainedExpiry(1, 10, 1)).toBe(2);
+    expect(nextSustainedExpiry(1, 10, 8)).toBe(9);
+    expect(nextSustainedExpiry(1, 10, 10)).toBe(10);
+    expect(nextSustainedExpiry(3, 2, 3)).toBe(4);
+    expect(nextSustainedExpiry(3, 2, 4)).toBe(4);
+    expect(nextSustainedExpiry(1, null, 5)).toBe(6);
+  });
+
+  it("maps basic save degrees to damage multipliers", () => {
+    expect(basicSaveDamageMultiplier("critical-success")).toBe(0);
+    expect(basicSaveDamageMultiplier("success")).toBe(0.5);
+    expect(basicSaveDamageMultiplier("failure")).toBe(1);
+    expect(basicSaveDamageMultiplier("critical-failure")).toBe(2);
+    expect(basicSaveDamageMultiplier(null)).toBe(null);
   });
 
   it("expires round-based areas while keeping manual areas", () => {

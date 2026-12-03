@@ -7,6 +7,7 @@ interface SustainReminderProps {
   character: CharacterRecord;
   canEnd: boolean;
   onEnd: (spellId: string) => void;
+  onSustain?: () => void;
   onOpenSheet: () => void;
 }
 
@@ -14,7 +15,13 @@ interface SustainReminderProps {
  * Turn-start reminder for a character with active sustained spells. Acknowledging
  * the reminder is local to the turn; ending a spell updates the character.
  */
-export function SustainReminder({ character, canEnd, onEnd, onOpenSheet }: SustainReminderProps) {
+export function SustainReminder({
+  character,
+  canEnd,
+  onEnd,
+  onSustain,
+  onOpenSheet,
+}: SustainReminderProps) {
   const [acknowledged, setAcknowledged] = useState(false);
   const sustained = character.data.play.sustainedSpells ?? [];
   if (!sustained.length) return null;
@@ -54,7 +61,10 @@ export function SustainReminder({ character, canEnd, onEnd, onOpenSheet }: Susta
           size="sm"
           variant={acknowledged ? "ghost" : "primary"}
           disabled={acknowledged}
-          onClick={() => setAcknowledged(true)}
+          onClick={() => {
+            setAcknowledged(true);
+            onSustain?.();
+          }}
         >
           {acknowledged ? "Sustained" : "Sustain"}
         </Button>
