@@ -769,7 +769,8 @@ test("players and the GM can hold a named pointer on the map", async ({ page, br
   await signIn(page, admin);
   await page.goto(campaignPath);
   await expect(page.locator(".core-connection")).toHaveClass(/is-online/, { timeout: 15_000 });
-  await page.getByRole("button", { name: "Pointer", exact: true }).click();
+  await page.keyboard.press("p");
+  await expect(page.getByRole("button", { name: "Pointer", exact: true })).toHaveClass(/is-active/);
 
   const gmMap = page.locator(".scene-viewport");
   const gmBox = await gmMap.boundingBox();
@@ -787,7 +788,10 @@ test("players and the GM can hold a named pointer on the map", async ({ page, br
   await expect(playerPage.locator(".core-connection")).toHaveClass(/is-online/, {
     timeout: 15_000,
   });
-  await playerPage.getByRole("button", { name: "Pointer", exact: true }).click();
+  await playerPage.keyboard.press("p");
+  await expect(playerPage.getByRole("button", { name: "Pointer", exact: true })).toHaveClass(
+    /is-active/
+  );
 
   const playerMap = playerPage.locator(".scene-viewport");
   const playerBox = await playerMap.boundingBox();

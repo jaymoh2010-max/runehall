@@ -393,6 +393,20 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
     setTemplatePlacement(null);
   };
 
+  const changePointerMode = useCallback(
+    (next: boolean) => {
+      setPointerMode(next);
+      if (next) {
+        setFogBrush(null);
+        setMeasureMode(false);
+        setDrawingTool(null);
+      } else if (activeScene) {
+        getSocket().emit("pointer:hide", { campaignId, sceneId: activeScene.id });
+      }
+    },
+    [activeScene, campaignId]
+  );
+
   const placeTemplate = (template: AoeTemplate) => {
     if (!activeScene || !activeSceneId) return;
     const meta = templatePlacement;
@@ -707,7 +721,8 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
       }
       if (key === "p") {
         event.preventDefault();
-        setPartyOpen((open) => !open);
+        if (event.shiftKey) setPartyOpen((open) => !open);
+        else changePointerMode(!pointerMode);
         return;
       }
       if (!isGm) return;
@@ -752,8 +767,10 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
     activeScene?.fogEnabled,
     activeSceneId,
     campaignId,
+    changePointerMode,
     initiative.length,
     isGm,
+    pointerMode,
     setSelectedTokenId,
     toggleFullscreen,
   ]);
@@ -845,15 +862,6 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
           setFogBrush(null);
           setPointerMode(false);
           setDrawingTool(null);
-        }}
-        pointerMode={pointerMode}
-        onPointerMode={(next) => {
-          setPointerMode(next);
-          if (next) {
-            setFogBrush(null);
-            setMeasureMode(false);
-            setDrawingTool(null);
-          }
         }}
         areaActive={templateKind !== null}
         onArea={() => {
@@ -1004,6 +1012,7 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
             onSelectProp={() => undefined}
             onMoveProp={() => undefined}
             pointerMode={pointerMode}
+            onPointerMode={changePointerMode}
             viewerLabel={pointerLabel(user.displayName, isGm)}
             remotePointers={remotePointers}
             onPointer={(x, y) =>

@@ -85,6 +85,7 @@ interface SceneCanvasProps {
   onSelectProp: (propId: string | null) => void;
   onMoveProp: (propId: string, x: number, y: number) => void;
   pointerMode: boolean;
+  onPointerMode: (next: boolean) => void;
   viewerLabel: string;
   remotePointers: PointerMarker[];
   onPointer: (x: number, y: number) => void;
@@ -139,6 +140,7 @@ export function SceneCanvas({
   onSelectProp,
   onMoveProp,
   pointerMode,
+  onPointerMode,
   viewerLabel,
   remotePointers,
   onPointer,
@@ -1776,11 +1778,13 @@ export function SceneCanvas({
       <DrawingToolbar
         isGm={isGm}
         tool={drawingTool}
+        pointerMode={pointerMode}
         color={drawingColor}
         width={drawingWidth}
         hasMine={hasMineDrawings}
         hasAny={drawings.length > 0}
         onTool={onDrawingToolChange}
+        onPointerMode={onPointerMode}
         onColor={onDrawingColorChange}
         onWidth={onDrawingWidthChange}
         onClearMine={onClearMyDrawings}

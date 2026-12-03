@@ -1,4 +1,4 @@
-import { Eraser, MousePointer2, Pencil, Trash2 } from "lucide-react";
+import { Eraser, MousePointer2, MousePointerClick, Pencil, Trash2 } from "lucide-react";
 import { DRAWING_COLORS, DRAWING_WIDTHS } from "../../../shared/drawings";
 import { IconButton } from "../ui";
 
@@ -9,11 +9,13 @@ const COLOR_NAMES = ["amber", "ivory", "blue", "green", "rose", "violet"];
 export function DrawingToolbar({
   isGm,
   tool,
+  pointerMode,
   color,
   width,
   hasMine,
   hasAny,
   onTool,
+  onPointerMode,
   onColor,
   onWidth,
   onClearMine,
@@ -21,11 +23,13 @@ export function DrawingToolbar({
 }: {
   isGm: boolean;
   tool: DrawingTool | null;
+  pointerMode: boolean;
   color: string;
   width: number;
   hasMine: boolean;
   hasAny: boolean;
   onTool: (tool: DrawingTool | null) => void;
+  onPointerMode: (next: boolean) => void;
   onColor: (color: string) => void;
   onWidth: (width: number) => void;
   onClearMine: () => void;
@@ -41,10 +45,22 @@ export function DrawingToolbar({
     >
       <div className="scene-draw-group">
         <IconButton
+          label="Pointer"
+          title="Hold left or right mouse to point (P)"
+          className={pointerMode ? "is-active" : ""}
+          aria-pressed={pointerMode}
+          onClick={() => onPointerMode(!pointerMode)}
+        >
+          <MousePointerClick size={15} />
+        </IconButton>
+        <IconButton
           label="Select and pan"
-          className={tool === null ? "is-active" : ""}
-          aria-pressed={tool === null}
-          onClick={() => onTool(null)}
+          className={tool === null && !pointerMode ? "is-active" : ""}
+          aria-pressed={tool === null && !pointerMode}
+          onClick={() => {
+            if (pointerMode) onPointerMode(false);
+            onTool(null);
+          }}
         >
           <MousePointer2 size={15} />
         </IconButton>

@@ -10,7 +10,6 @@ import {
   Maximize2,
   MessageSquare,
   Minimize2,
-  MousePointer2,
   Plus,
   Ruler,
   Swords,
@@ -37,8 +36,6 @@ export function CoreToolbar({
   onBrushSize,
   measureMode,
   onMeasureMode,
-  pointerMode,
-  onPointerMode,
   areaActive,
   onArea,
   connectionStatus,
@@ -70,8 +67,6 @@ export function CoreToolbar({
   onBrushSize: (size: number) => void;
   measureMode: boolean;
   onMeasureMode: (next: boolean) => void;
-  pointerMode: boolean;
-  onPointerMode: (next: boolean) => void;
   areaActive: boolean;
   onArea: () => void;
   connectionStatus: "connecting" | "online" | "offline";
@@ -176,16 +171,6 @@ export function CoreToolbar({
             </Select>
           </>
         ) : null}
-        <Button
-          size="sm"
-          variant="ghost"
-          className={pointerMode ? "is-active" : ""}
-          icon={<MousePointer2 size={14} />}
-          onClick={() => onPointerMode(!pointerMode)}
-          title="Hold left or right mouse to point"
-        >
-          Pointer
-        </Button>
         <Button
           size="sm"
           variant="ghost"
