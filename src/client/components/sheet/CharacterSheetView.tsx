@@ -36,6 +36,7 @@ import type {
   DerivedAttack,
   DerivedCharacter,
   Equipment,
+  RollResult,
   RunesmithRune,
   SaveKey,
   Spell,
@@ -132,6 +133,7 @@ import { api, ApiError, formatCp } from "../../api";
 import { useConditionOptions } from "../../conditionOptions";
 import { errorMessage, useToasts } from "../../stores";
 import { DailyPreparationsModal } from "../DailyPreparationsModal";
+import { DiceRollOverlay } from "../DiceRollOverlay";
 import { LongRestModal } from "../LongRestModal";
 import { AfflictionPicker } from "./AfflictionPicker";
 
@@ -430,6 +432,11 @@ export function CharacterSheetView({
   const [previewPath, setPreviewPath] = useState<string | null>(null);
   const [castChoices, setCastChoices] = useState<Record<string, string>>({});
   const [lastRoll, setLastRoll] = useState<LastRoll | null>(null);
+  const [rollReveal, setRollReveal] = useState<{
+    id: number;
+    result: RollResult;
+  } | null>(null);
+  const rollRevealId = useRef(0);
   const [hpInput, setHpInput] = useState("");
   const hpInputRef = useRef<HTMLInputElement>(null);
   const [trayOpen, setTrayOpen] = useState(false);
@@ -846,6 +853,10 @@ export function CharacterSheetView({
 
   const parsedDc = Number(sheetDc);
   const targetDc = sheetDc.trim() !== "" && Number.isFinite(parsedDc) ? Math.round(parsedDc) : null;
+  const revealRoll = useCallback((result: RollResult) => {
+    rollRevealId.current += 1;
+    setRollReveal({ id: rollRevealId.current, result });
+  }, []);
   const postRoll = useCallback(
     (
       formula: string,
@@ -863,6 +874,7 @@ export function CharacterSheetView({
           const result = rollFormula(formula, {});
           const total = result.total ?? 0;
           setLastRoll({ label, total, breakdown: result.breakdown ?? formula });
+          revealRoll(result);
           toast(`${label}: ${total}`, "success");
         } catch {
           toast("That roll could not be made. Check the formula.", "error");
@@ -891,6 +903,7 @@ export function CharacterSheetView({
               total: message.data.total,
               breakdown: message.data.breakdown ?? formula,
             });
+            revealRoll(message.data);
             toast(
               `${label}: ${message.data.total}${message.data.degree ? ` · ${message.data.degree.replace("-", " ")}` : ""}`,
               "success"
@@ -899,7 +912,7 @@ export function CharacterSheetView({
         }
       );
     },
-    [character?.campaignId, onRoll, sheetSecret, targetDc, toast]
+    [character?.campaignId, onRoll, revealRoll, sheetSecret, targetDc, toast]
   );
 
   const persist = async (
@@ -5599,6 +5612,14 @@ export function CharacterSheetView({
         elevated={mode === "overlay"}
         onClose={() => setPreviewPath(null)}
       />
+      {rollReveal ? (
+        <DiceRollOverlay
+          key={rollReveal.id}
+          roll={rollReveal.result}
+          roller={character?.name}
+          onDone={() => setRollReveal(null)}
+        />
+      ) : null}
     </div>
   );
 }

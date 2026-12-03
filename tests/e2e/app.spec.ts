@@ -1392,6 +1392,11 @@ test("GM places a token, chats, rolls, and opens the scenes manager", async ({ p
   await quickPanel.getByRole("button", { name: "Open sheet" }).click();
   await expect(page.getByRole("heading", { name: "E2E Hero" })).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole("button", { name: "Minimize sheet" })).toBeVisible();
+  await page.getByRole("button", { name: "Roll Perception" }).click();
+  const sheetRollReveal = page.locator(".dice-roll-overlay");
+  await expect(sheetRollReveal).toBeVisible();
+  await expect(sheetRollReveal).toContainText("Perception");
+  await expect(sheetRollReveal).toBeHidden({ timeout: 5_000 });
   await page.getByRole("button", { name: "Minimize sheet" }).click();
   await expect(page.getByRole("heading", { name: "The First Step" })).toBeVisible();
 
@@ -1403,6 +1408,10 @@ test("GM places a token, chats, rolls, and opens the scenes manager", async ({ p
   await page.getByPlaceholder("1d20+5").fill("1d20");
   await page.getByPlaceholder("Perception").fill("E2E roll");
   await page.getByRole("button", { name: "Roll", exact: true }).click();
+  const manualRollReveal = page.locator(".dice-roll-overlay");
+  await expect(manualRollReveal).toBeVisible();
+  await expect(manualRollReveal).toContainText("E2E roll");
+  await expect(manualRollReveal).toBeHidden({ timeout: 5_000 });
   await page.getByRole("button", { name: "Table talk" }).click();
   await expect(page.locator(".chat-roll").getByText("E2E roll", { exact: true })).toBeVisible();
 
