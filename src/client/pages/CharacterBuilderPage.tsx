@@ -194,6 +194,7 @@ export function CharacterBuilderPage({
   const [levelUpStep, setLevelUpStep] = useState(0);
   const [saveState, setSaveState] = useState<"saved" | "saving" | "dirty" | "error">("saved");
   const [pendingSheet, setPendingSheet] = useState(false);
+  const [pendingCampaigns, setPendingCampaigns] = useState(false);
   const [conflict, setConflict] = useState<CharacterRecord | null>(null);
   const [checklistOpen, setChecklistOpen] = useState(false);
   const [portraitOpen, setPortraitOpen] = useState(false);
@@ -205,6 +206,20 @@ export function CharacterBuilderPage({
   const draftRef = useRef<CharacterDraft | null>(null);
   const dirtyRef = useRef(false);
   const conflictRef = useRef(false);
+  const routeIdRef = useRef(id);
+  routeIdRef.current = id;
+
+  // The builder is reused when navigating between characters. A conflict from
+  // the previous character must not pause autosave for the next one.
+  useEffect(() => {
+    setConflict(null);
+    setPendingSheet(false);
+    setPendingCampaigns(false);
+    conflictRef.current = false;
+    dirtyRef.current = false;
+    skipInitialSave.current = true;
+    setSaveState("saved");
+  }, [id]);
 
   useEffect(() => {
     if (!id) return;
@@ -359,6 +374,7 @@ export function CharacterBuilderPage({
                 : { data: currentDraft, expectedRevision: characterRef.current?.revision },
             });
             forceOnce = false;
+            if (routeIdRef.current !== id) break;
             characterRef.current = saveResult.character;
             setCharacter(saveResult.character);
             try {
@@ -366,10 +382,12 @@ export function CharacterBuilderPage({
                 `/api/characters/${id}/context`,
                 { method: "POST", body: { draft: currentDraft } }
               );
+              if (routeIdRef.current !== id) break;
               setContext(contextResult.context);
             } catch {
               // Keep the optimistic/local context; the next save retries it.
             }
+            if (routeIdRef.current !== id) break;
             setConflict(null);
             conflictRef.current = false;
             if (draftRef.current === currentDraft) {
@@ -378,6 +396,7 @@ export function CharacterBuilderPage({
               document.title = `${currentDraft.name} · Runehall`;
             }
           } catch (err) {
+            if (routeIdRef.current !== id) break;
             if (err instanceof ApiError && err.status === 409) {
               const payload = err.payload as { character?: CharacterRecord } | null;
               if (payload?.character) {
@@ -434,7 +453,35 @@ export function CharacterBuilderPage({
     }
   }, [pendingSheet, saveState, id, navigate, onClose]);
 
+  useEffect(() => {
+    if (!pendingCampaigns) return;
+    if (saveState === "saved" && !dirtyRef.current && !conflictRef.current && id) {
+      setPendingCampaigns(false);
+      if (onClose) onClose();
+      else navigate(character?.campaignId ? `/campaigns/${character.campaignId}` : "/campaigns");
+    } else if (saveState === "error") {
+      setPendingCampaigns(false);
+    }
+  }, [pendingCampaigns, saveState, id, navigate, onClose, character?.campaignId]);
+
+  const leaveBuilder = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (conflictRef.current) {
+      event.preventDefault();
+      toast("Resolve the save conflict before leaving the builder.", "info");
+      return;
+    }
+    if (saveState === "saved" && !dirtyRef.current) return;
+    event.preventDefault();
+    setPendingCampaigns(true);
+    void saveDraft();
+  };
+
   const openSheet = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (conflictRef.current) {
+      event.preventDefault();
+      toast("Resolve the save conflict before opening the sheet.", "info");
+      return;
+    }
     if (saveState === "saved" && !dirtyRef.current) return;
     event.preventDefault();
     setPendingSheet(true);
@@ -837,6 +884,7 @@ export function CharacterBuilderPage({
               className="icon-btn"
               title="Back to campaigns"
               aria-label="Back to campaigns"
+              onClick={leaveBuilder}
             >
               <ArrowLeft size={18} />
             </Link>
@@ -1469,7 +1517,7 @@ export function CharacterBuilderPage({
       </Modal>
       <Modal
         open={Boolean(conflict)}
-        onClose={() => setConflict(null)}
+        onClose={() => toast("Choose Reload their version or Keep my changes to continue.", "info")}
         closeOnBackdrop={false}
         elevated
         title="This sheet changed elsewhere"

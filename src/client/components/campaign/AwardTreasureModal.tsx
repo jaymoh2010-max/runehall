@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Coins, Package, Search, UserRound, Users } from "lucide-react";
 import type { CharacterRecord, Equipment } from "../../../shared/types";
 import { currencyToCp } from "../../../shared/inventory";
@@ -31,6 +31,7 @@ export function AwardTreasureModal({
   const [quantity, setQuantity] = useState("1");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const submitInFlightRef = useRef(false);
 
   useEffect(() => {
     if (!open) return;
@@ -95,21 +96,24 @@ export function AwardTreasureModal({
   }, [busy, kind, quantity, selectedItem, totalCp]);
 
   const submit = async () => {
-    if (!canSubmit) return;
+    if (!canSubmit || submitInFlightRef.current) return;
+    submitInFlightRef.current = true;
     setBusy(true);
     setError("");
     try {
+      const targetKind = target === "party" ? "party" : "character";
+      const characterId = target === "party" ? undefined : target;
       const body =
         kind === "gold"
           ? {
-              target,
-              characterId: target === "party" ? undefined : target,
+              target: targetKind,
+              characterId,
               kind,
               currency: { gp: Number(gp) || 0, sp: Number(sp) || 0, cp: Number(cp) || 0 },
             }
           : {
-              target,
-              characterId: target === "party" ? undefined : target,
+              target: targetKind,
+              characterId,
               kind,
               itemId: selectedItem!.id,
               quantity: Math.max(1, Math.min(999, Math.round(Number(quantity) || 1))),
@@ -123,6 +127,7 @@ export function AwardTreasureModal({
     } catch (err) {
       setError(errorMessage(err));
     } finally {
+      submitInFlightRef.current = false;
       setBusy(false);
     }
   };

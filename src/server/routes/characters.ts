@@ -998,7 +998,16 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
     }
 
     const body = (request.body ?? {}) as Record<string, unknown>;
-    const target = body.target === "character" ? "character" : "party";
+    // Never guess a target. A client that sends an unrecognized value (for
+    // example an old client that sent the character id as `target`) must get an
+    // error instead of accidentally awarding the whole party.
+    const requestedTarget = safeString(body.target, "", 20);
+    if (requestedTarget !== "party" && requestedTarget !== "character") {
+      return reply
+        .code(400)
+        .send({ error: "Choose whether to award to the party or a single character." });
+    }
+    const target = requestedTarget;
     const kind = body.kind === "item" ? "item" : "gold";
     const rows = db
       .prepare("SELECT * FROM characters WHERE campaign_id = ? ORDER BY created_at ASC, id ASC")
@@ -1041,6 +1050,14 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
       const itemId = safeString(body.itemId, "", 120);
       const item = equipment.find((entry) => entry.id === itemId) ?? null;
       if (!item) return reply.code(404).send({ error: "That item is not in the compendium." });
+      const ruleset = normalizeCampaignRuleset(campaign.ruleset);
+      if (
+        !itemAllowedByContent(item, rulesetContentMode(ruleset), rulesetIncludesLegacy(ruleset))
+      ) {
+        return reply
+          .code(400)
+          .send({ error: "That item is not available under this campaign's ruleset." });
+      }
       awardedItem = { id: item.id, name: item.name };
       quantity = Math.max(1, Math.min(999, Math.round(Number(body.quantity) || 1)));
     }

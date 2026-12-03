@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   ArrowRight,
@@ -71,6 +71,8 @@ export function DashboardPage() {
   const [importOpen, setImportOpen] = useState(false);
   const [characterOpen, setCharacterOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
+  const duplicateInFlightRef = useRef(false);
   const [importPayload, setImportPayload] = useState<Record<string, unknown> | null>(null);
   const [importPreview, setImportPreview] = useState<{
     name: string;
@@ -291,6 +293,7 @@ export function DashboardPage() {
   };
 
   const duplicateCharacter = async (character: CharacterRecord) => {
+    if (duplicateInFlightRef.current) return;
     if (character.campaignId) {
       const campaignName = campaignNames.get(character.campaignId) || "this campaign";
       if (
@@ -301,6 +304,8 @@ export function DashboardPage() {
         return;
       }
     }
+    duplicateInFlightRef.current = true;
+    setDuplicatingId(character.id);
     try {
       const result = await api<{ character: CharacterRecord }>(
         `/api/characters/${character.id}/duplicate`,
@@ -312,6 +317,9 @@ export function DashboardPage() {
       navigate(`/characters/${result.character.id}/edit`);
     } catch (err) {
       toast(errorMessage(err), "error");
+    } finally {
+      duplicateInFlightRef.current = false;
+      setDuplicatingId(null);
     }
   };
 
@@ -568,7 +576,8 @@ export function DashboardPage() {
                     className="icon-btn"
                     title="Duplicate (copies gear and coins)"
                     aria-label={`Duplicate ${character.name}`}
-                    onClick={() => duplicateCharacter(character)}
+                    disabled={duplicatingId === character.id}
+                    onClick={() => void duplicateCharacter(character)}
                   >
                     <Copy size={14} />
                   </button>

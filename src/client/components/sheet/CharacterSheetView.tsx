@@ -497,6 +497,44 @@ export function CharacterSheetView({
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [hasUnsavedChanges]);
+
+  // The sheet route is a normal page, so app links unmount it without asking.
+  // Intercept internal link navigation while details are dirty so the same
+  // confirmation used when closing the overlay also covers "Back to campaign".
+  useEffect(() => {
+    if (mode !== "page" || !hasUnsavedChanges) return;
+    const onClick = (event: MouseEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey
+      ) {
+        return;
+      }
+      const anchor = (event.target as HTMLElement | null)?.closest("a");
+      if (!anchor || anchor.target === "_blank" || anchor.hasAttribute("download")) return;
+      const href = anchor.getAttribute("href");
+      if (!href || href.startsWith("#") || href.startsWith("javascript:")) return;
+      // Compendium links open an in-sheet preview instead of navigating.
+      if (parseCompendiumPreviewHref(href)) return;
+      let target: URL;
+      try {
+        target = new URL(anchor.href, window.location.href);
+      } catch {
+        return;
+      }
+      if (target.origin !== window.location.origin) return;
+      if (!window.confirm("Discard unsaved character changes?")) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
+  }, [hasUnsavedChanges, mode]);
   const [sheetDc, setSheetDc] = useState("");
   const [sheetSecret, setSheetSecret] = useState(false);
   const [itemQuery, setItemQuery] = useState("");
@@ -543,6 +581,9 @@ export function CharacterSheetView({
   const [learnOpen, setLearnOpen] = useState(false);
   const characterRef = useRef<CharacterRecord | null>(null);
   const loadedCharacterIdRef = useRef<string | null>(null);
+  const characterIdRef = useRef(characterId);
+  characterIdRef.current = characterId;
+  const loadRequestRef = useRef(0);
   const draftRef = useRef<CharacterDraft | null>(null);
   const savingRef = useRef(false);
   const pendingDraftRef = useRef<CharacterDraft | null>(null);
@@ -640,12 +681,16 @@ export function CharacterSheetView({
     // character and its final container mount, otherwise the trap never arms.
   }, [mode, character?.id]);
 
-  const applyRecord = useCallback(async (record: CharacterRecord) => {
+  const applyRecord = useCallback(async (record: CharacterRecord, requestGeneration?: number) => {
     const normalized = normalizeCharacterDraft(record.data, record.name);
     const contextResult = await api<{ context: CharacterContext }>(
       `/api/characters/${record.id}/context`,
       { method: "POST", body: { draft: normalized } }
     );
+    // A route change while the context request was in flight must not apply
+    // the previous character's data over the one now on screen.
+    if (characterIdRef.current !== record.id) return;
+    if (requestGeneration !== undefined && requestGeneration !== loadRequestRef.current) return;
     characterRef.current = record;
     draftRef.current = normalized;
     if (loadedCharacterIdRef.current !== record.id) {
@@ -661,15 +706,23 @@ export function CharacterSheetView({
 
   const load = useCallback(
     async (options: { silent?: boolean } = {}) => {
+      const requestGeneration = ++loadRequestRef.current;
+      const requestedId = characterId;
       if (!options.silent) setLoading(true);
       setError("");
       try {
         const result = await api<{ character: CharacterRecord }>(`/api/characters/${characterId}`);
-        await applyRecord(result.character);
+        if (
+          requestGeneration !== loadRequestRef.current ||
+          characterIdRef.current !== requestedId
+        ) {
+          return;
+        }
+        await applyRecord(result.character, requestGeneration);
       } catch (err) {
-        setError(errorMessage(err));
+        if (requestGeneration === loadRequestRef.current) setError(errorMessage(err));
       } finally {
-        if (!options.silent) setLoading(false);
+        if (requestGeneration === loadRequestRef.current) setLoading(false);
       }
     },
     [applyRecord, characterId]
@@ -677,12 +730,25 @@ export function CharacterSheetView({
 
   useEffect(() => {
     void load();
+    return () => {
+      // Invalidate responses that arrive after this route unmounts or changes.
+      loadRequestRef.current += 1;
+    };
   }, [load]);
 
   useEffect(() => {
     setAmmoChoices({});
     setGiveEntry(null);
     setGiveError("");
+    // Route reuse keeps this component mounted. Drop every piece of state that
+    // belongs to the previous character before the next load resolves.
+    conflictDraftRef.current = null;
+    conflictWasDetailsRef.current = false;
+    pendingDraftRef.current = null;
+    forceSaveRef.current = false;
+    setConflict(null);
+    setSaveError("");
+    setDetailsDirty(false);
   }, [characterId]);
 
   useEffect(() => {
@@ -743,7 +809,8 @@ export function CharacterSheetView({
         payload.characterId === characterId &&
         !savingRef.current &&
         !pendingDraftRef.current &&
-        !conflict
+        !conflict &&
+        !prepOpen
       ) {
         void load({ silent: true });
       }
@@ -753,7 +820,7 @@ export function CharacterSheetView({
       socket.off("character:updated", onCharacterUpdated);
       leave();
     };
-  }, [character?.campaignId, characterId, conflict, load, mode, onRoll]);
+  }, [character?.campaignId, characterId, conflict, load, mode, onRoll, prepOpen]);
 
   useEffect(() => {
     if (tab !== "gear") return;
@@ -876,11 +943,14 @@ export function CharacterSheetView({
       }
       if (!character?.campaignId) {
         try {
-          const result = rollFormula(formula, {});
+          const result = rollFormula(formula, { dc: targetDc, label });
           const total = result.total ?? 0;
           setLastRoll({ label, total, breakdown: result.breakdown ?? formula });
           revealRoll(result);
-          toast(`${label}: ${total}`, "success");
+          toast(
+            `${label}: ${total}${result.degree ? ` · ${result.degree.replace("-", " ")}` : ""}`,
+            "success"
+          );
         } catch {
           toast("That roll could not be made. Check the formula.", "error");
         }
@@ -929,6 +999,7 @@ export function CharacterSheetView({
     }
     const base = draftRef.current;
     if (!base || !context) return false;
+    const savingCharacterId = characterRef.current?.id ?? null;
     const target = typeof next === "function" ? next(base) : next;
     const normalized = normalizeCharacterDraft(target, target.name);
     draftRef.current = normalized;
@@ -946,7 +1017,7 @@ export function CharacterSheetView({
         const draftToSave = pendingDraftRef.current;
         pendingDraftRef.current = null;
         const current: CharacterRecord | null = characterRef.current;
-        if (!current) break;
+        if (!current || current.id !== characterIdRef.current) break;
         const force = forceSaveRef.current;
         forceSaveRef.current = false;
         const result: { character: CharacterRecord } = await api<{ character: CharacterRecord }>(
@@ -958,6 +1029,11 @@ export function CharacterSheetView({
               : { data: draftToSave, expectedRevision: current.revision },
           }
         );
+        // The user may have switched characters while this PUT was in flight.
+        if (current.id !== characterIdRef.current) {
+          succeeded = false;
+          break;
+        }
         characterRef.current = result.character;
         setCharacter(result.character);
         if (!pendingDraftRef.current) {
@@ -967,22 +1043,24 @@ export function CharacterSheetView({
           setDerived(computeCharacter(saved, context));
         }
       }
-      setSaveError("");
-      toast("Saved.", "success");
+      if (savingCharacterId === characterIdRef.current) {
+        setSaveError("");
+        toast("Saved.", "success");
+      }
     } catch (err) {
       succeeded = false;
       const payload =
         err instanceof ApiError && err.status === 409
           ? (err.payload as { character?: CharacterRecord } | null)
           : null;
-      if (payload?.character) {
+      if (payload?.character && savingCharacterId === characterIdRef.current) {
         conflictDraftRef.current = draftRef.current;
         conflictWasDetailsRef.current = detailsSaveInFlightRef.current;
         pendingDraftRef.current = null;
         setSaveError("");
         setConflict(payload.character);
         toast("This sheet changed elsewhere. Choose which version to keep.", "info");
-      } else {
+      } else if (savingCharacterId === characterIdRef.current) {
         pendingDraftRef.current = draftRef.current;
         setSaveError(errorMessage(err));
         toast(errorMessage(err), "error");
@@ -2479,13 +2557,29 @@ export function CharacterSheetView({
           </div>
           <span
             className={`pb-save ${saving ? "is-saving" : saveError ? "is-error" : ""}`}
-            title={saveError || undefined}
+            title={saveError || (detailsDirty ? "Details changes are not saved yet." : undefined)}
           >
-            {saving ? "Saving…" : saveError ? "Not saved" : "Saved"}
+            {saving
+              ? "Saving…"
+              : saveError
+                ? "Not saved"
+                : detailsDirty
+                  ? "Unsaved details"
+                  : "Saved"}
           </span>
           {saveError ? (
             <button type="button" className="pb-button" onClick={retrySave}>
               Retry
+            </button>
+          ) : null}
+          {detailsDirty && !saving ? (
+            <button
+              type="button"
+              className="pb-button"
+              disabled={!canEdit || detailsSaving}
+              onClick={() => void saveDetails()}
+            >
+              {detailsSaving ? "Saving…" : "Save details"}
             </button>
           ) : null}
         </div>

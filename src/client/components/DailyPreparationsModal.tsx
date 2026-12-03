@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Minus, Plus, RotateCcw } from "lucide-react";
 import type { CharacterContext, CharacterDraft, DerivedCharacter, Spell } from "../../shared/types";
 import {
@@ -58,14 +58,25 @@ export function DailyPreparationsModal({
   const [selected, setSelected] = useState<Record<number, string>>({});
   const [selectedCantrip, setSelectedCantrip] = useState("");
   const [selectedStudious, setSelectedStudious] = useState("");
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const wasOpenRef = useRef(false);
 
+  // Seed the working copy only when the modal opens. Background loads (for
+  // example a campaign socket update) must not replace selections the player
+  // has already made while the modal is open.
   useEffect(() => {
-    if (!open) return;
-    setWorking(draft);
+    if (!open) {
+      wasOpenRef.current = false;
+      return;
+    }
+    if (wasOpenRef.current) return;
+    wasOpenRef.current = true;
+    setWorking(draftRef.current);
     setSelected({});
     setSelectedCantrip("");
     setSelectedStudious("");
-  }, [open, draft]);
+  }, [open]);
 
   const preparedRows = useMemo(
     () => (working && context ? preparedEntries(working, context) : []),
