@@ -61,7 +61,7 @@ The target table size is one GM plus 4-10 players. That means the product should
 - Party roster rail with avatar hover cards (HP, AC, saves, perception, speed, class/spell DC, conditions) and click-to-select token.
 - Fog of war brush, measurement, named pointer markers, presence.
 - Server-authoritative dice with degrees of success, whispers, persistent chat.
-- Initiative tracker and round/turn state.
+- Initiative tracker and round/turn state, with combat start options to prompt the whole party, selected players, or auto-roll everyone.
 - Known gaps: walls, lighting, vision, multi-token drag, templates, auras, token HP → sheet sync.
 
 ### Phase 3 — Campaign hub (built)

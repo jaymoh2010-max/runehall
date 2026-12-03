@@ -460,18 +460,42 @@ function pendingInitiativeEntryForToken(row: TokenRow): InitiativeEntry {
   };
 }
 
+function canPromptInitiative(row: TokenRow, campaignId: string): boolean {
+  if (!row.owner_id) return false;
+  const ownerRole = getCampaignRole(campaignId, row.owner_id);
+  return ownerRole === "player" || (ownerRole === "gm" && Boolean(row.character_id));
+}
+
+function pendingInitiativeEntryForGroup(rows: TokenRow[]): InitiativeEntry {
+  const anchor = rows[0];
+  const bonus = anchor.initiative_bonus ?? initiativeBonusForToken(anchor);
+  return {
+    id: newId("init"),
+    tokenId: anchor.id,
+    name: `${anchor.group_name || anchor.name} ×${rows.length}`.slice(0, 80),
+    initiative: 0,
+    color: anchor.color,
+    ownerId: anchor.owner_id,
+    sceneId: anchor.scene_id,
+    groupId: anchor.group_id,
+    perception: bonus,
+    pending: true,
+    movementUsed: 0,
+    diagonalSteps: 0,
+    actionsUsed: 0,
+    reactionsUsed: 0,
+  };
+}
+
 function initiativeEntryForCombatToken(
   row: TokenRow,
   campaignId: string,
-  pendingPlayers: boolean
+  pendingTokenIds?: Set<string>
 ): InitiativeEntry {
-  if (pendingPlayers && row.owner_id) {
-    const ownerRole = getCampaignRole(campaignId, row.owner_id);
-    // Player-controlled tokens, plus a GM's own linked character, roll their
-    // own initiative. Unlinked NPC/monster tokens still auto-roll.
-    if (ownerRole === "player" || (ownerRole === "gm" && row.character_id)) {
-      return pendingInitiativeEntryForToken(row);
-    }
+  if (canPromptInitiative(row, campaignId)) {
+    // `undefined` preserves the original "prompt every player" behavior.
+    const shouldWait = pendingTokenIds === undefined || pendingTokenIds.has(row.id);
+    if (shouldWait) return pendingInitiativeEntryForToken(row);
   }
   return initiativeEntryForToken(row);
 }
@@ -479,7 +503,7 @@ function initiativeEntryForCombatToken(
 function initiativeEntriesForTokens(
   tokens: TokenRow[],
   campaignId?: string,
-  pendingPlayers = false
+  pendingTokenIds?: Set<string>
 ): InitiativeEntry[] {
   const groups = new Map<string, TokenRow[]>();
   const singles: TokenRow[] = [];
@@ -495,12 +519,25 @@ function initiativeEntriesForTokens(
   return [
     ...singles.map((token) =>
       campaignId
-        ? initiativeEntryForCombatToken(token, campaignId, pendingPlayers)
+        ? initiativeEntryForCombatToken(token, campaignId, pendingTokenIds)
         : initiativeEntryForToken(token)
     ),
-    ...[...groups.values()].map((members) =>
-      members.length > 1 ? initiativeEntryForGroup(members) : initiativeEntryForToken(members[0])
-    ),
+    ...[...groups.values()].map((members) => {
+      if (members.length <= 1) {
+        return campaignId
+          ? initiativeEntryForCombatToken(members[0], campaignId, pendingTokenIds)
+          : initiativeEntryForToken(members[0]);
+      }
+      const promptsGroup =
+        Boolean(campaignId) &&
+        (pendingTokenIds === undefined
+          ? false
+          : members.some((member) => pendingTokenIds.has(member.id)) &&
+            canPromptInitiative(members[0], campaignId!));
+      return promptsGroup
+        ? pendingInitiativeEntryForGroup(members)
+        : initiativeEntryForGroup(members);
+    }),
   ];
 }
 
@@ -639,13 +676,27 @@ function rollInitiative(
 
 /**
  * Enter combat setup. Monsters and GM-controlled tokens roll immediately;
- * player-owned tokens stay pending until their owner rolls from the table UI.
+ * selected player-owned tokens stay pending until their owner rolls from the
+ * table UI. Omitting pendingTokenIds preserves the legacy "prompt everyone"
+ * behavior.
  */
-function startCombat(io: TypedServer, campaignId: string, sceneId: string): number {
+function startCombat(
+  io: TypedServer,
+  campaignId: string,
+  sceneId: string,
+  pendingTokenIds?: string[]
+): number {
   const tokens = db
     .prepare("SELECT * FROM tokens WHERE scene_id = ? AND hidden = 0")
     .all(sceneId) as TokenRow[];
-  const entries = sortInitiative(initiativeEntriesForTokens(tokens, campaignId, true));
+  const eligible = new Set(
+    tokens.filter((token) => canPromptInitiative(token, campaignId)).map((token) => token.id)
+  );
+  const pendingSet =
+    pendingTokenIds === undefined
+      ? undefined
+      : new Set(pendingTokenIds.filter((tokenId) => eligible.has(tokenId)));
+  const entries = sortInitiative(initiativeEntriesForTokens(tokens, campaignId, pendingSet));
   const pending = entries.filter((entry) => entry.pending).length;
   ensureState(campaignId);
   db.prepare(
@@ -1038,11 +1089,11 @@ function addTokenToSetup(io: TypedServer, campaignId: string, row: TokenRow): vo
       }
     } else {
       if (existingIndex >= 0) return;
-      entries.push(initiativeEntryForCombatToken(row, campaignId, true));
+      entries.push(initiativeEntryForCombatToken(row, campaignId));
     }
   } else {
     if (entries.some((entry) => entry.tokenId === row.id)) return;
-    entries.push(initiativeEntryForCombatToken(row, campaignId, true));
+    entries.push(initiativeEntryForCombatToken(row, campaignId));
   }
   const sorted = sortInitiative(entries);
   db.prepare("UPDATE campaign_state SET initiative = ?, updated_at = ? WHERE campaign_id = ?").run(
@@ -2191,7 +2242,7 @@ export function registerSocketServer(io: TypedServer): void {
       touchCampaign(campaignId);
     });
 
-    on("initiative:start", ({ campaignId, sceneId }, ack) => {
+    on("initiative:start", ({ campaignId, sceneId, pendingTokenIds }, ack) => {
       if (!requireGm(socket, campaignId)) {
         ack?.({ ok: false, error: "Only the GM can start combat." });
         return;
@@ -2202,7 +2253,12 @@ export function registerSocketServer(io: TypedServer): void {
         ack?.({ ok: false, error: "Choose a scene before starting combat." });
         return;
       }
-      const pending = startCombat(io, campaignId, chosenScene);
+      const selected = Array.isArray(pendingTokenIds)
+        ? pendingTokenIds
+            .filter((tokenId): tokenId is string => typeof tokenId === "string")
+            .slice(0, 200)
+        : undefined;
+      const pending = startCombat(io, campaignId, chosenScene, selected);
       touchCampaign(campaignId);
       ack?.({ ok: true, pending });
     });
@@ -2339,14 +2395,14 @@ export function registerSocketServer(io: TypedServer): void {
           members.length > 1
             ? initiativeEntryForGroup(members)
             : setup && typeof value !== "number"
-              ? initiativeEntryForCombatToken(row, campaignId, true)
+              ? initiativeEntryForCombatToken(row, campaignId)
               : initiativeEntryForToken(row, typeof value === "number" ? value : undefined)
         );
       } else {
         if (entries.some((entry) => entry.tokenId === tokenId)) return;
         entries.push(
           setup && typeof value !== "number"
-            ? initiativeEntryForCombatToken(row, campaignId, true)
+            ? initiativeEntryForCombatToken(row, campaignId)
             : initiativeEntryForToken(row, typeof value === "number" ? value : undefined)
         );
       }

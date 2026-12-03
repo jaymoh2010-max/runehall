@@ -39,6 +39,7 @@ import { SustainReminder } from "./SustainReminder";
 import { PartyRail } from "./PartyRail";
 import { AddTokenModal, SceneEditModal, SceneManagerModal } from "./TableModals";
 import { BestiaryPalette } from "./BestiaryPalette";
+import { CombatStartModal, type CombatPromptGroup } from "./CombatStartModal";
 import { SoundPanel } from "./SoundPanel";
 import { CoreToolbar } from "./CoreToolbar";
 import { TokenQuickPanel } from "./TokenQuickPanel";
@@ -96,6 +97,7 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
   const [editingScene, setEditingScene] = useState<Scene | null>(null);
   const [addTokenOpen, setAddTokenOpen] = useState(false);
   const [encounterBuilderOpen, setEncounterBuilderOpen] = useState(false);
+  const [combatStartOpen, setCombatStartOpen] = useState(false);
   const [bestiaryOpen, setBestiaryOpen] = useState(false);
   const [partyOpen, setPartyOpen] = useState(true);
   const [rightOpen, setRightOpen] = useState(true);
@@ -155,6 +157,30 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
     () => tokens.filter((token) => token.sceneId === activeSceneId && (isGm || !token.hidden)),
     [tokens, activeSceneId, isGm]
   );
+  const combatPromptGroups = useMemo<CombatPromptGroup[]>(() => {
+    const groups = new globalThis.Map<string, CombatPromptGroup>();
+    for (const token of sceneTokens) {
+      if (token.hidden || !token.ownerId) continue;
+      // Unlinked GM-owned creatures auto-roll; a GM's linked character still
+      // rolls like a party member.
+      if (token.ownerId === user.id && !token.characterId) continue;
+      const ownerName =
+        token.ownerName ||
+        characters.find((character) => character.userId === token.ownerId)?.ownerName ||
+        "Player";
+      const group = groups.get(token.ownerId) ?? {
+        ownerId: token.ownerId,
+        ownerName,
+        tokens: [],
+      };
+      group.tokens.push(token);
+      groups.set(token.ownerId, group);
+    }
+    return [...groups.values()].sort(
+      (left, right) =>
+        left.ownerName.localeCompare(right.ownerName) || left.ownerId.localeCompare(right.ownerId)
+    );
+  }, [sceneTokens, user.id, characters]);
   const selectedToken = sceneTokens.find((token) => token.id === selectedTokenId) ?? null;
   const myCharacters = useMemo(
     () =>
@@ -641,20 +667,30 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
     ) {
       return;
     }
-    getSocket().emit("initiative:start", { campaignId, sceneId: activeSceneId }, (result) => {
-      if (!result?.ok) {
-        toast(result?.error ?? "Could not start combat.", "error");
-        return;
+    setCombatStartOpen(true);
+  };
+
+  const startCombatNow = (pendingTokenIds: string[]) => {
+    if (!activeSceneId) return;
+    getSocket().emit(
+      "initiative:start",
+      { campaignId, sceneId: activeSceneId, pendingTokenIds },
+      (result) => {
+        if (!result?.ok) {
+          toast(result?.error ?? "Could not start combat.", "error");
+          return;
+        }
+        setCombatStartOpen(false);
+        toast(
+          result.pending
+            ? `Combat setup: waiting for ${result.pending} initiative roll${
+                result.pending === 1 ? "" : "s"
+              }.`
+            : "Combat started.",
+          "success"
+        );
       }
-      toast(
-        result.pending
-          ? `Combat setup: waiting for ${result.pending} initiative roll${
-              result.pending === 1 ? "" : "s"
-            }.`
-          : "Combat started.",
-        "success"
-      );
-    });
+    );
   };
 
   const submitInitiative = (entryId: string) => {
@@ -1408,6 +1444,13 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
         onCreateMany={createTokens}
         defaultPosition={defaultPosition}
         gridSize={activeScene.gridSize}
+      />
+
+      <CombatStartModal
+        open={combatStartOpen}
+        groups={combatPromptGroups}
+        onClose={() => setCombatStartOpen(false)}
+        onStart={startCombatNow}
       />
 
       <Modal

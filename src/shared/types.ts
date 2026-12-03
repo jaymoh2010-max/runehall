@@ -2122,7 +2122,7 @@ export interface ClientToServerEvents {
     tokenIds?: string[];
   }) => void;
   "initiative:start": (
-    payload: { campaignId: string; sceneId?: string },
+    payload: { campaignId: string; sceneId?: string; pendingTokenIds?: string[] },
     ack?: (result: { ok: boolean; pending?: number; error?: string }) => void
   ) => void;
   "initiative:submit": (
