@@ -1,5 +1,6 @@
 import type { Equipment, Feat } from "./types";
 import { featChoice, featEffect, featGrant, itemEffect } from "./effects";
+import { staffEffectInfo } from "./itemSpellcasting";
 import { isHandwrapsOfMightyBlows } from "./runes";
 
 export type AutomationLevel = "full" | "partial" | "manual";
@@ -128,6 +129,7 @@ export function automationForEquipment(item: Equipment): AutomationInfo {
       Boolean(effect.acItemBonus) ||
       Boolean(effect.apexAbilities?.length) ||
       Boolean(effect.hpPerLevel) ||
+      Boolean(effect.initiativeBonus) ||
       Boolean(effect.speed);
     return numeric
       ? {
@@ -149,6 +151,19 @@ export function automationForEquipment(item: Equipment): AutomationInfo {
       level: "full",
       reason: "Base weapon, armor, or shield math is applied to the sheet.",
     };
+  }
+  if (item.traits?.includes("staff")) {
+    const info = staffEffectInfo(item);
+    if (
+      info &&
+      (info.bonuses.length || info.resistances.length || info.healingBonus || info.triggers.length)
+    ) {
+      return {
+        level: "partial",
+        reason:
+          "Staff checks can be rolled with their printed bonuses; equipped initiative and passive item bonuses apply to the sheet, while triggered effects post a reminder.",
+      };
+    }
   }
   if (isHandwrapsOfMightyBlows(item)) {
     return {

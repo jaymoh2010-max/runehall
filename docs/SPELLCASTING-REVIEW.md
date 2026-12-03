@@ -2,7 +2,7 @@
 
 Date: 2026-11-23
 
-Status: review complete. Sprint 1 (the daily spellcasting loop), the class-grant portion of Sprint 2, the first table-magic pass of Sprint 3, the magus studious-slot pass of Sprint 4, the animist prepared/spontaneous split of Sprint 5, the spontaneous known-at-rank pass of Sprint 6, the psychic psi-amp pass of Sprint 7, the table Sustain-reminder pass of Sprint 8, the higher-slot downcast pass of Sprint 9, the scroll-spellcasting pass of Sprint 10, the Magic Wand spellcasting pass of Sprint 11, the fixed-spell specific-wand pass of Sprint 12, the expanded/advanced domain pass of Sprint 13, the flexible-wand pass of Sprint 14, the staff/trait-restricted wand pass of Sprint 15, the ritual-detail pass of Sprint 16, the spell-source label pass of Sprint 17, the staff-slot/repeated-domain pass of Sprint 18, the oracle mystery-domain pass of Sprint 19, the Learn-a-Spell pass of Sprint 20, the last-staff-list pass of Sprint 21, the multiclass-dedication pass of Sprint 22, the multiclass-slot pass of Sprint 23, the variable-tradition dedication pass of Sprint 24, the heightening/starting-budget pass of Sprint 25, the higher-rank class-choice pass of Sprint 26, the later-domain-feat pass of Sprint 27, the structured-ritual-data pass of Sprint 28, the spellbook-budget pass of Sprint 29, the staff-effect-visibility pass of Sprint 30, the full ritual-coverage pass of Sprint 31, and the dedicated spellbook pass of Sprint 32 were implemented on 2026-11-23 through 2026-11-27. The findings below describe the pre-Sprint state; the implementation status sections record what changed, and the remaining class and table gaps stay in the backlog.
+Status: review complete. Sprint 1 (the daily spellcasting loop), the class-grant portion of Sprint 2, the first table-magic pass of Sprint 3, the magus studious-slot pass of Sprint 4, the animist prepared/spontaneous split of Sprint 5, the spontaneous known-at-rank pass of Sprint 6, the psychic psi-amp pass of Sprint 7, the table Sustain-reminder pass of Sprint 8, the higher-slot downcast pass of Sprint 9, the scroll-spellcasting pass of Sprint 10, the Magic Wand spellcasting pass of Sprint 11, the fixed-spell specific-wand pass of Sprint 12, the expanded/advanced domain pass of Sprint 13, the flexible-wand pass of Sprint 14, the staff/trait-restricted wand pass of Sprint 15, the ritual-detail pass of Sprint 16, the spell-source label pass of Sprint 17, the staff-slot/repeated-domain pass of Sprint 18, the oracle mystery-domain pass of Sprint 19, the Learn-a-Spell pass of Sprint 20, the last-staff-list pass of Sprint 21, the multiclass-dedication pass of Sprint 22, the multiclass-slot pass of Sprint 23, the variable-tradition dedication pass of Sprint 24, the heightening/starting-budget pass of Sprint 25, the higher-rank class-choice pass of Sprint 26, the later-domain-feat pass of Sprint 27, the structured-ritual-data pass of Sprint 28, the spellbook-budget pass of Sprint 29, the staff-effect-visibility pass of Sprint 30, the full ritual-coverage pass of Sprint 31, the dedicated spellbook pass of Sprint 32, and the staff-bonus automation pass of Sprint 33 were implemented on 2026-11-23 through 2026-12-03. The findings below describe the pre-Sprint state; the implementation status sections record what changed, and the remaining class and table gaps stay in the backlog.
 
 > **Follow-up (2026-11-23):** `docs/RULES-AUDIT.md` corrected two table errors
 > this review did not catch: bards use the 2/3 full-caster slot table (not the
@@ -377,6 +377,16 @@ The spellbook/repertoire split is implemented:
 - Adding or removing a book spell migrates legacy `known` contents into `spellbook` and clears the old field.
 - Cleric, druid, and animist continue to use `known` as their practical prepared list.
 
+## Sprint 33 implementation status (2026-12-03)
+
+Staff bonuses and triggers are automated:
+
+- Staff prose is parsed into structured skill, save, initiative, resistance, healing, and trigger data.
+- The staff Effects modal offers roll buttons for each skill or save with the printed bonus; initiative bonuses apply to the sheet while the staff is equipped.
+- Equipped staves with initiative effects are labeled partly automated, and staff-only skill/save bonuses no longer leak into every check of that skill.
+- Triggered effects post a table reminder to chat, and healing/resistance clauses are called out in the modal.
+- Bespoke effects that the parser cannot map remain visible in the same modal for manual adjudication.
+
 ## Rules baseline
 
 ### Core spellcasting
@@ -456,7 +466,7 @@ Legend: Yes = modeled and usable; Partial = some support with known gaps; No = n
 | Rituals | Partial | Structured primary and secondary checks for all 174 rituals, with manual override; costs and outcomes remain prose |
 | Sustained spells | Yes | Casting starts sustain, the sheet and table list active spells, Sustain/End actions are available, and Restore clears them |
 | Spellbook capacity and learning | Partial | Starting contents and the two-free-spells-per-level budget are tracked; paid Learn a Spell additions are marked and excluded; book and repertoire storage are separate |
-| Item spellcasting | Partial | Scrolls cast from the character's spell list and consume on use; generic Magic Wands cast at their rank once per day; fixed-spell specific wands cast directly; flexible wands cast a chosen spell at their listed rank; staves track parsed spell lists, charge pools, spell-slot casting, and show their special-effect prose; bonuses and triggered effects remain manual |
+| Item spellcasting | Partial | Scrolls cast from the character's spell list and consume on use; generic Magic Wands cast at their rank once per day; fixed-spell specific wands cast directly; flexible wands cast a chosen spell at their listed rank; staves track parsed spell lists, charge pools, spell-slot casting, parse their bonuses into roll buttons, apply initiative bonuses while equipped, and post triggered effects; healing/resistance clauses remain reference text |
 | Multiclass spellcasting archetypes | Partial | Spellcasting dedications grant cantrips, ranked spells, Basic/Expert/Master slot pools, variable traditions, and higher-slot heightening; other archetype details remain manual |
 
 ## Findings
@@ -627,11 +637,11 @@ Fix: Structured primary and secondary checks are ingested for the rituals the so
 
 ### F12. Item spellcasting is not modeled (P2)
 
-Status: partly fixed in Sprint 10, Sprint 11, Sprint 12, Sprint 14, Sprint 15, Sprint 18, and Sprint 21. Scrolls are castable from the sheet and consumed; generic Magic Wands are castable at their rank once per day; fixed-spell specific wands cast directly; flexible wands use the wand picker; staves track parsed spell lists, charge pools, and spell-slot casting. Fine-grained staff special effects remain manual.
+Status: partly fixed in Sprint 10, Sprint 11, Sprint 12, Sprint 14, Sprint 15, Sprint 18, Sprint 21, and Sprint 33. Scrolls are castable from the sheet and consumed; generic Magic Wands are castable at their rank once per day; fixed-spell specific wands cast directly; flexible wands use the wand picker; staves track parsed spell lists, charge pools, spell-slot casting, parse their conditional bonuses into roll buttons, apply equipped initiative bonuses, and post triggered effects. Healing and resistance clauses are surfaced for table use.
 
 Impact: Scrolls, wands, and most staves are spellcasting resources at the table; other magic items remain inventory entries.
 
-Fix: Scroll casting opens the spell picker at the scroll's rank, filters by the character's tradition, and consumes the scroll on confirmation. Generic wand casting uses the same picker, records a daily use, and resets it on a long rest. Specific wands with a readable fixed spell cast directly, flexible wands open the picker at their listed rank, and staves expose their parsed spell list with charge and slot casting. The remaining item work is fine-grained staff special effects.
+Fix: Scroll casting opens the spell picker at the scroll's rank, filters by the character's tradition, and consumes the scroll on confirmation. Generic wand casting uses the same picker, records a daily use, and resets it on a long rest. Specific wands with a readable fixed spell cast directly, flexible wands open the picker at their listed rank, and staves expose their parsed spell list with charge and slot casting. Staff bonuses now parse into rollable checks and triggered-effect reminders; healing/resistance clauses remain reference text.
 
 ### F13. Multiclass spellcasting archetypes are not modeled (P2)
 

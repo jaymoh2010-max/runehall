@@ -4211,7 +4211,7 @@ export function computeCharacter(
     abilityMods.wis +
     Math.max(itemMods.perceptionItemBonus ?? 0, abp.perception) +
     conditionEffects.perception;
-  const initiative = perception + (featMods.initiativeBonus ?? 0);
+  const initiative = perception + (featMods.initiativeBonus ?? 0) + (itemMods.initiativeBonus ?? 0);
   const classDc = classData
     ? 10 +
       proficiencyBonus(prof.classDc, draft.level) +

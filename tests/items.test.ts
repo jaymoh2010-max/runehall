@@ -131,6 +131,16 @@ describe("curated item effects", () => {
   it("labels curated items as partly automated", () => {
     expect(automationForEquipment(healerGloves).level).toBe("partial");
     expect(automationForEquipment(bandsOfForce).level).toBe("partial");
+    const animalStaff = equipment.find((item) => item.name === "Animal Staff")!;
+    expect(automationForEquipment(animalStaff).level).toBe("partial");
+  });
+
+  it("applies staff initiative bonuses while equipped", () => {
+    const unblinking = equipment.find((item) => item.name === "Staff of the Unblinking Eye")!;
+    expect(ITEM_EFFECTS[unblinking.id]).toMatchObject({ initiativeBonus: 1 });
+    const baseline = computeCharacter(fighterDraft([]), context([unblinking]));
+    const equipped = computeCharacter(fighterDraft([], [unblinking]), context([unblinking]));
+    expect(equipped.initiative).toBe(baseline.initiative + 1);
   });
 
   it("applies an equipped skill item's bonus to the sheet", () => {

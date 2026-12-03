@@ -289,6 +289,163 @@ export function staffSpecialEffect(
   return before ? before.slice(0, 700) : null;
 }
 
+const STAFF_SKILL_NAMES = [
+  "acrobatics",
+  "arcana",
+  "athletics",
+  "crafting",
+  "deception",
+  "diplomacy",
+  "intimidation",
+  "medicine",
+  "nature",
+  "occultism",
+  "performance",
+  "religion",
+  "society",
+  "stealth",
+  "survival",
+  "thievery",
+] as const;
+
+const STAFF_ACTION_SKILLS: Array<{ pattern: RegExp; skill: string }> = [
+  { pattern: /\bCoerce\b/i, skill: "intimidation" },
+  { pattern: /\b(?:Make an Impression|Request)\b/i, skill: "diplomacy" },
+  { pattern: /\bLie\b/i, skill: "deception" },
+];
+
+export interface StaffEffectBonus {
+  /** The printed bonus clause, e.g. "Nature checks to identify animals". */
+  label: string;
+  amount: number;
+  bonusType: "item" | "circumstance" | "status";
+  /** Skill ids (and "perception") the bonus can apply to. */
+  skills: string[];
+  /** Saves the bonus can apply to; empty for skill or initiative bonuses. */
+  saves: Array<"fortitude" | "reflex" | "will">;
+  initiative: boolean;
+  /** True when the clause could not be mapped to a roll Runehall can make. */
+  manual: boolean;
+}
+
+export interface StaffResistance {
+  type: string;
+  value: number;
+}
+
+export interface StaffTrigger {
+  label: string;
+  text: string;
+}
+
+export interface StaffEffectInfo {
+  summary: string;
+  bonuses: StaffEffectBonus[];
+  resistances: StaffResistance[];
+  healingBonus: number | null;
+  triggers: StaffTrigger[];
+}
+
+function beforeActivate(item: Pick<Equipment, "description">): string {
+  const text = plainText(item.description);
+  const activate = text.search(/\bActivate\b/i);
+  return (activate >= 0 ? text.slice(0, activate) : text).trim();
+}
+
+function skillNamesIn(text: string): string[] {
+  const found: Array<{ index: number; skill: string }> = [];
+  for (const skill of STAFF_SKILL_NAMES) {
+    const match = new RegExp(`\\b${skill}\\b`, "i").exec(text);
+    if (match) found.push({ index: match.index, skill });
+  }
+  if (/\bPerception\b/i.test(text)) {
+    found.push({ index: text.search(/\bPerception\b/i), skill: "perception" });
+  }
+  for (const action of STAFF_ACTION_SKILLS) {
+    const match = action.pattern.exec(text);
+    if (match && !found.some((entry) => entry.skill === action.skill)) {
+      found.push({ index: match.index, skill: action.skill });
+    }
+  }
+  return found.sort((a, b) => a.index - b.index).map((entry) => entry.skill);
+}
+
+function saveNamesIn(text: string): Array<"fortitude" | "reflex" | "will"> {
+  if (!/\b(?:saving throws?|saves?)\b/i.test(text)) return [];
+  const saves: Array<"fortitude" | "reflex" | "will"> = [];
+  if (/\bFortitude\b/i.test(text)) saves.push("fortitude");
+  if (/\bReflex\b/i.test(text)) saves.push("reflex");
+  if (/\bWill\b/i.test(text)) saves.push("will");
+  return saves.length ? saves : ["fortitude", "reflex", "will"];
+}
+
+/**
+ * Structured staff bonuses parsed from the item's prose. The sheet can roll a
+ * specific skill or save with the printed bonus without changing the base
+ * modifier for every check of that skill.
+ */
+export function staffEffectInfo(
+  item: Pick<Equipment, "name" | "traits" | "description"> | null | undefined
+): StaffEffectInfo | null {
+  if (!item || !staffSpells(item).length) return null;
+  const summary = staffSpecialEffect(item);
+  if (!summary) return null;
+  const before = beforeActivate(item);
+  const bonuses: StaffEffectBonus[] = [];
+  for (const match of before.matchAll(
+    /([+-]\d+)\s+(item|circumstance|status)\s+bonus\s+to\s+([^.;]+)/gi
+  )) {
+    const amount = Number(match[1]);
+    const bonusType = match[2].toLowerCase() as StaffEffectBonus["bonusType"];
+    const clause = match[3].trim();
+    const skills = skillNamesIn(clause);
+    const saves = saveNamesIn(clause);
+    const initiative = /\binitiative\b/i.test(clause);
+    const manualDc = /\bDC\b/i.test(clause) && !/\b(?:saving throws?|saves?)\b/i.test(clause);
+    const manual = manualDc || (!skills.length && !saves.length && !initiative);
+    bonuses.push({
+      label: clause,
+      amount,
+      bonusType,
+      skills: initiative ? [] : skills,
+      saves,
+      initiative,
+      manual,
+    });
+  }
+
+  const resistances: StaffResistance[] = [];
+  for (const match of before.matchAll(
+    /(?:resistance\s+(\d+)|(\d+)\s+resistance)\s+to\s+([a-z]+)/gi
+  )) {
+    resistances.push({ value: Number(match[1] ?? match[2]), type: match[3].toLowerCase() });
+  }
+
+  const healingMatch = before.match(/\+(\d+)\s+item bonus to the Hit Points you restore/i);
+  const healingBonus = healingMatch ? Number(healingMatch[1]) : null;
+
+  const triggers: StaffTrigger[] = [];
+  const full = plainText(item.description);
+  for (const sentence of full.split(/(?<=[.!?])\s+/)) {
+    if (
+      /\b(?:destroy(?:s|ed|ing)?|break|release|when you cast a spell from|when you strike|once per|when you critically|when you hit|when you fail|when you succeed)\b/i.test(
+        sentence
+      )
+    ) {
+      const text = sentence.trim().slice(0, 400);
+      if (text && !triggers.some((entry) => entry.text === text)) {
+        triggers.push({
+          label: triggers.length ? `Trigger ${triggers.length + 1}` : "Trigger",
+          text,
+        });
+      }
+    }
+    if (triggers.length >= 5) break;
+  }
+
+  return { summary, bonuses, resistances, healingBonus, triggers };
+}
+
 /** Whether an inventory item is a consumable spell scroll. */
 export function isSpellScroll(item: Pick<Equipment, "traits"> | null | undefined): boolean {
   return Boolean(item?.traits?.includes("scroll"));
