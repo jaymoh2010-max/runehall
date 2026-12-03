@@ -23,7 +23,7 @@ import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { io, type Socket } from "socket.io-client";
-import { characterSummary } from "../src/shared/rules";
+import { characterSummary, computeCharacter } from "../src/shared/rules";
 import { normalizeAdvancementSpeed, xpPerLevel } from "../src/shared/xp";
 import { buildSimulatedHero, contextForDraft } from "./lib/simHeroes";
 import type { CharacterDraft, CharacterRecord } from "../src/shared/types";
@@ -288,6 +288,15 @@ async function createHero(
   });
   const id = created.payload.character.id as string;
   const draft = buildSimulatedHero(spec);
+  const derived = computeCharacter(draft, contextForDraft(draft));
+  const errors = derived.validation.filter((issue) => issue.severity === "error");
+  assert(
+    errors.length === 0,
+    `${spec.name} (${spec.className}) has validation errors before save: ${errors
+      .map((issue) => issue.message)
+      .slice(0, 3)
+      .join("; ")}`
+  );
   const saved = await api(`/api/characters/${id}`, {
     method: "PUT",
     cookie: account.cookie,

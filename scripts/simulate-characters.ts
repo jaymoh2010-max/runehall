@@ -2,6 +2,8 @@
 // for the exhaustive matrix, --legacy to include legacy content, and
 // --capstone to run the category sweeps at level 20 instead of levels 1 and 5.
 // `--one <seed>` reproduces a single seed from the --levels sweep.
+// `--sample <n>` bounds the random sample (useful in local verification) and
+// `--report <path>` writes a JSON report with warnings and unknown prerequisites.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,6 +17,7 @@ import {
   computeCharacter,
   divineFontInfo,
   emptyCharacterDraft,
+  featClassAccess,
   featPrerequisiteStatus,
   featSlotsFor,
   flexibleBoosts,
@@ -25,11 +28,17 @@ import {
   skillRankCap,
   spellRepertoireLimits,
   spellSlotsFor,
+  startingWealthCp,
 } from "../src/shared/rules";
 import { ANIMIST_APPARITIONS } from "../src/shared/apparitions";
 import { validateFormula } from "../src/shared/dice";
 import { automationForEquipment, automationForFeat } from "../src/shared/automation";
-import { featChoice, featChoiceOptions } from "../src/shared/effects";
+import {
+  featChoice,
+  featChoiceOptions,
+  featGrant,
+  featGrantChoiceKey,
+} from "../src/shared/effects";
 import {
   featAllowedByHeritageGrant,
   heritageChosenFeatId,
@@ -40,8 +49,15 @@ import { SKILLS, SKILL_BY_ID, type SkillId } from "../src/shared/types";
 import { activeGrantChoiceGroups, deitySupportsClass } from "../src/shared/classGrantChoices";
 import { selectedClassGrants } from "../src/shared/classGrants";
 import { attachRuneIds } from "../src/shared/runes";
+import { cpToCurrency } from "../src/shared/inventory";
 import { applyBackgroundGrantOverrides } from "../src/shared/backgroundGrants";
 import { contextForDraft } from "../src/server/compendium";
+import {
+  ancestryFeatTraitAllowed,
+  focusSpellPool,
+  hasDedication,
+  isDedicationFeat,
+} from "./lib/simFilters";
 import type {
   Ancestry,
   Background,
@@ -73,7 +89,6 @@ const remasterBackgrounds = backgrounds.filter((entry) => entry.remaster);
 const remasterClasses = classes.filter((entry) => entry.remaster);
 const remasterFeats = feats.filter((entry) => entry.remaster);
 const remasterSpells = spells.filter((entry) => entry.remaster);
-const featNames = feats.map((entry) => entry.name.toLowerCase());
 const spellById = new Map(spells.map((spell) => [spell.id, spell]));
 
 // Automation gap tally across every simulated selection, so the most common
@@ -81,7 +96,12 @@ const spellById = new Map(spells.map((spell) => [spell.id, spell]));
 const automationTally = { full: 0, partial: 0, manual: 0 };
 const manualFeatFrequency = new Map<string, number>();
 const manualItemFrequency = new Map<string, number>();
+const warningFrequency = new Map<string, number>();
+const unknownPrerequisiteFrequency = new Map<string, number>();
+let warningCount = 0;
+let unknownPrerequisiteCount = 0;
 let simulationCount = 0;
+let includeLegacyContent = false;
 
 function mulberry32(seed: number) {
   let value = seed >>> 0;
@@ -103,27 +123,6 @@ const sample = <T>(rng: () => number, items: T[], count: number): T[] => {
     out.push(copy.splice(Math.floor(rng() * copy.length), 1)[0]);
   return out;
 };
-
-function contextFor(
-  draft: CharacterDraft,
-  selectedFeats: Feat[],
-  selectedSpells: Spell[],
-  selectedEquipment: Equipment[]
-): CharacterContext {
-  return {
-    ancestry: ancestries.find((entry) => entry.id === draft.ancestryId) ?? null,
-    heritage: heritages.find((entry) => entry.id === draft.heritageId) ?? null,
-    background: applyBackgroundGrantOverrides(
-      backgrounds.find((entry) => entry.id === draft.backgroundId) ?? null
-    ),
-    classData: classes.find((entry) => entry.id === draft.classId) ?? null,
-    deity: deities.find((entry) => entry.id === draft.deityId) ?? null,
-    feats: Object.fromEntries(selectedFeats.map((feat) => [feat.id, feat])),
-    spells: Object.fromEntries(selectedSpells.map((spell) => [spell.id, spell])),
-    equipment: Object.fromEntries(selectedEquipment.map((item) => [item.id, item])),
-    featNames,
-  };
-}
 
 function chooseBackgroundChoices(rng: () => number, draft: CharacterDraft, background: Background) {
   draft.skills.background = [];
@@ -375,12 +374,13 @@ function chooseFeats(
 ) {
   const classData = context.classData!;
   const slots = featSlotsFor(classData, draft.level, freeArchetype);
+  const pool = includeLegacyContent || draft.includeLegacy ? feats : remasterFeats;
   for (const slot of slots) {
     const key = String(slot.level);
     const bucket = slot.freeArchetype ? draft.feats.freeArchetype : draft.feats[slot.category];
     if (fillEmptyOnly && bucket[key]) continue;
     const derived = computeCharacter(draft, context);
-    const candidatePool = (remasterFeats.length ? remasterFeats : feats).filter((feat) => {
+    const candidatePool = pool.filter((feat) => {
       if (feat.level > slot.level) return false;
       if (slot.freeArchetype) {
         if (feat.category !== "class" || !feat.traits.includes("archetype")) return false;
@@ -388,7 +388,17 @@ function chooseFeats(
         const expected = slot.category === "class" ? ["class", "archetype"] : [slot.category];
         if (!expected.includes(feat.category)) return false;
       }
+      if (feat.category === "ancestry") {
+        if (!ancestryFeatTraitAllowed(feat, context.ancestry, context.heritage)) return false;
+      }
+      if (feat.category === "class" && !featClassAccess(feat, context).allowed) return false;
+      if (isDedicationFeat(feat) && hasDedication(draft, context, selectedFeats)) return false;
       if (selectedFeats.some((selected) => selected.name === feat.name)) return false;
+      const grantGroups = activeGrantChoiceGroups(draft, classData, context.deity, [
+        ...selectedFeats.map((selected) => selected.id),
+        feat.id,
+      ]);
+      if (grantGroups.some((group) => !group.options.length)) return false;
       return featPrerequisiteStatus(feat, draft, context, derived).status !== "unmet";
     });
     if (!candidatePool.length) continue;
@@ -404,20 +414,62 @@ function fillFeatChoices(
   draft: CharacterDraft,
   context: CharacterContext
 ): void {
-  for (const feat of Object.values(context.feats)) {
-    if (draft.featChoices[feat.id]?.length) continue;
-    const choice = featChoice(feat.id);
-    if (!choice) continue;
-    if (choice.kind === "text") {
-      const text =
-        (choice.placeholder ?? "").replace(/^e\.g\.\s*/i, "").trim() || "Adventuring Lore";
-      draft.featChoices[feat.id] = [text];
-      continue;
+  const pool = includeLegacyContent || draft.includeLegacy ? feats : remasterFeats;
+  const usedNames = new Set(Object.values(context.feats).map((feat) => feat.name.toLowerCase()));
+
+  const slotKeyFor = (featId: string): string => {
+    for (const category of ["ancestry", "class", "skill", "general", "freeArchetype"] as const) {
+      for (const [level, id] of Object.entries(draft.feats[category])) {
+        if (id === featId) return `${category}:${level}`;
+      }
     }
-    const options = featChoiceOptions(choice, draft, context);
-    if (!options.length) continue;
-    draft.featChoices[feat.id] = [pick(rng, options).id];
-  }
+    const extraIndex = draft.feats.extras.indexOf(featId);
+    if (extraIndex >= 0) return `extras:${extraIndex}`;
+    return "unknown";
+  };
+
+  const fill = (feat: Feat, depth = 0): void => {
+    if (!draft.featChoices[feat.id]?.length) {
+      const choice = featChoice(feat.id);
+      if (choice) {
+        if (choice.kind === "text") {
+          const text =
+            (choice.placeholder ?? "").replace(/^e\.g\.\s*/i, "").trim() || "Adventuring Lore";
+          draft.featChoices[feat.id] = [text];
+        } else {
+          const options = featChoiceOptions(choice, draft, context);
+          if (options.length) draft.featChoices[feat.id] = [pick(rng, options).id];
+        }
+      }
+    }
+
+    const grant = featGrant(feat.id);
+    if (!grant || depth >= 2) return;
+    const slotKey = slotKeyFor(feat.id);
+    const grantKey = featGrantChoiceKey(feat.id, slotKey);
+    if (draft.featChoices[grantKey]?.length || draft.featChoices[feat.id]?.length) return;
+    const derived = computeCharacter(draft, context);
+    const candidates = pool.filter((candidate) => {
+      if (candidate.category !== grant.category || candidate.level > grant.level) return false;
+      if (usedNames.has(candidate.name.toLowerCase())) return false;
+      if (candidate.category === "ancestry") {
+        if (!ancestryFeatTraitAllowed(candidate, context.ancestry, context.heritage)) return false;
+      }
+      if (candidate.category === "class" && !featClassAccess(candidate, context).allowed) {
+        return false;
+      }
+      if (isDedicationFeat(candidate) && hasDedication(draft, context)) return false;
+      return featPrerequisiteStatus(candidate, draft, context, derived).status !== "unmet";
+    });
+    if (!candidates.length) return;
+    const granted = pick(rng, candidates);
+    draft.featChoices[grantKey] = [granted.id];
+    usedNames.add(granted.name.toLowerCase());
+    context.feats[granted.id] = granted;
+    fill(granted, depth + 1);
+  };
+
+  for (const feat of Object.values(context.feats)) fill(feat);
 }
 
 function chooseSpells(
@@ -431,11 +483,8 @@ function chooseSpells(
   if (caster.progression === "none") return;
 
   const classTrait = classData.name.toLowerCase();
-  const focusPool = (remasterSpells.length ? remasterSpells : spells).filter(
-    (spell) =>
-      spell.traits.includes("focus") &&
-      (spell.traits.includes(classTrait) || spell.traits.includes("focus"))
-  );
+  const poolSource = includeLegacyContent || draft.includeLegacy ? spells : remasterSpells;
+  const focusPool = focusSpellPool(poolSource, draft, classData, context);
   if (caster.progression === "focus") {
     for (const spell of sample(rng, focusPool, 1)) {
       draft.spells.focus.push(spell.id);
@@ -448,9 +497,7 @@ function chooseSpells(
   const tradition =
     caster.tradition ?? (caster.traditionOptions ? pick(rng, caster.traditionOptions) : null);
   draft.spells.tradition = tradition;
-  const pool = (remasterSpells.length ? remasterSpells : spells).filter(
-    (spell) => !tradition || spell.traditions.includes(tradition)
-  );
+  const pool = poolSource.filter((spell) => !tradition || spell.traditions.includes(tradition));
   const maxRank = spellSlotsFor(draft.level, caster.progression, classData.name)?.length ?? 0;
   if (!maxRank) return;
 
@@ -575,15 +622,37 @@ function chooseSpells(
 
 function upgradeFundamentalRunes(draft: CharacterDraft, context: CharacterContext) {
   // High-level builds need level-appropriate fundamental runes, otherwise
-  // level 20 AC and attack checks only exercise level 1 gear.
+  // level 20 AC and attack checks only exercise level 1 gear. Runes are only
+  // added when the character's starting wealth can pay for them.
+  const budget = draft.wealthBudgetCp ?? startingWealthCp(draft.level);
+  const currencyCp = draft.currency.gp * 100 + draft.currency.sp * 10 + draft.currency.cp;
+  const spentCp = () =>
+    draft.equipment.reduce((sum, entry) => {
+      const item = context.equipment[entry.itemId];
+      const itemCost = itemCostCp(item);
+      const runeCost = (entry.runes ?? []).reduce(
+        (runeSum, runeId) => runeSum + itemCostCp(context.equipment[runeId]),
+        0
+      );
+      return sum + itemCost * entry.quantity + runeCost;
+    }, 0) + currencyCp;
   const bestRune = (matches: (name: string) => boolean): Equipment | null =>
     equipment
       .filter((item) => item.level > 0 && item.level <= draft.level && matches(item.name))
       .sort((a, b) => b.level - a.level)[0] ?? null;
   const addRune = (entry: (typeof draft.equipment)[number], rune: Equipment | null) => {
     if (!rune) return;
-    entry.runes = attachRuneIds(entry.runes, rune, context.equipment);
+    // The prospective rune has to be in the cost map before the delta is
+    // computed, otherwise a new rune looks free.
     context.equipment[rune.id] = rune;
+    const proposed = attachRuneIds(entry.runes, rune, context.equipment);
+    const previous = new Set(entry.runes ?? []);
+    const next = new Set(proposed);
+    let delta = 0;
+    for (const id of next) if (!previous.has(id)) delta += itemCostCp(context.equipment[id]);
+    for (const id of previous) if (!next.has(id)) delta -= itemCostCp(context.equipment[id]);
+    if (spentCp() + delta > budget) return;
+    entry.runes = proposed;
   };
   const weaponEntry = draft.equipment.find((entry) => context.equipment[entry.itemId]?.weapon);
   if (weaponEntry) {
@@ -609,6 +678,28 @@ function upgradeFundamentalRunes(draft: CharacterDraft, context: CharacterContex
   }
 }
 
+function itemCostCp(item: Equipment | undefined): number {
+  if (!item?.price) return 0;
+  if (Number.isFinite(item.price.cpTotal)) return Math.max(0, Math.round(item.price.cpTotal));
+  return Math.max(
+    0,
+    Math.round((item.price.gp || 0) * 100 + (item.price.sp || 0) * 10 + (item.price.cp || 0))
+  );
+}
+
+function equipmentSpendCp(draft: CharacterDraft, context: CharacterContext): number {
+  return draft.equipment.reduce(
+    (sum, entry) =>
+      sum +
+      itemCostCp(context.equipment[entry.itemId]) * entry.quantity +
+      (entry.runes ?? []).reduce(
+        (runeSum, runeId) => runeSum + itemCostCp(context.equipment[runeId]),
+        0
+      ),
+    0
+  );
+}
+
 function chooseEquipment(
   rng: () => number,
   draft: CharacterDraft,
@@ -616,6 +707,16 @@ function chooseEquipment(
   selectedEquipment: Equipment[]
 ) {
   const derived = computeCharacter(draft, context);
+  const budget = draft.wealthBudgetCp ?? startingWealthCp(draft.level);
+  const remaining = () => Math.max(0, budget - equipmentSpendCp(draft, context));
+  const buy = (item: Equipment): boolean => {
+    const cost = itemCostCp(item);
+    if (cost > remaining()) return false;
+    draft.equipment.push({ itemId: item.id, quantity: 1, equipped: true });
+    selectedEquipment.push(item);
+    context.equipment[item.id] = item;
+    return true;
+  };
   const attacks = derived.prof.attacks;
   const category =
     attacks.martial > 0
@@ -631,14 +732,10 @@ function chooseEquipment(
       item.weapon.category === category &&
       item.level <= 1 &&
       item.weapon.damage.dice > 0 &&
-      item.weapon.damage.die
+      item.weapon.damage.die &&
+      itemCostCp(item) <= remaining()
   );
-  if (weaponPool.length) {
-    const weapon = pick(rng, weaponPool);
-    draft.equipment.push({ itemId: weapon.id, quantity: 1, equipped: true });
-    selectedEquipment.push(weapon);
-    context.equipment[weapon.id] = weapon;
-  }
+  if (weaponPool.length) buy(pick(rng, weaponPool));
 
   const defenseCategory =
     derived.prof.defenses.heavy > 0
@@ -649,24 +746,21 @@ function chooseEquipment(
           ? "light"
           : "unarmored";
   const armorPool = equipment.filter(
-    (item) => item.armor && item.armor.category === defenseCategory && item.level <= 1
+    (item) =>
+      item.armor &&
+      item.armor.category === defenseCategory &&
+      item.level <= 1 &&
+      itemCostCp(item) <= remaining()
   );
-  if (armorPool.length) {
-    const armor = pick(rng, armorPool);
-    draft.equipment.push({ itemId: armor.id, quantity: 1, equipped: true });
-    selectedEquipment.push(armor);
-    context.equipment[armor.id] = armor;
-  }
+  if (armorPool.length) buy(pick(rng, armorPool));
 
-  const shieldPool = equipment.filter((item) => item.shield && item.level <= 1);
-  if (shieldPool.length && rng() > 0.5) {
-    const shield = pick(rng, shieldPool);
-    draft.equipment.push({ itemId: shield.id, quantity: 1, equipped: true });
-    selectedEquipment.push(shield);
-    context.equipment[shield.id] = shield;
-  }
+  const shieldPool = equipment.filter(
+    (item) => item.shield && item.level <= 1 && itemCostCp(item) <= remaining()
+  );
+  if (shieldPool.length && rng() > 0.5) buy(pick(rng, shieldPool));
 
   upgradeFundamentalRunes(draft, context);
+  draft.currency = cpToCurrency(remaining());
 }
 
 function diffObjects(a: unknown, b: unknown, prefix = ""): string[] {
@@ -758,6 +852,16 @@ function validateCharacter(
   }
   const errors = derived.validation.filter((issue) => issue.severity === "error");
   for (const error of errors) push("validation-error", error.message);
+  for (const warning of derived.validation.filter((issue) => issue.severity === "warning")) {
+    warningCount++;
+    warningFrequency.set(warning.message, (warningFrequency.get(warning.message) ?? 0) + 1);
+  }
+  if (derived.wealth.remaining !== null && derived.wealth.remaining < 0) {
+    push(
+      "wealth-over-budget",
+      `${Math.abs(derived.wealth.remaining)} cp over the level ${draft.level} starting wealth.`
+    );
+  }
 }
 
 function buildDraftFrom(
@@ -768,7 +872,8 @@ function buildDraftFrom(
   forcedBackground?: Background,
   forcedChoice?: { groupKey: string; optionId: string },
   forcedHeritage?: Heritage | null,
-  forcedDeity?: Deity | null
+  forcedDeity?: Deity | null,
+  legacy = includeLegacyContent
 ): {
   draft: CharacterDraft;
   context: CharacterContext;
@@ -777,10 +882,10 @@ function buildDraftFrom(
   selectedEquipment: Equipment[];
 } {
   const rng = mulberry32(seed);
-  const ancestry = forcedAncestry ?? pick(rng, remasterAncestries);
+  const ancestry = forcedAncestry ?? pick(rng, legacy ? ancestries : remasterAncestries);
   const heritageChoices = heritages.filter(
     (entry) =>
-      entry.remaster &&
+      (legacy || entry.remaster) &&
       // Ancient Elf needs a dedication whose prerequisites depend on the final
       // ability scores; it is covered by a targeted heritage test instead.
       entry.name !== "Ancient Elf" &&
@@ -794,15 +899,16 @@ function buildDraftFrom(
       : heritageChoices.length
         ? pick(rng, heritageChoices)
         : null;
-  const rawBackground = forcedBackground ?? pick(rng, remasterBackgrounds);
+  const rawBackground = forcedBackground ?? pick(rng, legacy ? backgrounds : remasterBackgrounds);
   const background = applyBackgroundGrantOverrides(rawBackground) ?? rawBackground;
   const classData = forcedClass ?? pick(rng, remasterClasses);
   const level = forcedLevel ?? pick(rng, [1, 5, 10, 15, 20]);
 
   const draft = emptyCharacterDraft(`${classData.name} ${ancestry.name} ${level}`);
   draft.contentMode = "expanded";
-  draft.includeLegacy = true;
+  draft.includeLegacy = legacy;
   draft.level = level;
+  draft.wealthBudgetCp = startingWealthCp(level);
   draft.ancestryId = ancestry.id;
   draft.ancestrySize = ancestry.sizeChoices?.[0] ?? null;
   draft.heritageId = heritage?.id ?? null;
@@ -810,7 +916,7 @@ function buildDraftFrom(
   draft.classId = classData.id;
   chooseBackgroundChoices(rng, draft, background);
 
-  const baseContext = contextFor(draft, [], [], []);
+  const baseContext = contextForDraft(draft);
   chooseClassChoices(rng, draft, classData, forcedChoice);
   chooseBoosts(rng, draft, baseContext);
   chooseDeity(rng, draft, classData, forcedDeity);
@@ -830,7 +936,7 @@ function buildDraftFrom(
   }
   const heritageGrant = heritageFeatGrant(heritage);
   if (heritage && heritageGrant) {
-    const candidates = remasterFeats.filter((feat) =>
+    const candidates = (legacy ? feats : remasterFeats).filter((feat) =>
       featAllowedByHeritageGrant(feat, heritageGrant, classData.name)
     );
     const chosen = candidates.find((feat) => feat.name === "Toughness") ?? candidates[0] ?? null;
@@ -841,7 +947,7 @@ function buildDraftFrom(
     ? (feats.find((feat) => feat.id === heritageFeatId) ?? null)
     : null;
 
-  const context = contextFor(draft, heritageFeat ? [heritageFeat] : [], [], []);
+  const context = contextForDraft(draft);
   chooseSkills(rng, draft, context);
 
   const selectedFeats: Feat[] = heritageFeat ? [heritageFeat] : [];
@@ -850,15 +956,23 @@ function buildDraftFrom(
   // A regular class feat can activate a grant-choice group (for example,
   // Domain Initiate). Fill any groups that were not active before feats.
   chooseGrantChoices(rng, draft, classData);
-  rebalanceTrainedSkills(rng, draft, context);
-  chooseSkillIncreases(rng, draft, context);
+  let workingContext = contextForDraft(draft);
+  rebalanceTrainedSkills(rng, draft, workingContext);
+  chooseSkillIncreases(rng, draft, workingContext);
 
   const selectedSpells: Spell[] = [];
-  chooseSpells(rng, draft, context, selectedSpells);
+  chooseSpells(rng, draft, workingContext, selectedSpells);
 
   const selectedEquipment: Equipment[] = [];
-  chooseEquipment(rng, draft, context, selectedEquipment);
-  return { draft, context, selectedFeats, selectedSpells, selectedEquipment };
+  chooseEquipment(rng, draft, workingContext, selectedEquipment);
+  workingContext = contextForDraft(draft);
+  return {
+    draft,
+    context: workingContext,
+    selectedFeats: Object.values(workingContext.feats),
+    selectedSpells: Object.values(workingContext.spells),
+    selectedEquipment: Object.values(workingContext.equipment),
+  };
 }
 
 export interface SimulatedCharacterBuild {
@@ -881,6 +995,8 @@ export interface SimulatedCharacterOptions {
   backgroundName?: string;
   heritageName?: string;
   deityName?: string;
+  /** Include legacy feats/spells. The builder starts with remaster content only. */
+  legacy?: boolean;
 }
 
 /** Deterministic, fully populated character build for campaign simulations. */
@@ -920,7 +1036,8 @@ export function buildSimulatedCharacter(
     background,
     undefined,
     heritage,
-    deity
+    deity,
+    options.legacy ?? false
   );
   return { ...build, source: "fresh" };
 }
@@ -936,12 +1053,8 @@ function advanceSpells(
   if (caster.progression === "none") return;
 
   const classTrait = classData.name.toLowerCase();
-  const poolSource = remasterSpells.length ? remasterSpells : spells;
-  const focusPool = poolSource.filter(
-    (spell) =>
-      spell.traits.includes("focus") &&
-      (spell.traits.includes(classTrait) || spell.traits.includes("focus"))
-  );
+  const poolSource = includeLegacyContent || draft.includeLegacy ? spells : remasterSpells;
+  const focusPool = focusSpellPool(poolSource, draft, classData, context);
   if (caster.progression === "focus") {
     if (!draft.spells.focus.length) {
       for (const spell of sample(rng, focusPool, 1)) {
@@ -1180,6 +1293,7 @@ export function advanceSimulatedCharacter(
 
   const draft = structuredClone(previous.draft);
   draft.level = level;
+  draft.wealthBudgetCp = startingWealthCp(level);
   const classData = classes.find((entry) => entry.id === draft.classId);
   if (!classData) throw new Error(`Unknown class id: ${draft.classId}`);
   const seed = options.seed ?? 0;
@@ -1229,6 +1343,12 @@ export function advanceSimulatedCharacter(
   context = contextForDraft(draft);
 
   upgradeFundamentalRunes(draft, context);
+  draft.currency = cpToCurrency(
+    Math.max(
+      0,
+      (draft.wealthBudgetCp ?? startingWealthCp(level)) - equipmentSpendCp(draft, context)
+    )
+  );
   context = contextForDraft(draft);
 
   const build: SimulatedCharacterBuild = {
@@ -1277,16 +1397,29 @@ function simulate(
 ): Problem[] {
   simulationCount++;
   const problems: Problem[] = [];
-  const { draft, context, selectedFeats, selectedSpells, selectedEquipment } = buildDraftFrom(
-    seed,
-    forcedClass,
-    forcedLevel,
-    forcedAncestry,
-    forcedBackground,
-    forcedChoice,
-    forcedHeritage,
-    forcedDeity
-  );
+  let build: ReturnType<typeof buildDraftFrom>;
+  try {
+    build = buildDraftFrom(
+      seed,
+      forcedClass,
+      forcedLevel,
+      forcedAncestry,
+      forcedBackground,
+      forcedChoice,
+      forcedHeritage,
+      forcedDeity
+    );
+  } catch (error) {
+    problems.push({
+      seed,
+      character: forcedClass?.name ?? "random build",
+      kind: "build-crash",
+      detail: error instanceof Error ? `${error.message}\n${error.stack}` : String(error),
+    });
+    return problems;
+  }
+  const { draft, context } = build;
+  const { selectedFeats, selectedSpells, selectedEquipment } = build;
   void selectedSpells;
 
   for (const feat of selectedFeats) {
@@ -1317,6 +1450,19 @@ function simulate(
     }
     const derived = computeCharacter(normalized, context);
     validateCharacter(seed, draft, context, derived, problems);
+    for (const feat of derived.selectedFeats) {
+      try {
+        const status = featPrerequisiteStatus(feat, draft, context, derived).status;
+        if (status !== "unknown") continue;
+        unknownPrerequisiteCount++;
+        unknownPrerequisiteFrequency.set(
+          feat.name,
+          (unknownPrerequisiteFrequency.get(feat.name) ?? 0) + 1
+        );
+      } catch {
+        // The prerequisite sweep reports crashes separately; keep the build report moving.
+      }
+    }
   } catch (error) {
     problems.push({
       seed,
@@ -1332,6 +1478,7 @@ function runCli(): void {
   const args = process.argv.slice(2);
   const full = args.includes("--full");
   const includeLegacy = args.includes("--legacy");
+  includeLegacyContent = includeLegacy;
   const matrix = full || args.includes("--matrix");
   const content = full || args.includes("--content");
   const optionsSweep = full || args.includes("--options");
@@ -1348,7 +1495,14 @@ function runCli(): void {
       ? [1, 10, 20]
       : [1, 5];
   const seedArg = args.find((arg, index) => /^\d+$/.test(arg) && args[index - 1] !== "--one");
-  const seeds = Number(seedArg ?? 200);
+  const sampleIndex = args.indexOf("--sample");
+  const sampleArg = sampleIndex >= 0 ? Number(args[sampleIndex + 1]) : NaN;
+  const seeds =
+    Number.isFinite(sampleArg) && sampleArg > 0 ? Math.floor(sampleArg) : Number(seedArg ?? 200);
+  const reportIndex = args.indexOf("--report");
+  const reportPath =
+    reportIndex >= 0 && args[reportIndex + 1] ? path.resolve(args[reportIndex + 1]) : null;
+  const startedAt = new Date().toISOString();
   const allProblems: Problem[] = [];
   const oneIndex = args.indexOf("--one");
   const sweepAncestries = includeLegacy ? ancestries : remasterAncestries;
@@ -1511,7 +1665,7 @@ function runCli(): void {
     const draft = emptyCharacterDraft("Prerequisite Sweep");
     draft.classId = fighter.id;
     draft.level = 20;
-    const context = contextFor(draft, [], [], []);
+    const context = contextForDraft(draft);
     const derived = computeCharacter(draft, context);
     const counts = { met: 0, unmet: 0, unknown: 0 };
     for (const feat of feats) {
@@ -1543,7 +1697,14 @@ function runCli(): void {
       `Content: ${sweepAncestries.length} ancestries and ${sweepBackgrounds.length} backgrounds at levels 1 and 5.`
     );
   }
-  for (let seed = 1; seed <= seeds; seed++) allProblems.push(...simulate(seed));
+  for (let seed = 1; seed <= seeds; seed++) {
+    allProblems.push(...simulate(seed));
+    if (seeds >= 25 && seed % 25 === 0) {
+      console.log(
+        `Random sample: ${seed}/${seeds} builds (${allProblems.length} problems so far).`
+      );
+    }
+  }
 
   const grouped = new Map<string, Problem[]>();
   for (const problem of allProblems) {
@@ -1554,6 +1715,9 @@ function runCli(): void {
   }
   console.log(
     `Simulated ${simulationCount} characters total (${seeds} random seeds, ${includeLegacy ? "all" : "remaster"} content); ${allProblems.length} problems in ${grouped.size} groups.`
+  );
+  console.log(
+    `Validation warnings: ${warningCount} in ${warningFrequency.size} groups; unknown-prerequisite feat selections: ${unknownPrerequisiteCount} in ${unknownPrerequisiteFrequency.size} groups.`
   );
   console.log(
     `\nFeat automation across selections: ${automationTally.full} full / ${automationTally.partial} partial / ${automationTally.manual} manual.`
@@ -1572,6 +1736,18 @@ function runCli(): void {
     console.log("Most common manual items selected:");
     for (const [name, count] of topManualItems) console.log(`  ${count}x ${name}`);
   }
+  const topWarnings = [...warningFrequency.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10);
+  if (topWarnings.length) {
+    console.log("Most common validation warnings:");
+    for (const [message, count] of topWarnings) console.log(`  ${count}x ${message}`);
+  }
+  const topUnknown = [...unknownPrerequisiteFrequency.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 10);
+  if (topUnknown.length) {
+    console.log("Most common unknown-prerequisite feats:");
+    for (const [name, count] of topUnknown) console.log(`  ${count}x ${name}`);
+  }
   for (const [key, list] of [...grouped.entries()]
     .sort((a, b) => b[1].length - a[1].length)
     .slice(0, 40)) {
@@ -1586,6 +1762,41 @@ function runCli(): void {
 
   // The weekly simulation job must fail when a rules problem is found; otherwise
   // the workflow can stay green while the report lists crashes.
+  if (reportPath) {
+    const summary = {
+      startedAt,
+      finishedAt: new Date().toISOString(),
+      simulated: simulationCount,
+      seeds,
+      legacy: includeLegacy,
+      problems: allProblems.length,
+      problemGroups: grouped.size,
+      problemsByKind: Object.fromEntries(
+        [...new Set(allProblems.map((problem) => problem.kind))].map((kind) => [
+          kind,
+          allProblems.filter((problem) => problem.kind === kind).length,
+        ])
+      ),
+      warnings: warningCount,
+      warningGroups: Object.fromEntries(
+        [...warningFrequency.entries()].sort((a, b) => b[1] - a[1]).slice(0, 25)
+      ),
+      unknownPrerequisiteSelections: unknownPrerequisiteCount,
+      unknownPrerequisites: Object.fromEntries(
+        [...unknownPrerequisiteFrequency.entries()].sort((a, b) => b[1] - a[1]).slice(0, 25)
+      ),
+      automation: automationTally,
+      manualFeats: Object.fromEntries(
+        [...manualFeatFrequency.entries()].sort((a, b) => b[1] - a[1]).slice(0, 25)
+      ),
+      manualItems: Object.fromEntries(
+        [...manualItemFrequency.entries()].sort((a, b) => b[1] - a[1]).slice(0, 25)
+      ),
+      failures: allProblems,
+    };
+    fs.writeFileSync(reportPath, `${JSON.stringify(summary, null, 2)}\n`, "utf8");
+    console.log(`Report written to ${reportPath}`);
+  }
   if (allProblems.length) process.exitCode = 1;
 }
 

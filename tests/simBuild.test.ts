@@ -1,13 +1,22 @@
 import { describe, expect, it } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
 import { contextForDraft } from "../src/server/compendium";
-import { computeCharacter, grantedTrainedSkills } from "../src/shared/rules";
+import { computeCharacter, grantedTrainedSkills, startingWealthCp } from "../src/shared/rules";
 import { featGrantChoiceKey } from "../src/shared/effects";
+import { heritageFeatTraits } from "../src/shared/heritage";
+import { ancestryFeatTraitAllowed, focusSpellPool } from "../scripts/lib/simFilters";
+import { verifyFeatEffect } from "../scripts/lib/simEffects";
+import { buildSimulatedHero } from "../scripts/lib/simHeroes";
 import {
   advanceSimulatedCharacter,
   buildSimulatedCharacter,
   type SimulatedCharacterBuild,
 } from "../scripts/simulate-characters";
-import type { CharacterDraft } from "../src/shared/types";
+import type { CharacterDraft, Feat, Spell } from "../src/shared/types";
+
+const readCompendium = <T>(file: string): T[] =>
+  JSON.parse(fs.readFileSync(path.resolve("data", "compendium", file), "utf8")) as T[];
 
 const CASES = [
   { className: "Sorcerer", level: 5, seed: 10_116 },
@@ -85,6 +94,292 @@ describe("deterministic character simulation build", () => {
     expect(applied.validation.some((issue) => issue.message.includes("selections found"))).toBe(
       false
     );
+  });
+});
+
+const ALL_CLASSES = [
+  "Alchemist",
+  "Animist",
+  "Barbarian",
+  "Bard",
+  "Champion",
+  "Cleric",
+  "Commander",
+  "Druid",
+  "Exemplar",
+  "Fighter",
+  "Guardian",
+  "Gunslinger",
+  "Inventor",
+  "Investigator",
+  "Kineticist",
+  "Magus",
+  "Monk",
+  "Necromancer",
+  "Oracle",
+  "Psychic",
+  "Ranger",
+  "Rogue",
+  "Runesmith",
+  "Sorcerer",
+  "Summoner",
+  "Swashbuckler",
+  "Thaumaturge",
+  "Witch",
+  "Wizard",
+] as const;
+
+describe("strict simulation build legality", () => {
+  it("creates a valid level-1 hero for all 29 remaster classes", () => {
+    for (const className of ALL_CLASSES) {
+      const draft = buildSimulatedHero({ name: className, className });
+      const derived = computeCharacter(draft, contextForDraft(draft));
+      const errors = derived.validation.filter((issue) => issue.severity === "error");
+      expect(
+        errors,
+        `${className}: ${errors.map((issue) => issue.message).join("; ")}`
+      ).toHaveLength(0);
+      expect(derived.validation.filter((issue) => issue.severity === "warning")).toHaveLength(0);
+      expect(derived.wealth.remaining ?? 0).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  it("rejects cross-ancestry feats and foreign focus spells", () => {
+    const feats = readCompendium<Feat>("feats.json");
+    const spells = readCompendium<Spell>("spells.json").filter((spell) => spell.remaster);
+    const human = buildSimulatedHero({
+      name: "Filter Probe",
+      className: "Fighter",
+      ancestryName: "Human",
+    });
+    const humanContext = contextForDraft(human);
+    const dwarfFeat = feats.find((feat) => feat.name === "Adaptive Vision");
+    const humanFeat = feats.find((feat) => feat.name === "Natural Skill");
+    expect(dwarfFeat).toBeTruthy();
+    expect(humanFeat).toBeTruthy();
+    expect(ancestryFeatTraitAllowed(dwarfFeat!, humanContext.ancestry, humanContext.heritage)).toBe(
+      false
+    );
+    expect(ancestryFeatTraitAllowed(humanFeat!, humanContext.ancestry, humanContext.heritage)).toBe(
+      true
+    );
+
+    const cleric = buildSimulatedHero({
+      name: "Focus Probe",
+      className: "Cleric",
+      ancestryName: "Human",
+    });
+    const clericContext = contextForDraft(cleric);
+    const pool = focusSpellPool(spells, cleric, clericContext.classData!, clericContext);
+    expect(pool.length).toBeGreaterThan(0);
+    const wizardOnly = spells.find(
+      (spell) =>
+        spell.traits.includes("focus") &&
+        spell.traits.includes("wizard") &&
+        !spell.traits.includes("cleric")
+    );
+    expect(wizardOnly).toBeTruthy();
+    expect(pool.some((spell) => spell.id === wizardOnly!.id)).toBe(false);
+
+    const fighter = buildSimulatedHero({
+      name: "No Focus",
+      className: "Fighter",
+      ancestryName: "Human",
+    });
+    const fighterContext = contextForDraft(fighter);
+    expect(focusSpellPool(spells, fighter, fighterContext.classData!, fighterContext)).toHaveLength(
+      0
+    );
+  });
+
+  it("never selects cross-ancestry feats or foreign focus spells", () => {
+    const feats = readCompendium<Feat>("feats.json");
+    const spells = readCompendium<Spell>("spells.json").filter((spell) => spell.remaster);
+    for (let index = 0; index < 18; index++) {
+      const build = buildSimulatedCharacter({
+        seed: 7000 + index,
+        className: ALL_CLASSES[index % ALL_CLASSES.length],
+        level: [1, 5, 10, 15, 20][index % 5],
+      });
+      const context = contextForDraft(build.draft);
+      const allowedTraits = new Set(
+        heritageFeatTraits(context.heritage, context.ancestry).map((trait) => trait.toLowerCase())
+      );
+      for (const featId of Object.values(build.draft.feats.ancestry)) {
+        const feat = context.feats[featId] ?? feats.find((entry) => entry.id === featId);
+        expect(feat, featId).toBeTruthy();
+        expect(
+          feat!.traits.some((trait) => allowedTraits.has(trait.toLowerCase())),
+          `seed ${7000 + index}: ${feat!.name} does not match ${context.ancestry?.name}`
+        ).toBe(true);
+      }
+      if (!context.classData) continue;
+      const focusSpells = Object.values(context.spells).filter((spell) =>
+        spell.traits.includes("focus")
+      );
+      const legalFocus = new Set(
+        focusSpellPool(focusSpells, build.draft, context.classData, context).map(
+          (spell) => spell.id
+        )
+      );
+      for (const spellId of build.draft.spells.focus) {
+        expect(legalFocus.has(spellId), `seed ${7000 + index}: foreign focus ${spellId}`).toBe(
+          true
+        );
+      }
+    }
+  });
+
+  it("keeps equipment and runes inside the level's starting wealth", () => {
+    const cases = [
+      { className: "Fighter", level: 1 },
+      { className: "Wizard", level: 5 },
+      { className: "Rogue", level: 10 },
+      { className: "Cleric", level: 20 },
+      { className: "Sorcerer", level: 20 },
+    ] as const;
+    for (const entry of cases) {
+      const build = buildSimulatedCharacter({
+        seed: 4242,
+        className: entry.className,
+        level: entry.level,
+      });
+      const context = contextForDraft(build.draft);
+      const derived = computeCharacter(build.draft, context);
+      expect(build.draft.wealthBudgetCp).toBe(startingWealthCp(entry.level));
+      expect(derived.wealth.remaining, `${entry.className} L${entry.level}`).not.toBeNull();
+      expect(derived.wealth.remaining!).toBeGreaterThanOrEqual(0);
+      for (const gear of build.draft.equipment) {
+        expect(context.equipment[gear.itemId]?.level ?? 0).toBeLessThanOrEqual(entry.level);
+        for (const runeId of gear.runes ?? []) {
+          expect(context.equipment[runeId]?.level ?? 0).toBeLessThanOrEqual(entry.level);
+        }
+      }
+    }
+  });
+
+  it("uses the real contextForDraft for fresh builds", () => {
+    const build = buildSimulatedCharacter({ seed: 4242, className: "Cleric", level: 20 });
+    const real = contextForDraft(build.draft);
+    expect(Object.keys(build.context.feats).sort()).toEqual(Object.keys(real.feats).sort());
+    expect(Object.keys(build.context.spells).sort()).toEqual(Object.keys(real.spells).sort());
+    expect(Object.keys(build.context.equipment).sort()).toEqual(Object.keys(real.equipment).sort());
+    expect(build.context.background?.name).toBe(real.background?.name);
+    expect(build.context.classData?.name).toBe(real.classData?.name);
+  });
+
+  it("threads the legacy content flag into fresh builds", () => {
+    const build = buildSimulatedCharacter({
+      seed: 4242,
+      className: "Fighter",
+      level: 5,
+      legacy: true,
+    });
+    expect(build.draft.includeLegacy).toBe(true);
+  });
+
+  it("never stores more than one archetype dedication", () => {
+    const classes = [
+      "Fighter",
+      "Wizard",
+      "Cleric",
+      "Rogue",
+      "Bard",
+      "Ranger",
+      "Witch",
+      "Monk",
+    ] as const;
+    for (let index = 0; index < 24; index++) {
+      const build = buildSimulatedCharacter({
+        seed: 6000 + index,
+        className: classes[index % classes.length],
+        level: [1, 5, 10, 15, 20][index % 5],
+      });
+      const context = contextForDraft(build.draft);
+      const dedications = Object.values(context.feats).filter(
+        (feat) =>
+          feat.category === "class" &&
+          feat.traits.includes("archetype") &&
+          /\bdedication\b/i.test(feat.name)
+      );
+      expect(dedications.length, `seed ${6000 + index}`).toBeLessThanOrEqual(1);
+    }
+  });
+});
+
+describe("feat effect golden assertions", () => {
+  const feats = readCompendium<Feat>("feats.json");
+
+  function withFeat(featId: string, choice?: string, level = 1) {
+    const build = buildSimulatedCharacter({
+      seed: 4242,
+      className: "Fighter",
+      level,
+      ancestryName: "Human",
+      heritageName: "Skilled Human",
+    });
+    const baseline = computeCharacter(build.draft, contextForDraft(build.draft));
+    const draft = structuredClone(build.draft);
+    draft.feats.extras.push(featId);
+    if (choice) draft.featChoices[featId] = [choice];
+    const derived = computeCharacter(draft, contextForDraft(draft));
+    return { build, draft, baseline, derived };
+  }
+
+  function expectApplied(featName: string, choice?: string, level = 1) {
+    const feat = feats.find((entry) => entry.name === featName);
+    expect(feat, featName).toBeTruthy();
+    const { draft, baseline, derived } = withFeat(feat!.id, choice, level);
+    const result = verifyFeatEffect(feat!, draft.level, baseline, derived, choice);
+    expect(result.failed, `${featName}: ${result.failed.join("; ")}`).toHaveLength(0);
+    expect(result.passed.length, `${featName}: no observable effect`).toBeGreaterThan(0);
+    return { baseline, derived };
+  }
+
+  it("applies Toughness HP at the character's level", () => {
+    const { baseline, derived } = expectApplied("Toughness", undefined, 5);
+    expect(derived.maxHp - baseline.maxHp).toBe(5);
+  });
+
+  it("applies Fleet and Nimble Elf speed", () => {
+    expect(expectApplied("Fleet").derived.speed).toBe(expectApplied("Fleet").baseline.speed + 5);
+    const nimble = expectApplied("Nimble Elf");
+    expect(nimble.derived.speed).toBe(nimble.baseline.speed + 5);
+  });
+
+  it("applies Incredible Initiative", () => {
+    const { baseline, derived } = expectApplied("Incredible Initiative");
+    expect(derived.initiative).toBe(baseline.initiative + 2);
+  });
+
+  it("applies Canny Acumen's chosen save", () => {
+    const { baseline, derived } = expectApplied("Canny Acumen", "will");
+    expect(derived.saves.will).toBe(baseline.saves.will + 2);
+  });
+
+  it("applies Skill Training and Additional Lore choices", () => {
+    const probe = withFeat("feat:P6icK2DbRoZ3H6kc");
+    const untrained = probe.derived.skills.find((skill) => skill.rank === 0)!.id;
+    const { baseline, derived } = expectApplied("Skill Training", untrained);
+    const before = baseline.skills.find((skill) => skill.id === untrained)!.rank;
+    const after = derived.skills.find((skill) => skill.id === untrained)!.rank;
+    expect(before).toBe(0);
+    expect(after).toBe(1);
+
+    const lore = expectApplied("Additional Lore", "Undead Lore");
+    expect(lore.derived.lore.some((entry) => entry.name === "Undead Lore")).toBe(true);
+  });
+
+  it("applies a senses effect and detects a fully automated no-op", () => {
+    const senses = expectApplied("Alabaster Eyes");
+    expect(senses.derived.senses).toContain("darkvision");
+
+    const tough = feats.find((entry) => entry.name === "Toughness")!;
+    const build = buildSimulatedCharacter({ seed: 4242, className: "Fighter", level: 5 });
+    const baseline = computeCharacter(build.draft, contextForDraft(build.draft));
+    const noOp = verifyFeatEffect(tough, 5, baseline, baseline, null);
+    expect(noOp.required).toBe(true);
+    expect(noOp.failed.length).toBeGreaterThan(0);
   });
 });
 
