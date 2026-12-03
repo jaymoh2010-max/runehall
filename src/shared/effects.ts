@@ -491,13 +491,64 @@ export const ITEM_EFFECTS: Record<string, EffectModifiers> = {
       "Acts as armor with a maximum Dexterity modifier of +5. The Focus on the Doomed activation remains manual.",
     ],
   },
-  // Assassin's Bracers (Type III) — +3 item bonus to AC and saving throws.
+  // Assassin's Bracers (Type III) - +3 item bonus to AC and saving throws.
   "item:9pUwExXYzndCJFYj": {
     acItemBonus: 3,
     saveItemBonus: { fortitude: 3, reflex: 3, will: 3 },
     notes: [
       "Acts as armor with a maximum Dexterity modifier of +5. The Focus on the Doomed activation remains manual.",
     ],
+  },
+  // Staff of the Unblinking Eye - +1 status bonus to Perception initiative.
+  "item:uhsVSBF4f3D5oym0": {
+    initiativeBonus: 1,
+    notes: ["Status bonus to Perception checks made for initiative while equipped."],
+  },
+  "item:jUL4ZdztH8VODBuv": {
+    initiativeBonus: 1,
+    notes: ["Status bonus to Perception checks made for initiative while equipped."],
+  },
+  "item:APjEozp9ibSFV7zM": {
+    initiativeBonus: 1,
+    notes: ["Status bonus to Perception checks made for initiative while equipped."],
+  },
+  // Chronomancer Staff - +1 circumstance bonus to initiative rolls.
+  "item:XBn3aapPC0x7X13W": {
+    initiativeBonus: 1,
+    notes: ["Circumstance bonus to initiative rolls while equipped."],
+  },
+  // Staff of Healing - item bonus to Hit Points restored by Heal.
+  "item:3OkOKxCee9WruGU5": {
+    notes: ["+1 item bonus to HP restored by Heal from your spell slots or the staff."],
+  },
+  "item:XSwEE8wjHr6UXzpw": {
+    notes: ["+2 item bonus to HP restored by Heal from your spell slots or the staff."],
+  },
+  "item:FTVap8IjoKgCexH7": {
+    notes: ["+3 item bonus to HP restored by Heal from your spell slots or the staff."],
+  },
+  "item:WbcQqXrUytXkCMK3": {
+    notes: ["+4 item bonus to HP restored by Heal from your spell slots or the staff."],
+  },
+  // Corrosive Staff - acid resistance while equipped.
+  "item:2BErYoyOCnRBQGEj": {
+    notes: ["Resistance 3 to acid damage while equipped."],
+  },
+  "item:QIyNSdh4v2vmGdH0": {
+    notes: ["Resistance 6 to acid damage while equipped."],
+  },
+  "item:dmnwpn8Ot9OVW7wY": {
+    notes: ["Resistance 9 to acid damage while equipped."],
+  },
+  // Staff of Water - fire resistance while equipped.
+  "item:frCSW1zLFYiYpjdR": {
+    notes: ["Resistance 2 to fire damage while equipped."],
+  },
+  "item:DwNELc8YIKTb2uj1": {
+    notes: ["Resistance 5 to fire damage while equipped."],
+  },
+  "item:QMqPGk7oL4kESGc3": {
+    notes: ["Resistance 10 to fire damage while equipped."],
   },
 };
 

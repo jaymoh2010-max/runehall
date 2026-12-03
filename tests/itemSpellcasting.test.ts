@@ -9,6 +9,7 @@ import {
   specificWandSpell,
   staffSpells,
   staffSpecialEffect,
+  staffEffectInfo,
   wandSpellRank,
 } from "../src/shared/itemSpellcasting";
 import type { Equipment } from "../src/shared/types";
@@ -266,5 +267,47 @@ describe("staff spell lists", () => {
     const sword = equipment.find((entry) => entry.name === "Longsword")!;
     expect(staffSpecialEffect(sword)).toBeNull();
     expect(staffSpecialEffect(null)).toBeNull();
+  });
+
+  it("parses staff bonuses, saves, resistances, healing, and initiative", () => {
+    const healing = equipment.find((entry) => entry.name === "Staff of Healing")!;
+    const healingInfo = staffEffectInfo(healing)!;
+    expect(healingInfo.healingBonus).toBe(1);
+    expect(healingInfo.summary).toContain("Hit Points");
+
+    const animal = equipment.find((entry) => entry.name === "Animal Staff")!;
+    const animalInfo = staffEffectInfo(animal)!;
+    expect(animalInfo.bonuses).toEqual([
+      expect.objectContaining({
+        amount: 2,
+        bonusType: "circumstance",
+        skills: ["nature"],
+        manual: false,
+      }),
+    ]);
+
+    const magi = equipment.find((entry) => entry.name === "Staff of the Magi")!;
+    const magiInfo = staffEffectInfo(magi)!;
+    expect(magiInfo.bonuses).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          amount: 1,
+          bonusType: "circumstance",
+          saves: ["fortitude", "reflex", "will"],
+        }),
+      ])
+    );
+    expect(magiInfo.triggers.some((trigger) => /destroy/i.test(trigger.text))).toBe(true);
+
+    const corrosive = equipment.find((entry) => entry.name === "Corrosive Staff")!;
+    expect(staffEffectInfo(corrosive)?.resistances).toEqual([{ value: 3, type: "acid" }]);
+
+    const unblinking = equipment.find((entry) => entry.name === "Staff of the Unblinking Eye")!;
+    expect(staffEffectInfo(unblinking)?.bonuses).toEqual(
+      expect.arrayContaining([expect.objectContaining({ initiative: true, amount: 1 })])
+    );
+
+    const fey = equipment.find((entry) => entry.name === "Fey Staff")!;
+    expect(staffEffectInfo(fey)?.bonuses[0].skills).toEqual(["deception", "diplomacy"]);
   });
 });

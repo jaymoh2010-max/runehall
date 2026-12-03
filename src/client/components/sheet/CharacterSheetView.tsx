@@ -76,6 +76,8 @@ import {
   specificWandSpell,
   staffSpells,
   staffSpecialEffect,
+  staffEffectInfo,
+  type StaffEffectBonus,
   wandSpellRank,
 } from "../../../shared/itemSpellcasting";
 import { activateItemOnDraft, itemUseInfo } from "../../../shared/itemActivation";
@@ -528,6 +530,7 @@ export function CharacterSheetView({
   } | null>(null);
   const [staffCharge, setStaffCharge] = useState<Equipment | null>(null);
   const [staffEffect, setStaffEffect] = useState<Equipment | null>(null);
+  const staffEffectDetails = staffEffect ? staffEffectInfo(staffEffect) : null;
   const [ritualView, setRitualView] = useState<Spell | null>(null);
   const [learnOpen, setLearnOpen] = useState(false);
   const characterRef = useRef<CharacterRecord | null>(null);
@@ -2162,6 +2165,54 @@ export function CharacterSheetView({
       return;
     }
     postRoll(`1d20${signed(mod)}`, `${spell.name} primary check (${titleCase(primary)})`);
+  };
+
+  const rollStaffBonus = (
+    item: Equipment,
+    bonus: StaffEffectBonus,
+    target:
+      { kind: "skill"; skill: string } | { kind: "save"; save: SaveKey } | { kind: "initiative" }
+  ) => {
+    if (!derived) return;
+    let mod: number | undefined;
+    let label = "";
+    if (target.kind === "save") {
+      mod = derived.saves[target.save];
+      label = SAVE_LABELS[target.save];
+    } else if (target.kind === "initiative") {
+      mod = derived.initiative;
+      label = "Initiative";
+    } else if (target.skill === "perception") {
+      mod = derived.perception;
+      label = "Perception";
+    } else {
+      const skill = derived.skills.find(
+        (entry) =>
+          entry.id.toLowerCase() === target.skill || entry.name.toLowerCase() === target.skill
+      );
+      mod = skill?.mod;
+      label = skill?.name ?? titleCase(target.skill);
+    }
+    if (mod === undefined) {
+      toast(`This character has no ${label} modifier for ${item.name}.`, "error");
+      return;
+    }
+    postRoll(
+      `1d20${signed(mod + bonus.amount)}`,
+      `${item.name} · ${label}${bonus.label ? ` (${bonus.label})` : ""}`
+    );
+  };
+
+  const postStaffTrigger = (item: Equipment, text: string) => {
+    if (!character?.campaignId) {
+      toast(text, "info");
+      return;
+    }
+    getSocket().emit("chat:send", {
+      campaignId: character.campaignId,
+      content: `${draft?.name ?? "Character"} triggers ${item.name}: ${text}`,
+      visibility: "all",
+    });
   };
 
   const setRitualSkill = async (spellId: string, skill: string) => {
@@ -5362,7 +5413,7 @@ export function CharacterSheetView({
           open
           onClose={() => setStaffEffect(null)}
           title={`${staffEffect.name} effects`}
-          subtitle="Special staff effects apply manually at the table"
+          subtitle="Bonuses, checks, and triggered effects"
           elevated={mode === "overlay"}
           footer={
             <Button variant="ghost" onClick={() => setStaffEffect(null)}>
@@ -5371,14 +5422,97 @@ export function CharacterSheetView({
           }
         >
           <div className="stack">
-            {staffSpecialEffect(staffEffect) ? (
-              <p>{staffSpecialEffect(staffEffect)}</p>
+            {staffEffectDetails ? (
+              <>
+                <p>{staffEffectDetails.summary}</p>
+                {staffEffectDetails.bonuses.length ? (
+                  <div className="stack">
+                    <h4>Bonuses</h4>
+                    {staffEffectDetails.bonuses.map((bonus, index) => (
+                      <div key={`${bonus.label}-${index}`} className="stack">
+                        <p className="small">
+                          +{bonus.amount} {bonus.bonusType} bonus to {bonus.label}
+                        </p>
+                        <div className="chip-row">
+                          {bonus.skills.map((skill) => (
+                            <Button
+                              key={skill}
+                              size="sm"
+                              onClick={() =>
+                                rollStaffBonus(staffEffect, bonus, { kind: "skill", skill })
+                              }
+                            >
+                              Roll {titleCase(skill)} {signed(bonus.amount)}
+                            </Button>
+                          ))}
+                          {bonus.saves.map((save) => (
+                            <Button
+                              key={save}
+                              size="sm"
+                              onClick={() =>
+                                rollStaffBonus(staffEffect, bonus, { kind: "save", save })
+                              }
+                            >
+                              Roll {SAVE_LABELS[save]} {signed(bonus.amount)}
+                            </Button>
+                          ))}
+                          {bonus.initiative ? (
+                            <span className="tiny muted">
+                              Initiative bonus applies while the staff is equipped.
+                            </span>
+                          ) : null}
+                          {bonus.manual ? (
+                            <span className="tiny muted">
+                              Apply this conditional bonus at the table.
+                            </span>
+                          ) : null}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+                {staffEffectDetails.resistances.length ? (
+                  <div>
+                    <h4>Resistances</h4>
+                    {staffEffectDetails.resistances.map((resistance) => (
+                      <p key={`${resistance.type}-${resistance.value}`} className="small">
+                        Resistance {resistance.value} to {resistance.type} while equipped.
+                      </p>
+                    ))}
+                  </div>
+                ) : null}
+                {staffEffectDetails.healingBonus ? (
+                  <p className="small">
+                    +{staffEffectDetails.healingBonus} item bonus to Hit Points restored by Heal
+                    from your spell slots or the staff.
+                  </p>
+                ) : null}
+                {staffEffectDetails.triggers.length ? (
+                  <div className="stack">
+                    <h4>Triggered effects</h4>
+                    {staffEffectDetails.triggers.map((trigger) => (
+                      <div key={trigger.text} className="stack">
+                        <p className="small">{trigger.text}</p>
+                        <div>
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => postStaffTrigger(staffEffect, trigger.text)}
+                          >
+                            Post trigger to chat
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+              </>
             ) : (
               <p>No special staff effect was found in the item text.</p>
             )}
             <p className="tiny muted">
-              Charges, spell casting, and spell slots are tracked. Bonuses, triggered effects, and
-              destruction effects remain manual.
+              Charges, spell casting, and spell slots are tracked. Conditional bonuses use the roll
+              buttons above; triggered effects post a reminder for the table.
             </p>
             <a className="pb-link" href={`/library/equipment/${staffEffect.id}`}>
               Open the full item page
