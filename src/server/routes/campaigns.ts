@@ -57,6 +57,7 @@ import {
 } from "../serialize";
 import { tokenEventsFor } from "../tokenEvents";
 import { updateCampaignPresenceRole, type TypedServer } from "../socket";
+import { syncCharacterDraft } from "./characters";
 import { globalAssetReferences } from "../assets";
 import { broadcastCampaignSummary } from "../campaignEvents";
 import {
@@ -67,8 +68,15 @@ import {
   rulesetContentMode,
   rulesetIncludesLegacy,
 } from "../../shared/content";
-import { characterSummary, computeCharacter, normalizeCharacterDraft } from "../../shared/rules";
+import {
+  characterSummary,
+  computeCharacter,
+  isPreparedCasterClass,
+  normalizeCharacterDraft,
+} from "../../shared/rules";
 import { levelUpCurrentHp } from "../../shared/levelup";
+import { applyLongRest, type LongRestResult } from "../../shared/rest";
+import { shiftGolarionDate } from "../../shared/calendar";
 import {
   isJournalKind,
   normalizeJournalAttachments,
@@ -84,7 +92,7 @@ import {
 } from "../../shared/xp";
 import { collectUploadUrls } from "../../shared/campaignArchive";
 import { compendiumManifest, contextForDraft } from "../compendium";
-import { contextForCampaign } from "../campaignContext";
+import { contextForCampaign, contextForCharacter } from "../campaignContext";
 import { importCampaign } from "../campaignImport";
 import { campaignImportBodyLimit } from "../campaignImportLimits";
 import { logAudit } from "../audit";
@@ -1329,6 +1337,98 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
       request,
     });
     return reply.send({ leveled, atMaxLevel, skipped, characters });
+  });
+
+  /**
+   * The GM's between-session reset. This applies the same rules as the sheet's
+   * Long rest to every character, then advances the world date by one day so
+   * daily resources and downtime stay in step.
+   */
+  app.post("/api/campaigns/:id/long-rest", async (request, reply) => {
+    if (!request.user) return reply.code(401).send({ error: "Sign in to continue." });
+    const { id } = request.params as { id: string };
+    const row = getCampaign(id);
+    if (!row) return reply.code(404).send({ error: "Campaign not found." });
+    if (roleFor(row, request.user.id) !== "gm") {
+      return reply.code(403).send({ error: "Only the GM can rest the party." });
+    }
+    const characterRows = db
+      .prepare("SELECT * FROM characters WHERE campaign_id = ?")
+      .all(id) as CharacterRow[];
+    if (!characterRows.length) {
+      return reply.code(400).send({ error: "There are no characters in this campaign yet." });
+    }
+
+    let rested = 0;
+    let skipped = 0;
+    let healed = 0;
+    let conditionsRemoved = 0;
+    let conditionsReduced = 0;
+    let slotsRestored = 0;
+    let focusRestored = 0;
+    let preparationsPending = 0;
+    for (const character of characterRows) {
+      let result: LongRestResult;
+      let summary: CharacterSummary;
+      try {
+        const draft = normalizeCharacterDraft(JSON.parse(character.data), character.name);
+        const context = contextForCharacter(character, draft);
+        result = applyLongRest(draft, computeCharacter(draft, context), {
+          preparedCaster: isPreparedCasterClass(context.classData?.name),
+        });
+        summary = characterSummary(result.draft, contextForCharacter(character, result.draft));
+      } catch {
+        skipped += 1;
+        continue;
+      }
+      db.prepare(
+        "UPDATE characters SET data = ?, summary = ?, updated_at = ?, revision = revision + 1 WHERE id = ?"
+      ).run(JSON.stringify(result.draft), JSON.stringify(summary), now(), character.id);
+      syncCharacterDraft(app, character, result.draft, summary);
+
+      rested += 1;
+      healed += result.summary.healed;
+      conditionsRemoved += result.summary.removedConditions.length;
+      conditionsReduced += result.summary.reducedConditions.length;
+      slotsRestored += result.summary.slotsRestored;
+      focusRestored += Math.max(0, result.summary.focusAfter - result.summary.focusBefore);
+      if (summary.spellPreparationsPending) preparationsPending += 1;
+    }
+
+    touchCampaign(id);
+    const restDate = shiftGolarionDate(
+      { year: row.world_year, month: row.world_month, day: row.world_day },
+      1
+    );
+    db.prepare(
+      "UPDATE campaigns SET world_year = ?, world_month = ?, world_day = ?, updated_at = ? WHERE id = ?"
+    ).run(restDate.year, restDate.month, restDate.day, now(), id);
+    broadcastCampaignSummary(app, getCampaign(id)!);
+    const characters = campaignCharacters(id).map((character) =>
+      serializeCharacter(character, character.owner_name, {
+        canEdit: true,
+        canView: true,
+      })
+    );
+    logAudit({
+      action: "campaign.long_rest",
+      actor: request.user,
+      targetType: "campaign",
+      targetId: id,
+      detail: `${rested} rested, ${healed} HP healed, ${conditionsRemoved} conditions removed, ${conditionsReduced} reduced, ${skipped} skipped`,
+      request,
+    });
+    return reply.send({
+      rested,
+      skipped,
+      healed,
+      conditionsRemoved,
+      conditionsReduced,
+      slotsRestored,
+      focusRestored,
+      preparationsPending,
+      characters,
+    });
   });
 
   app.get("/api/campaigns/:id/journal", async (request, reply) => {

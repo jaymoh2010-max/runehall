@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { Gift, Pencil, Plus, ScrollText, Sparkles, Users } from "lucide-react";
+import { Gift, Moon, Pencil, Plus, ScrollText, Sparkles, Users } from "lucide-react";
 import type { CharacterRecord } from "../../../shared/types";
 import { Avatar, Badge, Button, EmptyState, PageEyebrow, Stat } from "../ui";
 
@@ -9,14 +9,18 @@ export function CorePartyPanel({
   onNewCharacter,
   onLevelUp,
   onAwardTreasure,
+  onLongRest,
   levelingId,
+  resting,
 }: {
   characters: CharacterRecord[];
   isGm: boolean;
   onNewCharacter: () => void;
   onLevelUp: (characterId: string) => void;
   onAwardTreasure: () => void;
+  onLongRest: () => void;
   levelingId: string | null;
+  resting: boolean;
 }) {
   return (
     <div className="page-inner">
@@ -35,6 +39,17 @@ export function CorePartyPanel({
               onClick={onAwardTreasure}
             >
               Award treasure
+            </Button>
+          ) : null}
+          {isGm ? (
+            <Button
+              variant="secondary"
+              icon={<Moon size={15} />}
+              disabled={!characters.length}
+              loading={resting}
+              onClick={onLongRest}
+            >
+              Long rest party
             </Button>
           ) : null}
           <Button variant="primary" icon={<Plus size={15} />} onClick={onNewCharacter}>

@@ -120,3 +120,68 @@ test("a character can be dragged from the party rail onto the map", async ({ pag
   const token = table.tokens.find((entry) => entry.name === "Drag Hero");
   expect(token?.characterId).toBe(characterId);
 });
+
+test("GM long rests the whole party from the party tab", async ({ page }) => {
+  const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const gm = {
+    username: `rest_gm_${runId}`,
+    displayName: "Rest GM",
+    password: "e2e-password-123",
+  };
+
+  const registered = await page.request.post("/api/auth/register", { data: gm });
+  expect(registered.ok(), await registered.text()).toBe(true);
+
+  const campaignResponse = await page.request.post("/api/campaigns", {
+    data: { name: `Rest Isolation ${runId}` },
+  });
+  expect(campaignResponse.ok(), await campaignResponse.text()).toBe(true);
+  const campaignId = ((await campaignResponse.json()) as { campaign: { id: string } }).campaign.id;
+
+  const createHero = async (name: string) => {
+    const response = await page.request.post("/api/characters", {
+      data: { name, campaignId },
+    });
+    expect(response.ok(), await response.text()).toBe(true);
+    return ((await response.json()) as { character: { id: string } }).character.id;
+  };
+
+  const first = await createHero("Bruised Hero");
+  await createHero("Fresh Hero");
+
+  const heroResponse = await page.request.get(`/api/characters/${first}`);
+  const hero = (await heroResponse.json()) as {
+    character: { data: { play: Record<string, unknown> } };
+  };
+  hero.character.data.play.hp = 0;
+  hero.character.data.play.tempHp = 3;
+  hero.character.data.play.conditions = [{ name: "Fatigued", value: null, duration: null }];
+  const save = await page.request.put(`/api/characters/${first}`, {
+    data: { data: hero.character.data, force: true },
+  });
+  expect(save.ok(), await save.text()).toBe(true);
+
+  await page.goto(`/campaigns/${campaignId}?tab=party`);
+  const restButton = page.getByRole("button", { name: "Long rest party" });
+  await expect(restButton).toBeVisible();
+
+  page.once("dialog", (dialog) => {
+    expect(dialog.message()).toContain("advances the campaign date by one day");
+    void dialog.accept();
+  });
+  await restButton.click();
+  await expect(page.getByText(/Long rest complete for 2 characters/)).toBeVisible();
+
+  const restedResponse = await page.request.get(`/api/characters/${first}`);
+  const rested = (await restedResponse.json()) as {
+    character: {
+      data: { play: { tempHp: number; conditions: { name: string }[] } };
+      summary: { currentHp: number; hp: number };
+    };
+  };
+  expect(rested.character.data.play.tempHp).toBe(0);
+  expect(rested.character.data.play.conditions.some((entry) => entry.name === "Fatigued")).toBe(
+    false
+  );
+  expect(rested.character.summary.currentHp).toBe(rested.character.summary.hp);
+});

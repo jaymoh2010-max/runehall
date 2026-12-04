@@ -153,6 +153,7 @@ export function CampaignPage() {
   const [inviteOpen, setInviteOpen] = useState(false);
   const [awardOpen, setAwardOpen] = useState(false);
   const [levelingId, setLevelingId] = useState<string | null>(null);
+  const [restBusy, setRestBusy] = useState(false);
 
   const isGm = campaign?.role === "gm";
   const tab = requestedTab as Tab;
@@ -809,6 +810,57 @@ export function CampaignPage() {
     }
   };
 
+  const longRestParty = async () => {
+    if (!id || !campaign || !characters.length) return;
+    const message = `Apply a long rest to all ${characters.length} ${
+      characters.length === 1 ? "character" : "characters"
+    } in this campaign? This heals, resets spell slots and focus, clears temporary HP, removes fatigued, reduces doomed and drained by 1, and advances the campaign date by one day.`;
+    if (!window.confirm(message)) return;
+    setRestBusy(true);
+    try {
+      const result = await api<{
+        rested: number;
+        skipped: number;
+        healed: number;
+        conditionsRemoved: number;
+        conditionsReduced: number;
+        slotsRestored: number;
+        focusRestored: number;
+        preparationsPending: number;
+        characters: CharacterRecord[];
+      }>(`/api/campaigns/${id}/long-rest`, { method: "POST" });
+      setCharacters(result.characters);
+      setTableData((current) =>
+        current ? { ...current, characters: result.characters } : current
+      );
+      if (result.rested > 0) {
+        const details = [
+          `+${result.healed} HP`,
+          `${result.slotsRestored} spell slot${result.slotsRestored === 1 ? "" : "s"} restored`,
+          `${result.conditionsRemoved} condition${result.conditionsRemoved === 1 ? "" : "s"} removed`,
+        ];
+        if (result.conditionsReduced > 0) {
+          details.push(`${result.conditionsReduced} reduced`);
+        }
+        let summary = `Long rest complete for ${result.rested} ${
+          result.rested === 1 ? "character" : "characters"
+        }: ${details.join(", ")}.`;
+        if (result.preparationsPending > 0) {
+          summary += ` ${result.preparationsPending} prepared ${
+            result.preparationsPending === 1 ? "caster still needs" : "casters still need"
+          } to choose today's spells.`;
+        }
+        toast(summary, "success");
+      } else {
+        toast("No characters could rest. Check their drafts in the builder.", "info");
+      }
+    } catch (err) {
+      toast(errorMessage(err), "error");
+    } finally {
+      setRestBusy(false);
+    }
+  };
+
   const deleteCampaign = async () => {
     if (!id || !campaign) return;
     if (deleteConfirm.trim() !== campaign.name) {
@@ -937,7 +989,9 @@ export function CampaignPage() {
             onNewCharacter={createCharacter}
             onLevelUp={(characterId) => void levelUpCharacters(characterId)}
             onAwardTreasure={() => setAwardOpen(true)}
+            onLongRest={() => void longRestParty()}
             levelingId={levelingId}
+            resting={restBusy}
           />
         ) : null}
 
