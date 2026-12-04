@@ -93,6 +93,7 @@ import {
   restoreSpellUse,
   spellCastOptions,
   spellDamageAtRank,
+  spellRollParts,
   type SpellCastChoice,
 } from "../../../shared/spellcasting";
 import {
@@ -570,6 +571,11 @@ export function CharacterSheetView({
     item: Equipment;
     rank: number;
     kind: "scroll" | "wand";
+  } | null>(null);
+  const [itemCastResult, setItemCastResult] = useState<{
+    itemName: string;
+    spell: Spell;
+    rank: number;
   } | null>(null);
   const [staffCast, setStaffCast] = useState<{
     item: Equipment;
@@ -1612,10 +1618,10 @@ export function CharacterSheetView({
     }
   };
 
-  const openAreaPlacement = (spell: Spell, rank: number, group = ""): void => {
+  const openAreaPlacement = (spell: Spell, rank: number, group = ""): boolean => {
     const scaled = spellDamageAtRank(spell, rank);
     const area = parseSpellArea(spell.area, scaled.areaDelta ?? 0);
-    if (!area) return;
+    if (!area) return false;
     const current = characterRef.current;
     const damage = scaled.parts.map((part) => `${part.formula} ${part.type}`).join(" + ");
     const save = spell.defense?.save
@@ -1676,6 +1682,7 @@ export function CharacterSheetView({
     } else {
       toast(`Open the table to place ${spell.name}'s ${area.size}-ft. ${area.kind}.`, "info");
     }
+    return true;
   };
 
   const castWandSpell = async (
@@ -1726,7 +1733,9 @@ export function CharacterSheetView({
         visibility: "all",
       });
     }
-    openAreaPlacement(spell, rank, "Item");
+    if (!openAreaPlacement(spell, rank, "Item")) {
+      setItemCastResult({ itemName: item.name, spell, rank });
+    }
   };
 
   const castItemSpell = async (spell: Spell) => {
@@ -1755,7 +1764,9 @@ export function CharacterSheetView({
         visibility: "all",
       });
     }
-    openAreaPlacement(spell, rank, "Item");
+    if (!openAreaPlacement(spell, rank, "Item")) {
+      setItemCastResult({ itemName: item.name, spell, rank });
+    }
   };
 
   const castStaffSpell = async (item: Equipment, spell: Spell, rank: number) => {
@@ -1808,7 +1819,9 @@ export function CharacterSheetView({
         visibility: "all",
       });
     }
-    openAreaPlacement(spell, rank, "Item");
+    if (!openAreaPlacement(spell, rank, "Item")) {
+      setItemCastResult({ itemName: item.name, spell, rank });
+    }
   };
 
   const chargeStaff = async (item: Equipment, mode: "prepare" | "expend" | "clear", rank = 0) => {
@@ -4281,6 +4294,10 @@ export function CharacterSheetView({
                       })
                     );
                     const profile = spellProfileFor(group);
+                    const castRank = selectedChoice
+                      ? (selectedChoice.castRank ?? selectedChoice.rank)
+                      : (spell?.rank ?? 0);
+                    const rollParts = spell ? spellRollParts(spell, castRank) : [];
                     const sustained = spell ? sustainedSpellFor(draft, spell.id) : null;
                     const sustains = spell ? spellNeedsSustain(spell) : false;
                     const amp =
@@ -4313,19 +4330,62 @@ export function CharacterSheetView({
                         </Link>
                         <div className="pb-row-actions">
                           {spell?.traits.includes("attack") && profile.attack !== null ? (
+                            <>
+                              <button
+                                type="button"
+                                className="pb-small-button"
+                                onClick={() =>
+                                  postRoll(
+                                    `1d20${signed(profile.attack ?? 0)}`,
+                                    `${spell.name} spell attack`
+                                  )
+                                }
+                              >
+                                <Dices size={12} /> Attack
+                              </button>
+                              <button
+                                type="button"
+                                className="pb-small-button"
+                                title="Second spell attack with the multiple attack penalty"
+                                onClick={() =>
+                                  postRoll(
+                                    applyAttackPenalty(`1d20${signed(profile.attack ?? 0)}`, 5),
+                                    `${spell.name} spell attack (2nd)`
+                                  )
+                                }
+                              >
+                                2nd
+                              </button>
+                              <button
+                                type="button"
+                                className="pb-small-button"
+                                title="Third spell attack with the multiple attack penalty"
+                                onClick={() =>
+                                  postRoll(
+                                    applyAttackPenalty(`1d20${signed(profile.attack ?? 0)}`, 10),
+                                    `${spell.name} spell attack (3rd)`
+                                  )
+                                }
+                              >
+                                3rd
+                              </button>
+                            </>
+                          ) : null}
+                          {rollParts.map((part, partIndex) => (
                             <button
+                              key={`${part.formula}-${part.type}-${partIndex}`}
                               type="button"
                               className="pb-small-button"
-                              onClick={() =>
-                                postRoll(
-                                  `1d20${signed(profile.attack ?? 0)}`,
-                                  `${spell.name} spell attack`
-                                )
+                              title={
+                                spell?.traits.includes("attack")
+                                  ? `Roll after a successful attack: ${part.rollLabel}`
+                                  : part.rollLabel
                               }
+                              onClick={() => postRoll(part.formula, part.rollLabel, null)}
                             >
-                              <Dices size={12} /> Attack
+                              <Dices size={12} /> {part.healing ? "Heal" : "Damage"} {part.label}
                             </button>
-                          ) : null}
+                          ))}
                           {options.length > 1 ? (
                             <select
                               className="pb-cast-select"
@@ -5608,7 +5668,7 @@ export function CharacterSheetView({
           open
           onClose={() => setItemCast(null)}
           rank={itemCast.rank}
-          tradition={derived.casterTradition}
+          tradition={derived.casterTradition ?? derived.multiclassCaster?.tradition ?? null}
           classTrait={context.classData?.name.toLowerCase()}
           expanded={draft.contentMode === "expanded"}
           onExpandedChange={() => undefined}
@@ -5619,6 +5679,91 @@ export function CharacterSheetView({
           confirmLabel={itemCast.kind === "wand" ? "Cast from wand" : "Cast from scroll"}
           onSelect={(spell) => void castItemSpell(spell)}
         />
+      ) : null}
+      {itemCastResult ? (
+        <Modal
+          open
+          onClose={() => setItemCastResult(null)}
+          title={itemCastResult.spell.name}
+          subtitle={`Cast from ${itemCastResult.itemName} at rank ${itemCastResult.rank}`}
+          elevated={mode === "overlay"}
+          footer={
+            <Button variant="ghost" onClick={() => setItemCastResult(null)}>
+              Close
+            </Button>
+          }
+        >
+          {(() => {
+            const spell = itemCastResult.spell;
+            const attack =
+              derived.spellAttack ??
+              derived.multiclassCaster?.spellAttack ??
+              derived.focusSpellAttack ??
+              derived.innateSpellAttack ??
+              null;
+            const parts = spellRollParts(spell, itemCastResult.rank);
+            return (
+              <div className="stack">
+                <p className="tiny muted">
+                  {spell.traits.includes("attack")
+                    ? "Roll the spell attack, then roll damage only if it hits."
+                    : "Roll the spell's damage or healing after resolving the effect."}
+                </p>
+                <div className="pb-row-actions">
+                  {spell.traits.includes("attack") && attack !== null ? (
+                    <>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        icon={<Dices size={12} />}
+                        onClick={() =>
+                          postRoll(`1d20${signed(attack)}`, `${spell.name} spell attack`)
+                        }
+                      >
+                        Attack {signed(attack)}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() =>
+                          postRoll(
+                            applyAttackPenalty(`1d20${signed(attack)}`, 5),
+                            `${spell.name} spell attack (2nd)`
+                          )
+                        }
+                      >
+                        2nd
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() =>
+                          postRoll(
+                            applyAttackPenalty(`1d20${signed(attack)}`, 10),
+                            `${spell.name} spell attack (3rd)`
+                          )
+                        }
+                      >
+                        3rd
+                      </Button>
+                    </>
+                  ) : null}
+                  {parts.map((part, index) => (
+                    <Button
+                      key={`${part.formula}-${part.type}-${index}`}
+                      size="sm"
+                      variant="ghost"
+                      title={part.rollLabel}
+                      onClick={() => postRoll(part.formula, part.rollLabel, null)}
+                    >
+                      {part.healing ? "Heal" : "Damage"} {part.label}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
+        </Modal>
       ) : null}
       {staffCast ? (
         <Modal

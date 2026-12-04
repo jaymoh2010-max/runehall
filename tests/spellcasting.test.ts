@@ -14,6 +14,7 @@ import {
   spellCastOptionAvailable,
   spellCastOptions,
   spellDamageAtRank,
+  spellRollParts,
 } from "../src/shared/spellcasting";
 import { emptyCharacterDraft } from "../src/shared/rules";
 import type {
@@ -345,6 +346,32 @@ describe("spell casting", () => {
     expect(spellDamageAtRank(thunderstrike, 3).parts).toEqual([
       { formula: "3d12", type: "electricity" },
       { formula: "3d4", type: "sonic" },
+    ]);
+  });
+
+  it("builds rollable damage and healing parts at the cast rank", () => {
+    expect(spellRollParts(ignition, 3)).toEqual([
+      {
+        formula: "4d4",
+        type: "fire",
+        label: "4d4 fire",
+        rollLabel: "Ignition damage (fire)",
+        healing: false,
+      },
+    ]);
+    expect(spellRollParts(heal, 2).map((part) => [part.formula, part.healing])).toEqual([
+      ["2d8", true],
+      ["2d8+16", true],
+      ["2d8", true],
+    ]);
+    expect(spellRollParts(fireball, 5)).toEqual([
+      {
+        formula: "10d6",
+        type: "fire",
+        label: "10d6 fire",
+        rollLabel: "Fireball damage (fire)",
+        healing: false,
+      },
     ]);
   });
 

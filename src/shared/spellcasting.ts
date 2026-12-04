@@ -797,6 +797,42 @@ export function isHealingSpell(spell: Pick<Spell, "traits">): boolean {
   return spell.traits.includes("healing");
 }
 
+export interface SpellRollPart {
+  formula: string;
+  type: string;
+  /** Short button label. */
+  label: string;
+  /** Full chat/reveal label. */
+  rollLabel: string;
+  healing: boolean;
+}
+
+/**
+ * Rollable damage or healing for a spell at its cast rank. Action-count
+ * variants (heal/harm/force barrage) take precedence over the base damage row.
+ */
+export function spellRollParts(spell: Spell, castRank: number): SpellRollPart[] {
+  const variants = spellActionVariants(spell, castRank);
+  if (variants.length) {
+    return variants.map((variant) => ({
+      formula: variant.formula,
+      type: variant.type,
+      label: variant.label,
+      rollLabel: variant.rollLabel,
+      healing: variant.healing,
+    }));
+  }
+  const scaled = spellDamageAtRank(spell, castRank);
+  const healing = isHealingSpell(spell);
+  return scaled.parts.map((part) => ({
+    formula: part.formula,
+    type: part.type,
+    label: `${part.formula} ${part.type}${healing ? " healing" : ""}`,
+    rollLabel: `${spell.name} ${healing ? "healing" : "damage"} (${part.type})`,
+    healing,
+  }));
+}
+
 export interface SpellActionVariant {
   actions: 1 | 2 | 3;
   formula: string;

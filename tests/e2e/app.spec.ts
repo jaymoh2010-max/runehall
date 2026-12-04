@@ -2481,9 +2481,13 @@ test("builder completes a level-1 Cleric with split divine-font preparation", as
     .filter({ hasText: "Prepared" })
     .filter({ hasText: "Heal" })
     .first();
+  await expect(preparedHeal.getByRole("button", { name: /Heal 2 actions/ })).toBeVisible();
   await preparedHeal.getByRole("button", { name: "Cast" }).click();
   await expect(page.getByText(/Cast Heal at rank 1/)).toBeVisible({ timeout: 15_000 });
   await expect(fontRow).toContainText("3 / 4");
+  await preparedHeal.getByRole("button", { name: /Heal 2 actions/ }).click();
+  await expect(page.locator(".dice-roll-overlay")).toBeVisible();
+  await expect(page.locator(".dice-roll-overlay")).toBeHidden({ timeout: 8_000 });
   await expect(page.locator(".pb-save")).toHaveText("Saved");
 });
 
@@ -2943,6 +2947,8 @@ test("sheet casts psychic psi cantrip amps with focus", async ({ page }) => {
     .filter({ hasText: "Telekinetic Projectile" })
     .first();
   await expect(projectile.getByText(/Amp \(1 Focus\):/)).toBeVisible();
+  await expect(projectile.getByRole("button", { name: "Attack", exact: true })).toBeVisible();
+  await expect(projectile.getByRole("button", { name: /Damage 2d6 untyped/ })).toBeVisible();
   const focusRow = page.locator(".pb-slot-row").filter({ hasText: "Focus" });
   await expect(focusRow).toContainText("2 / 2");
   const rankChoice = projectile.locator("select");
