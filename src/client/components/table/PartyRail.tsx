@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Heart, Shield, Sparkles, Swords, Users } from "lucide-react";
 import type { CharacterRecord, PresenceUser, Token } from "../../../shared/types";
 import { signed } from "../../../shared/rules";
@@ -24,6 +24,31 @@ export function PartyRail({
   onOpenCharacter,
 }: PartyRailProps) {
   const onlineUserIds = useMemo(() => new Set(presence.map((person) => person.userId)), [presence]);
+  const [popoverPosition, setPopoverPosition] = useState<{ id: string; top: number } | null>(null);
+
+  // Center the card on its avatar, but keep it inside the table body. Without
+  // this the first row's card extends above the toolbar and is hidden behind
+  // the sticky top bar.
+  const positionPopover = (characterId: string, item: HTMLDivElement) => {
+    const popover = item.querySelector<HTMLDivElement>(".party-popover");
+    const body = item.closest<HTMLElement>(".vtt-body");
+    if (!popover || !body) return;
+    const itemRect = item.getBoundingClientRect();
+    const bodyRect = body.getBoundingClientRect();
+    const height = popover.offsetHeight;
+    const margin = 8;
+    const minTop = bodyRect.top + margin;
+    const maxTop = Math.max(
+      minTop,
+      Math.min(window.innerHeight, bodyRect.bottom) - height - margin
+    );
+    const centeredTop = itemRect.top + itemRect.height / 2 - height / 2;
+    const clampedTop = Math.max(minTop, Math.min(centeredTop, maxTop));
+    setPopoverPosition({
+      id: characterId,
+      top: clampedTop - itemRect.top + height / 2,
+    });
+  };
 
   return (
     <aside className="vtt-party-rail" aria-label="Party roster">
@@ -47,7 +72,12 @@ export function PartyRail({
           const isSelected = Boolean(token && token.id === selectedTokenId);
           const isOnline = onlineUserIds.has(character.userId);
           return (
-            <div key={character.id} className="party-rail-item">
+            <div
+              key={character.id}
+              className="party-rail-item"
+              onMouseEnter={(event) => positionPopover(character.id, event.currentTarget)}
+              onFocus={(event) => positionPopover(character.id, event.currentTarget)}
+            >
               <button
                 type="button"
                 className={`party-avatar-button ${isSelected ? "is-selected" : ""} ${token ? "is-on-scene" : ""}`}
@@ -63,7 +93,13 @@ export function PartyRail({
                 />
               </button>
 
-              <div className="party-popover" role="tooltip">
+              <div
+                className="party-popover"
+                role="tooltip"
+                style={
+                  popoverPosition?.id === character.id ? { top: popoverPosition.top } : undefined
+                }
+              >
                 <div className="party-popover-head">
                   <Avatar name={character.name} src={summary?.portraitUrl} size={48} />
                   <div className="party-popover-title">

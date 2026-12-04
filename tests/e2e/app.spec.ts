@@ -703,6 +703,16 @@ test("player sees the core table without GM tools", async ({ page, browser }) =>
 
   await page.goto(campaignPath + "?tab=table");
   await expect(page.getByRole("heading", { name: "The First Step" })).toBeVisible();
+  const topbarBox = await page.locator(".topbar").boundingBox();
+  expect(topbarBox).toBeTruthy();
+  const partyAvatar = page.locator(".vtt-party-rail .party-avatar-button").first();
+  await expect(partyAvatar).toBeVisible();
+  await partyAvatar.hover();
+  const partyCard = page.locator(".vtt-party-rail .party-popover").first();
+  await expect(partyCard).toBeVisible();
+  await expect
+    .poll(async () => (await partyCard.boundingBox())?.y ?? -1)
+    .toBeGreaterThanOrEqual(topbarBox!.y + topbarBox!.height - 1);
   await expect(page.getByRole("button", { name: "Add token", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Bestiary", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Scenes", exact: true })).toHaveCount(0);
