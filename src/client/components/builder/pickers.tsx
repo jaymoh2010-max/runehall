@@ -112,9 +112,37 @@ function PickerShell({
   onClose: () => void;
 }) {
   return (
-    <Modal open title={title} subtitle={subtitle} onClose={onClose} extraWide elevated>
+    <Modal
+      open
+      title={title}
+      subtitle={subtitle}
+      onClose={onClose}
+      extraWide
+      elevated
+      bodyClassName="picker-modal-body"
+    >
       {children}
     </Modal>
+  );
+}
+
+function PickerDetail({
+  resetKey,
+  children,
+}: {
+  resetKey?: string | null;
+  children: React.ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (ref.current) ref.current.scrollTop = 0;
+  }, [resetKey]);
+
+  return (
+    <div className="picker-detail" ref={ref}>
+      {children}
+    </div>
   );
 }
 
@@ -379,7 +407,7 @@ export function FeatPicker({
             ) : null}
           </div>
         </div>
-        <div className="picker-detail">
+        <PickerDetail resetKey={selected?.id}>
           {selected ? (
             <>
               <div className="picker-detail-head">
@@ -466,7 +494,7 @@ export function FeatPicker({
               <p>Select a feat to read its full text and prerequisites.</p>
             </div>
           )}
-        </div>
+        </PickerDetail>
       </div>
     </PickerShell>
   );
@@ -704,7 +732,7 @@ export function SpellPicker({
             ) : null}
           </div>
         </div>
-        <div className="picker-detail">
+        <PickerDetail resetKey={selected?.id}>
           {selected ? (
             <>
               <div className="picker-detail-head">
@@ -782,7 +810,7 @@ export function SpellPicker({
               <p>Select a spell to read its casting details and description.</p>
             </div>
           )}
-        </div>
+        </PickerDetail>
       </div>
     </PickerShell>
   );
@@ -975,7 +1003,7 @@ export function EquipmentPicker({
             ) : null}
           </div>
         </div>
-        <div className="picker-detail">
+        <PickerDetail resetKey={selected?.id}>
           {selected ? (
             <>
               <div className="picker-detail-head">
@@ -1062,7 +1090,7 @@ export function EquipmentPicker({
               <p>Select an item to inspect it before adding it to your pack.</p>
             </div>
           )}
-        </div>
+        </PickerDetail>
       </div>
     </PickerShell>
   );
@@ -1204,7 +1232,7 @@ export function DeityPicker({
             ) : null}
           </div>
         </div>
-        <div className="picker-detail">
+        <PickerDetail resetKey={selected?.id}>
           {selected ? (
             <>
               <div className="picker-detail-head">
@@ -1259,7 +1287,7 @@ export function DeityPicker({
               <p>Select a deity to see their domains, divine font, and favored weapon.</p>
             </div>
           )}
-        </div>
+        </PickerDetail>
       </div>
     </PickerShell>
   );

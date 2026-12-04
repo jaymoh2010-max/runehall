@@ -3144,6 +3144,14 @@ test("builder completes a level-1 Wizard using granted curriculum spells", async
   await page.getByRole("button", { name: "Spells", exact: true }).click();
   await expect(page.getByRole("link", { name: /Force Barrage/ })).toBeVisible();
   await page.getByRole("button", { name: "Learn spell" }).click();
+  // Only the option list scrolls; the whole picker body must stay put so the
+  // detail pane stays visible while browsing.
+  const pickerBody = page.locator(".picker-modal-body");
+  const pickerList = page.locator(".picker-modal-body .picker-scroll");
+  await expect
+    .poll(() => pickerList.evaluate((el) => el.scrollHeight > el.clientHeight + 1))
+    .toBe(true);
+  expect(await pickerBody.evaluate((el) => el.scrollHeight > el.clientHeight + 1)).toBe(false);
   await page.getByPlaceholder(/Search spells/).fill("Grease");
   await page
     .locator(".picker-item-name", { hasText: /^Grease$/ })

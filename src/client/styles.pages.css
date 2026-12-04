@@ -1675,10 +1675,18 @@
 }
 
 /* Pickers */
+.picker-modal-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
 .picker-layout {
   display: grid;
   grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  grid-template-rows: minmax(0, 1fr);
   gap: 18px;
+  flex: 1;
   min-height: min(62vh, 620px);
 }
 .picker-list {
@@ -10147,6 +10155,7 @@ body.table-fullscreen-active {
   }
   .picker-layout {
     grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, 260px) minmax(0, 1fr);
     min-height: 70vh;
   }
   .picker-list {
