@@ -1,4 +1,11 @@
-import type { AdvancementSpeed, CampaignRuleset, ContentMode, XpMode } from "./types";
+import type {
+  AdvancementSpeed,
+  CampaignRuleset,
+  CharacterContext,
+  CharacterDraft,
+  ContentMode,
+  XpMode,
+} from "./types";
 import { XP_PER_LEVEL_BY_SPEED } from "./xp";
 
 /**
@@ -35,8 +42,80 @@ export function itemAllowedByContent(
   mode: ContentMode,
   includeLegacy: boolean
 ): boolean {
+  return sourceAllowedByContent(item, mode, includeLegacy);
+}
+
+/** Shared source gate for character options and deity references. */
+export function sourceAllowedByContent(
+  item: { source: string; remaster: boolean },
+  mode: ContentMode,
+  includeLegacy: boolean,
+  kind: "character" | "deity" = "character"
+): boolean {
   if (!item.remaster && !includeLegacy) return false;
-  return mode === "expanded" || isCoreSource(item.source);
+  return mode === "expanded" || isCoreSource(item.source, kind);
+}
+
+export interface CharacterContentViolation {
+  kind: string;
+  name: string;
+  source: string;
+}
+
+type ContentEntry = { name: string; source: string; remaster: boolean };
+
+/** Selected options that fall outside the campaign's content scope. */
+export function characterContentViolations(
+  draft: CharacterDraft,
+  context: CharacterContext,
+  mode: ContentMode,
+  includeLegacy: boolean
+): CharacterContentViolation[] {
+  const violations: CharacterContentViolation[] = [];
+  const seen = new Set<string>();
+  const add = (kind: string, item: ContentEntry | null | undefined) => {
+    if (!item || !item.name || !item.source || item.source === "Custom") return;
+    const deity = kind === "Deity";
+    if (sourceAllowedByContent(item, mode, includeLegacy, deity ? "deity" : "character")) return;
+    const key = `${kind}|${item.name}|${item.source}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    violations.push({ kind, name: item.name, source: item.source });
+  };
+
+  add("Ancestry", context.ancestry);
+  add("Heritage", context.heritage);
+  add("Background", context.background);
+  add("Class", context.classData);
+  add("Deity", context.deity);
+  for (const feat of Object.values(context.feats)) add("Feat", feat);
+  for (const spell of Object.values(context.spells)) add("Spell", spell);
+  for (const item of Object.values(context.equipment)) add("Item", item);
+  for (const rune of Object.values(context.runes ?? {})) add("Rune", rune);
+
+  const choices = new Map<string, ContentEntry>();
+  for (const group of context.classData?.choiceGroups ?? []) {
+    for (const option of group.options) choices.set(option.id, option);
+  }
+  for (const ids of Object.values(draft.classChoices)) {
+    for (const id of ids) add("Class choice", choices.get(id));
+  }
+
+  return violations;
+}
+
+/** A player-facing explanation of out-of-scope Pathbuilder content. */
+export function characterContentViolationMessage(
+  violations: CharacterContentViolation[],
+  ruleset: CampaignRuleset | null | undefined
+): string {
+  if (!violations.length) return "";
+  const listed = violations
+    .slice(0, 6)
+    .map((entry) => `${entry.kind}: ${entry.name} (${entry.source})`)
+    .join(", ");
+  const extra = violations.length > 6 ? ` and ${violations.length - 6} more` : "";
+  return `This character uses options outside ${rulesetLabel(ruleset)}: ${listed}${extra}. Remove those options or ask the GM to use a broader ruleset.`;
 }
 
 export const CAMPAIGN_RULESET_OPTIONS: {

@@ -18,6 +18,8 @@ import {
   pendingJoinRequest,
 } from "../access";
 import {
+  characterContentViolationMessage,
+  characterContentViolations,
   itemAllowedByContent,
   normalizeCampaignRuleset,
   rulesetContentMode,
@@ -26,6 +28,7 @@ import {
 import { equipment } from "../compendium";
 import { contextForCampaign, contextForCharacter } from "../campaignContext";
 import { importPathbuilder } from "../pathbuilder";
+import { extractPathbuilderBuild } from "../pathbuilderInput";
 import { db, type CampaignRow, type CharacterRow, type TokenRow } from "../db";
 import { serializeCharacter, serializeToken, touchCampaign } from "../serialize";
 import { shiftGolarionDate } from "../../shared/calendar";
@@ -226,11 +229,7 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
     if (!parsed || typeof parsed !== "object") {
       return reply.code(400).send({ error: "Choose a Pathbuilder JSON export." });
     }
-    const payload = parsed as Record<string, unknown>;
-    const build =
-      payload.build && typeof payload.build === "object"
-        ? (payload.build as Record<string, unknown>)
-        : null;
+    const build = extractPathbuilderBuild(parsed);
     if (!build) {
       return reply
         .code(400)
@@ -277,6 +276,22 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
       return reply.code(400).send({ error: "Runehall could not read that Pathbuilder export." });
     }
     const draft = normalizeCharacterDraft(result.draft, result.draft.name);
+    if (campaign) {
+      const violations = characterContentViolations(
+        draft,
+        contextForCampaign(campaign.id, draft),
+        contentMode,
+        includeLegacy
+      );
+      if (violations.length) {
+        return reply.code(400).send({
+          error: characterContentViolationMessage(
+            violations,
+            normalizeCampaignRuleset(campaign.ruleset)
+          ),
+        });
+      }
+    }
     const summary = summarize(draft, attachCampaignId);
     const report = {
       matched: result.report.matched,

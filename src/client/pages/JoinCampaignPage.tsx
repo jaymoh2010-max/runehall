@@ -491,7 +491,8 @@ export function JoinCampaignPage() {
                   <span>
                     <strong>Import from Pathbuilder</strong>
                     <small>
-                      Upload a pathbuilder2e.com JSON export. Your GM reviews it before it joins.
+                      Upload or paste a pathbuilder2e.com JSON export. Your GM reviews it before it
+                      joins.
                     </small>
                   </span>
                   {mode === "import" ? <CheckCircle2 size={17} /> : null}
@@ -583,8 +584,9 @@ export function JoinCampaignPage() {
                     Request GM approval <ArrowRight size={16} />
                   </Button>
                   <p className="tiny muted">
-                    Runehall imports the file locally, then sends the resulting character to your GM
-                    for review. Nothing joins the party until it is approved.
+                    Imports must use options allowed by {rulesetLabel(campaign.ruleset)}. Runehall
+                    sends the resulting character to your GM for review; nothing joins the party
+                    until it is approved.
                   </p>
                 </form>
               )}
