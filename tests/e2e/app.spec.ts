@@ -791,6 +791,11 @@ test("player sees the core table without GM tools", async ({ page, browser }) =>
   await expect(page.getByRole("button", { name: "Edit build" })).toHaveCount(0);
   await page.getByRole("button", { name: "Details", exact: true }).click();
   await expect(page.getByText("This sheet is read-only.")).toBeVisible();
+  await page.getByRole("button", { name: "Roll Perception" }).click();
+  await expect(
+    page.getByText("Only this character's owner or the GM can roll from this sheet.")
+  ).toBeVisible();
+  await expect(page.locator(".dice-roll-overlay")).toHaveCount(0);
 
   const adminContext = await browser.newContext();
   const adminPage = await adminContext.newPage();

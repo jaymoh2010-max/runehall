@@ -958,6 +958,10 @@ export function CharacterSheetView({
       gmOnly = sheetSecret,
       upgradeSuccess = false
     ) => {
+      if (!canEdit) {
+        toast("Only this character's owner or the GM can roll from this sheet.", "error");
+        return;
+      }
       if (onRoll) {
         onRoll(formula, label, dc, gmOnly, null, upgradeSuccess);
         if (mode === "overlay") requestClose();
@@ -1013,7 +1017,17 @@ export function CharacterSheetView({
         }
       );
     },
-    [character?.campaignId, mode, onRoll, requestClose, revealRoll, sheetSecret, targetDc, toast]
+    [
+      canEdit,
+      character?.campaignId,
+      mode,
+      onRoll,
+      requestClose,
+      revealRoll,
+      sheetSecret,
+      targetDc,
+      toast,
+    ]
   );
 
   const persist = async (
