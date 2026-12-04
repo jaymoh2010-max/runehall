@@ -59,6 +59,9 @@ describe("ritual primary checks", () => {
       skills: ["warfare lore"],
       proficiency: "master",
     });
+    // Generic references to Lore are not a named skill.
+    expect(ritualPrimaryCheckInfo("", { primaryCheck: "Any Lore (trained)" })).toBeNull();
+    expect(ritualPrimarySkillName("Primary Check a Lore skill")).toBeNull();
   });
 
   it("merges structured ritual checks into the loaded compendium", () => {

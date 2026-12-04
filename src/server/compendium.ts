@@ -256,6 +256,10 @@ export function searchSpells(
   opts: SearchOptions & { rank?: number; tradition?: string; rankMin?: number; rankMax?: number }
 ) {
   const traits = opts.traits?.filter(Boolean) ?? [];
+  const traditions = (opts.tradition ?? "")
+    .split(",")
+    .map((tradition) => tradition.trim())
+    .filter(Boolean);
   const wantsFocus = Boolean(opts.traits?.includes("focus") || opts.allTraits?.includes("focus"));
   const filtered = spells.filter((spell) => {
     if (!opts.includeLegacy && !spell.remaster) return false;
@@ -268,8 +272,8 @@ export function searchSpells(
     if (opts.rankMin !== undefined && spell.rank < opts.rankMin) return false;
     if (opts.rankMax !== undefined && spell.rank > opts.rankMax) return false;
     if (
-      opts.tradition &&
-      !spell.traditions.includes(opts.tradition) &&
+      traditions.length &&
+      !spell.traditions.some((tradition) => traditions.includes(tradition)) &&
       !spell.traits.includes("focus")
     )
       return false;

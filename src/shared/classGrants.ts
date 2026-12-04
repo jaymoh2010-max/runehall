@@ -199,7 +199,7 @@ export const CLASS_GRANTS: Record<string, ClassGrant> = {
     focusPoints: 1,
     spells: [
       focus("spell:WILXkjU5Yq3yw10r", "Counter Performance"),
-      repertoire("spell:IAjvwqgiDr3qGYxY", "Courageous Anthem", 0),
+      focusCantrip("spell:IAjvwqgiDr3qGYxY", "Courageous Anthem"),
     ],
   },
 

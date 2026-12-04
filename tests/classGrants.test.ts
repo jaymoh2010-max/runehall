@@ -614,7 +614,7 @@ describe("class-choice grants", () => {
       expect.arrayContaining([
         expect.objectContaining({
           name: "Courageous Anthem",
-          kind: "repertoire",
+          kind: "focusCantrip",
           rank: 0,
         }),
         expect.objectContaining({ name: "Counter Performance", kind: "focus" }),

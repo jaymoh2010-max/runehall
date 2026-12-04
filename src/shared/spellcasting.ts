@@ -214,21 +214,33 @@ export function spellCastOptions(
   if (opts.multiclass) {
     const slots = opts.multiclassSlots ?? [];
     const options: SpellCastOption[] = [];
-    // Spontaneous dedications must know a spell at the rank they cast it;
-    // prepared dedications can heighten by preparing it in a higher slot.
-    const maxRank =
-      opts.multiclassCasting === "spontaneous" ? Math.max(1, spell.rank) : slots.length;
-    for (let rank = Math.max(1, spell.rank); rank <= maxRank; rank += 1) {
+    const baseRank = Math.max(1, spell.rank);
+    const pushOption = (rank: number, castRank: number) => {
       const slotCount = Math.max(0, Math.round(slots[rank - 1] ?? 0));
       const used = clampInt(opts.multiclassSlotsUsed?.[String(rank)], 0, slotCount);
       const remaining = Math.max(0, slotCount - used);
-      if (remaining <= 0) continue;
+      if (remaining <= 0) return;
       options.push({
         rank,
+        ...(castRank !== rank ? { castRank } : {}),
         resource: "multiclass",
         remaining,
-        label: `Dedication rank ${rank} slot`,
+        label:
+          castRank === rank
+            ? `Dedication rank ${rank} slot`
+            : `Dedication rank ${rank} slot (cast at rank ${castRank})`,
       });
+    };
+    // Prepared dedications heighten by preparing the spell in a higher slot.
+    // Spontaneous dedications know the spell at its printed rank but can spend
+    // a higher-rank slot to cast it lower without heightening it.
+    if (opts.multiclassCasting === "spontaneous") {
+      pushOption(baseRank, baseRank);
+      for (let rank = baseRank + 1; rank <= slots.length; rank += 1) {
+        pushOption(rank, baseRank);
+      }
+    } else {
+      for (let rank = baseRank; rank <= slots.length; rank += 1) pushOption(rank, rank);
     }
     return options;
   }
