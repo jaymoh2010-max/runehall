@@ -216,6 +216,27 @@ describe("multiclass dedication cantrips", () => {
     ).toBe(true);
   });
 
+  it("does not freely heighten a spontaneous dedication spell", () => {
+    const draft = emptyCharacterDraft("Spontaneous Dedication");
+    draft.classId = fighter.id;
+    draft.keyAbility = "str";
+    draft.level = 8;
+    draft.feats.class["2"] = "feat:5UQagWB13Z8xR5Z6"; // Sorcerer Dedication
+    draft.feats.class["4"] = "feat:AvfswILmh3BwNbyR"; // Basic Sorcerer Spellcasting
+    draft.spells.multiclassTradition = "occult";
+    const fear = spells.find((spell) => spell.name === "Fear")!;
+    draft.spells.multiclassSpells = [fear.id];
+    const context = contextForDraft(draft);
+    const derived = computeCharacter(draft, context);
+    const options = spellCastOptions(fear, draft, context, {
+      multiclass: true,
+      multiclassCasting: derived.multiclassCaster?.casting,
+      multiclassSlots: derived.multiclassCaster?.spellSlots ?? [],
+      multiclassSlotsUsed: draft.spells.multiclassSlotsUsed,
+    });
+    expect(options.map((option) => option.rank)).toEqual([1]);
+  });
+
   it("offers every available dedication slot rank for heightening", () => {
     const draft = emptyCharacterDraft("Dedicated Wizard");
     draft.classId = fighter.id;
@@ -228,6 +249,7 @@ describe("multiclass dedication cantrips", () => {
     const forceBarrage = spells.find((spell) => spell.name === "Force Barrage")!;
     const options = spellCastOptions(forceBarrage, draft, context, {
       multiclass: true,
+      multiclassCasting: derived.multiclassCaster?.casting,
       multiclassSlots: derived.multiclassCaster?.spellSlots ?? [],
       multiclassSlotsUsed: draft.spells.multiclassSlotsUsed,
     });

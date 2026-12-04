@@ -93,7 +93,7 @@ describe("spellbook budgets", () => {
     draft.spells.known = [...ranked, byName(spells, "Force Barrage").id];
     const withCurriculum = spellbookUsage(draft, wizard, context.spells, context.deity)!;
     expect(withCurriculum.freeRanked).toBe(5);
-    expect(withCurriculum.grantedRanked).toBe(3);
+    expect(withCurriculum.grantedRanked).toBe(2);
 
     draft.spells.learned = [ranked[0]];
     const withPaid = spellbookUsage(draft, wizard, context.spells, context.deity)!;

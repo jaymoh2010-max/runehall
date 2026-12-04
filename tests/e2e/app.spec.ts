@@ -3189,13 +3189,19 @@ test("builder completes a level-1 Wizard using granted curriculum spells", async
     .locator(".spell-section")
     .filter({ has: page.getByRole("heading", { name: "Cantrips", exact: true }) });
   await expect(cantripsCard.getByText("Shield", { exact: true })).toBeVisible();
-  await expect(cantripsCard.getByText("Telekinetic Projectile", { exact: true })).toBeVisible();
+  // Only one curriculum cantrip is added at 1st level; the school's other
+  // cantrip remains available in the curriculum picker.
+  const curriculumCard = page.locator(".spell-section").filter({
+    has: page.getByRole("heading", { name: "School curriculum" }),
+  });
+  await expect(
+    curriculumCard.getByRole("button", { name: "Telekinetic Projectile", exact: true })
+  ).toHaveAttribute("aria-pressed", "false");
 
   const rankOne = page
     .locator(".spell-section")
     .filter({ has: page.getByRole("heading", { name: "Rank 1 spellbook" }) });
   await expect(rankOne.getByText("Force Barrage", { exact: true })).toBeVisible();
-  await expect(rankOne.getByText("Mystic Armor", { exact: true })).toBeVisible();
   await expect(rankOne.getByText("Breathe Fire", { exact: true })).toBeVisible();
 
   await expect(page.getByTestId("spellbook-budget")).toContainText(

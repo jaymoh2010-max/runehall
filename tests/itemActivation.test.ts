@@ -236,6 +236,7 @@ describe("using and activating items", () => {
     expect(first.usedCharge).toBe(true);
     expect(first.draft.equipment[0].usesUsed).toBe(1);
     expect(first.draft.equipment[0].usesMax).toBe(1);
+    expect(first.draft.equipment[0].usesKind).toBe("daily");
 
     const second = activateItemOnDraft(first.draft, wand.id, wand);
     expect(second.blocked).toContain("no uses left");

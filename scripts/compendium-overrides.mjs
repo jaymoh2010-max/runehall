@@ -47,6 +47,27 @@ export const SPELL_OVERRIDES = {
   "Incarnate Draconic Legion": { traditions: ["arcane", "divine", "occult", "primal"] },
   "Thief of Fortune": { range: "30 feet" },
   "Flame Barrier": { range: "60 feet" },
+  // The generated data keeps these damage rolls in prose. Their base damage is
+  // unconditional enough to automate: Flame Wisp's wisp and Ideal Mimicry's
+  // per-component mental damage.
+  "Flame Wisp": {
+    damage: [{ formula: "1d4", type: "fire" }],
+    heightening: {
+      type: "interval",
+      interval: 2,
+      damage: [{ formula: "1d4", type: "fire" }],
+      area: null,
+    },
+  },
+  "Ideal Mimicry": {
+    damage: [{ formula: "3d6", type: "mental" }],
+    heightening: {
+      type: "interval",
+      interval: 2,
+      damage: [{ formula: "1d6", type: "mental" }],
+      area: null,
+    },
+  },
 };
 
 /** Deities whose Foundry attributes, domains, fonts, skills, or sanctification drifted. */
@@ -380,18 +401,10 @@ export const EQUIPMENT_OVERRIDES = {
   "Beekeeper's Smoker": { level: 2 },
   "Traveler's Chair": { level: 1, price: { gp: 5 } },
   "Cartographer's Kit": { level: 3, price: { gp: 42 }, bulk: 1 },
-  // Treasure Vault prints the Major at 17 and the Greater at 20; Foundry has
-  // the two variant names reversed.
-  "Judgment Thurible (Greater)": {
-    name: "Judgment Thurible (Major)",
-    level: 17,
-    price: { gp: 14000 },
-  },
-  "Judgment Thurible (Major)": {
-    name: "Judgment Thurible (Greater)",
-    level: 20,
-    price: { gp: 65000 },
-  },
+  // Foundry has the two variant names reversed. The level and price already
+  // belong to the correct variant, so swap only the names.
+  "Judgment Thurible (Greater)": { name: "Judgment Thurible (Major)" },
+  "Judgment Thurible (Major)": { name: "Judgment Thurible (Greater)" },
 
   // Price corrections.
   "Rusting Ammunition (Greater)": { price: { gp: 3600 } },

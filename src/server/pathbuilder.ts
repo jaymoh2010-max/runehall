@@ -568,6 +568,8 @@ export function importPathbuilder(
   };
   const preparedByRank: Record<string, string[]> = {};
   const knownRanks: Record<string, number[]> = {};
+  const signature = new Set<string>();
+  const rituals = new Set<string>();
   let preparedCasters = 0;
   let multiplePreparedCasters = false;
   for (const caster of arr<Obj>(build.spellCasters)) {
@@ -628,6 +630,15 @@ export function importPathbuilder(
             );
           }
         }
+      }
+    }
+    if (!isPrepared && isPrimaryCaster) {
+      for (const name of [
+        ...arr<unknown>(caster.signature),
+        ...arr<unknown>(caster.signatureSpells),
+      ]) {
+        const id = addSpell(name, spellSets.known);
+        if (id) signature.add(id);
       }
     }
     if (!isPrepared || !casterTradition || !isPrimaryCaster) continue;
@@ -741,7 +752,12 @@ export function importPathbuilder(
   } else {
     draft.spells.known = [...spellSets.known];
   }
+  for (const name of arr<unknown>(build.rituals)) {
+    addSpell(name, rituals);
+  }
   draft.spells.knownRanks = knownRanks;
+  draft.spells.signature = [...signature].filter((id) => spellSets.known.has(id));
+  draft.spells.rituals = [...rituals];
   draft.spells.preparedByRank = preparedByRank;
   draft.spells.prepared = flattenPreparedByRank(preparedByRank);
   draft.spells.focus = [...spellSets.focus];

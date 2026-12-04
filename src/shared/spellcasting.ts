@@ -129,6 +129,7 @@ export function spellCastOptions(
     innate?: boolean;
     innateRemaining?: number | null;
     multiclass?: boolean;
+    multiclassCasting?: "prepared" | "spontaneous";
     multiclassSlots?: number[];
     multiclassSlotsUsed?: Record<string, number>;
   } = {}
@@ -213,7 +214,11 @@ export function spellCastOptions(
   if (opts.multiclass) {
     const slots = opts.multiclassSlots ?? [];
     const options: SpellCastOption[] = [];
-    for (let rank = Math.max(1, spell.rank); rank <= slots.length; rank += 1) {
+    // Spontaneous dedications must know a spell at the rank they cast it;
+    // prepared dedications can heighten by preparing it in a higher slot.
+    const maxRank =
+      opts.multiclassCasting === "spontaneous" ? Math.max(1, spell.rank) : slots.length;
+    for (let rank = Math.max(1, spell.rank); rank <= maxRank; rank += 1) {
       const slotCount = Math.max(0, Math.round(slots[rank - 1] ?? 0));
       const used = clampInt(opts.multiclassSlotsUsed?.[String(rank)], 0, slotCount);
       const remaining = Math.max(0, slotCount - used);
@@ -441,6 +446,7 @@ export function castSpell(
     innate?: boolean;
     innateRemaining?: number | null;
     multiclass?: boolean;
+    multiclassCasting?: "prepared" | "spontaneous";
     multiclassSlots?: number[];
     multiclassSlotsUsed?: Record<string, number>;
   } = {}
@@ -745,6 +751,130 @@ export function restoreSpellUse(
     };
   }
   return { ...draft, spells };
+}
+
+function removeLastCast(
+  draft: CharacterDraft,
+  match: (entry: SpellCastRecord) => boolean
+): { draft: CharacterDraft; entry: SpellCastRecord | null } {
+  const log = draft.spells.castLog ?? [];
+  let index = -1;
+  for (let cursor = log.length - 1; cursor >= 0; cursor -= 1) {
+    if (match(log[cursor]!)) {
+      index = cursor;
+      break;
+    }
+  }
+  if (index < 0) return { draft, entry: null };
+  return {
+    draft: {
+      ...draft,
+      spells: {
+        ...draft.spells,
+        castLog: log.filter((_, entryIndex) => entryIndex !== index),
+      },
+    },
+    entry: log[index]!,
+  };
+}
+
+/**
+ * Set a slot-pip counter while keeping the cast ledger consistent. Lowering a
+ * pip undoes the most recent matching cast, including its prepared copy.
+ */
+export function setSlotPipsUsed(
+  draft: CharacterDraft,
+  rank: number,
+  targetUsed: number
+): CharacterDraft {
+  const key = String(rank);
+  const current = Math.max(0, Math.round(Number(draft.spells.slotsUsed[key]) || 0));
+  const target = Math.max(0, Math.round(targetUsed));
+  let next = draft;
+  for (let count = current; count > target; count -= 1) {
+    const removed = removeLastCast(
+      next,
+      (entry) => entry.resource === "slot" && entry.rank === rank
+    );
+    next = removed.draft;
+    const spellId = removed.entry?.spellId;
+    if (spellId) {
+      const usageKey = preparedUsedKey(rank, spellId);
+      const spent = Math.max(0, Math.round(Number(next.spells.preparedUsed[usageKey]) || 0));
+      if (spent > 0) {
+        next = {
+          ...next,
+          spells: {
+            ...next.spells,
+            preparedUsed: {
+              ...next.spells.preparedUsed,
+              [usageKey]: spent - 1,
+            },
+          },
+        };
+      }
+    }
+  }
+  return {
+    ...next,
+    spells: {
+      ...next.spells,
+      slotsUsed: { ...next.spells.slotsUsed, [key]: target },
+    },
+  };
+}
+
+/** Set divine-font pips while undoing matching font casts from the ledger. */
+export function setFontPipsUsed(draft: CharacterDraft, targetUsed: number): CharacterDraft {
+  const current = Math.max(0, Math.round(Number(draft.spells.divineFontUsed) || 0));
+  const target = Math.max(0, Math.round(targetUsed));
+  let next = draft;
+  for (let count = current; count > target; count -= 1) {
+    const removed = removeLastCast(next, (entry) => entry.resource === "font");
+    next = removed.draft;
+    const spellId = removed.entry?.spellId;
+    if (spellId) {
+      const spent = Math.max(0, Math.round(Number(next.spells.fontUsed[spellId]) || 0));
+      if (spent > 0) {
+        next = {
+          ...next,
+          spells: {
+            ...next.spells,
+            fontUsed: { ...next.spells.fontUsed, [spellId]: spent - 1 },
+          },
+        };
+      }
+    }
+  }
+  return {
+    ...next,
+    spells: { ...next.spells, divineFontUsed: target },
+  };
+}
+
+/** Set an animist apparition rank's pips while undoing matching casts. */
+export function setApparitionPipsUsed(
+  draft: CharacterDraft,
+  rank: number,
+  targetUsed: number
+): CharacterDraft {
+  const key = String(rank);
+  const current = Math.max(0, Math.round(Number(draft.spells.apparitionUsed[key]) || 0));
+  const target = Math.max(0, Math.round(targetUsed));
+  let next = draft;
+  for (let count = current; count > target; count -= 1) {
+    next = removeLastCast(
+      next,
+      (entry) => entry.resource === "apparition" && entry.rank === rank
+    ).draft;
+  }
+  return {
+    ...next,
+    spells: {
+      ...next.spells,
+      apparitionUsed: { ...next.spells.apparitionUsed, [key]: target },
+    },
+  };
 }
 
 function parseFormula(formula: string): { dice: number; sides: number; flat: number } | null {

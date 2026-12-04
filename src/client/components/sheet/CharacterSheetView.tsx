@@ -41,6 +41,7 @@ import type {
   SaveKey,
   Spell,
 } from "../../../shared/types";
+import { PROFICIENCY_NAMES } from "../../../shared/types";
 import { filterAvailableActions } from "../../../shared/actionAvailability";
 import { actionSkillChecks } from "../../../shared/actionChecks";
 import {
@@ -95,6 +96,9 @@ import {
   cantripCastRank,
   castSpell,
   restoreSpellUse,
+  setApparitionPipsUsed,
+  setFontPipsUsed,
+  setSlotPipsUsed,
   spellCastOptions,
   spellAttackMode,
   spellDamageAtRank,
@@ -1726,19 +1730,28 @@ export function CharacterSheetView({
       : "";
     // The spell row already uses the focus/innate/multiclass profile's DC.
     // The area template must use the same DC, not always the base spell DC.
+    const multiclass = derived?.multiclassCaster;
+    const primaryTradition = derived?.casterTradition;
+    const itemDc =
+      multiclass?.spellDc != null &&
+      multiclass.tradition &&
+      spell.traditions.includes(multiclass.tradition) &&
+      !(primaryTradition && spell.traditions.includes(primaryTradition))
+        ? multiclass.spellDc
+        : (derived?.spellDc ??
+          multiclass?.spellDc ??
+          derived?.focusSpellDc ??
+          derived?.innateSpellDc ??
+          null);
     const saveDc =
       group === "Focus"
         ? (derived?.focusSpellDc ?? derived?.spellDc ?? null)
         : group === "Innate"
           ? (derived?.innateSpellDc ?? derived?.spellDc ?? null)
           : group === "Multiclass"
-            ? (derived?.multiclassCaster?.spellDc ?? derived?.spellDc ?? null)
+            ? (multiclass?.spellDc ?? derived?.spellDc ?? null)
             : group === "Item"
-              ? (derived?.spellDc ??
-                derived?.multiclassCaster?.spellDc ??
-                derived?.focusSpellDc ??
-                derived?.innateSpellDc ??
-                null)
+              ? itemDc
               : (derived?.spellDc ?? null);
     const effect = [
       save ? `${save}${saveDc !== null ? ` DC ${saveDc}` : ""}` : "",
@@ -1810,6 +1823,7 @@ export function CharacterSheetView({
         const candidateUsed = Math.max(0, Math.round(candidate.usesUsed ?? 0));
         return {
           ...candidate,
+          usesKind: "daily",
           usesUsed: Math.min(candidateMax, candidateUsed + 1),
           usesMax: candidateMax,
         };
@@ -2039,7 +2053,15 @@ export function CharacterSheetView({
     const font =
       rank === derived?.divineFontRank ? Math.max(0, Math.round(derived?.divineFontSlots ?? 0)) : 0;
     const used = Math.max(0, Math.round(Number(draft?.spells.slotsUsed[String(rank)] ?? 0)));
-    return Math.max(0, total - font - used);
+    const multiclassTotal = Math.max(
+      0,
+      Math.round(derived?.multiclassCaster?.spellSlots?.[rank - 1] ?? 0)
+    );
+    const multiclassUsed = Math.max(
+      0,
+      Math.round(Number(draft?.spells.multiclassSlotsUsed[String(rank)] ?? 0))
+    );
+    return Math.max(0, total - font - used) + Math.max(0, multiclassTotal - multiclassUsed);
   };
 
   const castStaffSpellWithSlot = async (item: Equipment, spell: Spell, rank: number) => {
@@ -2060,31 +2082,55 @@ export function CharacterSheetView({
       toast(`${item.name} needs at least 1 charge to use a slot.`, "error");
       return;
     }
-    const used = Math.max(
-      0,
-      Math.round(Number(draftRef.current?.spells.slotsUsed[String(rank)] ?? 0))
-    );
-    const saved = await persist((currentDraft) => ({
-      ...currentDraft,
-      spells: {
-        ...currentDraft.spells,
-        slotsUsed: {
-          ...currentDraft.spells.slotsUsed,
-          [String(rank)]: used + 1,
+    const saved = await persist((currentDraft) => {
+      const key = String(rank);
+      const ordinaryTotal = Math.max(0, Math.round(derived?.spellSlots?.[rank - 1] ?? 0));
+      const font =
+        rank === derived?.divineFontRank
+          ? Math.max(0, Math.round(derived?.divineFontSlots ?? 0))
+          : 0;
+      const ordinaryUsed = Math.max(0, Math.round(Number(currentDraft.spells.slotsUsed[key] ?? 0)));
+      const multiclassTotal = Math.max(
+        0,
+        Math.round(derived?.multiclassCaster?.spellSlots?.[rank - 1] ?? 0)
+      );
+      const multiclassUsed = Math.max(
+        0,
+        Math.round(Number(currentDraft.spells.multiclassSlotsUsed[key] ?? 0))
+      );
+      const useMulticlass =
+        ordinaryTotal - font - ordinaryUsed <= 0 && multiclassTotal - multiclassUsed > 0;
+      return {
+        ...currentDraft,
+        spells: {
+          ...currentDraft.spells,
+          ...(useMulticlass
+            ? {
+                multiclassSlotsUsed: {
+                  ...currentDraft.spells.multiclassSlotsUsed,
+                  [key]: multiclassUsed + 1,
+                },
+              }
+            : {
+                slotsUsed: {
+                  ...currentDraft.spells.slotsUsed,
+                  [key]: ordinaryUsed + 1,
+                },
+              }),
         },
-      },
-      equipment: currentDraft.equipment.map((candidate) => {
-        if (candidate.itemId !== item.id) return candidate;
-        const max = Math.max(0, Math.round(candidate.usesMax ?? 0));
-        const usedCharges = Math.max(0, Math.round(candidate.usesUsed ?? 0));
-        return {
-          ...candidate,
-          usesKind: "charges",
-          usesMax: max,
-          usesUsed: Math.min(max, usedCharges + 1),
-        };
-      }),
-    }));
+        equipment: currentDraft.equipment.map((candidate) => {
+          if (candidate.itemId !== item.id) return candidate;
+          const max = Math.max(0, Math.round(candidate.usesMax ?? 0));
+          const usedCharges = Math.max(0, Math.round(candidate.usesUsed ?? 0));
+          return {
+            ...candidate,
+            usesKind: "charges",
+            usesMax: max,
+            usesUsed: Math.min(max, usedCharges + 1),
+          };
+        }),
+      };
+    });
     if (!saved) return;
     setStaffCast(null);
     toast(
@@ -2268,6 +2314,7 @@ export function CharacterSheetView({
         innateRemaining:
           group === "Innate" && draft ? innateUsesRemaining(draft, spell) : undefined,
         multiclass: group === "Multiclass",
+        multiclassCasting: derived?.multiclassCaster?.casting,
         multiclassSlots: derived?.multiclassCaster?.spellSlots ?? [],
         multiclassSlotsUsed: draft?.spells.multiclassSlotsUsed,
       }),
@@ -2294,6 +2341,7 @@ export function CharacterSheetView({
         innate: group === "Innate",
         innateRemaining: group === "Innate" ? innateUsesRemaining(currentDraft, spell) : undefined,
         multiclass: group === "Multiclass",
+        multiclassCasting: derived?.multiclassCaster?.casting,
         multiclassSlots: derived?.multiclassCaster?.spellSlots ?? [],
         multiclassSlotsUsed: currentDraft.spells.multiclassSlotsUsed,
       });
@@ -2486,26 +2534,40 @@ export function CharacterSheetView({
   };
 
   const rollRitual = (spell: Spell) => {
+    if (!derived) return;
     const override = draftRef.current?.spells.ritualSkills?.[spell.id];
-    const candidates = override
-      ? [override]
-      : ritualPrimarySkillNames(spell.description, spell.ritualData);
+    const info = ritualPrimaryCheckInfo(spell.description, spell.ritualData);
+    const candidates = override ? [override] : (info?.skills ?? []);
     if (!candidates.length) {
       toast("This ritual has no readable primary check; resolve it manually.", "info");
       return;
     }
     const hasSkill = (primary: string) =>
-      (derived?.skills ?? []).some(
+      primary === "perception" ||
+      derived.skills.some(
         (entry) => entry.id.toLowerCase() === primary || entry.name.toLowerCase() === primary
-      ) || (derived?.lore ?? []).some((entry) => entry.name.toLowerCase() === primary);
+      ) ||
+      derived.lore.some((entry) => entry.name.toLowerCase() === primary);
     const primary = candidates.find(hasSkill) ?? candidates[0];
-    const skill = (derived?.skills ?? []).find(
+    const skill = derived.skills.find(
       (entry) => entry.id.toLowerCase() === primary || entry.name.toLowerCase() === primary
     );
-    const lore = (derived?.lore ?? []).find((entry) => entry.name.toLowerCase() === primary);
-    const mod = skill?.mod ?? lore?.mod;
+    const lore = derived.lore.find((entry) => entry.name.toLowerCase() === primary);
+    const mod = primary === "perception" ? derived.perception : (skill?.mod ?? lore?.mod);
     if (mod === undefined) {
       toast(`This character has no ${titleCase(primary)} skill for the ritual check.`, "error");
+      return;
+    }
+    const required = info?.proficiency ?? null;
+    const rank =
+      primary === "perception" ? derived.prof.perception : (skill?.rank ?? lore?.rank ?? 0);
+    const requiredRank =
+      required === "legendary" ? 4 : required === "master" ? 3 : required === "expert" ? 2 : 1;
+    if (required && rank < requiredRank) {
+      toast(
+        `${spell.name} requires ${required} proficiency in ${titleCase(primary)}; this character is only ${PROFICIENCY_NAMES[rank] ?? "untrained"}.`,
+        "error"
+      );
       return;
     }
     postRoll(`1d20${signed(mod)}`, `${spell.name} primary check (${titleCase(primary)})`);
@@ -4364,22 +4426,8 @@ export function CharacterSheetView({
                               disabled={!canEdit}
                               onClick={() =>
                                 void persist((currentDraft) => {
-                                  const currentUsed = Math.max(
-                                    0,
-                                    Math.round(
-                                      Number(currentDraft.spells.slotsUsed[String(rank)]) || 0
-                                    )
-                                  );
-                                  return {
-                                    ...currentDraft,
-                                    spells: {
-                                      ...currentDraft.spells,
-                                      slotsUsed: {
-                                        ...currentDraft.spells.slotsUsed,
-                                        [String(rank)]: currentUsed === pip + 1 ? pip : pip + 1,
-                                      },
-                                    },
-                                  };
+                                  const target = used === pip + 1 ? pip : pip + 1;
+                                  return setSlotPipsUsed(currentDraft, rank, target);
                                 })
                               }
                             />
@@ -4414,22 +4462,8 @@ export function CharacterSheetView({
                               disabled={!canEdit}
                               onClick={() =>
                                 void persist((currentDraft) => {
-                                  const currentUsed = Math.max(
-                                    0,
-                                    Math.round(
-                                      Number(currentDraft.spells.apparitionUsed[String(rank)]) || 0
-                                    )
-                                  );
-                                  return {
-                                    ...currentDraft,
-                                    spells: {
-                                      ...currentDraft.spells,
-                                      apparitionUsed: {
-                                        ...currentDraft.spells.apparitionUsed,
-                                        [String(rank)]: currentUsed === pip + 1 ? pip : pip + 1,
-                                      },
-                                    },
-                                  };
+                                  const target = used === pip + 1 ? pip : pip + 1;
+                                  return setApparitionPipsUsed(currentDraft, rank, target);
                                 })
                               }
                             />
@@ -4456,17 +4490,8 @@ export function CharacterSheetView({
                               disabled={!canEdit}
                               onClick={() =>
                                 void persist((currentDraft) => {
-                                  const currentUsed = Math.max(
-                                    0,
-                                    Math.round(Number(currentDraft.spells.divineFontUsed) || 0)
-                                  );
-                                  return {
-                                    ...currentDraft,
-                                    spells: {
-                                      ...currentDraft.spells,
-                                      divineFontUsed: currentUsed === pip + 1 ? pip : pip + 1,
-                                    },
-                                  };
+                                  const target = used === pip + 1 ? pip : pip + 1;
+                                  return setFontPipsUsed(currentDraft, target);
                                 })
                               }
                             />
@@ -6542,6 +6567,7 @@ export function CharacterSheetView({
             const selected = draft.spells.ritualSkills?.[ritualView.id] ?? "";
             const seen = new Set<string>();
             const options = [
+              { value: "perception", label: "Perception" },
               ...(derived?.skills ?? []).map((skill) => ({
                 value: skill.id,
                 label: skill.name,
@@ -6577,12 +6603,18 @@ export function CharacterSheetView({
                   </p>
                 ) : null}
                 {ritualView.ritualData?.secondaryCasters ? (
-                  <p>
-                    <strong>Secondary casters</strong> {ritualView.ritualData.secondaryCasters}
-                    {ritualView.ritualData.secondaryChecks
-                      ? ` — ${ritualView.ritualData.secondaryChecks}`
-                      : ""}
-                  </p>
+                  <>
+                    <p>
+                      <strong>Secondary casters</strong> {ritualView.ritualData.secondaryCasters}
+                      {ritualView.ritualData.secondaryChecks
+                        ? ` — ${ritualView.ritualData.secondaryChecks}`
+                        : ""}
+                    </p>
+                    <p className="tiny muted">
+                      Secondary caster checks are resolved manually; the primary-check button only
+                      rolls the primary caster's skill.
+                    </p>
+                  </>
                 ) : null}
                 <Field
                   label="Primary check"

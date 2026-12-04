@@ -271,6 +271,27 @@ describe("Pathbuilder import", () => {
     expect(draft.spells.cantrips).not.toContain("spell:WBmvzNDfpwka3qT4");
   });
 
+  it("imports signature spells and rituals", () => {
+    const createUndead = byName(spells, "Create Undead");
+    const { draft } = importPathbuilder({
+      ...build,
+      class: "Sorcerer",
+      keyability: "cha",
+      rituals: ["Create Undead"],
+      spellCasters: [
+        {
+          name: "Sorcerer",
+          magicTradition: "occult",
+          spellcastingType: "spontaneous",
+          spells: [{ spellLevel: 1, list: ["Fear"] }],
+          signatureSpells: ["Fear"],
+        },
+      ],
+    });
+    expect(draft.spells.rituals).toContain(createUndead.id);
+    expect(draft.spells.signature).toContain(fearSpell.id);
+  });
+
   it("preserves prepared-slot duplicates and warns about spellbooks", () => {
     const { draft, report } = importPathbuilder({
       ...build,

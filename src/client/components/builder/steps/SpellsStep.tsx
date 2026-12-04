@@ -111,6 +111,12 @@ import {
   type DivineFontChoice,
 } from "../../../../shared/rules";
 import { innateUsesMax } from "../../../../shared/innate";
+import { WIZARD_CURRICULUM_SPELLS } from "../../../../shared/classSpellData";
+import {
+  WIZARD_CURRICULUM_PICK_KEY,
+  defaultWizardCurriculumIds,
+  wizardCurriculumLimit,
+} from "../../../../shared/classGrants";
 import { api, formatCp, uploadImage } from "../../../api";
 import { AnimistApparitionsCard } from "../../AnimistApparitionsCard";
 import { errorMessage } from "../../../stores";
@@ -226,6 +232,24 @@ export function SpellsStep({ draft, update, derived, context, setStep, openPicke
       .map((spell) => spell.rank)
   );
   const wizardCurriculum = classData?.name.toLowerCase() === "wizard";
+  const wizardSchoolGroup = wizardCurriculum
+    ? classData.choiceGroups.find((group) => group.tag === "wizard-arcane-school")
+    : undefined;
+  const wizardSchoolId = wizardSchoolGroup
+    ? (draft.classChoices[wizardSchoolGroup.key]?.[0] ?? null)
+    : null;
+  const wizardSchoolSpells = wizardSchoolId ? (WIZARD_CURRICULUM_SPELLS[wizardSchoolId] ?? []) : [];
+  const wizardPickedIds = new Set(
+    (draft.classChoices[WIZARD_CURRICULUM_PICK_KEY] ?? []).filter((id) =>
+      wizardSchoolSpells.some((spell) => spell.id === id)
+    )
+  );
+  const wizardSelectedIds = new Set(
+    wizardPickedIds.size ? wizardPickedIds : defaultWizardCurriculumIds(wizardSchoolSpells)
+  );
+  const wizardCurriculumRanks = [...new Set(wizardSchoolSpells.map((spell) => spell.rank))].sort(
+    (left, right) => left - right
+  );
   const isFocusCaster = caster.progression === "focus";
   const repertoire = spellRepertoireLimits(classData, draft.level);
   const knownCantripCap = cantripLimitFor(classData) ?? repertoire?.cantrips ?? null;
@@ -1213,6 +1237,82 @@ export function SpellsStep({ draft, update, derived, context, setStep, openPicke
                     : ""}
                 </p>
               ) : null}
+            </Card>
+          ) : null}
+
+          {wizardCurriculum &&
+          wizardSchoolId &&
+          wizardSchoolId !== "cf:HYTaibaCGE85rhbZ" &&
+          wizardSchoolSpells.length ? (
+            <Card className="spell-section">
+              <h3>School curriculum</h3>
+              <p className="muted small">
+                Choose one curriculum cantrip, two rank-1 curriculum spells, and one curriculum
+                spell of each higher rank. These are granted in addition to your normal spellbook
+                picks, and you can prepare one extra curriculum cantrip each day.
+              </p>
+              {wizardCurriculumRanks.map((rank) => {
+                const options = wizardSchoolSpells.filter((spell) => spell.rank === rank);
+                const selectedAtRank = options.filter((spell) =>
+                  wizardSelectedIds.has(spell.id)
+                ).length;
+                const limit = wizardCurriculumLimit(rank);
+                return (
+                  <div key={`wizard-curriculum-${rank}`} style={{ marginTop: 8 }}>
+                    <div className="row-between">
+                      <strong>{rank === 0 ? "Cantrips" : `Rank ${rank}`}</strong>
+                      <span className="tiny muted">
+                        {selectedAtRank} / {limit}
+                      </span>
+                    </div>
+                    <div className="chip-row">
+                      {options.map((spell) => {
+                        const selected = wizardSelectedIds.has(spell.id);
+                        return (
+                          <button
+                            type="button"
+                            key={spell.id}
+                            className={`chip ${selected ? "gold" : ""}`}
+                            aria-pressed={selected}
+                            disabled={!selected && selectedAtRank >= limit}
+                            onClick={() =>
+                              update((current) => {
+                                const currentPicks = (
+                                  current.classChoices[WIZARD_CURRICULUM_PICK_KEY] ?? []
+                                ).filter((id) =>
+                                  wizardSchoolSpells.some((entry) => entry.id === id)
+                                );
+                                const picks = new Set(
+                                  currentPicks.length
+                                    ? currentPicks
+                                    : defaultWizardCurriculumIds(wizardSchoolSpells)
+                                );
+                                if (picks.has(spell.id)) picks.delete(spell.id);
+                                else {
+                                  const used = options.filter((entry) =>
+                                    picks.has(entry.id)
+                                  ).length;
+                                  if (used >= limit) return current;
+                                  picks.add(spell.id);
+                                }
+                                return {
+                                  ...current,
+                                  classChoices: {
+                                    ...current.classChoices,
+                                    [WIZARD_CURRICULUM_PICK_KEY]: [...picks],
+                                  },
+                                };
+                              })
+                            }
+                          >
+                            {spell.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
             </Card>
           ) : null}
 
