@@ -226,9 +226,8 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
         return reply.code(400).send({ error: "That file is not valid JSON." });
       }
     }
-    if (!parsed || typeof parsed !== "object") {
-      return reply.code(400).send({ error: "Choose a Pathbuilder JSON export." });
-    }
+    // The extractor handles nested encodings, including a double-encoded
+    // paste that still arrives as a string after the first parse.
     const build = extractPathbuilderBuild(parsed);
     if (!build) {
       return reply

@@ -657,6 +657,18 @@ async function main() {
       `Pathbuilder import left names unmatched: ${pathbuilderImport.payload.report.unmatched.join(", ")}`
     );
   }
+  const doubleEncoded = await api("/api/characters/import/pathbuilder", {
+    method: "POST",
+    cookie: playerCookie,
+    body: { json: JSON.stringify(JSON.stringify({ success: true, build: pathbuilderBuild })) },
+  });
+  if (doubleEncoded.payload.character?.name !== "Smoke Pathbuilder Hero") {
+    throw new Error("Double-encoded Pathbuilder JSON did not create the expected draft");
+  }
+  await api(`/api/characters/${doubleEncoded.payload.character.id}`, {
+    method: "DELETE",
+    cookie: playerCookie,
+  });
   const badPathbuilder = await fetch(`${base}/api/characters/import/pathbuilder`, {
     method: "POST",
     headers: { "content-type": "application/json", cookie: playerCookie },
@@ -674,7 +686,9 @@ async function main() {
     throw new Error(`Non-Pathbuilder JSON was accepted (${wrongShape.status})`);
   }
   await api(`/api/characters/${importedHero.id}`, { method: "DELETE", cookie: playerCookie });
-  log("Pathbuilder JSON import creates a mapped character and rejects invalid JSON");
+  log(
+    "Pathbuilder JSON import creates a mapped character, accepts nested encodings, and rejects invalid JSON"
+  );
 
   const swordSearch = await api("/api/compendium/equipment?q=longsword&limit=1", {
     cookie: gmCookie,
