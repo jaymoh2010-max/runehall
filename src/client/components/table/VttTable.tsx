@@ -940,6 +940,9 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
         return;
       const key = event.key.toLowerCase();
       if (event.key === "Escape") {
+        // Let an open modal consume Escape so closing it does not also drop
+        // table fullscreen when focus has not moved into the dialog yet.
+        if (document.querySelector(".modal-backdrop")) return;
         setFogTool(null);
         setMeasureMode(false);
         setPointerMode(false);

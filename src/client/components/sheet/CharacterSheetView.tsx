@@ -1937,7 +1937,9 @@ export function CharacterSheetView({
         visibility: "all",
       });
     }
-    openAreaPlacement(spell, rank, "Item");
+    if (!openAreaPlacement(spell, rank, "Item")) {
+      setItemCastResult({ itemName: item.name, spell, rank });
+    }
   };
 
   const staffPool = (item: Equipment): { max: number; remaining: number } => {

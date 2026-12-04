@@ -2688,7 +2688,7 @@ test("builder splits animist prepared and apparition spellcasting", async ({ pag
 });
 
 test("builder learns a spontaneous spell at more than one rank", async ({ page }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(90_000);
   await signIn(page, admin);
   const campaignId = campaignPath.split("/").pop();
   const created = await page.request.post("/api/characters", {
@@ -2836,6 +2836,11 @@ test("builder learns a spontaneous spell at more than one rank", async ({ page }
     page.getByText(/Cast Grease from Wand of Widening \(1st-Rank Spell\) at rank 1/)
   ).toBeVisible({ timeout: 15_000 });
   await expect(flexibleWandRow.getByRole("button", { name: /used today/i })).toBeDisabled();
+  // Grease has no structured area in the compendium, so the sheet opens the
+  // cast-result dialog instead of map placement.
+  const greaseResult = page.getByRole("dialog", { name: "Grease", exact: true });
+  await expect(greaseResult).toContainText("Cast from Wand of Widening (1st-Rank Spell) at rank 1");
+  await greaseResult.locator(".modal-foot").getByRole("button", { name: "Close" }).click();
   const staffRow = page.locator(".pb-inventory-row").filter({ hasText: "Staff of Healing" });
   await expect(staffRow).toBeVisible();
   await staffRow.getByRole("button", { name: "View Staff of Healing effects" }).click();
@@ -2855,12 +2860,20 @@ test("builder learns a spontaneous spell at more than one rank", async ({ page }
     timeout: 15_000,
   });
   await expect(staffRow).toContainText("5 / 6 charges");
+  const staffCastResult = page.getByRole("dialog", { name: "Heal", exact: true });
+  await expect(staffCastResult).toContainText("Cast from Staff of Healing at rank 1");
+  await staffCastResult.getByRole("button", { name: /Heal 2 actions/ }).click();
+  await expect(page.locator(".dice-roll-overlay")).toBeVisible();
+  await expect(page.locator(".dice-roll-overlay")).toBeHidden({ timeout: 8_000 });
+  await staffCastResult.locator(".modal-foot").getByRole("button", { name: "Close" }).click();
   await staffRow.getByRole("button", { name: "Cast spell from Staff of Healing" }).click();
   await page.getByRole("button", { name: "Cast Heal using a rank 1 slot" }).click();
   await expect(
     page.getByText(/Cast Heal from Staff of Healing using a rank 1 spell slot and 1 staff charge/)
   ).toBeVisible({ timeout: 15_000 });
   await expect(staffRow).toContainText("4 / 6 charges");
+  await expect(staffCastResult).toContainText("Cast from Staff of Healing at rank 1");
+  await staffCastResult.locator(".modal-foot").getByRole("button", { name: "Close" }).click();
   await expect(page.locator(".pb-save")).toHaveText("Saved");
 
   await page.reload();
