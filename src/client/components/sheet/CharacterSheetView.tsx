@@ -41,6 +41,7 @@ import type {
   SaveKey,
   Spell,
 } from "../../../shared/types";
+import { filterAvailableActions } from "../../../shared/actionAvailability";
 import {
   computeCharacter,
   isPreparedCasterClass,
@@ -475,6 +476,7 @@ export function CharacterSheetView({
   const [actionQuery, setActionQuery] = useState("");
   const [actionCategory, setActionCategory] = useState("all");
   const [actionLimit, setActionLimit] = useState(120);
+  const [showAllActions, setShowAllActions] = useState(false);
   const [actionsLoading, setActionsLoading] = useState(false);
   const [detailsForm, setDetailsForm] = useState({
     name: "",
@@ -2059,24 +2061,31 @@ export function CharacterSheetView({
     });
   }, [context, derived, draft, featName, showFullPlan]);
 
+  const characterActions = useMemo(() => {
+    if (!draft || !derived || !context) return [];
+    return filterAvailableActions(actions, draft, derived, context);
+  }, [actions, context, derived, draft]);
+
+  const actionSource = showAllActions ? actions : characterActions;
+
   const visibleActions = useMemo(() => {
     const query = actionQuery.trim().toLowerCase();
-    return actions.filter((action) => {
+    return actionSource.filter((action) => {
       if (actionCategory !== "all" && action.category !== actionCategory) return false;
       if (!query) return true;
       return `${action.name} ${action.category} ${action.traits.join(" ")} ${action.description}`
         .toLowerCase()
         .includes(query);
     });
-  }, [actionCategory, actionQuery, actions]);
+  }, [actionCategory, actionQuery, actionSource]);
 
   useEffect(() => {
     setActionLimit(120);
-  }, [actionCategory, actionQuery]);
+  }, [actionCategory, actionQuery, showAllActions]);
 
   const actionCategories = useMemo(
-    () => [...new Set(actions.map((action) => action.category).filter(Boolean))].sort(),
-    [actions]
+    () => [...new Set(actionSource.map((action) => action.category).filter(Boolean))].sort(),
+    [actionSource]
   );
 
   const sheetClassActions = useMemo(
@@ -4716,6 +4725,24 @@ export function CharacterSheetView({
                       onChange={(event) => setActionQuery(event.target.value)}
                     />
                   </div>
+                  <div className="pb-filter-row" role="group" aria-label="Action scope">
+                    <button
+                      type="button"
+                      className={!showAllActions ? "is-active" : ""}
+                      aria-pressed={!showAllActions}
+                      onClick={() => setShowAllActions(false)}
+                    >
+                      Available to this character
+                    </button>
+                    <button
+                      type="button"
+                      className={showAllActions ? "is-active" : ""}
+                      aria-pressed={showAllActions}
+                      onClick={() => setShowAllActions(true)}
+                    >
+                      All actions
+                    </button>
+                  </div>
                   <div className="pb-filter-row">
                     <button
                       type="button"
@@ -4738,7 +4765,14 @@ export function CharacterSheetView({
                     ))}
                   </div>
                   <span className="pb-action-count">
-                    {visibleActions.length} action{visibleActions.length === 1 ? "" : "s"}
+                    {visibleActions.length} {showAllActions ? "action" : "available action"}
+                    {visibleActions.length === 1 ? "" : "s"}
+                    {showAllActions ? "" : " for this character"}
+                  </span>
+                  <span className="pb-action-count">
+                    {showAllActions
+                      ? "Showing the full compendium. Some actions may not apply to this character."
+                      : "Filtered by ancestry, class, feats, spells, and gear."}
                   </span>
                 </div>
                 {actionsLoading ? (
@@ -4766,7 +4800,11 @@ export function CharacterSheetView({
                     ))}
                   </div>
                 ) : (
-                  <p className="pb-empty">No actions match that search.</p>
+                  <p className="pb-empty">
+                    {showAllActions
+                      ? "No actions match that search."
+                      : "No actions available to this character match those filters."}
+                  </p>
                 )}
                 {visibleActions.length > actionLimit ? (
                   <button

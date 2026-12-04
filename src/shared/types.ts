@@ -577,6 +577,14 @@ export interface ActionRef extends Publication {
   rarity: string;
   traits: string[];
   description: string;
+  /**
+   * Source pack category. `basic`, `skill`, `exploration`, and `downtime`
+   * actions are available to every character; the others are granted by a
+   * class, ancestry, heritage, archetype, feat, item, or spell.
+   */
+  pack: string;
+  /** Class, ancestry, heritage, archetype, or subsystem slug within the pack. */
+  group: string;
 }
 
 export interface MonsterAttack {
