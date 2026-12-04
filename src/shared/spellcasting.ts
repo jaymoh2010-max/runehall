@@ -810,31 +810,46 @@ export function isHealingSpell(spell: Pick<Spell, "traits">): boolean {
 }
 
 const SPELL_ATTACK_ROLL = /\b(?:spell attacks?|attack rolls?|attack against)\b/i;
+const MELEE_STRIKE = /\bmake (?:a |an )?melee strike\b/i;
+const RANGED_STRIKE = /\bmake (?:a |an )?ranged strike\b/i;
+const ANY_STRIKE = /\bmake (?:a |an )?strike\b/i;
+
+export type SpellAttackMode = "spell" | "melee-strike" | "ranged-strike" | "strike" | null;
 
 /**
  * PF2e puts the attack trait on any spell that involves an attack, including
- * weapon Strikes, maneuvers, and even a few rituals. Only offer a spell attack
- * roll when the spell actually calls for one. Save-only spells never do; a
- * handful of spells such as Disintegrate and Chromatic Ray require both an
- * attack roll and a save, so the prose check has to come first.
+ * weapon Strikes, maneuvers, and even a few rituals. Distinguish a real spell
+ * attack roll from a weapon Strike so the sheet can offer the correct roll.
+ * Save-only spells never attack; a handful of spells such as Disintegrate and
+ * Chromatic Ray require both an attack roll and a save.
  */
-export function spellRequiresAttackRoll(
+export function spellAttackMode(
   spell: Pick<Spell, "traits" | "ritual" | "description" | "defense" | "damage">
-): boolean {
-  if (spell.ritual) return false;
-  if (!spell.traits.some((trait) => trait.toLowerCase() === "attack")) return false;
+): SpellAttackMode {
+  if (spell.ritual) return null;
+  if (!spell.traits.some((trait) => trait.toLowerCase() === "attack")) return null;
   const text = String(spell.description ?? "")
     .replace(/<[^>]+>/g, " ")
     .replace(/\s+/g, " ")
     .trim();
-  if (SPELL_ATTACK_ROLL.test(text)) return true;
+  if (SPELL_ATTACK_ROLL.test(text)) return "spell";
+  if (MELEE_STRIKE.test(text)) return "melee-strike";
+  if (RANGED_STRIKE.test(text)) return "ranged-strike";
+  if (ANY_STRIKE.test(text)) return "strike";
   // Save-only spells and minion/utility spells can carry the attack trait in
   // the source data without using the caster's spell attack modifier.
-  if (spell.defense?.save) return false;
-  if (!spell.damage?.length) return false;
+  if (spell.defense?.save) return null;
+  if (!spell.damage?.length) return null;
   // A few terse entries (such as Silver Spear) describe a damaging attack
   // without spelling out "spell attack roll"; trust the attack trait there.
-  return true;
+  return "spell";
+}
+
+/** True when the spell calls for a spell attack roll (not a weapon Strike). */
+export function spellRequiresAttackRoll(
+  spell: Pick<Spell, "traits" | "ritual" | "description" | "defense" | "damage">
+): boolean {
+  return spellAttackMode(spell) === "spell";
 }
 
 export interface SpellRollPart {

@@ -51,6 +51,8 @@ const wideningWandId = compendiumEquipment.find(
   (entry) => entry.name === "Wand of Widening (1st-Rank Spell)"
 )!.id;
 const healingStaffId = compendiumEquipment.find((entry) => entry.name === "Staff of Healing")!.id;
+const longswordId = compendiumEquipment.find((entry) => entry.name === "Longsword")!.id;
+const pulverizingWakeId = compendiumSpells.find((entry) => entry.name === "Pulverizing Wake")!.id;
 const elementBloodlineId = "cf:RXRnJcG4XSabZ35a";
 const admin = {
   username: `e2e_gm_${runId}`,
@@ -2988,6 +2990,48 @@ test("sheet casts psychic psi cantrip amps with focus", async ({ page }) => {
   });
   await expect(focusRow).toContainText("1 / 2");
   await expect(page.locator(".pb-save")).toHaveText("Saved");
+});
+
+test("sheet offers the weapon Strike for a spell that uses one", async ({ page }) => {
+  test.setTimeout(60_000);
+  await signIn(page, admin);
+  const campaignId = campaignPath.split("/").pop();
+  const created = await page.request.post("/api/characters", {
+    data: { name: "E2E Strike Caster", campaignId },
+  });
+  expect(created.ok()).toBe(true);
+  const character = (await created.json()) as { character: { id: string } };
+  const draft = emptyCharacterDraft("E2E Strike Caster");
+  draft.level = 9;
+  draft.classId = fighterId;
+  draft.keyAbility = "str";
+  draft.spells.focus = [pulverizingWakeId];
+  draft.equipment.push({
+    itemId: longswordId,
+    quantity: 1,
+    equipped: true,
+    invested: false,
+    runes: [],
+  });
+  const saved = await page.request.put(`/api/characters/${character.character.id}`, {
+    data: { data: draft, force: true },
+  });
+  expect(saved.ok()).toBe(true);
+
+  await page.goto(`/characters/${character.character.id}`);
+  await expect(page.getByRole("heading", { name: "E2E Strike Caster" })).toBeVisible({
+    timeout: 15_000,
+  });
+  await page.getByRole("button", { name: "Spells", exact: true }).click();
+  const row = page.locator(".pb-spell-row").filter({ hasText: "Pulverizing Wake" }).first();
+  await expect(row).toBeVisible();
+  await expect(row).toContainText("Basic Fortitude save");
+  await expect(row.getByRole("button", { name: "Attack", exact: true })).toHaveCount(0);
+  const strike = row.getByRole("button", { name: /Strike \+\d+/ });
+  await expect(strike).toBeVisible();
+  await strike.click();
+  await expect(page.locator(".dice-roll-overlay")).toBeVisible();
+  await expect(page.locator(".dice-roll-overlay")).toBeHidden({ timeout: 8_000 });
 });
 
 test("sheet tracks rituals and innate spells", async ({ page }) => {

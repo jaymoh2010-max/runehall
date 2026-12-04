@@ -93,6 +93,7 @@ import {
   castSpell,
   restoreSpellUse,
   spellCastOptions,
+  spellAttackMode,
   spellDamageAtRank,
   spellRequiresAttackRoll,
   spellRollParts,
@@ -566,6 +567,7 @@ export function CharacterSheetView({
   const [customItemQuantity, setCustomItemQuantity] = useState("1");
   const [customItemSaving, setCustomItemSaving] = useState(false);
   const [ammoChoices, setAmmoChoices] = useState<Record<string, string>>({});
+  const [strikeChoices, setStrikeChoices] = useState<Record<string, string>>({});
   const [giveEntry, setGiveEntry] = useState<CharacterEquipment | null>(null);
   const [giveTargets, setGiveTargets] = useState<
     { id: string; name: string; ownerName?: string }[]
@@ -753,6 +755,7 @@ export function CharacterSheetView({
 
   useEffect(() => {
     setAmmoChoices({});
+    setStrikeChoices({});
     setGiveEntry(null);
     setGiveError("");
     secretInitialized.current = defaultHiddenRolls !== undefined;
@@ -4340,7 +4343,22 @@ export function CharacterSheetView({
                       ? (selectedChoice.castRank ?? selectedChoice.rank)
                       : (spell?.rank ?? 0);
                     const rollParts = spell ? spellRollParts(spell, castRank) : [];
-                    const requiresAttack = spell ? spellRequiresAttackRoll(spell) : false;
+                    const attackMode = spell ? spellAttackMode(spell) : null;
+                    const requiresAttack = attackMode === "spell";
+                    const strikeOptions =
+                      attackMode === "melee-strike"
+                        ? derived.attacks.filter((attack) => !attack.ranged)
+                        : attackMode === "ranged-strike"
+                          ? derived.attacks.filter((attack) => attack.ranged)
+                          : attackMode === "strike"
+                            ? derived.attacks
+                            : [];
+                    const strikeChoiceKey = `${key}:strike`;
+                    const strikeId = strikeChoices[strikeChoiceKey] ?? strikeOptions[0]?.id ?? "";
+                    const strike =
+                      strikeOptions.find((attack) => attack.id === strikeId) ??
+                      strikeOptions[0] ??
+                      null;
                     const sustained = spell ? sustainedSpellFor(draft, spell.id) : null;
                     const sustains = spell ? spellNeedsSustain(spell) : false;
                     const amp =
@@ -4419,6 +4437,83 @@ export function CharacterSheetView({
                                 3rd
                               </button>
                             </>
+                          ) : null}
+                          {attackMode === "melee-strike" ||
+                          attackMode === "ranged-strike" ||
+                          attackMode === "strike" ? (
+                            strike ? (
+                              <>
+                                {strikeOptions.length > 1 ? (
+                                  <select
+                                    className="pb-cast-select"
+                                    aria-label={`Strike weapon for ${spell?.name ?? id}`}
+                                    value={strike.id}
+                                    disabled={!canEdit}
+                                    onChange={(event) =>
+                                      setStrikeChoices((current) => ({
+                                        ...current,
+                                        [strikeChoiceKey]: event.target.value,
+                                      }))
+                                    }
+                                  >
+                                    {strikeOptions.map((option) => (
+                                      <option key={option.id} value={option.id}>
+                                        {option.name} {signed(option.attackBonus)}
+                                      </option>
+                                    ))}
+                                  </select>
+                                ) : null}
+                                <button
+                                  type="button"
+                                  className="pb-small-button"
+                                  onClick={() =>
+                                    void rollWeaponAttack(
+                                      strike,
+                                      strike.attackFormula,
+                                      `${spell?.name ?? "Spell"} Strike (${strike.name})`
+                                    )
+                                  }
+                                >
+                                  <Dices size={12} /> Strike {signed(strike.attackBonus)}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="pb-small-button"
+                                  title="Second Strike with the multiple attack penalty"
+                                  onClick={() =>
+                                    void rollWeaponAttack(
+                                      strike,
+                                      applyAttackPenalty(
+                                        strike.attackFormula,
+                                        strike.traits.includes("agile") ? 4 : 5
+                                      ),
+                                      `${spell?.name ?? "Spell"} Strike (2nd, ${strike.name})`
+                                    )
+                                  }
+                                >
+                                  2nd
+                                </button>
+                                <button
+                                  type="button"
+                                  className="pb-small-button"
+                                  title="Third Strike with the multiple attack penalty"
+                                  onClick={() =>
+                                    void rollWeaponAttack(
+                                      strike,
+                                      applyAttackPenalty(
+                                        strike.attackFormula,
+                                        strike.traits.includes("agile") ? 8 : 10
+                                      ),
+                                      `${spell?.name ?? "Spell"} Strike (3rd, ${strike.name})`
+                                    )
+                                  }
+                                >
+                                  3rd
+                                </button>
+                              </>
+                            ) : (
+                              <span className="tiny muted">No matching weapon Strike</span>
+                            )
                           ) : null}
                           {rollParts.map((part, partIndex) => (
                             <button

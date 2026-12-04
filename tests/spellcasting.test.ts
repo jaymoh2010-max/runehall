@@ -11,6 +11,7 @@ import {
   restoreSpellUse,
   scaleSpellFormula,
   spellActionVariants,
+  spellAttackMode,
   spellCastOptionAvailable,
   spellCastOptions,
   spellDamageAtRank,
@@ -413,10 +414,14 @@ describe("spell casting", () => {
     // The attack trait also appears on a melee Strike, a minion spell, and
     // rituals, none of which use the caster's spell attack modifier.
     expect(spellRequiresAttackRoll(pulverizingWake)).toBe(false);
+    expect(spellAttackMode(pulverizingWake)).toBe("melee-strike");
     expect(spellRequiresAttackRoll(shamblingHorror)).toBe(false);
+    expect(spellAttackMode(shamblingHorror)).toBe(null);
     expect(spellRequiresAttackRoll(luckyMonth)).toBe(false);
+    expect(spellAttackMode(luckyMonth)).toBe(null);
     // A terse damaging attack still counts even without the exact prose.
     expect(spellRequiresAttackRoll(silverSpear)).toBe(true);
+    expect(spellAttackMode(silverSpear)).toBe("spell");
   });
 
   it("keeps unsafe or prose-only heightening manual", () => {
