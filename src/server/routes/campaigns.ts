@@ -3,6 +3,7 @@ import type { CharacterDraft, CharacterSummary } from "../../shared/types";
 import fs from "node:fs";
 import path from "node:path";
 import {
+  assignCampaignMemberColor,
   campaignCharacterCount,
   campaignCharacters,
   campaignJoinRequests,
@@ -430,8 +431,8 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
         id
       );
       db.prepare(
-        "INSERT INTO campaign_members (campaign_id, user_id, role, joined_at) VALUES (?, ?, 'gm', ?)"
-      ).run(id, ownerId, ts);
+        "INSERT INTO campaign_members (campaign_id, user_id, role, joined_at, color) VALUES (?, ?, 'gm', ?, ?)"
+      ).run(id, ownerId, ts, assignCampaignMemberColor(id));
       createDefaultScene(id, ownerId);
     });
     const row = getCampaign(id)!;
@@ -530,8 +531,8 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
     const existing = getMembership(row.id, request.user.id);
     if (!existing) {
       db.prepare(
-        "INSERT INTO campaign_members (campaign_id, user_id, role, joined_at) VALUES (?, ?, 'player', ?)"
-      ).run(row.id, request.user.id, now());
+        "INSERT INTO campaign_members (campaign_id, user_id, role, joined_at, color) VALUES (?, ?, 'player', ?, ?)"
+      ).run(row.id, request.user.id, now(), assignCampaignMemberColor(row.id));
     }
     const role = roleFor(getCampaign(row.id)!, request.user.id) ?? "player";
     // A join can come from an already-open tab. Put its sockets in the campaign
@@ -629,8 +630,8 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
     const ts = now();
     if (!getMembership(id, joinRequest.user_id)) {
       db.prepare(
-        "INSERT OR IGNORE INTO campaign_members (campaign_id, user_id, role, joined_at) VALUES (?, ?, 'player', ?)"
-      ).run(id, joinRequest.user_id, ts);
+        "INSERT OR IGNORE INTO campaign_members (campaign_id, user_id, role, joined_at, color) VALUES (?, ?, 'player', ?, ?)"
+      ).run(id, joinRequest.user_id, ts, assignCampaignMemberColor(id));
     }
 
     let data = character.data;

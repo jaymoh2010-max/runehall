@@ -1,5 +1,11 @@
 import type { Server, Socket } from "socket.io";
-import { getCampaignRole, getCharacter, getMembership, getUser } from "./access";
+import {
+  getCampaignRole,
+  getCharacter,
+  getMembership,
+  getUser,
+  memberPointerColor,
+} from "./access";
 import { monsters } from "./compendium";
 import { contextForCharacter } from "./campaignContext";
 import { db, type CampaignRow, type MessageRow, type SceneRow, type TokenRow } from "./db";
@@ -25,7 +31,7 @@ import {
 import { applyHpEditToDraft, applyHpEditToState } from "../shared/damage";
 import { applyDamageDefenses } from "../shared/damageDefenses";
 import { conditionModifiers } from "../shared/conditions";
-import { pointerLabel } from "../shared/pointer";
+import { effectivePointerColor, pointerInitials } from "../shared/pointer";
 import { sceneFogCells } from "../shared/fog";
 import {
   filterInitiativeForPlayers,
@@ -252,6 +258,7 @@ function addPresence(socket: TypedSocket, campaignId: string, role: "gm" | "play
     displayName: socket.data.user.displayName,
     role,
     avatarUrl: socket.data.user.avatarUrl,
+    color: memberPointerColor(campaignId, socket.data.user.id) ?? effectivePointerColor(role, ""),
   });
 }
 
@@ -2712,17 +2719,18 @@ export function registerSocketServer(io: TypedServer): void {
     });
 
     on("pointer", ({ campaignId, sceneId, x, y }) => {
-      if (!getMembership(campaignId, socket.data.user.id)) return;
-      const label = pointerLabel(
-        socket.data.user.displayName,
-        getCampaignRole(campaignId, socket.data.user.id) === "gm"
-      );
+      const membership = getMembership(campaignId, socket.data.user.id);
+      if (!membership) return;
+      const label = pointerInitials(socket.data.user.displayName, membership.role === "gm");
       socket.to(room(campaignId)).emit("pointer:show", {
         userId: socket.data.user.id,
         label,
         sceneId,
         x,
         y,
+        color:
+          memberPointerColor(campaignId, socket.data.user.id) ??
+          effectivePointerColor(membership.role, ""),
       });
     });
 
@@ -2756,10 +2764,14 @@ export function updateCampaignPresenceRole(
 ): void {
   const entries = presence.get(campaignId);
   if (!entries) return;
+  const nextColor = memberPointerColor(campaignId, userId);
   let changed = false;
   for (const entry of entries.values()) {
-    if (entry.userId !== userId || entry.role === role) continue;
+    if (entry.userId !== userId) continue;
+    const color = nextColor ?? entry.color;
+    if (entry.role === role && entry.color === color) continue;
     entry.role = role;
+    entry.color = color;
     changed = true;
   }
   if (changed) emitPresence(io, campaignId);

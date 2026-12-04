@@ -1,4 +1,4 @@
-import { getMembership, getUserByUsername } from "./access";
+import { assignCampaignMemberColor, getMembership, getUserByUsername } from "./access";
 import fs from "node:fs";
 import path from "node:path";
 import { contextForDraft } from "./compendium";
@@ -245,8 +245,8 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
         campaignId
       );
       db.prepare(
-        "INSERT INTO campaign_members (campaign_id, user_id, role, joined_at) VALUES (?, ?, 'gm', ?)"
-      ).run(campaignId, userId, ts);
+        "INSERT INTO campaign_members (campaign_id, user_id, role, joined_at, color) VALUES (?, ?, 'gm', ?, ?)"
+      ).run(campaignId, userId, ts, assignCampaignMemberColor(campaignId));
 
       const embeddedAssets = record(payload.embeddedAssets);
       let embeddedBytes = 0;
@@ -314,8 +314,8 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
         if (!local) continue;
         if (!memberIds.has(local.id)) {
           db.prepare(
-            "INSERT OR IGNORE INTO campaign_members (campaign_id, user_id, role, joined_at) VALUES (?, ?, 'player', ?)"
-          ).run(campaignId, local.id, ts);
+            "INSERT OR IGNORE INTO campaign_members (campaign_id, user_id, role, joined_at, color) VALUES (?, ?, 'player', ?, ?)"
+          ).run(campaignId, local.id, ts, assignCampaignMemberColor(campaignId));
           memberIds.add(local.id);
           stats.members += 1;
         }

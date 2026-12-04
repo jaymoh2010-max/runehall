@@ -37,6 +37,40 @@ describe("migrations", () => {
     expect(versions).toEqual(Array.from({ length: versions.length }, (_, index) => index + 1));
   });
 
+  it("backfills a unique pointer color for every existing campaign member", () => {
+    const { db } = temporaryDatabase();
+    for (const migration of migrations.filter((entry) => entry.version <= 60)) {
+      db.exec(migration.sql);
+    }
+    for (const [index, name] of ["gm", "ada", "nym"].entries()) {
+      db.prepare(
+        "INSERT INTO users (id, username, display_name, password_hash, avatar_url, created_at) VALUES (?, ?, ?, ?, NULL, ?)"
+      ).run(`usr_${name}`, name, name, "hash", index + 1);
+    }
+    db.prepare(
+      "INSERT INTO campaigns (id, name, description, gm_id, invite_code, ruleset, xp_mode, created_at, updated_at, last_played_at) VALUES (?, ?, '', ?, ?, 'core', 'milestone', ?, ?, ?)"
+    ).run("camp_color", "Color Campaign", "usr_gm", "COLOR1", 10, 10, 10);
+    db.prepare(
+      "INSERT INTO campaign_members (campaign_id, user_id, role, joined_at) VALUES (?, ?, 'gm', 1)"
+    ).run("camp_color", "usr_gm");
+    db.prepare(
+      "INSERT INTO campaign_members (campaign_id, user_id, role, joined_at) VALUES (?, ?, 'player', 2)"
+    ).run("camp_color", "usr_ada");
+    db.prepare(
+      "INSERT INTO campaign_members (campaign_id, user_id, role, joined_at) VALUES (?, ?, 'player', 3)"
+    ).run("camp_color", "usr_nym");
+
+    const migration = migrations.find((entry) => entry.version === 61);
+    expect(migration).toBeDefined();
+    db.exec(migration!.sql);
+
+    const rows = db
+      .prepare("SELECT user_id, color FROM campaign_members ORDER BY joined_at")
+      .all() as { user_id: string; color: string }[];
+    expect(rows.map((row) => row.color)).toEqual(["#8b6cf6", "#35b9a6", "#e9b23c"]);
+    db.close();
+  });
+
   it("upgrades an existing v10 database and promotes the oldest account to admin", () => {
     const { db } = temporaryDatabase();
     const before = migrations.filter((migration) => migration.version <= 10);

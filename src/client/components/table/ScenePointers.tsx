@@ -290,9 +290,7 @@ export function ScenePointerLayer({ pointers, gridSize, pan, zoom }: ScenePointe
             }
           >
             <span className="scene-ping-dot" />
-            {!pointer.local && pointer.label ? (
-              <em className="scene-ping-name">{pointer.label}</em>
-            ) : null}
+            {pointer.label ? <em className="scene-ping-name">{pointer.label}</em> : null}
           </div>
         ))}
       </div>

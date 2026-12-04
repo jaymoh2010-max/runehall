@@ -5,12 +5,14 @@ import {
   type CharacterRow,
   type UserRow,
 } from "./db";
+import { effectivePointerColor, nextPointerColor } from "../shared/pointer";
 
 export interface MembershipRow {
   campaign_id: string;
   user_id: string;
   role: "gm" | "player";
   joined_at: number;
+  color: string;
 }
 
 export interface JoinRequestViewRow extends CampaignJoinRequestRow {
@@ -37,6 +39,33 @@ export function getMembership(campaignId: string, userId: string): MembershipRow
 
 export function getCampaignRole(campaignId: string, userId: string): "gm" | "player" | null {
   return getMembership(campaignId, userId)?.role ?? null;
+}
+
+/** Pick an unused player color for a new campaign membership. */
+export function assignCampaignMemberColor(campaignId: string): string {
+  const rows = db
+    .prepare("SELECT color FROM campaign_members WHERE campaign_id = ? AND color <> ''")
+    .all(campaignId) as { color: string }[];
+  return nextPointerColor(rows.map((row) => row.color));
+}
+
+/**
+ * Effective pointer color for a member. The GM is always the reserved red;
+ * players keep the color stored on their campaign membership. Legacy rows
+ * without a color are assigned one lazily and persisted from then on.
+ */
+export function memberPointerColor(campaignId: string, userId: string): string | null {
+  const membership = getMembership(campaignId, userId);
+  if (!membership) return null;
+  let color = membership.color;
+  if (!color) {
+    color = assignCampaignMemberColor(campaignId);
+    db.prepare(
+      "UPDATE campaign_members SET color = ? WHERE campaign_id = ? AND user_id = ? AND color = ''"
+    ).run(color, campaignId, userId);
+    color = getMembership(campaignId, userId)?.color || color;
+  }
+  return effectivePointerColor(membership.role, color);
 }
 
 export function isCampaignGm(campaignId: string, userId: string): boolean {

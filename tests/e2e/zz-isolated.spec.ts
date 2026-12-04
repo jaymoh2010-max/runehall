@@ -54,7 +54,7 @@ test("Owlbear-style pointers draw a dot, trail, name tag, and edge guide", async
   await page.mouse.move(gmBox!.x + gmBox!.width * 0.25, gmBox!.y + gmBox!.height * 0.55);
   await page.mouse.down({ button: "left" });
   await expect(page.locator(".scene-ping.is-local .scene-ping-dot")).toBeVisible();
-  await expect(page.locator(".scene-ping.is-local em")).toHaveCount(0);
+  await expect(page.locator(".scene-ping.is-local .scene-ping-name")).toHaveText("GM");
 
   await playerPage.goto(`/campaigns/${campaign.campaign.id}?tab=table`);
   await expect(playerPage.locator(".core-connection")).toHaveClass(/is-online/, {
@@ -71,6 +71,10 @@ test("Owlbear-style pointers draw a dot, trail, name tag, and edge guide", async
   }
 
   await expect(playerPage.locator(".scene-ping:not(.is-local) .scene-ping-name")).toHaveText("GM");
+  const gmPointerColor = await playerPage
+    .locator(".scene-ping:not(.is-local)")
+    .evaluate((element) => getComputedStyle(element).getPropertyValue("--pointer-color").trim());
+  expect(gmPointerColor).toBe("#f2555a");
   await expect
     .poll(
       async () =>
@@ -87,6 +91,34 @@ test("Owlbear-style pointers draw a dot, trail, name tag, and edge guide", async
 
   await page.mouse.up({ button: "left" });
   await expect(playerPage.locator(".scene-ping:not(.is-local)")).toHaveCount(0);
+
+  // The player's initial tag comes from their display name, and their campaign
+  // color stays the same when they point again later.
+  await playerPage.keyboard.press("p");
+  const playerMap = playerPage.locator(".scene-viewport");
+  const playerBox = await playerMap.boundingBox();
+  expect(playerBox).not.toBeNull();
+  await playerPage.mouse.move(
+    playerBox!.x + playerBox!.width * 0.5,
+    playerBox!.y + playerBox!.height * 0.5
+  );
+  await playerPage.mouse.down({ button: "left" });
+  await expect(playerPage.locator(".scene-ping.is-local .scene-ping-name")).toHaveText("PP");
+  await expect(page.locator(".scene-ping:not(.is-local) .scene-ping-name")).toHaveText("PP");
+  const firstPlayerColor = await page
+    .locator(".scene-ping:not(.is-local)")
+    .evaluate((element) => getComputedStyle(element).getPropertyValue("--pointer-color").trim());
+  expect(firstPlayerColor).not.toBe("#f2555a");
+  await playerPage.mouse.up({ button: "left" });
+  await expect(page.locator(".scene-ping:not(.is-local)")).toHaveCount(0);
+
+  await playerPage.mouse.down({ button: "left" });
+  await expect(page.locator(".scene-ping:not(.is-local) .scene-ping-name")).toHaveText("PP");
+  const secondPlayerColor = await page
+    .locator(".scene-ping:not(.is-local)")
+    .evaluate((element) => getComputedStyle(element).getPropertyValue("--pointer-color").trim());
+  expect(secondPlayerColor).toBe(firstPlayerColor);
+  await playerPage.mouse.up({ button: "left" });
   await playerContext.close();
 });
 
