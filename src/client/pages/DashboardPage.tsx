@@ -883,7 +883,7 @@ export function DashboardPage() {
         open={pathbuilderOpen}
         onClose={closePathbuilder}
         title="Import from Pathbuilder"
-        subtitle="Choose a Pathbuilder 2e JSON export. Runehall maps the names it recognizes and reports anything it cannot."
+        subtitle="Choose a Pathbuilder 2e JSON file or paste the exported JSON. Runehall maps the names it recognizes and reports anything it cannot."
         wide
         footer={
           pathbuilderReport ? (

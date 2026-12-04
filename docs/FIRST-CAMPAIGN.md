@@ -70,7 +70,7 @@ This is the short checklist for the friend hosting Runehall and for the GM runni
 
 1. Open the invite link, create an account or sign in, then choose:
    - **Create a new character**, or
-   - **Import from Pathbuilder** and submit it for GM approval, or
+   - **Import from Pathbuilder** and submit a JSON file or pasted JSON for GM approval, or
    - **Bring an existing character** if one is already in the library.
 2. Review the character in the builder. The Review step lists missing choices and warnings.
 3. In **Equipment**, spend the 15 gp starting budget on gear, then use **Take remaining as coins** to

@@ -275,8 +275,9 @@ Then immediately add **guided level-up**: a dedicated “Level up” flow that e
   - Imports characters, scenes, tokens, journal/handouts, encounters, NPCs, messages, and initiative state.
   - Uploaded image files are not copied; use a full backup archive to move assets between machines.
 - [x] **Pathbuilder 2e character import**
-  - The dashboard's Characters section accepts a pathbuilder2e.com JSON export.
-  - The public invite page also offers **Import from Pathbuilder** for players joining a campaign.
+  - The dashboard's Characters section accepts a pathbuilder2e.com JSON file or pasted JSON export.
+  - The public invite page also offers **Import from Pathbuilder** with a file picker and a paste field for players joining a campaign.
+  - Imported options are checked against the campaign's Core, Expanded, or Legacy ruleset before a pending join request is created.
   - Matches ancestry, heritage, background, class, deity, feats, skills, gear, spells, lores, and money by name against the local compendium.
   - Returns a report of unmatched names and warnings instead of guessing.
   - Weapon/armor/shield runes (potency, striking, resilient, reinforcing, and property runes), prepared-slot duplicates, and pets/familiars (as companions) are imported.

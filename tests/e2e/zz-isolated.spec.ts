@@ -269,6 +269,95 @@ test("another player cannot roll from a character sheet they do not own", async 
   await playerContext.close();
 });
 
+test("invite import accepts pasted Pathbuilder JSON and enforces the campaign ruleset", async ({
+  page,
+  browser,
+}) => {
+  const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const gm = {
+    username: `import_gm_${runId}`,
+    displayName: "Import GM",
+    password: "e2e-password-123",
+    bootstrapToken: "e2e-bootstrap-token",
+  };
+  const registered = await page.request.post("/api/auth/register", { data: gm });
+  expect(registered.ok(), await registered.text()).toBe(true);
+
+  const campaign = await page.request.post("/api/campaigns", {
+    data: { name: `Import Ruleset ${runId}`, ruleset: "core" },
+  });
+  expect(campaign.ok(), await campaign.text()).toBe(true);
+  const created = (await campaign.json()) as {
+    campaign: { id: string; inviteCode: string };
+  };
+
+  const build = {
+    name: "Paste Hero",
+    class: "Fighter",
+    level: 1,
+    ancestry: "Human",
+    heritage: "Versatile Human",
+    background: "Warrior",
+    keyability: "str",
+    abilities: {
+      str: 18,
+      dex: 14,
+      con: 14,
+      int: 10,
+      wis: 12,
+      cha: 8,
+      breakdown: {
+        ancestryFree: ["Str", "Dex"],
+        ancestryBoosts: [],
+        ancestryFlaws: [],
+        backgroundBoosts: ["Str", "Con"],
+        classBoosts: ["Str"],
+        mapLevelledBoosts: { "1": ["Str", "Dex", "Con", "Wis"] },
+      },
+    },
+    proficiencies: { athletics: 2, acrobatics: 2 },
+    feats: [["Toughness", null, "General Feat", 1]],
+    equipment: [["Backpack", 1, "Invested"]],
+    weapons: [],
+    armor: [],
+    money: { gp: 5, sp: 0, cp: 0 },
+    spellCasters: [],
+    focus: {},
+  };
+
+  const playerContext = await browser.newContext();
+  const playerPage = await playerContext.newPage();
+  const player = {
+    username: `imp_pl_${runId}`,
+    displayName: "Import Player",
+    password: "e2e-password-123",
+    bootstrapToken: "e2e-bootstrap-token",
+  };
+  const playerRegistered = await playerPage.request.post("/api/auth/register", {
+    data: player,
+  });
+  expect(playerRegistered.ok(), await playerRegistered.text()).toBe(true);
+
+  await playerPage.goto(`/join/${created.campaign.inviteCode}`);
+  await expect(playerPage.getByRole("heading", { name: "How are you joining?" })).toBeVisible({
+    timeout: 15_000,
+  });
+  await playerPage.getByRole("button", { name: /Import from Pathbuilder/ }).click();
+  const jsonField = playerPage.getByLabel("Or paste the JSON");
+  await jsonField.fill(JSON.stringify({ success: true, build: { ...build, ancestry: "Strix" } }));
+  await playerPage.getByRole("button", { name: /Request GM approval/ }).click();
+  const importError = playerPage.locator(".auth-error");
+  await expect(importError).toContainText("outside Core Remastered", { timeout: 15_000 });
+  await expect(importError).toContainText("Strix");
+
+  await jsonField.fill(JSON.stringify({ success: true, build }));
+  await playerPage.getByRole("button", { name: /Request GM approval/ }).click();
+  await expect(
+    playerPage.getByRole("heading", { name: "Paste Hero is waiting for approval." })
+  ).toBeVisible({ timeout: 15_000 });
+  await playerContext.close();
+});
+
 test("a character can be dragged from the party rail onto the map", async ({ page }) => {
   const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   const user = {

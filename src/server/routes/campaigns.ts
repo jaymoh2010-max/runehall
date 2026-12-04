@@ -61,6 +61,8 @@ import { syncCharacterDraft } from "./characters";
 import { globalAssetReferences } from "../assets";
 import { broadcastCampaignSummary } from "../campaignEvents";
 import {
+  characterContentViolationMessage,
+  characterContentViolations,
   isCampaignRuleset,
   isXpMode,
   normalizeCampaignRuleset,
@@ -527,6 +529,19 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
       }
     }
 
+    let preparedData: string | null = null;
+    if (character && character.campaign_id !== row.id) {
+      try {
+        const draft = normalizeCharacterDraft(JSON.parse(character.data), character.name);
+        const ruleset = normalizeCampaignRuleset(row.ruleset);
+        draft.contentMode = rulesetContentMode(ruleset);
+        draft.includeLegacy = rulesetIncludesLegacy(ruleset);
+        preparedData = JSON.stringify(draft);
+      } catch {
+        // Keep the existing draft if it is malformed; the builder will normalize it.
+      }
+    }
+
     const existing = getMembership(row.id, request.user.id);
     if (!existing) {
       db.prepare(
@@ -540,16 +555,7 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
 
     let serializedCharacter = null as ReturnType<typeof serializeCharacter> | null;
     if (character && character.campaign_id !== row.id) {
-      let data = character.data;
-      try {
-        const draft = normalizeCharacterDraft(JSON.parse(character.data), character.name);
-        const ruleset = normalizeCampaignRuleset(row.ruleset);
-        draft.contentMode = rulesetContentMode(ruleset);
-        draft.includeLegacy = rulesetIncludesLegacy(ruleset);
-        data = JSON.stringify(draft);
-      } catch {
-        // Keep the existing draft if it is malformed; the builder will normalize it.
-      }
+      const data = preparedData ?? character.data;
       db.prepare(
         "UPDATE characters SET campaign_id = ?, data = ?, updated_at = ? WHERE id = ?"
       ).run(row.id, data, now(), character.id);
@@ -626,6 +632,28 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
       return reply.code(409).send({ error: "That character already belongs to another campaign." });
     }
 
+    let preparedData: string | null = null;
+    try {
+      const draft = normalizeCharacterDraft(JSON.parse(character.data), character.name);
+      const ruleset = normalizeCampaignRuleset(campaign.ruleset);
+      draft.contentMode = rulesetContentMode(ruleset);
+      draft.includeLegacy = rulesetIncludesLegacy(ruleset);
+      const violations = characterContentViolations(
+        draft,
+        contextForCampaign(id, draft),
+        rulesetContentMode(ruleset),
+        rulesetIncludesLegacy(ruleset)
+      );
+      if (violations.length) {
+        return reply
+          .code(409)
+          .send({ error: characterContentViolationMessage(violations, ruleset) });
+      }
+      preparedData = JSON.stringify(draft);
+    } catch {
+      // Keep the imported draft if it cannot be normalized.
+    }
+
     const ts = now();
     if (!getMembership(id, joinRequest.user_id)) {
       db.prepare(
@@ -633,17 +661,13 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
       ).run(id, joinRequest.user_id, ts);
     }
 
-    let data = character.data;
+    const data = preparedData ?? character.data;
     let summary = parseJson(character.summary, null) as ReturnType<typeof characterSummary> | null;
     try {
-      const draft = normalizeCharacterDraft(JSON.parse(character.data), character.name);
-      const ruleset = normalizeCampaignRuleset(campaign.ruleset);
-      draft.contentMode = rulesetContentMode(ruleset);
-      draft.includeLegacy = rulesetIncludesLegacy(ruleset);
-      data = JSON.stringify(draft);
+      const draft = normalizeCharacterDraft(JSON.parse(data), character.name);
       summary = characterSummary(draft, contextForCampaign(id, draft));
     } catch {
-      // Keep the imported draft and summary if normalization fails.
+      // Keep the imported summary if normalization fails.
     }
     db.prepare(
       "UPDATE characters SET campaign_id = ?, data = ?, summary = ?, updated_at = ?, revision = revision + 1 WHERE id = ?"
