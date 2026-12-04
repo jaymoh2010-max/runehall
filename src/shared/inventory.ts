@@ -54,6 +54,33 @@ export function formatCopper(cp: number): string {
   return parts.join(" ");
 }
 
+/**
+ * Format the actual coins held without normalizing denominations. This keeps
+ * a change such as 1 gp -> 10 sp visible in the GM notification.
+ */
+export function formatCurrency(currency: Partial<CharacterCurrency>): string {
+  const parts: string[] = [];
+  const gp = coin(currency.gp);
+  const sp = coin(currency.sp);
+  const copper = coin(currency.cp);
+  if (gp) parts.push(`${gp.toLocaleString("en-US")} gp`);
+  if (sp) parts.push(`${sp} sp`);
+  if (copper || !parts.length) parts.push(`${copper} cp`);
+  return parts.join(" ");
+}
+
+/** GM-facing notice when a player edits the purse from their character sheet. */
+export function purseChangeNotice(
+  characterName: string,
+  before: Partial<CharacterCurrency>,
+  after: Partial<CharacterCurrency>
+): string {
+  const delta = currencyToCp(after) - currencyToCp(before);
+  const change =
+    delta === 0 ? "" : delta > 0 ? ` (+${formatCopper(delta)})` : ` (-${formatCopper(-delta)})`;
+  return `${characterName}'s purse: ${formatCurrency(before)} → ${formatCurrency(after)}${change}.`;
+}
+
 export function spendCurrency(
   currency: CharacterCurrency,
   amountCp: number

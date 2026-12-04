@@ -1952,6 +1952,37 @@ async function main() {
   await chatPromise;
   log("chat message reached the GM");
 
+  const purseSnapshot = await api(`/api/characters/${character.id}`, { cookie: playerCookie });
+  const purseCharacter = purseSnapshot.payload.character;
+  const purseBefore = purseCharacter.data.currency;
+  const purseAfterDraft = {
+    ...purseCharacter.data,
+    currency: { ...purseBefore, gp: purseBefore.gp + 2 },
+    wealthBudgetCp: null,
+  };
+  const purseNoticePromise = waitForEvent(
+    gmSocket,
+    "chat:message",
+    (message) =>
+      message.type === "system" && message.visibility === "gm" && /purse:/.test(message.content)
+  );
+  await api(`/api/characters/${character.id}`, {
+    method: "PUT",
+    cookie: playerCookie,
+    body: { data: purseAfterDraft, expectedRevision: purseCharacter.revision },
+  });
+  const purseNotice = await purseNoticePromise;
+  if (!purseNotice.content.includes("+2 gp")) {
+    throw new Error(`Purse notice did not report the change: ${purseNotice.content}`);
+  }
+  const playerTableView = await api(`/api/campaigns/${campaign.id}/table`, {
+    cookie: playerCookie,
+  });
+  if (playerTableView.payload.messages.some((message) => message.id === purseNotice.id)) {
+    throw new Error("A private purse notice leaked into the player's chat history");
+  }
+  log("player purse changes notify the GM privately");
+
   const requestPromise = waitForEvent(
     playerSocket,
     "chat:message",
