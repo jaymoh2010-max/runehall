@@ -14,6 +14,7 @@ import type {
 import { SAVE_LABELS } from "../../../shared/types";
 import { DEGREE_LABELS, rollFormula, signed } from "../../../shared/dice";
 import { suggestedTokenPosition } from "../../../shared/tokens";
+import { GM_POINTER_COLOR, PLAYER_POINTER_COLORS, pointerInitials } from "../../../shared/pointer";
 import { DRAWING_COLORS, DRAWING_WIDTHS } from "../../../shared/drawings";
 import { tokenTurnEffectsFromMonster } from "../../../shared/tokenTurnEffects";
 import {
@@ -103,6 +104,11 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
     connectionStatus,
     refreshTable,
   } = useCampaignTable({ initial, campaignId, toast, onRollRevealed: queueRollReveal });
+
+  const selfPointerColor =
+    presence.find((entry) => entry.userId === user.id)?.color ??
+    (isGm ? GM_POINTER_COLOR : PLAYER_POINTER_COLORS[0]);
+  const selfPointerLabel = pointerInitials(user.displayName, isGm);
 
   const [fogTool, setFogTool] = useState<FogTool | null>(null);
   const fogBrush: FogMode | null = fogTool === "reveal" || fogTool === "hide" ? fogTool : null;
@@ -1357,6 +1363,8 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
             onMoveProp={() => undefined}
             pointerMode={pointerMode}
             onPointerMode={changePointerMode}
+            pointerColor={selfPointerColor}
+            selfPointerLabel={selfPointerLabel}
             remotePointers={remotePointers}
             onPointer={(x, y) =>
               getSocket().emit("pointer", { campaignId, sceneId: activeScene.id, x, y })

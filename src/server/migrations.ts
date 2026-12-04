@@ -987,4 +987,50 @@ export const migrations: Migration[] = [
       CREATE INDEX IF NOT EXISTS idx_tokens_mounted_on ON tokens(mounted_on_id);
     `,
   },
+  {
+    version: 61,
+    name: "campaign_member_pointer_colors",
+    sql: `
+      ALTER TABLE campaign_members ADD COLUMN color TEXT NOT NULL DEFAULT '';
+
+      WITH ranked AS (
+        SELECT
+          campaign_id,
+          user_id,
+          ROW_NUMBER() OVER (
+            PARTITION BY campaign_id
+            ORDER BY CASE WHEN role = 'gm' THEN 0 ELSE 1 END, joined_at, user_id
+          ) - 1 AS color_index
+        FROM campaign_members
+      )
+      UPDATE campaign_members
+      SET color = COALESCE(
+        (
+          SELECT CASE
+            WHEN ranked.color_index < 12 THEN
+              CASE ranked.color_index
+                WHEN 0 THEN '#8b6cf6'
+                WHEN 1 THEN '#35b9a6'
+                WHEN 2 THEN '#e9b23c'
+                WHEN 3 THEN '#4f9cf5'
+                WHEN 4 THEN '#67c96b'
+                WHEN 5 THEN '#ef79b3'
+                WHEN 6 THEN '#f08a3c'
+                WHEN 7 THEN '#59c3e6'
+                WHEN 8 THEN '#c084fc'
+                WHEN 9 THEN '#a3d65c'
+                WHEN 10 THEN '#ff8f70'
+                WHEN 11 THEN '#f4c95d'
+              END
+            ELSE 'hsl(' || ((ranked.color_index * 137) % 360) || ' 72% 58%)'
+          END
+          FROM ranked
+          WHERE ranked.campaign_id = campaign_members.campaign_id
+            AND ranked.user_id = campaign_members.user_id
+        ),
+        '#8b6cf6'
+      )
+      WHERE color = '';
+    `,
+  },
 ];

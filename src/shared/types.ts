@@ -2042,6 +2042,8 @@ export interface PresenceUser {
   displayName: string;
   role: "gm" | "player";
   avatarUrl: string | null;
+  /** Effective pointer color for this campaign. */
+  color: string;
 }
 
 /** A held pointer marker on the table map. */
@@ -2051,6 +2053,7 @@ export interface PointerMarker {
   sceneId: string;
   x: number;
   y: number;
+  color: string;
 }
 
 export interface ClientToServerEvents {

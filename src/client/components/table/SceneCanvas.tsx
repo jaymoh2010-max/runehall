@@ -34,7 +34,6 @@ import { computeVision } from "../../../shared/vision";
 import { BUILTIN_MAPS } from "../../../shared/builtinMaps";
 import { lightColorRgba } from "../../../shared/lighting";
 import { evaluateCover } from "../../../shared/cover";
-import { pointerColor } from "../../../shared/pointer";
 import { loadExplored, saveExplored } from "./explored";
 import {
   fogBrushCells,
@@ -105,6 +104,8 @@ interface SceneCanvasProps {
   onMoveProp: (propId: string, x: number, y: number) => void;
   pointerMode: boolean;
   onPointerMode: (next: boolean) => void;
+  pointerColor: string;
+  selfPointerLabel: string;
   remotePointers: PointerMarker[];
   onPointer: (x: number, y: number) => void;
   onPointerEnd: () => void;
@@ -165,6 +166,8 @@ export function SceneCanvas({
   onMoveProp,
   pointerMode,
   onPointerMode,
+  pointerColor,
+  selfPointerLabel,
   remotePointers,
   onPointer,
   onPointerEnd,
@@ -302,22 +305,22 @@ export function SceneCanvas({
       .map((pointer) => ({
         id: pointer.userId,
         label: pointer.label,
-        color: pointerColor(pointer.userId),
+        color: pointer.color,
         x: pointer.x,
         y: pointer.y,
       }));
     if (localPointer) {
       entries.push({
         id: userId,
-        label: "",
-        color: pointerColor(userId),
+        label: selfPointerLabel,
+        color: pointerColor,
         x: localPointer.x,
         y: localPointer.y,
         local: true,
       });
     }
     return entries;
-  }, [remotePointers, scene.id, localPointer, userId]);
+  }, [remotePointers, scene.id, localPointer, userId, pointerColor, selfPointerLabel]);
   const portraitMap = useMemo(() => {
     const map = new Map<string, string | null>();
     for (const character of characters)
