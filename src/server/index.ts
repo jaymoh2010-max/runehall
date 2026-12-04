@@ -133,7 +133,8 @@ app.addHook("preHandler", async (request, reply) => {
   } else {
     // A campaign-less upload is normally a profile portrait. Avatars are
     // visible to signed-in users; every other orphaned upload stays with its
-    // uploader (or an administrator) instead of becoming globally readable.
+    // uploader (or an administrator) unless it is referenced by campaign
+    // content the viewer can access.
     const isAvatar = db
       .prepare("SELECT 1 AS ok FROM users WHERE avatar_url = ? LIMIT 1")
       .get(`/uploads/${filename}`);
