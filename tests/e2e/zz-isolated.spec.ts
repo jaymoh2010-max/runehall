@@ -127,6 +127,65 @@ test("a GM can resize a bestiary token from the map", async ({ page }) => {
   expect(table.tokens.find((entry) => entry.name === "Air Scamp")?.size).toBeGreaterThan(1);
 });
 
+test("another player cannot roll from a character sheet they do not own", async ({
+  page,
+  browser,
+}) => {
+  const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const gm = {
+    username: `roll_gm_${runId}`,
+    displayName: "Roll GM",
+    password: "e2e-password-123",
+    bootstrapToken: "e2e-bootstrap-token",
+  };
+  const registered = await page.request.post("/api/auth/register", { data: gm });
+  expect(registered.ok(), await registered.text()).toBe(true);
+
+  const campaign = await page.request.post("/api/campaigns", {
+    data: { name: `Roll Ownership ${runId}` },
+  });
+  expect(campaign.ok(), await campaign.text()).toBe(true);
+  const created = (await campaign.json()) as {
+    campaign: { id: string; inviteCode: string };
+  };
+  const campaignId = created.campaign.id;
+  const character = await page.request.post("/api/characters", {
+    data: { name: "Owned Hero", campaignId },
+  });
+  expect(character.ok(), await character.text()).toBe(true);
+  const characterId = ((await character.json()) as { character: { id: string } }).character.id;
+
+  const playerContext = await browser.newContext();
+  const playerPage = await playerContext.newPage();
+  const player = {
+    username: `roll_player_${runId}`,
+    displayName: "Roll Player",
+    password: "e2e-password-123",
+    bootstrapToken: "e2e-bootstrap-token",
+  };
+  const playerRegistered = await playerPage.request.post("/api/auth/register", {
+    data: player,
+  });
+  expect(playerRegistered.ok(), await playerRegistered.text()).toBe(true);
+  const joined = await playerPage.request.post("/api/campaigns/join", {
+    data: { code: created.campaign.inviteCode },
+  });
+  expect(joined.ok(), await joined.text()).toBe(true);
+
+  await playerPage.goto(`/characters/${characterId}`);
+  await expect(playerPage.getByRole("heading", { name: "Owned Hero" })).toBeVisible({
+    timeout: 15_000,
+  });
+  await playerPage.getByRole("button", { name: "Details", exact: true }).click();
+  await expect(playerPage.getByText("This sheet is read-only.")).toBeVisible();
+  await playerPage.getByRole("button", { name: "Roll Perception" }).click();
+  await expect(
+    playerPage.getByText("Only this character's owner or the GM can roll from this sheet.")
+  ).toBeVisible();
+  await expect(playerPage.locator(".dice-roll-overlay")).toHaveCount(0);
+  await playerContext.close();
+});
+
 test("a character can be dragged from the party rail onto the map", async ({ page }) => {
   const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   const user = {
