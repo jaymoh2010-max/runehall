@@ -42,6 +42,7 @@ import type {
   Spell,
 } from "../../../shared/types";
 import { filterAvailableActions } from "../../../shared/actionAvailability";
+import { actionSkillChecks } from "../../../shared/actionChecks";
 import {
   computeCharacter,
   isPreparedCasterClass,
@@ -4891,32 +4892,64 @@ export function CharacterSheetView({
                   <span className="pb-action-count">
                     {showAllActions
                       ? "Showing the full compendium. Some actions may not apply to this character."
-                      : "Filtered by ancestry, class, feats, spells, and gear."}
+                      : "Filtered by ancestry, class, feats, spells, and gear. Actions with a check show a skill die."}
                   </span>
                 </div>
                 {actionsLoading ? (
                   <p className="pb-empty">Loading actions…</p>
                 ) : visibleActions.length ? (
                   <div className="pb-action-list">
-                    {visibleActions.slice(0, actionLimit).map((action) => (
-                      <Link
-                        className="pb-action-row"
-                        key={action.id}
-                        to={`/library/action/${action.id}`}
-                      >
-                        <span className="pb-action-cost">
-                          {action.actions !== null
-                            ? "◆".repeat(Math.max(0, Math.min(3, action.actions)))
-                            : (action.actionType ?? "—")}
-                        </span>
-                        <span className="pb-action-copy">
-                          <strong>{action.name}</strong>
-                          <em>
-                            {[titleCase(action.category), ...action.traits.slice(0, 3)].join(" · ")}
-                          </em>
-                        </span>
-                      </Link>
-                    ))}
+                    {visibleActions.slice(0, actionLimit).map((action) => {
+                      const checks = actionSkillChecks(action).flatMap((check) => {
+                        if (check.skill === "perception") {
+                          return [{ ...check, mod: derived.perception }];
+                        }
+                        const skill = derived.skills.find((entry) => entry.id === check.skill);
+                        return skill ? [{ ...check, mod: skill.mod }] : [];
+                      });
+                      return (
+                        <div className="pb-action-row" key={action.id}>
+                          <Link className="pb-action-main" to={`/library/action/${action.id}`}>
+                            <span className="pb-action-cost">
+                              {action.actions !== null
+                                ? "◆".repeat(Math.max(0, Math.min(3, action.actions)))
+                                : (action.actionType ?? "—")}
+                            </span>
+                            <span className="pb-action-copy">
+                              <strong>{action.name}</strong>
+                              <em>
+                                {[titleCase(action.category), ...action.traits.slice(0, 3)].join(
+                                  " · "
+                                )}
+                              </em>
+                            </span>
+                          </Link>
+                          {checks.length ? (
+                            <div className="pb-action-rolls">
+                              {checks.map((check) => (
+                                <button
+                                  key={check.skill}
+                                  type="button"
+                                  className="pb-small-button pb-action-roll"
+                                  aria-label={`Roll ${action.name} ${check.name} check`}
+                                  title={`Roll ${check.name} for ${action.name}${
+                                    check.modifier ? ` (${signed(check.modifier)})` : ""
+                                  }`}
+                                  onClick={() =>
+                                    postRoll(
+                                      `1d20${signed(check.mod + (check.modifier ?? 0))}`,
+                                      `${action.name} (${check.name})`
+                                    )
+                                  }
+                                >
+                                  <Dices size={12} /> {check.name}
+                                </button>
+                              ))}
+                            </div>
+                          ) : null}
+                        </div>
+                      );
+                    })}
                   </div>
                 ) : (
                   <p className="pb-empty">

@@ -13049,6 +13049,29 @@ body.table-fullscreen-active {
 .pb-action-row:hover {
   border-color: var(--pb-orange);
 }
+.pb-action-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+.pb-action-main:hover .pb-action-copy strong {
+  color: var(--pb-orange-bright);
+}
+.pb-action-rolls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  max-width: 45%;
+}
+.pb-action-roll {
+  white-space: nowrap;
+}
 .pb-action-cost {
   min-width: 28px;
   color: var(--pb-orange-bright);

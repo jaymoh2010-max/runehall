@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { expect, test } from "@playwright/test";
 
 // This file is intentionally self-contained. It registers its own GM and
@@ -378,4 +380,55 @@ test("GM long rests the whole party from the party tab", async ({ page }) => {
     false
   );
   expect(rested.character.summary.currentHp).toBe(rested.character.summary.hp);
+});
+
+test("action skill checks roll from the character's current skill", async ({ page }) => {
+  const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const gm = {
+    username: `action_gm_${runId}`,
+    displayName: "Action Roll GM",
+    password: "e2e-password-123",
+    bootstrapToken: "e2e-bootstrap-token",
+  };
+  const registered = await page.request.post("/api/auth/register", { data: gm });
+  expect(registered.ok(), await registered.text()).toBe(true);
+
+  const classes = JSON.parse(
+    fs.readFileSync(path.resolve("data", "compendium", "classes.json"), "utf8")
+  ) as { id: string; name: string }[];
+  const fighterId = classes.find((entry) => entry.name === "Fighter")!.id;
+
+  const created = await page.request.post("/api/characters", {
+    data: { name: "Action Roll Hero" },
+  });
+  expect(created.ok(), await created.text()).toBe(true);
+  const character = (await created.json()) as {
+    character: { id: string; data: Record<string, unknown> };
+  };
+  const draft = character.character.data as {
+    classId: string | null;
+    level: number;
+    keyAbility: string | null;
+    skills: { trained: string[] };
+  };
+  draft.classId = fighterId;
+  draft.level = 1;
+  draft.keyAbility = "str";
+  draft.skills.trained = ["athletics"];
+  const saved = await page.request.put(`/api/characters/${character.character.id}`, {
+    data: { data: draft, force: true },
+  });
+  expect(saved.ok(), await saved.text()).toBe(true);
+
+  await page.goto(`/characters/${character.character.id}`);
+  await expect(page.getByRole("heading", { name: "Action Roll Hero" })).toBeVisible({
+    timeout: 15_000,
+  });
+  await page.getByRole("button", { name: "Actions", exact: true }).click();
+  await page.getByPlaceholder("Search actions").fill("Long Jump");
+  const row = page.locator(".pb-action-row").filter({ hasText: "Long Jump" }).first();
+  const roll = row.getByRole("button", { name: "Roll Long Jump Athletics check" });
+  await expect(roll).toBeVisible();
+  await roll.click();
+  await expect(page.getByText(/Long Jump \(Athletics\):/)).toBeVisible({ timeout: 15_000 });
 });
