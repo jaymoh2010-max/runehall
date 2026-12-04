@@ -1424,6 +1424,7 @@ export interface DerivedCharacter {
     className: string;
     tradition: SpellTradition | null;
     variableTradition?: boolean;
+    casting: "prepared" | "spontaneous";
     ability: AbilityKey;
     cantripLimit: number;
     spellSlots: number[];

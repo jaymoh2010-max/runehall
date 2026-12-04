@@ -301,7 +301,12 @@ export function activateItemOnDraft(
         ...draft,
         equipment: draft.equipment.map((candidate) =>
           candidate.itemId === itemId
-            ? { ...candidate, usesUsed: nextUsed, usesMax: max > 0 ? max : undefined }
+            ? {
+                ...candidate,
+                usesKind: "daily",
+                usesUsed: nextUsed,
+                usesMax: max > 0 ? max : undefined,
+              }
             : candidate
         ),
       },

@@ -27,6 +27,9 @@ const RITUAL_SKILLS = [
 
 const RITUAL_SKILL_SET = new Set<string>(RITUAL_SKILLS);
 
+/** Perception can be a ritual primary check in newer rituals. */
+const RITUAL_CHECK_SET = new Set<string>([...RITUAL_SKILLS, "perception"]);
+
 export interface RitualPrimaryCheck {
   /** The primary-check text as printed, without the "Primary Check" label. */
   text: string;
@@ -49,11 +52,23 @@ function primaryText(description: string): string | null {
 
 function skillsIn(text: string): string[] {
   const found: Array<{ index: number; skill: string }> = [];
-  for (const skill of RITUAL_SKILLS) {
+  for (const skill of RITUAL_CHECK_SET) {
     const match = new RegExp(`\\b${skill}\\b`, "i").exec(text);
     if (match) found.push({ index: match.index, skill });
   }
-  return found.sort((a, b) => a.index - b.index).map((entry) => entry.skill);
+  // Lore checks name a custom Lore skill, for example "Cooking Lore".
+  for (const match of text.matchAll(
+    /\b([A-Za-z][A-Za-z'’-]*(?:\s+[A-Za-z][A-Za-z'’-]*)?)\s+Lore\b/gi
+  )) {
+    const name = `${match[1]!.trim().toLowerCase()} lore`;
+    if (!found.some((entry) => entry.skill === name)) {
+      found.push({ index: match.index ?? 0, skill: name });
+    }
+  }
+  return found
+    .sort((a, b) => a.index - b.index)
+    .map((entry) => entry.skill)
+    .filter((skill, index, all) => all.indexOf(skill) === index);
 }
 
 function proficiencyIn(text: string): string | null {
@@ -75,7 +90,9 @@ export function ritualPrimaryCheckInfo(
   // Generated descriptions sometimes contain prose after "Primary Check"
   // (for example "Primary Check to cast..."). Only treat a known skill as a
   // usable automation hint.
-  const skills = skillsIn(text).filter((skill) => RITUAL_SKILL_SET.has(skill));
+  const skills = skillsIn(text).filter(
+    (skill) => RITUAL_CHECK_SET.has(skill) || skill.endsWith(" lore")
+  );
   if (!skills.length) return null;
   return {
     text,

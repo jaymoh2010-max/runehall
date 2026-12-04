@@ -721,6 +721,178 @@ for (const [featureId, spells] of Object.entries(WIZARD_CURRICULUM_SPELLS)) {
   ];
 }
 
+// Witch patrons grant a unique hex cantrip and a familiar spell. Ripple and
+// Wilding offer a choice in the printed text; both legal options are granted
+// and the note tells the table to pick one.
+const WITCH_PATRON_GRANTS: Record<
+  string,
+  { hex: ClassGrantSpell; familiar: ClassGrantSpell[]; note?: string }
+> = {
+  "cf:VVMMJdIWL7fAsQf3": {
+    hex: focusCantrip("spell:yp4w9SG4RuqRM8KD", "Spirit Object"),
+    familiar: [repertoire("spell:8TQiFzGf4feoHeH0", "Chilling Spray", 1)],
+  },
+  "cf:v2JQB6j3VIKWqPpQ": {
+    hex: focusCantrip("spell:TRlI5zAbNW2hDiH9", "Share Vision"),
+    familiar: [repertoire("spell:nXmC2Xx9WmS5NsAo", "Share Lore", 1)],
+  },
+  "cf:CxvLFkrV5LlADQkx": {
+    hex: focusCantrip("spell:PesUKf0lIt5zRofj", "Information Overload"),
+    familiar: [repertoire("spell:rerNA6YZsdxuJYt3", "Déjà Vu", 1)],
+  },
+  "cf:T9wA833bzZVlB3Lo": {
+    hex: focusCantrip("spell:VNv96dJPi0WXKSFN", "Scrounger's Glee"),
+    familiar: [repertoire("spell:J7Y7tl0bbdz7TcCc", "Enfeeble", 1)],
+  },
+  "cf:mFqMSQoNl0NMDklv": {
+    hex: focusCantrip("spell:GeUbPvwdZ4B4l0up", "Stoke the Heart"),
+    familiar: [repertoire("spell:aIHY2DArKFweIrpf", "Command", 1)],
+  },
+  "cf:zy0toWeGIeQstbT4": {
+    hex: focusCantrip("spell:BItahht2hEHvR9Bt", "Buzzing Bites"),
+    familiar: [repertoire("spell:gfPjmG6Fe6D3MFjl", "Pest Form", 1)],
+  },
+  "cf:RdOzBNPKLTMUWrJs": {
+    hex: focusCantrip("spell:4U2ZV1v38D0y2CRl", "Trade Death for Life"),
+    familiar: [repertoire("spell:o4lRVTwSxnOOn5vl", "Sleep", 1)],
+  },
+  "cf:lgv4VIoj5TLhm9u0": {
+    hex: focusCantrip("spell:jyYBuGRfpkZz2kxs", "Sting of the Sea"),
+    familiar: [
+      repertoire("spell:UKsIOWmMx4hSpafl", "Dizzying Colors", 1),
+      repertoire("spell:Wu0xFpewMKRK3HG8", "Grease", 1),
+    ],
+    note: "Ripple in the Deep: choose Dizzying Colors or Grease for your familiar.",
+  },
+  "cf:9c57R18pfgfqlBCD": {
+    hex: focusCantrip("spell:MraZBLJ4Be3ogmWL", "Clinging Ice"),
+    familiar: [repertoire("spell:g8QqHpv2CWDwmIm1", "Gust of Wind", 1)],
+  },
+  "cf:ghIsqhEsJTvjJiNl": {
+    hex: focusCantrip("spell:G0T1xv1FoZ23Jxvt", "Nudge Fate"),
+    familiar: [repertoire("spell:Gb7SeieEvd0pL2Eh", "Sure Strike", 1)],
+  },
+  "cf:r2ZPRAw9c3VGZi8A": {
+    hex: focusCantrip("spell:cE7PRAX8Up7fmYef", "Shroud of Night"),
+    familiar: [repertoire("spell:4koZzrnMXhhosn0D", "Fear", 1)],
+  },
+  "cf:FdLx4VODZEYLGOK9": {
+    hex: focusCantrip("spell:UmXhuKrYZR3W16mQ", "Discern Secrets"),
+    familiar: [repertoire("spell:TFitdEOpQC4SzKQQ", "Runic Weapon", 1)],
+  },
+  "cf:9OwWgOP8ZWxTAqbg": {
+    hex: focusCantrip("spell:f45JpY7Ph2cAJGW2", "Evil Eye"),
+    familiar: [repertoire("spell:J7Y7tl0bbdz7TcCc", "Enfeeble", 1)],
+  },
+  "cf:ydI39ViUy22nBRn6": {
+    hex: focusCantrip("spell:YNAthsgsJjQIXbc8", "Pact Broker"),
+    familiar: [repertoire("spell:aIHY2DArKFweIrpf", "Command", 1)],
+  },
+  "cf:4zE3seVFtLPNw9EQ": {
+    hex: focusCantrip("spell:4EmLum6EdvXxbxCj", "Murmuration"),
+    familiar: [repertoire("spell:TTwOKGqmZeKSyNMH", "Gentle Landing", 1)],
+  },
+  "cf:e0VhUyjz1clW3sC4": {
+    hex: focusCantrip("spell:GdN5YQE47gd79k7X", "Wilding Word"),
+    familiar: [
+      repertoire("spell:4YnON9JHYqtLzccu", "Summon Animal", 1),
+      repertoire("spell:jSRAyd57kd4WZ4yE", "Summon Plant or Fungus", 1),
+    ],
+    note: "Wilding Steward: choose Summon Animal or Summon Plant or Fungus for your familiar.",
+  },
+};
+
+for (const [optionId, patron] of Object.entries(WITCH_PATRON_GRANTS)) {
+  const grant = CLASS_GRANTS[optionId] ?? {};
+  CLASS_GRANTS[optionId] = grant;
+  grant.spells = [
+    ...(grant.spells ?? []).filter(
+      (spell) =>
+        spell.id !== patron.hex.id && !patron.familiar.some((entry) => entry.id === spell.id)
+    ),
+    patron.hex,
+    ...patron.familiar,
+  ];
+  if (patron.note) grant.notes = [...new Set([...(grant.notes ?? []), patron.note])];
+}
+
+// Psychic conscious minds add one spell of each rank to the repertoire.
+// Rank 1 is already listed above; these are ranks 2-9.
+const PSYCHIC_GRANTED_SPELLS: Record<string, Array<[string, string, number]>> = {
+  "cf:1rlBo3LcwIuPDCvz": [
+    ["spell:mrDi3v933gsmnw25", "Telekinetic Maneuver", 2],
+    ["spell:06pzGkKTyPE3tHR8", "Gravity Well", 3],
+    ["spell:A2JfEKe6BZcTG1S8", "Fly", 4],
+    ["spell:tpLTLbJUrYcMWGld", "Telekinetic Haul", 5],
+    ["spell:uhEjKSFdEhXzszh6", "Poltergeist's Fury", 6],
+    ["spell:uc4I1diSSX6XYzb3", "Telekinetic Bombardment", 7],
+    ["spell:vm9O7ne48NM72yrJ", "Falling Sky", 8],
+    ["spell:4WS7HrFjwNvTn8T2", "Implosion", 9],
+  ],
+  "cf:rvpTsj9epRuNH3uB": [
+    ["spell:41TZEjhO6D1nWw2X", "Augury", 2],
+    ["spell:LQzlKbYjZSMFQawP", "Locate", 3],
+    ["spell:zvKWclOZ7A53DObE", "Clairvoyance", 4],
+    ["spell:Ek5XI0aEdZhBgm21", "Scouting Eye", 5],
+    ["spell:uqlxMQQeSGWEVjki", "Truesight", 6],
+    ["spell:AlbpWWN87yGegoAF", "True Target", 7],
+    ["spell:y2cQYLr5mljDSu1G", "Unrelenting Observation", 8],
+    ["spell:qsNeG9KZpODSACMq", "Foresight", 9],
+  ],
+  "cf:5tSR0WzMPFn5s3Xs": [
+    ["spell:ZxHC7V7HtjUsB8zH", "Blazing Bolt", 2],
+    ["spell:sxQZ6yqTn0czJxVd", "Fireball", 3],
+    ["spell:kHyjQbibRGPNCixx", "Ice Storm", 4],
+    ["spell:xxWhyl81w3ckslAU", "Howling Blizzard", 5],
+    ["spell:nOVSmPZsCm1C1sI3", "Frozen Fog", 6],
+    ["spell:O7ZEqWjwdKyo2CUv", "Volcanic Eruption", 7],
+    ["spell:C2GYCH3TtUFqPfdX", "Arctic Rift", 8],
+    ["spell:jrBa9deU2ULFWvSl", "Falling Stars", 9],
+  ],
+  "cf:rdWWlqvxXgfWDaSO": [
+    ["spell:CQb8HtQ1BPeZmu9h", "Stupefy", 2],
+    ["spell:KqvqNAfGIE5a9wSv", "Heroism", 3],
+    ["spell:HqTI6wRrck1YXp3F", "Telepathy", 4],
+    ["spell:BilnTGuXrof9Dt9D", "Synaptic Pulse", 5],
+    ["spell:R9xqCBblkS5KE4y7", "Sending", 6],
+    ["spell:jBGAYmR0BkkbpJvG", "Visions of Danger", 7],
+    ["spell:Jvyy6oVIQsD34MHB", "Uncontrollable Dance", 8],
+    ["spell:ItZgGznUBhgWBwFG", "Telepathic Demand", 9],
+  ],
+  "cf:8dAm3ULUqaK4N5a7": [
+    ["spell:XXqE1eY3w3z6xJCB", "Invisibility", 2],
+    ["spell:tSosbMsftXcRaQgT", "Sea of Thought", 3],
+    ["spell:qJQADktwD0x8kLAy", "Containment", 4],
+    ["spell:gasOL6a0WhOhUsgL", "Etheric Shards", 5],
+    ["spell:9W2Qv0wXLg6tQg3y", "Scintillating Safeguard", 6],
+    ["spell:0873MWM0qKDDv81O", "Project Image", 7],
+    ["spell:uEyfLoFQsRKBRIcB", "Confusing Colors", 8],
+    ["spell:KPDHmmjJiw7PhTYF", "Resplendent Mansion", 9],
+  ],
+  "cf:FaSY47siV1x6CAQp": [
+    ["spell:wzctak6BxOW8xvFV", "Enlarge", 2],
+    ["spell:98gJvb8Xtn8OLIY7", "Rally Point", 3],
+    ["spell:VlNcjmYyu95vOUe8", "Translocate", 4],
+    ["spell:m4Mc5XbdML92BKOE", "Strange Geometry", 5],
+    ["spell:c3XygMbzrZMgV1y3", "Collective Transposition", 6],
+    ["spell:ggtZTxeyEnDYbt6f", "Momentary Recovery", 7],
+    ["spell:Oj1PJBMQD9vuwCv7", "Quandary", 8],
+    ["spell:HHCgEEkeeShVQf8d", "Bilocation", 9],
+  ],
+};
+
+for (const [optionId, entries] of Object.entries(PSYCHIC_GRANTED_SPELLS)) {
+  const grant = CLASS_GRANTS[optionId] ?? {};
+  CLASS_GRANTS[optionId] = grant;
+  const existing = new Set((grant.spells ?? []).map((spell) => spell.id));
+  grant.spells = [
+    ...(grant.spells ?? []),
+    ...entries
+      .filter(([id]) => !existing.has(id))
+      .map(([id, name, rank]) => repertoire(id, name, rank)),
+  ];
+}
+
 const CLASS_NOTES: Record<string, string[]> = {
   champion: [
     "The devotion spell choice is filtered by your deity's divine font; Lay on Hands requires heal, Touch of the Void requires harm, and Shields of the Spirit is always legal. Cause sanctification, blessings, and higher-level focus spells remain manual.",
@@ -758,6 +930,28 @@ function spellKey(spell: ClassGrantSpell): string {
   return `${spell.id}:${spell.kind}`;
 }
 
+/** Synthetic class-choice key for the wizard's school curriculum picks. */
+export const WIZARD_CURRICULUM_PICK_KEY = "wizard-curriculum";
+
+/** Legal free curriculum picks per rank: 1 cantrip, 2 rank-1, 1 thereafter. */
+export function wizardCurriculumLimit(rank: number): number {
+  if (rank <= 0) return 1;
+  if (rank === 1) return 2;
+  return 1;
+}
+
+export function defaultWizardCurriculumIds(spells: Array<{ id: string; rank: number }>): string[] {
+  const byRank = new Map<number, number>();
+  const picked: string[] = [];
+  for (const spell of spells) {
+    const used = byRank.get(spell.rank) ?? 0;
+    if (used >= wizardCurriculumLimit(spell.rank)) continue;
+    byRank.set(spell.rank, used + 1);
+    picked.push(spell.id);
+  }
+  return picked;
+}
+
 export function selectedClassGrants(
   draft: CharacterDraft,
   classData: ClassData | null | undefined,
@@ -767,7 +961,23 @@ export function selectedClassGrants(
   if (!classData) return result;
   const featIds = new Set<string>();
   const spellKeys = new Set<string>();
-  const addGrant = (grant: ClassGrant | undefined) => {
+  const wizardSchoolGroup =
+    classData.name.toLowerCase() === "wizard"
+      ? classData.choiceGroups.find((group) => group.tag === "wizard-arcane-school")
+      : undefined;
+  const wizardSchoolId = wizardSchoolGroup
+    ? (draft.classChoices[wizardSchoolGroup.key]?.[0] ?? null)
+    : null;
+  const wizardSchoolSpells = wizardSchoolId ? (WIZARD_CURRICULUM_SPELLS[wizardSchoolId] ?? []) : [];
+  const wizardPickIds = new Set(
+    (draft.classChoices[WIZARD_CURRICULUM_PICK_KEY] ?? []).filter((id) =>
+      wizardSchoolSpells.some((spell) => spell.id === id)
+    )
+  );
+  const wizardCurriculumIds = new Set(
+    wizardPickIds.size ? wizardPickIds : defaultWizardCurriculumIds(wizardSchoolSpells)
+  );
+  const addGrant = (grant: ClassGrant | undefined, sourceFeatureId?: string) => {
     if (!grant) return;
     for (const item of grant.feats ?? []) {
       if (item.level > draft.level || featIds.has(item.id)) continue;
@@ -776,6 +986,17 @@ export function selectedClassGrants(
     }
     for (const item of grant.spells ?? []) {
       if (item.rank > Math.ceil(draft.level / 2)) continue;
+      if (
+        item.kind === "curriculum" &&
+        sourceFeatureId &&
+        sourceFeatureId === wizardSchoolId &&
+        // Runelord's common curriculum is a full class-archetype list; the
+        // chosen sin adds its own full curriculum separately.
+        wizardSchoolId !== "cf:HYTaibaCGE85rhbZ" &&
+        !wizardCurriculumIds.has(item.id)
+      ) {
+        continue;
+      }
       const focusLike = item.kind === "focus" || item.kind === "focusCantrip";
       if (focusLike) {
         // Focus and focus-cantrip grants win over an earlier repertoire or
@@ -810,14 +1031,14 @@ export function selectedClassGrants(
     if ((group.sourceFeature?.level ?? 0) > draft.level) continue;
     for (const id of draft.classChoices[group.key] ?? []) {
       const option = group.options.find((entry) => entry.id === id);
-      if (option && option.level <= draft.level) addGrant(CLASS_GRANTS[option.id]);
+      if (option && option.level <= draft.level) addGrant(CLASS_GRANTS[option.id], option.id);
     }
   }
 
   // Fixed grants can also hang off a class feature that every member gets,
   // such as a bard's composition spells or a witch's starting hex.
   for (const feature of classData.features) {
-    if (feature.level <= draft.level) addGrant(CLASS_GRANTS[feature.id]);
+    if (feature.level <= draft.level) addGrant(CLASS_GRANTS[feature.id], feature.id);
   }
 
   for (const group of activeGrantChoiceGroups(

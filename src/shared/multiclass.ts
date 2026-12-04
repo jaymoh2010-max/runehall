@@ -6,6 +6,8 @@ export interface MulticlassDedication {
   tradition: SpellTradition | null;
   /** True when the tradition comes from a bloodline, patron, or eidolon choice. */
   variableTradition?: boolean;
+  /** Prepared dedications can heighten by preparing in a higher slot. */
+  casting: "prepared" | "spontaneous";
   ability: AbilityKey;
   /** The dedication allows any of these key abilities (Psychic: Int or Cha). */
   variableAbility?: AbilityKey[];
@@ -27,6 +29,7 @@ type DedicationData = Omit<MulticlassDedication, "featId">;
 const DEDICATIONS: Record<string, DedicationData> = {
   "feat:dIH771mt4PcVTyAs": {
     className: "Bard",
+    casting: "spontaneous",
     tradition: "occult",
     ability: "cha",
     cantripLimit: 2,
@@ -36,6 +39,7 @@ const DEDICATIONS: Record<string, DedicationData> = {
   },
   "feat:smCDaPlpRDA47xjK": {
     className: "Cleric",
+    casting: "prepared",
     tradition: "divine",
     ability: "wis",
     cantripLimit: 2,
@@ -45,6 +49,7 @@ const DEDICATIONS: Record<string, DedicationData> = {
   },
   "feat:vhw3n86TEs6laopA": {
     className: "Druid",
+    casting: "prepared",
     tradition: "primal",
     ability: "wis",
     cantripLimit: 2,
@@ -54,6 +59,7 @@ const DEDICATIONS: Record<string, DedicationData> = {
   },
   "feat:TxKWgxor49xntDlU": {
     className: "Magus",
+    casting: "prepared",
     tradition: "arcane",
     ability: "int",
     cantripLimit: 2,
@@ -63,6 +69,7 @@ const DEDICATIONS: Record<string, DedicationData> = {
   },
   "feat:OUNj8nXTHwGcEdlh": {
     className: "Oracle",
+    casting: "spontaneous",
     tradition: "divine",
     ability: "cha",
     cantripLimit: 2,
@@ -72,6 +79,7 @@ const DEDICATIONS: Record<string, DedicationData> = {
   },
   "feat:OW3W2vMARiojda7e": {
     className: "Psychic",
+    casting: "spontaneous",
     tradition: "occult",
     ability: "int",
     variableAbility: ["int", "cha"],
@@ -82,6 +90,7 @@ const DEDICATIONS: Record<string, DedicationData> = {
   },
   "feat:oQ6EZRFXbHWCx08C": {
     className: "Wizard",
+    casting: "prepared",
     tradition: "arcane",
     ability: "int",
     cantripLimit: 2,
@@ -91,6 +100,7 @@ const DEDICATIONS: Record<string, DedicationData> = {
   },
   "feat:Tt6WVxyR4YjmvZLO": {
     className: "Necromancer",
+    casting: "prepared",
     tradition: "occult",
     ability: "int",
     cantripLimit: 2,
@@ -100,6 +110,7 @@ const DEDICATIONS: Record<string, DedicationData> = {
   },
   "feat:5hFFM5TmhKYSQwtG": {
     className: "Animist",
+    casting: "prepared",
     tradition: "divine",
     ability: "wis",
     cantripLimit: 2,
@@ -109,6 +120,7 @@ const DEDICATIONS: Record<string, DedicationData> = {
   },
   "feat:5UQagWB13Z8xR5Z6": {
     className: "Sorcerer",
+    casting: "spontaneous",
     tradition: null,
     variableTradition: true,
     ability: "cha",
@@ -119,6 +131,7 @@ const DEDICATIONS: Record<string, DedicationData> = {
   },
   "feat:y0vdu6DGhKKElmE6": {
     className: "Witch",
+    casting: "prepared",
     tradition: null,
     variableTradition: true,
     ability: "int",
@@ -131,6 +144,7 @@ const DEDICATIONS: Record<string, DedicationData> = {
   },
   "feat:SwzPqEsLzZpNufvm": {
     className: "Summoner",
+    casting: "spontaneous",
     tradition: null,
     variableTradition: true,
     ability: "cha",

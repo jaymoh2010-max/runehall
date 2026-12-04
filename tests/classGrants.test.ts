@@ -2,7 +2,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { contextForDraft } from "../src/server/compendium";
-import { CLASS_GRANTS, selectedClassGrants } from "../src/shared/classGrants";
+import {
+  CLASS_GRANTS,
+  WIZARD_CURRICULUM_PICK_KEY,
+  defaultWizardCurriculumIds,
+  selectedClassGrants,
+} from "../src/shared/classGrants";
+import { WIZARD_CURRICULUM_SPELLS } from "../src/shared/classSpellData";
 import { activeGrantChoiceGroups, GRANT_CHOICE_KEYS } from "../src/shared/classGrantChoices";
 import {
   casterTraditionFor,
@@ -486,11 +492,17 @@ describe("class-choice grants", () => {
     const battleGrants = selectedClassGrants(battle, wizard).spells;
     expect(battleGrants).toEqual(
       expect.arrayContaining([
+        expect.objectContaining({ name: "Shield", rank: 0, kind: "curriculum" }),
+        expect.objectContaining({ name: "Breathe Fire", rank: 1, kind: "curriculum" }),
+        expect.objectContaining({ name: "Force Barrage", rank: 1, kind: "curriculum" }),
         expect.objectContaining({ name: "Mist", rank: 2, kind: "curriculum" }),
-        expect.objectContaining({ name: "Fireball", rank: 3, kind: "curriculum" }),
+        expect.objectContaining({ name: "Earthbind", rank: 3, kind: "curriculum" }),
         expect.objectContaining({ name: "Howling Blizzard", rank: 5, kind: "curriculum" }),
       ])
     );
+    // The legal curriculum is 1 cantrip + 2 rank-1 + 1 of each higher rank.
+    expect(battleGrants.filter((spell) => spell.kind === "curriculum")).toHaveLength(7);
+    expect(battleGrants.some((spell) => spell.name === "Fireball")).toBe(false);
     expect(battleGrants.some((spell) => spell.name === "Chain Lightning")).toBe(false);
 
     const rooted = draftFor(wizard);
@@ -520,120 +532,38 @@ describe("class-choice grants", () => {
     );
   });
 
-  it("grants fixed rank-0 and rank-1 Wizard school curriculum", () => {
-    const SCHOOL_CURRICULUM: Record<string, string[]> = {
-      "cf:srcPBNjhq7FBSmi3": [
-        "Figment",
-        "Gouging Claw",
-        "Fleet Step",
-        "Illusory Disguise",
-        "Sure Strike",
-      ],
-      "cf:HYTaibaCGE85rhbZ": [
-        "Detect Magic",
-        "Sigil",
-        "Mystic Armor",
-        "Runic Body",
-        "Runic Weapon",
-        "Sure Strike",
-      ],
-      "cf:wObrT6PytPdS5aUi": [
-        "Message",
-        "Sigil",
-        "Command",
-        "Disguise Magic",
-        "Runic Body",
-        "Runic Weapon",
-      ],
-      "cf:E4GZDMn4DYk6qSEV": [
-        "Shield",
-        "Telekinetic Projectile",
-        "Breathe Fire",
-        "Force Barrage",
-        "Mystic Armor",
-      ],
-      "cf:YZ2XPmx1WHyWtM0g": [
-        "Prestidigitation",
-        "Read Aura",
-        "Hydraulic Push",
-        "Pummeling Rubble",
-        "Summon Construct",
-      ],
-      "cf:a7yKDVnAYduaKIrL": [
-        "Message",
-        "Spout",
-        "Gust of Wind",
-        "Hydraulic Push",
-        "Rude Awakening",
-      ],
-      "cf:XXnGHBxNZvRsdkKM": [
-        "Message",
-        "Telekinetic Hand",
-        "Fleet Step",
-        "Lock",
-        "Thoughtful Gift",
-      ],
-      "cf:jtAqb5rnhQblZuM8": ["Prestidigitation", "Read Aura", "Alarm", "Charm", "Item Facade"],
-      "cf:bCj5dSlq9VpjWXkU": [
-        "Detect Magic",
-        "Sigil",
-        "Disguise Magic",
-        "Illusory Disguise",
-        "Mindlink",
-      ],
-      "cf:dPAwM9IdabdH68mW": [
-        "Needle Darts",
-        "Shield",
-        "Mending",
-        "Runic Weapon",
-        "Summon Construct",
-      ],
-      "cf:L5FiuXsfW6Sa31gO": ["Daze", "Figment", "Dizzying Colors", "Sleep", "Sure Strike"],
-      "cf:Eygg2xIAFtc4xZgQ": ["Phase Bolt", "Warp Step", "Alarm", "Pet Cache", "Thoughtful Gift"],
-      "cf:ZBFICTkzUjE4BDGJ": ["Gouging Claw", "Tangle Vine", "Jump", "Pest Form", "Spider Sting"],
-      "cf:X8BINW8OLQpIPpys": [
-        "Gale Blast",
-        "Scatter Scree",
-        "Cradle Aloft",
-        "Gentle Landing",
-        "Pummeling Rubble",
-      ],
-      "cf:KGkWSv9rARpwWzXW": ["Detect Magic", "Alarm"],
-      "cf:0QAFC61tpP63GUQa": [
-        "Figment",
-        "Frostbite",
-        "Disguise Magic",
-        "Gloom Mantle",
-        "Illusory Object",
-      ],
-      "cf:ZpFCZnVzIfZLfNii": [
-        "Telekinetic Hand",
-        "Void Warp",
-        "Grim Tendrils",
-        "Phantasmal Minion",
-        "Summon Undead",
-      ],
-      "cf:n2LRzksKVSzOuzqN": [
-        "Telekinetic Hand",
-        "Telekinetic Projectile",
-        "Fleet Step",
-        "Gust of Wind",
-        "Mending",
-      ],
-    };
-    for (const [optionId, expectedNames] of Object.entries(SCHOOL_CURRICULUM)) {
+  it("grants only the legal default Wizard school curriculum at level 1", () => {
+    for (const optionId of Object.keys(WIZARD_CURRICULUM_SPELLS)) {
       const draft = draftFor(wizard);
       chooseOption(draft, wizard, optionId);
       const grants = selectedClassGrants(draft, wizard);
+      const defaultIds = new Set(defaultWizardCurriculumIds(WIZARD_CURRICULUM_SPELLS[optionId]));
+      const expected = WIZARD_CURRICULUM_SPELLS[optionId]
+        .filter(
+          (spell) =>
+            spell.rank <= 1 && (optionId === "cf:HYTaibaCGE85rhbZ" || defaultIds.has(spell.id))
+        )
+        .map((spell) => spell.name);
       expect(
         grants.spells.filter((spell) => spell.kind === "curriculum").map((spell) => spell.name),
         optionId
-      ).toEqual(expectedNames);
+      ).toEqual(expected);
       expect(
         grants.spells.filter((spell) => spell.kind === "focus"),
         optionId
       ).toHaveLength(optionId === "cf:HYTaibaCGE85rhbZ" ? 0 : 1);
     }
+  });
+
+  it("lets the player replace a default curriculum pick", () => {
+    const draft = draftFor(wizard);
+    chooseOption(draft, wizard, "cf:E4GZDMn4DYk6qSEV");
+    draft.classChoices[WIZARD_CURRICULUM_PICK_KEY] = ["spell:60sgbuMWN0268dB7"];
+    const names = selectedClassGrants(draft, wizard)
+      .spells.filter((spell) => spell.kind === "curriculum")
+      .map((spell) => spell.name);
+    expect(names).toContain("Telekinetic Projectile");
+    expect(names).not.toContain("Shield");
   });
 
   it("keeps Runelord's common curriculum until a sin is chosen", () => {
@@ -650,6 +580,32 @@ describe("class-choice grants", () => {
     const unifiedGrants = selectedClassGrants(unified, wizard);
     expect(unifiedGrants.spells.filter((spell) => spell.kind === "curriculum")).toEqual([]);
     expect(unifiedGrants.notes.join(" ")).toMatch(/additional 1st-level wizard feat/i);
+  });
+
+  it("grants a psychic conscious mind's higher-rank repertoire spells", () => {
+    const draft = draftFor(psychic);
+    draft.level = 19;
+    chooseOption(draft, psychic, "cf:1rlBo3LcwIuPDCvz");
+    const grants = selectedClassGrants(draft, psychic).spells;
+    expect(grants).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: "Telekinetic Maneuver", rank: 2, kind: "repertoire" }),
+        expect.objectContaining({ name: "Telekinetic Haul", rank: 5, kind: "repertoire" }),
+        expect.objectContaining({ name: "Implosion", rank: 9, kind: "repertoire" }),
+      ])
+    );
+  });
+
+  it("grants a witch patron's hex cantrip and familiar spell", () => {
+    const draft = draftFor(witch);
+    chooseOption(draft, witch, "cf:VVMMJdIWL7fAsQf3");
+    const grants = selectedClassGrants(draft, witch);
+    expect(grants.spells).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: "Spirit Object", kind: "focusCantrip" }),
+        expect.objectContaining({ name: "Chilling Spray", kind: "repertoire", rank: 1 }),
+      ])
+    );
   });
 
   it("grants a bard's composition cantrip and focus spell", () => {

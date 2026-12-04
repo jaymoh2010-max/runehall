@@ -10,6 +10,7 @@ import {
   focusCastRank,
   restoreSpellUse,
   scaleSpellFormula,
+  setSlotPipsUsed,
   spellActionVariants,
   spellAttackMode,
   spellCastOptionAvailable,
@@ -66,6 +67,8 @@ const fear = byName(spells, "Fear");
 const liveWire = byName(spells, "Live Wire");
 const thunderstrike = byName(spells, "Thunderstrike");
 const breathOfLife = byName(spells, "Breath of Life");
+const flameWisp = byName(spells, "Flame Wisp");
+const idealMimicry = byName(spells, "Ideal Mimicry");
 const shield = byName(spells, "Shield");
 const disintegrate = byName(spells, "Disintegrate");
 const chromaticRay = byName(spells, "Chromatic Ray");
@@ -239,6 +242,20 @@ describe("spell casting", () => {
     expect(restored?.spells.castLog).toEqual([]);
   });
 
+  it("clears the matching prepared copy when a slot pip is undone", () => {
+    const draft = draftFor(wizard);
+    const context = contextFor(wizard, [fireball]);
+    draft.level = 5;
+    draft.spells.known = [fireball.id];
+    draft.spells.preparedByRank = { "3": [fireball.id] };
+    draft.spells.prepared = [fireball.id];
+    const cast = castSpell(draft, fireball, context, { rank: 3, resource: "slot" })!;
+    const undone = setSlotPipsUsed(cast.draft, 3, 0);
+    expect(undone.spells.slotsUsed).toEqual({ "3": 0 });
+    expect(undone.spells.preparedUsed).toEqual({ [`3:${fireball.id}`]: 0 });
+    expect(undone.spells.castLog).toEqual([]);
+  });
+
   it("downcasts non-signature spontaneous spells and heightens signatures", () => {
     const draft = draftFor(sorcerer);
     const context = contextFor(sorcerer, [fireball]);
@@ -391,6 +408,13 @@ describe("spell casting", () => {
       { formula: "2d6", type: "untyped" },
     ]);
     expect(spellDamageAtRank(forceBolt, 3).parts).toEqual([{ formula: "2d4+2", type: "force" }]);
+  });
+
+  it("automates the wisp and per-component ritual heightening rows", () => {
+    expect(spellDamageAtRank(flameWisp, 2).parts).toEqual([{ formula: "1d4", type: "fire" }]);
+    expect(spellDamageAtRank(flameWisp, 6).parts).toEqual([{ formula: "3d4", type: "fire" }]);
+    expect(spellDamageAtRank(idealMimicry, 6).parts).toEqual([{ formula: "3d6", type: "mental" }]);
+    expect(spellDamageAtRank(idealMimicry, 10).parts).toEqual([{ formula: "5d6", type: "mental" }]);
   });
 
   it("keeps base damage types for multi-part heightening", () => {
