@@ -40,4 +40,14 @@ describe("built-in portraits", () => {
     expect(builtinPortraitUrl("orc-shaman")).toBe("/portraits/orc-shaman.webp");
     expect(builtinPortraitUrl("missing")).toBeNull();
   });
+
+  it("keeps legacy portrait files available for imported characters", () => {
+    const legacy = [
+      ...Array.from({ length: 25 }, (_, index) => `hewitt-${String(index + 1).padStart(2, "0")}`),
+      ...Array.from({ length: 10 }, (_, index) => `flare-${String(index + 1).padStart(2, "0")}`),
+    ];
+    for (const id of legacy) {
+      expect(fs.existsSync(`public/portraits/${id}.webp`), id).toBe(true);
+    }
+  });
 });

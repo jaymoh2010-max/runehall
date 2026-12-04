@@ -2,6 +2,7 @@ import {
   useEffect,
   useId,
   useRef,
+  useState,
   type ButtonHTMLAttributes,
   type InputHTMLAttributes,
   type ReactNode,
@@ -339,13 +340,28 @@ export function Avatar({
   size?: number;
   className?: string;
 }) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  useEffect(() => {
+    setFailedSrc(null);
+  }, [src]);
+  const showImage = Boolean(src) && failedSrc !== src;
   return (
     <span
       className={`avatar ${className}`}
       style={{ width: size, height: size, fontSize: Math.max(11, size * 0.32) }}
       aria-hidden="true"
     >
-      {src ? <img src={src} alt="" loading="lazy" decoding="async" /> : initialsForName(name)}
+      {showImage ? (
+        <img
+          src={src ?? undefined}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          onError={() => setFailedSrc(src ?? null)}
+        />
+      ) : (
+        initialsForName(name)
+      )}
     </span>
   );
 }

@@ -2064,6 +2064,14 @@ test("builder completes a level-1 Fighter and reaches the sheet", async ({ page 
   await expect(page.getByText("Fighter").first()).toBeVisible();
 });
 
+test("legacy portrait files still load for imported characters", async ({ page }) => {
+  for (const path of ["/portraits/hewitt-01.webp", "/portraits/flare-10.webp"]) {
+    const response = await page.request.get(path);
+    expect(response.ok(), path).toBe(true);
+    expect(response.headers()["content-type"], path).toContain("image/webp");
+  }
+});
+
 test("details edits surface an unsaved state and save explicitly", async ({ page }) => {
   test.setTimeout(60_000);
   await signIn(page, admin);

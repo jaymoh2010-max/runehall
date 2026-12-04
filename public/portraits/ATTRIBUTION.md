@@ -4,6 +4,10 @@ The built-in player portrait library has 32 images. The files in this folder
 are cropped, background-processed, resized to 768 x 768, and re-encoded as WebP
 derivatives of the originals.
 
+The `hewitt-*.webp` and `flare-*.webp` files are retained from the earlier
+portrait library so imported characters and older campaign archives keep
+working. They are not shown in the current portrait picker.
+
 ## Free Fantasy Portraits, by WarheadDnC
 
 Source: https://warheaddnc.itch.io/385-fantasy-portraits
@@ -41,3 +45,47 @@ affected by that license.
 | `goblin-cutpurse.webp`, `goblin-redcap.webp` | Goblin |
 | `halfling-scout.webp` | Halfling |
 | `leshy-grovewarden.webp` | Leshy |
+
+## Legacy Fantasy RPG Portraits, by Joseph Hewitt
+
+License: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+Credit: **Portrait by Joseph Hewitt**.
+Source: https://opengameart.org/content/joseph-hewitts-fantasy-rpg-portrait-set-1
+
+The originals were converted to WebP by the
+[RaccoonVTT starter-art project](https://github.com/jwhitlow45/raccoon-vtt),
+then copied here as-is.
+
+| Files | Works |
+| --- | --- |
+| `hewitt-01.webp` through `hewitt-25.webp` | Adventurer, Armor, Knight, Human_001 through Human_008, Wizard_001, NatureWitch, Hood_001, Hood_002, Dwarf_001 through Dwarf_004, Elf_001 through Elf_004, Orc_001, Orc_002 |
+
+## Legacy Flare Hero Portraits, by Justin Nichol
+
+Credit: **Portrait by Justin Nichol**.
+
+### Flare Portrait Pack Number One
+
+License: [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/).
+Source: https://opengameart.org/content/flare-portrait-pack-number-one
+
+The originals were resized to 1024 px and converted to WebP by the
+[RaccoonVTT starter-art project](https://github.com/jwhitlow45/raccoon-vtt),
+then copied here as-is. These adaptations remain under CC BY-SA 3.0.
+
+| Files | Works |
+| --- | --- |
+| `flare-01.webp` through `flare-06.webp` | FlareMaleHero1 through FlareMaleHero3, FlareFemaleHero1 through FlareFemaleHero3 |
+
+### Flare Portrait Pack (Female Edition)
+
+License: [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+Source: https://opengameart.org/content/flare-portrait-pack-female-edition
+
+The originals were resized to 1024 px and converted to WebP by the
+[RaccoonVTT starter-art project](https://github.com/jwhitlow45/raccoon-vtt),
+then copied here as-is.
+
+| Files | Work |
+| --- | --- |
+| `flare-07.webp` through `flare-10.webp` | FlareFemale3 through FlareFemale6 |
