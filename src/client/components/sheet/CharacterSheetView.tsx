@@ -94,6 +94,7 @@ import {
   restoreSpellUse,
   spellCastOptions,
   spellDamageAtRank,
+  spellRequiresAttackRoll,
   spellRollParts,
   type SpellCastChoice,
 } from "../../../shared/spellcasting";
@@ -4339,6 +4340,7 @@ export function CharacterSheetView({
                       ? (selectedChoice.castRank ?? selectedChoice.rank)
                       : (spell?.rank ?? 0);
                     const rollParts = spell ? spellRollParts(spell, castRank) : [];
+                    const requiresAttack = spell ? spellRequiresAttackRoll(spell) : false;
                     const sustained = spell ? sustainedSpellFor(draft, spell.id) : null;
                     const sustains = spell ? spellNeedsSustain(spell) : false;
                     const amp =
@@ -4360,6 +4362,12 @@ export function CharacterSheetView({
                               ? ` · DC ${profile.dc ?? "—"}`
                               : ""}
                           </span>
+                          {spell?.defense?.save ? (
+                            <span className="pb-spell-save">
+                              {spell.defense.basic ? "Basic " : ""}
+                              {titleCase(spell.defense.save)} save
+                            </span>
+                          ) : null}
                           {amp ? (
                             <span
                               className="pb-amp-note"
@@ -4370,7 +4378,7 @@ export function CharacterSheetView({
                           ) : null}
                         </Link>
                         <div className="pb-row-actions">
-                          {spell?.traits.includes("attack") && profile.attack !== null ? (
+                          {requiresAttack && profile.attack !== null ? (
                             <>
                               <button
                                 type="button"
@@ -4418,7 +4426,7 @@ export function CharacterSheetView({
                               type="button"
                               className="pb-small-button"
                               title={
-                                spell?.traits.includes("attack")
+                                requiresAttack
                                   ? `Roll after a successful attack: ${part.rollLabel}`
                                   : part.rollLabel
                               }
@@ -5772,15 +5780,22 @@ export function CharacterSheetView({
               derived.innateSpellAttack ??
               null;
             const parts = spellRollParts(spell, itemCastResult.rank);
+            const requiresAttack = spellRequiresAttackRoll(spell);
             return (
               <div className="stack">
                 <p className="tiny muted">
-                  {spell.traits.includes("attack")
+                  {requiresAttack
                     ? "Roll the spell attack, then roll damage only if it hits."
                     : "Roll the spell's damage or healing after resolving the effect."}
                 </p>
+                {spell.defense?.save ? (
+                  <p className="tiny muted">
+                    {spell.defense.basic ? "Basic " : ""}
+                    {titleCase(spell.defense.save)} save.
+                  </p>
+                ) : null}
                 <div className="pb-row-actions">
-                  {spell.traits.includes("attack") && attack !== null ? (
+                  {requiresAttack && attack !== null ? (
                     <>
                       <Button
                         size="sm"

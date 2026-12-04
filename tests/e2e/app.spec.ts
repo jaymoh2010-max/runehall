@@ -2489,6 +2489,8 @@ test("builder completes a level-1 Cleric with split divine-font preparation", as
     .filter({ hasText: "Prepared" })
     .filter({ hasText: "Heal" })
     .first();
+  await expect(preparedHeal.getByText("Basic Fortitude save")).toBeVisible();
+  await expect(preparedHeal.getByRole("button", { name: "Attack", exact: true })).toHaveCount(0);
   await expect(preparedHeal.getByRole("button", { name: /Heal 2 actions/ })).toBeVisible();
   await preparedHeal.getByRole("button", { name: "Cast" }).click();
   await expect(page.getByText(/Cast Heal at rank 1/)).toBeVisible({ timeout: 15_000 });
@@ -2733,6 +2735,8 @@ test("builder learns a spontaneous spell at more than one rank", async ({ page }
   });
   await page.getByRole("button", { name: "Spells", exact: true }).click();
   const fireball = page.locator(".pb-spell-row").filter({ hasText: "Fireball" }).first();
+  await expect(fireball.getByText("Basic Reflex save")).toBeVisible();
+  await expect(fireball.getByRole("button", { name: "Attack", exact: true })).toHaveCount(0);
   const rankChoices = fireball.locator("select");
   await expect(rankChoices.locator('option[value="3:slot"]')).toHaveCount(1);
   await expect(rankChoices.locator('option[value="5:slot"]')).toHaveCount(1);

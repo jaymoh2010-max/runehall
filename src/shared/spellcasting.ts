@@ -809,6 +809,34 @@ export function isHealingSpell(spell: Pick<Spell, "traits">): boolean {
   return spell.traits.includes("healing");
 }
 
+const SPELL_ATTACK_ROLL = /\b(?:spell attacks?|attack rolls?|attack against)\b/i;
+
+/**
+ * PF2e puts the attack trait on any spell that involves an attack, including
+ * weapon Strikes, maneuvers, and even a few rituals. Only offer a spell attack
+ * roll when the spell actually calls for one. Save-only spells never do; a
+ * handful of spells such as Disintegrate and Chromatic Ray require both an
+ * attack roll and a save, so the prose check has to come first.
+ */
+export function spellRequiresAttackRoll(
+  spell: Pick<Spell, "traits" | "ritual" | "description" | "defense" | "damage">
+): boolean {
+  if (spell.ritual) return false;
+  if (!spell.traits.some((trait) => trait.toLowerCase() === "attack")) return false;
+  const text = String(spell.description ?? "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (SPELL_ATTACK_ROLL.test(text)) return true;
+  // Save-only spells and minion/utility spells can carry the attack trait in
+  // the source data without using the caster's spell attack modifier.
+  if (spell.defense?.save) return false;
+  if (!spell.damage?.length) return false;
+  // A few terse entries (such as Silver Spear) describe a damaging attack
+  // without spelling out "spell attack roll"; trust the attack trait there.
+  return true;
+}
+
 export interface SpellRollPart {
   formula: string;
   type: string;

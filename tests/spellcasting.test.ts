@@ -14,6 +14,7 @@ import {
   spellCastOptionAvailable,
   spellCastOptions,
   spellDamageAtRank,
+  spellRequiresAttackRoll,
   spellRollParts,
 } from "../src/shared/spellcasting";
 import { emptyCharacterDraft } from "../src/shared/rules";
@@ -65,6 +66,12 @@ const liveWire = byName(spells, "Live Wire");
 const thunderstrike = byName(spells, "Thunderstrike");
 const breathOfLife = byName(spells, "Breath of Life");
 const shield = byName(spells, "Shield");
+const disintegrate = byName(spells, "Disintegrate");
+const chromaticRay = byName(spells, "Chromatic Ray");
+const pulverizingWake = byName(spells, "Pulverizing Wake");
+const luckyMonth = byName(spells, "Lucky Month");
+const shamblingHorror = byName(spells, "Shambling Horror");
+const silverSpear = byName(spells, "Silver Spear");
 
 function draftFor(classData: ClassData) {
   const draft = emptyCharacterDraft("Cast Test");
@@ -390,6 +397,26 @@ describe("spell casting", () => {
         healing: false,
       },
     ]);
+  });
+
+  it("only offers a spell attack roll when the spell calls for one", () => {
+    // Save-based spells never get an attack button.
+    expect(spellRequiresAttackRoll(fireball)).toBe(false);
+    expect(spellRequiresAttackRoll(fear)).toBe(false);
+    expect(spellRequiresAttackRoll(heal)).toBe(false);
+    // Ordinary spell attacks, including cantrips.
+    expect(spellRequiresAttackRoll(telekineticProjectile)).toBe(true);
+    expect(spellRequiresAttackRoll(ignition)).toBe(true);
+    // These require an attack roll and then a save for part of the effect.
+    expect(spellRequiresAttackRoll(disintegrate)).toBe(true);
+    expect(spellRequiresAttackRoll(chromaticRay)).toBe(true);
+    // The attack trait also appears on a melee Strike, a minion spell, and
+    // rituals, none of which use the caster's spell attack modifier.
+    expect(spellRequiresAttackRoll(pulverizingWake)).toBe(false);
+    expect(spellRequiresAttackRoll(shamblingHorror)).toBe(false);
+    expect(spellRequiresAttackRoll(luckyMonth)).toBe(false);
+    // A terse damaging attack still counts even without the exact prose.
+    expect(spellRequiresAttackRoll(silverSpear)).toBe(true);
   });
 
   it("keeps unsafe or prose-only heightening manual", () => {

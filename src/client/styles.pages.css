@@ -12140,6 +12140,11 @@ body.table-fullscreen-active {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
+.pb-spell-row .pb-spell-save {
+  color: var(--pb-muted);
+  font-size: 0.64rem;
+  font-style: italic;
+}
 .pb-tags {
   display: flex;
   flex-wrap: wrap;
