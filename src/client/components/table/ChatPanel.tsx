@@ -57,7 +57,7 @@ export function ChatPanel({
   const [dc, setDc] = useState("");
   const [rollMode, setRollMode] = useState<RollMode>("normal");
   const [chatGmOnly, setChatGmOnly] = useState(false);
-  const [rollGmOnly, setRollGmOnly] = useState(false);
+  const [rollGmOnly, setRollGmOnly] = useState(isGm);
   const [rollError, setRollError] = useState("");
   const [activeRequestId, setActiveRequestId] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -250,12 +250,8 @@ export function ChatPanel({
                 variant="secondary"
                 icon={<Megaphone size={13} />}
                 onClick={requestRoll}
-                disabled={disabled || rollGmOnly}
-                title={
-                  rollGmOnly
-                    ? "Clear the secret roll option to request an open roll."
-                    : "Send this roll request to the table"
-                }
+                disabled={disabled}
+                title="Send this roll request to the table"
               >
                 Request roll
               </Button>

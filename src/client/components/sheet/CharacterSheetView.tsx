@@ -399,12 +399,15 @@ interface LastRoll {
 export function CharacterSheetView({
   characterId,
   mode = "page",
+  defaultHiddenRolls,
   onClose,
   onRoll,
   onCastArea,
 }: {
   characterId: string;
   mode?: "page" | "overlay";
+  /** Default the sheet's Secret toggle on for GM viewers. */
+  defaultHiddenRolls?: boolean;
   onClose?: () => void;
   onRoll?: (
     formula: string,
@@ -539,7 +542,8 @@ export function CharacterSheetView({
     return () => document.removeEventListener("click", onClick, true);
   }, [hasUnsavedChanges, mode]);
   const [sheetDc, setSheetDc] = useState("");
-  const [sheetSecret, setSheetSecret] = useState(false);
+  const [sheetSecret, setSheetSecret] = useState(defaultHiddenRolls === true);
+  const secretInitialized = useRef(defaultHiddenRolls !== undefined);
   const [itemQuery, setItemQuery] = useState("");
   const [itemResults, setItemResults] = useState<Equipment[]>([]);
   const [itemQuantities, setItemQuantities] = useState<Record<string, string>>({});
@@ -748,6 +752,8 @@ export function CharacterSheetView({
     setAmmoChoices({});
     setGiveEntry(null);
     setGiveError("");
+    secretInitialized.current = defaultHiddenRolls !== undefined;
+    setSheetSecret(defaultHiddenRolls === true);
     // Route reuse keeps this component mounted. Drop every piece of state that
     // belongs to the previous character before the next load resolves.
     conflictDraftRef.current = null;
@@ -757,7 +763,13 @@ export function CharacterSheetView({
     setConflict(null);
     setSaveError("");
     setDetailsDirty(false);
-  }, [characterId]);
+  }, [characterId, defaultHiddenRolls]);
+
+  useEffect(() => {
+    if (secretInitialized.current || !character) return;
+    secretInitialized.current = true;
+    setSheetSecret(Boolean(character.campaignId && character.permissions?.canAdvance));
+  }, [character]);
 
   useEffect(() => {
     const previousTitle = document.title;

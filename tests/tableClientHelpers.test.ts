@@ -232,8 +232,9 @@ describe("roll presentation helpers", () => {
 });
 
 describe("token panel defaults", () => {
-  it("defaults hidden tokens and GM-only scenes to secret rolls", () => {
+  it("defaults GM, hidden-token, and GM-only-scene rolls to secret", () => {
     expect(defaultSecretRolls(false, false)).toBe(false);
+    expect(defaultSecretRolls(false, false, true)).toBe(true);
     expect(defaultSecretRolls(true, false)).toBe(true);
     expect(defaultSecretRolls(false, true)).toBe(true);
     expect(defaultSecretRolls(true, true)).toBe(true);

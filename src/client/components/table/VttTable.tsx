@@ -1749,6 +1749,7 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
         <CharacterSheetView
           characterId={sheetCharacterId}
           mode="overlay"
+          defaultHiddenRolls={isGm}
           onClose={() => setSheetCharacterId(null)}
           onRoll={roll}
           onCastArea={beginSpellArea}

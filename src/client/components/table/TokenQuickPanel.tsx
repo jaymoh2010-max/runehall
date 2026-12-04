@@ -275,7 +275,7 @@ export function TokenQuickPanel({
   const [damageBusy, setDamageBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [secretRolls, setSecretRolls] = useState(() =>
-    defaultSecretRolls(token.hidden, sceneGmOnly)
+    defaultSecretRolls(token.hidden, sceneGmOnly, isGm)
   );
   const [imageBusy, setImageBusy] = useState(false);
   const [imageError, setImageError] = useState("");
@@ -299,8 +299,8 @@ export function TokenQuickPanel({
     (token.characterId ? null : creatureAvatarDataUrl(token.name, token.monsterId ?? token.name));
 
   useEffect(() => {
-    setSecretRolls(defaultSecretRolls(token.hidden, sceneGmOnly));
-  }, [token.hidden, sceneGmOnly]);
+    setSecretRolls(defaultSecretRolls(token.hidden, sceneGmOnly, isGm));
+  }, [token.hidden, sceneGmOnly, isGm]);
 
   useEffect(
     () => () => {

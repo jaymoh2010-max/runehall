@@ -1412,6 +1412,7 @@ test("thaumaturge sheet exposes Fling Magic damage rolls", async ({ page }) => {
 });
 
 test("GM places a token, chats, rolls, and opens the scenes manager", async ({ page, browser }) => {
+  test.setTimeout(60_000);
   await signIn(page, admin);
   const campaignId = campaignPath.split("/").pop();
   const list = await page.request.get(`/api/characters?campaignId=${campaignId}`);
@@ -1583,6 +1584,9 @@ test("GM places a token, chats, rolls, and opens the scenes manager", async ({ p
   await quickPanel.getByRole("button", { name: "Open sheet" }).click();
   await expect(page.getByRole("heading", { name: "E2E Hero" })).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole("button", { name: "Minimize sheet" })).toBeVisible();
+  await expect(
+    page.locator(".pb-dc-control").getByRole("button", { name: "Secret" })
+  ).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Roll Perception" }).click();
   const sheetRollReveal = page.locator(".dice-roll-overlay");
   await expect(sheetRollReveal).toBeVisible();
@@ -1668,6 +1672,7 @@ test("roll reveals are shared and queue in rolled order", async ({ page, browser
   await page.getByRole("button", { name: "Dice tray" }).click();
   await page.getByPlaceholder("1d20+5").fill("1d20");
   await page.getByPlaceholder("Perception").fill("GM queued roll");
+  await page.getByRole("checkbox", { name: /Secret GM roll/i }).uncheck();
 
   await playerPage.getByRole("button", { name: "Dice tray" }).click();
   await playerPage.getByPlaceholder("1d20+5").fill("1d20");
@@ -1698,6 +1703,45 @@ test("roll reveals are shared and queue in rolled order", async ({ page, browser
   await expect(gmReveal).toContainText("E2E GM rolls");
 
   await expect(playerReveal).toContainText("GM queued roll", { timeout: 8_000 });
+  await expect(playerReveal).toContainText("E2E GM rolls");
+
+  await playerContext.close();
+});
+
+test("GM rolls default to secret", async ({ page, browser }) => {
+  test.setTimeout(60_000);
+  await signIn(page, admin);
+  await page.goto(campaignPath);
+  await expect(page.locator(".core-connection")).toHaveClass(/is-online/, { timeout: 15_000 });
+
+  const playerContext = await browser.newContext();
+  const playerPage = await playerContext.newPage();
+  await signIn(playerPage, importer);
+  await playerPage.goto(campaignPath);
+  await expect(playerPage.locator(".core-connection")).toHaveClass(/is-online/, {
+    timeout: 15_000,
+  });
+
+  await page.getByRole("button", { name: "Dice tray" }).click();
+  const secretToggle = page.getByRole("checkbox", { name: /Secret GM roll/i });
+  await expect(secretToggle).toBeChecked();
+  await page.getByPlaceholder("1d20+5").fill("1d20");
+  await page.getByPlaceholder("Perception").fill("Hidden GM roll");
+  await page.getByRole("button", { name: "Roll", exact: true }).click();
+
+  const gmReveal = page.locator(".dice-roll-overlay");
+  await expect(gmReveal).toContainText("Hidden GM roll");
+  await expect(playerPage.locator(".dice-roll-overlay")).toHaveCount(0);
+  await expect(playerPage.getByText("Hidden GM roll")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Dismiss roll" }).click();
+  await expect(gmReveal).toHaveCount(0);
+
+  await secretToggle.uncheck();
+  await page.getByPlaceholder("Perception").fill("Public GM roll");
+  await page.getByRole("button", { name: "Roll", exact: true }).click();
+  const playerReveal = playerPage.locator(".dice-roll-overlay");
+  await expect(playerReveal).toContainText("Public GM roll");
   await expect(playerReveal).toContainText("E2E GM rolls");
 
   await playerContext.close();
@@ -1956,6 +2000,7 @@ test("GM rolls monster strikes and spells from the token panel", async ({ page }
   const panel = page.locator(".core-token-panel");
   const actions = panel.locator(".monster-actions");
   await expect(actions.getByText("Monster actions")).toBeVisible();
+  await expect(actions.getByRole("checkbox", { name: "GM only" })).toBeChecked();
   await expect(actions.getByText("Arcane Innate Spells")).toBeVisible();
   await expect(actions.getByRole("button", { name: "Spell attack +9" })).toBeVisible();
 
