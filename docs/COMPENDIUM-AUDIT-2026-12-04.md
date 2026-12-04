@@ -27,6 +27,7 @@ name had drifted from the published rules.
 | `npm run typecheck` | Pass |
 | `npm run lint` | 0 errors, 27 pre-existing hook warnings |
 | `npm run smoke` | Pass |
+| `npm run e2e` | 63 passed |
 
 ## Source refresh
 
