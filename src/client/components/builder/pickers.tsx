@@ -24,6 +24,7 @@ import { isCoreSource } from "../../../shared/content";
 import { spellTraditionLabel, stripHtml } from "../../../shared/compendium";
 import { automationForEquipment, automationForFeat } from "../../../shared/automation";
 import { ContentSourceToggle, ContentTierTag } from "./ContentSourceToggle";
+import { ItemContents } from "../ItemContents";
 import { api } from "../../api";
 import { errorMessage, useToasts } from "../../stores";
 import {
@@ -1068,6 +1069,7 @@ export function EquipmentPicker({
                 ) : null}
               </div>
               <RichText html={selected.description} />
+              <ItemContents contents={selected.contents} />
               <div className="picker-detail-actions">
                 <Button variant="ghost" onClick={onClose}>
                   Cancel

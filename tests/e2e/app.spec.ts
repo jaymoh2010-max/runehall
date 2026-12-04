@@ -365,6 +365,18 @@ test("GM creates a campaign and builds a character through the lazy routes", asy
   await page.keyboard.press("Escape");
   await expect(itemPreview).toBeHidden();
 
+  await page.getByPlaceholder("Search the item database").fill("Adventurer's Pack");
+  const packRow = page.locator(".pb-item-row").filter({ hasText: "Adventurer's Pack" }).first();
+  await expect(packRow).toBeVisible({ timeout: 15_000 });
+  await packRow.getByRole("link").click();
+  await expect(itemPreview.locator(".compendium-detail h2")).toContainText("Adventurer's Pack");
+  const packContents = itemPreview.locator(".item-contents");
+  await expect(packContents).toContainText("Backpack");
+  await expect(packContents).toContainText("Chalk");
+  await expect(packContents).toContainText("×10");
+  await page.keyboard.press("Escape");
+  await expect(itemPreview).toBeHidden();
+
   await page.getByRole("button", { name: "Actions", exact: true }).click();
   await page.getByPlaceholder("Search actions").fill("Stride");
   await expect(page.locator(".pb-action-row").filter({ hasText: "Stride" }).first()).toBeVisible({

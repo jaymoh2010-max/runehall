@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-04T19:05:40.618Z",
+  "generatedAt": "2026-12-04T19:36:07.186Z",
   "source": "https://github.com/foundryvtt/pf2e (Apache-2.0)",
   "sourceCommit": "fd0fd918a6b49c0812430db7c5a4662942709c4b",
   "sourceRef": "fd0fd918",
@@ -589,7 +589,7 @@
     "monsters": 1736
   },
   "aonSource": {
-    "generatedAt": "2026-12-04T19:06:40.911Z",
+    "generatedAt": "2026-12-04T19:36:11.852Z",
     "url": "https://2e.aonprd.com",
     "counts": {
       "traits": 571,
@@ -602,7 +602,7 @@
     }
   },
   "runesSource": {
-    "generatedAt": "2026-12-04T19:06:42.538Z",
+    "generatedAt": "2026-12-04T19:36:13.329Z",
     "url": "https://2e.aonprd.com/RunesmithRunes.aspx",
     "count": 44
   }

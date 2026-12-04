@@ -379,7 +379,7 @@ export const EQUIPMENT_OVERRIDES = {
   "Stolen Countenance": { level: 11 },
   "Beekeeper's Smoker": { level: 2 },
   "Traveler's Chair": { level: 1, price: { gp: 5 } },
-  "Cartographer's Kit": { level: 3, price: { gp: 42 } },
+  "Cartographer's Kit": { level: 3, price: { gp: 42 }, bulk: 1 },
   // Treasure Vault prints the Major at 17 and the Greater at 20; Foundry has
   // the two variant names reversed.
   "Judgment Thurible (Greater)": {
@@ -429,6 +429,9 @@ export const EQUIPMENT_OVERRIDES = {
   "Swarmsuit (Impenetrable)": { rarity: "uncommon" },
 
   // Bulk corrections.
+  // Kits carry one bundle Bulk value in the published rules. Foundry omits
+  // `system.bulk` on kit items because the contents are nested instead.
+  "Adventurer's Pack": { bulk: 1 },
   "Cloister Robe (Lesser)": { bulk: 1 },
   "Cloister Robe (Moderate)": { bulk: 1 },
   "Cloister Robe (Greater)": { bulk: 1 },

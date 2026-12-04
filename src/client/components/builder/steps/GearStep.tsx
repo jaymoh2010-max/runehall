@@ -106,6 +106,7 @@ import {
 } from "../../ui";
 import { DeityPicker, EquipmentPicker, FeatPicker, SpellPicker } from "../pickers";
 import { ContentSourceToggle } from "../ContentSourceToggle";
+import { ItemContents } from "../../ItemContents";
 import { RunePicker } from "../RunePicker";
 import {
   isCoreSource,
@@ -269,6 +270,7 @@ export function GearStep({
                     : ""}
                   {item.armor && runes.resilient ? ` · +${runes.resilient} saves` : ""}
                 </div>
+                <ItemContents contents={item.contents} />
                 {attachedRunes.length ? (
                   <div className="chip-row rune-chip-row">
                     {attachedRunes.map((rune) => (

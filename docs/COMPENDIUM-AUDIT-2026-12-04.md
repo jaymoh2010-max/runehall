@@ -108,6 +108,18 @@ Foundry was frequently off by a factor of ten. Confirmed corrections include:
   bulk.
 - Swarmsuit and Swarmsuit (Impenetrable): common → uncommon.
 
+## Follow-up: kit bundles
+
+The Adventurer's Pack and Cartographer's Kit were storing Foundry's nested
+`system.items` as nothing more than description prose, and both had Bulk 0 even
+though the published bundle Bulk is 1. The ingest now preserves the nested
+items as a structured `contents` tree and the item detail, builder picker, and
+builder gear list display that tree. The kits still behave as one bundle
+purchase: buying one adds a single inventory entry with the bundle price and
+Bulk, not separate backpack/rope/torch lines. That matches the rule that the
+pack's Bulk value covers the entire bundle; separate inventory tracking would
+require an unpack/container-inventory feature.
+
 ## Remaining known differences
 
 These are deliberately left alone because the sources disagree with each other

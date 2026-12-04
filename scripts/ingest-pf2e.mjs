@@ -1693,6 +1693,35 @@ for (const j of raw.spells) {
 }
 
 // --- Equipment -------------------------------------------------------------
+// Kits and some containers store their bundled items as nested `system.items`.
+// Keep that structure so the UI can show what a kit contains without treating
+// the contents as separately purchased/encumbered inventory.
+const equipmentIndex = indexByName(
+  raw.equipment.map((j) => ({
+    name: j.name,
+    id: `item:${j._id}`,
+    level: levelOf(j.system),
+    remaster: publication(j.system).remaster,
+  }))
+);
+
+function equipmentContents(sourceItems) {
+  const out = [];
+  for (const node of Object.values(sourceItems ?? {})) {
+    if (!node || typeof node !== "object") continue;
+    const name = String(node.name ?? "").trim();
+    if (!name) continue;
+    const quantity = Math.max(1, Math.floor(Number(node.quantity) || 1));
+    const entry = { name, quantity };
+    const resolved = pickByName(equipmentIndex, name);
+    if (resolved) entry.itemId = resolved.id;
+    const children = equipmentContents(node.items);
+    if (children.length) entry.contents = children;
+    out.push(entry);
+  }
+  return out;
+}
+
 const equipment = raw.equipment
   .map((j) => {
     const s = j.system;
@@ -1718,6 +1747,8 @@ const equipment = raw.equipment
       description: cleanHtml(descriptionOf(s, true)),
       gmDescription: gmOnlyDescription || undefined,
     };
+    const contents = equipmentContents(s.items);
+    if (contents.length) out.contents = contents;
     if (j.type === "weapon") {
       out.weapon = {
         category: s.category || "simple",

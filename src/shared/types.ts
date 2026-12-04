@@ -492,6 +492,16 @@ export interface Price {
   cpTotal: number;
 }
 
+/** An item nested inside a kit or container in the source data. */
+export interface EquipmentContent {
+  name: string;
+  quantity: number;
+  /** Local compendium id when the nested item can be resolved. */
+  itemId?: string;
+  /** Nested contents for containers such as a packed backpack. */
+  contents?: EquipmentContent[];
+}
+
 export interface Equipment extends Publication {
   id: string;
   name: string;
@@ -504,6 +514,8 @@ export interface Equipment extends Publication {
   otherTags?: string[];
   usage: string;
   description: string;
+  /** Contents of a kit or container, when the source item nests them. */
+  contents?: EquipmentContent[];
   weapon?: {
     category: string;
     group: string;

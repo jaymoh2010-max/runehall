@@ -9726,6 +9726,41 @@ body.table-fullscreen-active {
   text-transform: uppercase;
   letter-spacing: 0.08em;
 }
+.item-contents {
+  margin: 12px 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.018);
+}
+.item-contents > strong {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--gold-bright);
+  font-size: 0.69rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.item-contents-list {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+.item-contents-list .item-contents-list {
+  margin-top: 3px;
+}
+.item-contents-list li {
+  margin: 2px 0;
+}
+.item-contents-list li::marker {
+  color: var(--muted-2);
+}
+.item-contents-quantity {
+  margin-left: 6px;
+  color: var(--text-2);
+  font-size: 0.74rem;
+}
 .compendium-entry-page .page-head .back-link {
   margin-bottom: 8px;
 }
