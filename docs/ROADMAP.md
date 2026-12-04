@@ -103,6 +103,7 @@ The character builder is already good enough for a core campaign at low levels. 
 - [x] **Token interaction upgrade**
   - Right-click a token to open the editor, or select it and choose **Edit token**.
   - Upload/replace token art, or use initials.
+  - The GM can drag the corner handle on a selected token to resize its footprint on the map, or set the same 1×1 through 6×6 size from the token panel.
   - HP current/max, AC, size, color, hidden/locked, owner, conditions, and linked-character HP sync.
   - Quick damage/heal controls (−5, +5, Full, Down).
   - Verified by creating a token, setting 24/30 HP, AC 18, and Frightened 1, then seeing those values in the token panel and initiative chip.

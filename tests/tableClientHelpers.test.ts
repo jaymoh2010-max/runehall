@@ -17,6 +17,11 @@ import {
   formatRollLabel,
 } from "../src/client/components/table/rollHelpers";
 import { defaultSecretRolls } from "../src/client/components/table/tokenPanelDefaults";
+import {
+  TOKEN_SIZE_MAX,
+  TOKEN_SIZE_MIN,
+  tokenSizeFromPointer,
+} from "../src/client/components/table/tokenResize";
 import type { DiceTerm, Scene, Token } from "../src/shared/types";
 
 const scene = (overrides: Partial<Scene> = {}): Scene =>
@@ -238,5 +243,26 @@ describe("token panel defaults", () => {
     expect(defaultSecretRolls(true, false)).toBe(true);
     expect(defaultSecretRolls(false, true)).toBe(true);
     expect(defaultSecretRolls(true, true)).toBe(true);
+  });
+});
+
+describe("token resize", () => {
+  const center = { x: 210, y: 210 };
+  const resize = (x: number, y: number) =>
+    tokenSizeFromPointer({ pointer: { x, y }, center, gridSize: 70 });
+
+  it("maps the dragged corner to a whole-cell footprint", () => {
+    expect(resize(245, 245)).toBe(1);
+    expect(resize(280, 245)).toBe(2);
+    expect(resize(315, 315)).toBe(3);
+    expect(resize(385, 350)).toBe(5);
+  });
+
+  it("clamps to the server-supported range", () => {
+    expect(resize(210, 210)).toBe(TOKEN_SIZE_MIN);
+    expect(resize(10_000, 10_000)).toBe(TOKEN_SIZE_MAX);
+    expect(tokenSizeFromPointer({ pointer: { x: 210, y: 210 }, center, gridSize: 0 })).toBe(
+      TOKEN_SIZE_MIN
+    );
   });
 });

@@ -75,6 +75,58 @@ test("awards to one hero leave the rest of the party untouched", async ({ page }
   expect(encodedOriginBypass.status()).toBe(403);
 });
 
+test("a GM can resize a bestiary token from the map", async ({ page }) => {
+  const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const user = {
+    username: `resize_gm_${runId}`,
+    displayName: "Resize GM",
+    password: "e2e-password-123",
+    bootstrapToken: "e2e-bootstrap-token",
+  };
+
+  const registered = await page.request.post("/api/auth/register", { data: user });
+  expect(registered.ok(), await registered.text()).toBe(true);
+
+  const campaign = await page.request.post("/api/campaigns", {
+    data: { name: `Token Resize ${runId}` },
+  });
+  expect(campaign.ok(), await campaign.text()).toBe(true);
+  const campaignId = ((await campaign.json()) as { campaign: { id: string } }).campaign.id;
+
+  await page.goto(`/campaigns/${campaignId}`);
+  await expect(page.locator(".scene-viewport")).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator(".core-connection")).toHaveClass(/is-online/, { timeout: 15_000 });
+
+  await page.getByRole("button", { name: "Bestiary", exact: true }).click();
+  await page.getByPlaceholder(/Search creatures/).fill("Air Scamp");
+  const row = page.locator(".vtt-bestiary-row").filter({ hasText: "Air Scamp" });
+  await expect(row).toBeVisible({ timeout: 15_000 });
+  await row.getByRole("button", { name: "Add" }).click();
+
+  const token = page.locator('.scene-token[aria-label*="Air Scamp"]');
+  await expect(token).toBeVisible({ timeout: 15_000 });
+  await token.click();
+  const handle = page.getByRole("button", { name: /Resize Air Scamp token/ });
+  await expect(handle).toBeVisible();
+
+  const before = await token.boundingBox();
+  const handleBox = await handle.boundingBox();
+  expect(before).toBeTruthy();
+  expect(handleBox).toBeTruthy();
+  const startX = handleBox!.x + handleBox!.width / 2;
+  const startY = handleBox!.y + handleBox!.height / 2;
+  await page.mouse.move(startX, startY);
+  await page.mouse.down();
+  await page.mouse.move(startX + 90, startY + 90, { steps: 8 });
+  await page.mouse.up();
+
+  await expect.poll(async () => (await token.boundingBox())!.width).toBeGreaterThan(before!.width);
+  const table = (await (await page.request.get(`/api/campaigns/${campaignId}/table`)).json()) as {
+    tokens: { name: string; size: number }[];
+  };
+  expect(table.tokens.find((entry) => entry.name === "Air Scamp")?.size).toBeGreaterThan(1);
+});
+
 test("a character can be dragged from the party rail onto the map", async ({ page }) => {
   const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   const user = {
