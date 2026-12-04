@@ -33,6 +33,7 @@ import { computeVision } from "../../../shared/vision";
 import { BUILTIN_MAPS } from "../../../shared/builtinMaps";
 import { lightColorRgba } from "../../../shared/lighting";
 import { evaluateCover } from "../../../shared/cover";
+import { pointerColor } from "../../../shared/pointer";
 import { loadExplored, saveExplored } from "./explored";
 import {
   fogBrushCells,
@@ -45,6 +46,7 @@ import { tokenFootprintCells, tokenVisibleInFog } from "./tokenFogVisibility";
 import { initialsForName, Tag } from "../ui";
 import { HoverCard } from "../HoverCard";
 import { DrawingToolbar, type DrawingTool } from "./DrawingToolbar";
+import { ScenePointerEdgeHints, ScenePointerLayer, type ScenePointerEntry } from "./ScenePointers";
 import { BESTIARY_DRAG_TYPE, type BestiaryDragPayload } from "./bestiaryDrag";
 import { CHARACTER_DRAG_TYPE, type CharacterDragPayload } from "./characterDrag";
 import {
@@ -95,7 +97,6 @@ interface SceneCanvasProps {
   onMoveProp: (propId: string, x: number, y: number) => void;
   pointerMode: boolean;
   onPointerMode: (next: boolean) => void;
-  viewerLabel: string;
   remotePointers: PointerMarker[];
   onPointer: (x: number, y: number) => void;
   onPointerEnd: () => void;
@@ -153,7 +154,6 @@ export function SceneCanvas({
   onMoveProp,
   pointerMode,
   onPointerMode,
-  viewerLabel,
   remotePointers,
   onPointer,
   onPointerEnd,
@@ -247,13 +247,61 @@ export function SceneCanvas({
   const erasedDrawingIds = useRef<Set<string>>(new Set());
   const [drawingPreview, setDrawingPreview] = useState<number[] | null>(null);
   const [localPointer, setLocalPointer] = useState<{ x: number; y: number } | null>(null);
+  const localPointerRef = useRef<{ x: number; y: number } | null>(null);
   const pointerHeld = useRef(false);
   const pointerSentAt = useRef(0);
+  const pointerKeepAlive = useRef<number | null>(null);
+  const onPointerEndRef = useRef(onPointerEnd);
+  onPointerEndRef.current = onPointerEnd;
+
+  const clearPointerState = useCallback(() => {
+    pointerHeld.current = false;
+    localPointerRef.current = null;
+    setLocalPointer(null);
+    if (pointerKeepAlive.current !== null) {
+      window.clearInterval(pointerKeepAlive.current);
+      pointerKeepAlive.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (pointerHeld.current) onPointerEndRef.current();
+    clearPointerState();
+  }, [pointerMode, scene.id, clearPointerState]);
+
+  useEffect(
+    () => () => {
+      if (pointerKeepAlive.current !== null) window.clearInterval(pointerKeepAlive.current);
+    },
+    []
+  );
 
   const cols = Math.max(1, Math.ceil(scene.width / scene.gridSize));
   const rows = Math.max(1, Math.ceil(scene.height / scene.gridSize));
   const drawings = scene.drawings ?? [];
   const hasMineDrawings = drawings.some((drawing) => drawing.ownerId === userId);
+  const pointerEntries = useMemo<ScenePointerEntry[]>(() => {
+    const entries: ScenePointerEntry[] = remotePointers
+      .filter((pointer) => pointer.sceneId === scene.id)
+      .map((pointer) => ({
+        id: pointer.userId,
+        label: pointer.label,
+        color: pointerColor(pointer.userId),
+        x: pointer.x,
+        y: pointer.y,
+      }));
+    if (localPointer) {
+      entries.push({
+        id: userId,
+        label: "",
+        color: pointerColor(userId),
+        x: localPointer.x,
+        y: localPointer.y,
+        local: true,
+      });
+    }
+    return entries;
+  }, [remotePointers, scene.id, localPointer, userId]);
   const portraitMap = useMemo(() => {
     const map = new Map<string, string | null>();
     for (const character of characters)
@@ -354,11 +402,6 @@ export function SceneCanvas({
     erasedDrawingIds.current.clear();
     setDrawingPreview(null);
   }, [drawingTool, scene.id]);
-
-  useEffect(() => {
-    pointerHeld.current = false;
-    setLocalPointer(null);
-  }, [pointerMode, scene.id]);
 
   useEffect(() => {
     setExploredCells(loadExplored(scene, userId));
@@ -786,8 +829,16 @@ export function SceneCanvas({
       const point = scenePoint(event.clientX, event.clientY);
       pointerHeld.current = true;
       pointerSentAt.current = performance.now();
+      localPointerRef.current = point;
       setLocalPointer(point);
       onPointer(point.x, point.y);
+      // Keep the marker alive while the player holds still; the receiver
+      // expires stale pointers after a few seconds.
+      if (pointerKeepAlive.current !== null) window.clearInterval(pointerKeepAlive.current);
+      pointerKeepAlive.current = window.setInterval(() => {
+        const held = localPointerRef.current;
+        if (held) onPointer(held.x, held.y);
+      }, 1000);
       viewportRef.current?.setPointerCapture(event.pointerId);
       return;
     }
@@ -889,6 +940,7 @@ export function SceneCanvas({
     if (fogBrush && isGm) updateFogCursor(event.clientX, event.clientY);
     if (pointerMode && pointerHeld.current) {
       const point = scenePoint(event.clientX, event.clientY);
+      localPointerRef.current = point;
       setLocalPointer(point);
       const now = performance.now();
       if (now - pointerSentAt.current >= 50) {
@@ -950,8 +1002,7 @@ export function SceneCanvas({
 
   const onViewportPointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (pointerMode && pointerHeld.current) {
-      pointerHeld.current = false;
-      setLocalPointer(null);
+      clearPointerState();
       onPointerEnd();
       if (viewportRef.current?.hasPointerCapture(event.pointerId)) {
         viewportRef.current.releasePointerCapture(event.pointerId);
@@ -1065,8 +1116,8 @@ export function SceneCanvas({
     // A cancelled pointer (browser gesture, lost capture, alt-tab) must not
     // commit the in-progress fog, wall, template, marquee, measurement, or
     // pan gesture.
-    pointerHeld.current = false;
-    setLocalPointer(null);
+    if (pointerHeld.current) onPointerEnd();
+    clearPointerState();
     setFogCursor(null);
     setFogRect(null);
     setWallDraft(null);
@@ -1705,27 +1756,6 @@ export function SceneCanvas({
             <circle cx={measuring.x} cy={measuring.y} r={4 / Math.max(zoom, 0.4)} fill="#e5ca91" />
           </svg>
         ) : null}
-        {remotePointers
-          .filter((pointer) => pointer.sceneId === scene.id)
-          .map((pointer) => (
-            <div
-              className="scene-ping"
-              key={pointer.userId}
-              style={{ left: pointer.x, top: pointer.y }}
-            >
-              <span />
-              <em>{pointer.label}</em>
-            </div>
-          ))}
-        {localPointer ? (
-          <div
-            className="scene-ping is-local"
-            style={{ left: localPointer.x, top: localPointer.y }}
-          >
-            <span />
-            <em>{viewerLabel}</em>
-          </div>
-        ) : null}
         {renderPropLayer("overhead")}
         {scene.fogEnabled ? (
           <canvas
@@ -1963,6 +1993,20 @@ export function SceneCanvas({
           </svg>
         </div>
       </div>
+
+      <ScenePointerLayer
+        pointers={pointerEntries}
+        gridSize={scene.gridSize}
+        pan={pan}
+        zoom={zoom}
+      />
+
+      <ScenePointerEdgeHints
+        pointers={pointerEntries}
+        pan={pan}
+        zoom={zoom}
+        viewportRef={viewportRef}
+      />
 
       <DrawingToolbar
         isGm={isGm}

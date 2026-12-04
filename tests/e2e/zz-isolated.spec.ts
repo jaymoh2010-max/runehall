@@ -7,6 +7,89 @@ import { expect, test } from "@playwright/test";
 //
 // The large app.spec.ts file remains a serial integration scenario because its
 // tests intentionally share one campaign and exercise the long campaign arc.
+test("Owlbear-style pointers draw a dot, trail, name tag, and edge guide", async ({
+  page,
+  browser,
+}) => {
+  const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const gm = {
+    username: `pointer_gm_${runId}`,
+    displayName: "Pointer GM",
+    password: "e2e-password-123",
+    bootstrapToken: "e2e-bootstrap-token",
+  };
+  const registered = await page.request.post("/api/auth/register", { data: gm });
+  expect(registered.ok(), await registered.text()).toBe(true);
+  const campaignResponse = await page.request.post("/api/campaigns", {
+    data: { name: `Pointer Isolation ${runId}` },
+  });
+  expect(campaignResponse.ok(), await campaignResponse.text()).toBe(true);
+  const campaign = (await campaignResponse.json()) as {
+    campaign: { id: string; inviteCode: string };
+  };
+
+  const playerContext = await browser.newContext();
+  const playerPage = await playerContext.newPage();
+  const playerRegistered = await playerContext.request.post("/api/auth/register", {
+    data: {
+      username: `pointer_p_${runId}`,
+      displayName: "Pointer Player",
+      password: "e2e-password-123",
+    },
+  });
+  expect(playerRegistered.ok(), await playerRegistered.text()).toBe(true);
+  const joined = await playerContext.request.post("/api/campaigns/join", {
+    data: { code: campaign.campaign.inviteCode },
+  });
+  expect(joined.ok(), await joined.text()).toBe(true);
+
+  await page.goto(`/campaigns/${campaign.campaign.id}?tab=table`);
+  await expect(page.locator(".core-connection")).toHaveClass(/is-online/, { timeout: 15_000 });
+  await page.keyboard.press("p");
+  await expect(page.getByRole("button", { name: "Pointer", exact: true })).toHaveClass(/is-active/);
+
+  const gmMap = page.locator(".scene-viewport");
+  const gmBox = await gmMap.boundingBox();
+  expect(gmBox).not.toBeNull();
+  await page.mouse.move(gmBox!.x + gmBox!.width * 0.25, gmBox!.y + gmBox!.height * 0.55);
+  await page.mouse.down({ button: "left" });
+  await expect(page.locator(".scene-ping.is-local .scene-ping-dot")).toBeVisible();
+  await expect(page.locator(".scene-ping.is-local em")).toHaveCount(0);
+
+  await playerPage.goto(`/campaigns/${campaign.campaign.id}?tab=table`);
+  await expect(playerPage.locator(".core-connection")).toHaveClass(/is-online/, {
+    timeout: 15_000,
+  });
+
+  for (let step = 0; step <= 20; step++) {
+    const progress = step / 20;
+    await page.mouse.move(
+      gmBox!.x + gmBox!.width * (0.25 + progress * 0.28),
+      gmBox!.y + gmBox!.height * (0.55 + Math.sin(progress * Math.PI) * 0.16)
+    );
+    await page.waitForTimeout(16);
+  }
+
+  await expect(playerPage.locator(".scene-ping:not(.is-local) .scene-ping-name")).toHaveText("GM");
+  await expect
+    .poll(
+      async () =>
+        (await playerPage.locator(".scene-pointer-trails path").first().getAttribute("d")) ?? ""
+    )
+    .toContain("L");
+
+  for (let index = 0; index < 8; index++) {
+    await playerPage.getByRole("button", { name: "Zoom in" }).click();
+  }
+  await page.mouse.move(gmBox!.x + gmBox!.width * 0.9, gmBox!.y + gmBox!.height * 0.12);
+  await expect(playerPage.locator(".scene-pointer-edge-hint")).toBeVisible({ timeout: 5_000 });
+  await expect(playerPage.locator(".scene-pointer-edge-hint")).toHaveText("GM");
+
+  await page.mouse.up({ button: "left" });
+  await expect(playerPage.locator(".scene-ping:not(.is-local)")).toHaveCount(0);
+  await playerContext.close();
+});
+
 test("awards to one hero leave the rest of the party untouched", async ({ page }) => {
   const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   const user = {

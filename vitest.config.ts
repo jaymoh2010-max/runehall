@@ -6,7 +6,10 @@ export default defineConfig({
     environment: "node",
     // Reading and validating the full compendium can take several seconds on
     // slower disks; the old 5s default produced flaky timeouts.
-    testTimeout: 20_000,
+    testTimeout: 60_000,
+    // Server modules apply the full migration chain on import, which can take
+    // longer than the 10s default on Windows with disk contention.
+    hookTimeout: 30_000,
     // Avoid one fork per test file on high-core Windows machines; spawning
     // every file at once can exhaust process resources before tests run.
     maxWorkers: 4,
