@@ -622,3 +622,93 @@ test("players adjust their purse from the sheet and the GM gets a private chat n
   await expect(playerPage.locator(".chat-message.is-system")).toHaveCount(0);
   await playerContext.close();
 });
+
+test("invite page lets a player bring an unassigned character", async ({ page, browser }) => {
+  const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const gm = {
+    username: `join_gm_${runId}`,
+    displayName: "Join GM",
+    password: "e2e-password-123",
+    bootstrapToken: "e2e-bootstrap-token",
+  };
+  const registered = await page.request.post("/api/auth/register", { data: gm });
+  expect(registered.ok(), await registered.text()).toBe(true);
+
+  const campaignResponse = await page.request.post("/api/campaigns", {
+    data: { name: `Join Existing ${runId}` },
+  });
+  expect(campaignResponse.ok(), await campaignResponse.text()).toBe(true);
+  const campaign = (await campaignResponse.json()) as {
+    campaign: { id: string; inviteCode: string };
+  };
+
+  const playerContext = await browser.newContext();
+  const playerPage = await playerContext.newPage();
+  const player = {
+    username: `join_pl_${runId}`,
+    displayName: "Join Player",
+    password: "e2e-password-123",
+    bootstrapToken: "e2e-bootstrap-token",
+  };
+  const playerRegistered = await playerPage.request.post("/api/auth/register", { data: player });
+  expect(playerRegistered.ok(), await playerRegistered.text()).toBe(true);
+  const created = await playerPage.request.post("/api/characters", {
+    data: { name: "Waiting Hero" },
+  });
+  expect(created.ok(), await created.text()).toBe(true);
+  const characterId = ((await created.json()) as { character: { id: string } }).character.id;
+
+  await playerPage.goto(`/join/${campaign.campaign.inviteCode}`);
+  await expect(playerPage.getByRole("heading", { name: "How are you joining?" })).toBeVisible({
+    timeout: 15_000,
+  });
+  const existingChoice = playerPage.getByRole("button", {
+    name: /Bring an existing character/,
+  });
+  await expect(existingChoice).toBeEnabled();
+  await expect(existingChoice).toContainText("1 unassigned hero ready");
+  await existingChoice.click();
+
+  const row = playerPage.locator(".join-character-row").filter({ hasText: "Waiting Hero" });
+  await expect(row).toBeVisible();
+  await row.click();
+
+  await expect(playerPage).toHaveURL(new RegExp(`/characters/${characterId}/edit$`), {
+    timeout: 15_000,
+  });
+  await expect(playerPage.getByLabel("Character name")).toHaveValue("Waiting Hero");
+  const attached = await playerPage.request.get(`/api/characters/${characterId}`);
+  const body = (await attached.json()) as { character: { campaignId: string | null } };
+  expect(body.character.campaignId).toBe(campaign.campaign.id);
+  await playerContext.close();
+});
+
+test("dashboard accepts a pasted Pathbuilder JSON export", async ({ page }) => {
+  const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const gm = {
+    username: `paste_gm_${runId}`,
+    displayName: "Paste GM",
+    password: "e2e-password-123",
+    bootstrapToken: "e2e-bootstrap-token",
+  };
+  const registered = await page.request.post("/api/auth/register", { data: gm });
+  expect(registered.ok(), await registered.text()).toBe(true);
+
+  await page.goto("/campaigns");
+  await page.getByRole("button", { name: "Import Pathbuilder" }).click();
+  const dialog = page.getByRole("dialog", { name: "Import from Pathbuilder" });
+  await expect(dialog).toBeVisible();
+  const fixture = fs.readFileSync(path.resolve("tests/e2e/fixtures/pathbuilder.json"), "utf8");
+  await dialog.getByLabel("Or paste the JSON").fill(fixture);
+  const importButton = dialog.getByRole("button", { name: "Import character" });
+  await expect(importButton).toBeEnabled();
+  await importButton.click();
+  await expect(dialog.getByText("Imported Pathbuilder E2E Hero.")).toBeVisible({
+    timeout: 15_000,
+  });
+  await dialog.getByRole("button", { name: "Open builder" }).click();
+  await expect(page).toHaveURL(/\/characters\/[^/]+\/edit$/, { timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: "Pathbuilder E2E Hero" })).toBeVisible({
+    timeout: 15_000,
+  });
+});
