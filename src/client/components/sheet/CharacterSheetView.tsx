@@ -1940,7 +1940,11 @@ export function CharacterSheetView({
     const preparedCaster = isPreparedCasterClass(context.classData?.name);
     const grantedGroups = (derived?.grantedSpells ?? []).map((spell) => ({
       label:
-        spell.kind === "focus" ? "Focus" : spell.kind === "curriculum" ? "Curriculum" : "Granted",
+        spell.kind === "focus" || spell.kind === "focusCantrip"
+          ? "Focus"
+          : spell.kind === "curriculum"
+            ? "Curriculum"
+            : "Granted",
       ids: [spell.id],
     }));
     const groups: { label: string; ids: string[] }[] = [

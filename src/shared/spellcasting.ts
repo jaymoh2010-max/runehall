@@ -141,9 +141,10 @@ export function spellCastOptions(
   }
 
   if (opts.focus) {
-    // Focus cantrips are cast at will and never spend a Focus Point.
+    // Focus cantrips are cast at will and never spend a Focus Point. Psychic
+    // focus cantrips can still be amped by spending one.
     if (spell.rank === 0) {
-      return [
+      const options: SpellCastOption[] = [
         {
           rank: cantripCastRank(level),
           resource: "cantrip",
@@ -151,6 +152,17 @@ export function spellCastOptions(
           label: "Focus cantrip (at will)",
         },
       ];
+      const amp = psiAmpFor(spell.id);
+      if (amp && context.classData?.name.toLowerCase() === "psychic") {
+        const max = clampInt(opts.focusPointsMax ?? 0, 0, 3);
+        options.push({
+          rank: cantripCastRank(level),
+          resource: "amp",
+          remaining: clampInt(draft.play.focusPoints, 0, max),
+          label: "Amp (1 Focus)",
+        });
+      }
+      return options;
     }
     // A focus spell can't be cast if its printed (minimum) rank is greater
     // than half your level rounded up.

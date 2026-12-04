@@ -288,6 +288,23 @@ describe("spell casting", () => {
     expect(result?.draft.play.focusPoints).toBe(1);
   });
 
+  it("offers psi amps for psychic focus cantrips", () => {
+    const psychic = byName(classes, "Psychic");
+    const draft = draftFor(psychic);
+    const context = contextFor(psychic, [telekineticProjectile]);
+    draft.level = 5;
+    draft.spells.focus = [telekineticProjectile.id];
+    draft.play.focusPoints = 1;
+    const options = spellCastOptions(telekineticProjectile, draft, context, {
+      focus: true,
+      focusPointsMax: 1,
+    });
+    expect(options).toEqual([
+      { rank: 3, resource: "cantrip", remaining: null, label: "Focus cantrip (at will)" },
+      { rank: 3, resource: "amp", remaining: 1, label: "Amp (1 Focus)" },
+    ]);
+  });
+
   it("clamps focus points below the derived maximum", () => {
     const draft = draftFor(cleric);
     const context = contextFor(cleric, [forceBolt]);
