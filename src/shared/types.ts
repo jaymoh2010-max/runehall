@@ -1827,6 +1827,11 @@ export interface Token {
   /** Tokens with the same group id move and roll initiative together. */
   groupId?: string | null;
   groupName?: string | null;
+  /**
+   * Set on a rider token. The rider occupies the mount's square and moves
+   * with it until it is dismounted.
+   */
+  mountedOnId?: string | null;
   conditions: TokenCondition[];
   /** Fast healing, regeneration, and persistent damage for unlinked tokens. */
   turnEffects: TokenTurnEffects;
@@ -2063,6 +2068,10 @@ export interface ClientToServerEvents {
     ack?: (token: Token | null) => void
   ) => void;
   "token:update": (payload: { campaignId: string; token: Partial<Token> & { id: string } }) => void;
+  "token:mount": (
+    payload: { campaignId: string; riderId: string; mountId: string | null },
+    ack?: (result: { ok: boolean; error?: string }) => void
+  ) => void;
   "token:damage": (
     payload: {
       campaignId: string;

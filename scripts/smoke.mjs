@@ -1867,6 +1867,64 @@ async function main() {
   }
   log("player moved their own token freely and GM received the update");
 
+  const mountToken = await emitAck(gmSocket, "token:create", {
+    campaignId: campaign.id,
+    sceneId: scene.id,
+    token: {
+      name: "Smoke Mount",
+      ownerId: player.id,
+      x: 300,
+      y: 300,
+      size: 2,
+      color: "#8fae7a",
+    },
+  });
+  if (!mountToken) throw new Error("GM could not create a larger mount token");
+  const mountAck = await emitAck(playerSocket, "token:mount", {
+    campaignId: campaign.id,
+    riderId: token.id,
+    mountId: mountToken.id,
+  });
+  if (!mountAck?.ok) throw new Error(`Player could not mount: ${mountAck?.error ?? "no ack"}`);
+  const mountedTable = await api(`/api/campaigns/${campaign.id}/table`, { cookie: gmCookie });
+  const mountedRider = mountedTable.payload.tokens.find((entry) => entry.id === token.id);
+  if (
+    !mountedRider ||
+    mountedRider.mountedOnId !== mountToken.id ||
+    mountedRider.x !== 300 ||
+    mountedRider.y !== 300
+  ) {
+    throw new Error("Mounted rider did not snap to and link with its mount");
+  }
+  const tooSmallAck = await emitAck(playerSocket, "token:mount", {
+    campaignId: campaign.id,
+    riderId: mountToken.id,
+    mountId: token.id,
+  });
+  if (tooSmallAck?.ok) throw new Error("A larger token mounted a smaller one");
+  const riderFollowPromise = waitForEvent(
+    gmSocket,
+    "token:moved",
+    (event) => event.tokenId === token.id && event.x === 340 && event.y === 260
+  );
+  gmSocket.emit("token:move", {
+    campaignId: campaign.id,
+    sceneId: scene.id,
+    tokenId: mountToken.id,
+    x: 340,
+    y: 260,
+  });
+  await riderFollowPromise;
+  const dismountAck = await emitAck(playerSocket, "token:mount", {
+    campaignId: campaign.id,
+    riderId: token.id,
+    mountId: null,
+  });
+  if (!dismountAck?.ok) throw new Error("Player could not dismount");
+  gmSocket.emit("token:delete", { campaignId: campaign.id, tokenId: mountToken.id });
+  await delay(150);
+  log("mounted riders follow their mount, and a larger token cannot ride a smaller one");
+
   const chatPromise = waitForEvent(
     gmSocket,
     "chat:message",

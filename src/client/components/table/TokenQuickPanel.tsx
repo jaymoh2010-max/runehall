@@ -243,8 +243,11 @@ export function TokenQuickPanel({
   isGm,
   sceneGmOnly,
   canManage,
+  mount,
+  rider,
   onClose,
   onUpdate,
+  onDismount,
   onDamage,
   onDelete,
   onOpenCharacter,
@@ -259,8 +262,13 @@ export function TokenQuickPanel({
   /** The active scene is GM-only, so monster rolls should default to whispers. */
   sceneGmOnly: boolean;
   canManage: boolean;
+  /** Token this token is riding, when set. */
+  mount?: Token | null;
+  /** Token currently riding this token, when set. */
+  rider?: Token | null;
   onClose: () => void;
   onUpdate: (patch: Partial<Token>) => void;
+  onDismount?: () => void;
   onDamage: (amount: number, damageType: string, nonlethal: boolean, critical: boolean) => void;
   onDelete: () => void;
   onOpenCharacter: (characterId: string) => void;
@@ -425,6 +433,27 @@ export function TokenQuickPanel({
           <X size={14} />
         </IconButton>
       </div>
+
+      {mount || rider ? (
+        <div className="core-token-mount">
+          {mount ? (
+            <>
+              <span>
+                Riding <strong>{mount.name}</strong>
+              </span>
+              {onDismount && canManage ? (
+                <Button size="sm" variant="ghost" onClick={onDismount}>
+                  Dismount
+                </Button>
+              ) : null}
+            </>
+          ) : (
+            <span>
+              Carrying <strong>{rider!.name}</strong>
+            </span>
+          )}
+        </div>
+      ) : null}
 
       {showVitals ? (
         <div className="core-token-stats">

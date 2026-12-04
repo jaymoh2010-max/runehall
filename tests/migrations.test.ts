@@ -95,6 +95,7 @@ describe("migrations", () => {
     }[];
     expect(tokenColumns.map((column) => column.name)).toContain("encounter_id");
     expect(tokenColumns.map((column) => column.name)).toContain("turn_effects");
+    expect(tokenColumns.map((column) => column.name)).toContain("mounted_on_id");
     const npcColumns = db.prepare("PRAGMA table_info(campaign_npcs)").all() as {
       name: string;
     }[];

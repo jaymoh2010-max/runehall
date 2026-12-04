@@ -47,6 +47,7 @@ import {
   normalizeSceneDrawings,
 } from "../shared/drawings";
 import { normalizeLightColor, normalizeTokenVisionMode } from "../shared/lighting";
+import { mountBlockReason, type MountToken } from "../shared/mounting";
 import { normalizeTokenTurnEffects } from "../shared/tokenTurnEffects";
 import { characterTokenTurnEffects } from "../shared/characterTurnEffects";
 import {
@@ -209,6 +210,21 @@ function tokenRow(tokenId: string): TokenRow | null {
 function tokenWithOwner(row: TokenRow): Token {
   const owner = row.owner_id ? getUser(row.owner_id) : null;
   return serializeToken(row, owner?.display_name ?? undefined);
+}
+
+function mountTokenFor(row: TokenRow): MountToken {
+  return {
+    id: row.id,
+    name: row.name,
+    sceneId: row.scene_id,
+    size: row.size,
+    ownerId: row.owner_id,
+    mountedOnId: row.mounted_on_id,
+  };
+}
+
+function mountedRiders(tokenId: string): TokenRow[] {
+  return db.prepare("SELECT * FROM tokens WHERE mounted_on_id = ?").all(tokenId) as TokenRow[];
 }
 
 /** Character save events carry the full draft so the table stays in sync. */
@@ -1264,16 +1280,106 @@ export function registerSocketServer(io: TypedServer): void {
       // locks, and scene bounds; speed and walls are table judgement calls.
       const targetX = clamp(Number(x) || 0, 0, scene.width);
       const targetY = clamp(Number(y) || 0, 0, scene.height);
-      db.prepare("UPDATE tokens SET x = ?, y = ?, updated_at = ? WHERE id = ?").run(
-        targetX,
-        targetY,
-        now(),
-        tokenId
+      const riders = mountedRiders(tokenId);
+      const wasMounted = Boolean(row.mounted_on_id);
+      db.prepare(
+        "UPDATE tokens SET x = ?, y = ?, mounted_on_id = NULL, updated_at = ? WHERE id = ?"
+      ).run(targetX, targetY, now(), tokenId);
+      // A rider and its mount share a square. Moving the mount carries every
+      // rider along; moving a rider directly is a dismount.
+      for (const rider of riders) {
+        db.prepare("UPDATE tokens SET x = ?, y = ?, updated_at = ? WHERE id = ?").run(
+          targetX,
+          targetY,
+          now(),
+          rider.id
+        );
+      }
+      const events = socketTokenEvents(io, campaignId);
+      if (wasMounted) {
+        // token:moved carries no mountedOnId, so send the full token when a
+        // direct rider move clears the link.
+        const updated = tokenRow(tokenId);
+        if (updated) events.updated(tokenWithOwner(updated), Boolean(updated.hidden));
+      } else {
+        events.moved({ tokenId, sceneId, x: targetX, y: targetY }, Boolean(row.hidden));
+      }
+      for (const rider of riders) {
+        events.moved({ tokenId: rider.id, sceneId, x: targetX, y: targetY }, Boolean(rider.hidden));
+      }
+      touchCampaign(campaignId);
+    });
+
+    on("token:mount", ({ campaignId, riderId, mountId }, ack) => {
+      const rider = tokenRow(riderId);
+      if (!rider) {
+        ack?.({ ok: false, error: "Token not found." });
+        return;
+      }
+      const role = getCampaignRole(campaignId, socket.data.user.id);
+      if (!role) {
+        ack?.({ ok: false, error: "You're not a member of that campaign." });
+        return;
+      }
+      const scene = sceneBelongs(rider.scene_id, campaignId);
+      if (!scene) {
+        ack?.({ ok: false, error: "That token is not on this campaign's table." });
+        return;
+      }
+      if (role !== "gm" && scene.visible === 0) {
+        ack?.({ ok: false, error: "That scene is hidden." });
+        return;
+      }
+      if (role !== "gm" && (rider.owner_id !== socket.data.user.id || rider.locked)) {
+        ack?.({ ok: false, error: "You can only move your own unlocked token." });
+        return;
+      }
+      if (!mountId) {
+        if (!rider.mounted_on_id) {
+          ack?.({ ok: true });
+          return;
+        }
+        db.prepare("UPDATE tokens SET mounted_on_id = NULL, updated_at = ? WHERE id = ?").run(
+          now(),
+          riderId
+        );
+        const updated = tokenRow(riderId);
+        if (updated) {
+          socketTokenEvents(io, campaignId).updated(
+            tokenWithOwner(updated),
+            Boolean(updated.hidden)
+          );
+        }
+        ack?.({ ok: true });
+        touchCampaign(campaignId);
+        return;
+      }
+
+      const mount = tokenRow(mountId);
+      if (!mount) {
+        ack?.({ ok: false, error: "That mount no longer exists." });
+        return;
+      }
+      const sceneTokens = db
+        .prepare("SELECT * FROM tokens WHERE scene_id = ?")
+        .all(rider.scene_id) as TokenRow[];
+      const reason = mountBlockReason(
+        mountTokenFor(rider),
+        mountTokenFor(mount),
+        sceneTokens.map(mountTokenFor)
       );
-      socketTokenEvents(io, campaignId).moved(
-        { tokenId, sceneId, x: targetX, y: targetY },
-        Boolean(row.hidden)
-      );
+      if (reason) {
+        ack?.({ ok: false, error: reason });
+        return;
+      }
+      db.prepare(
+        "UPDATE tokens SET mounted_on_id = ?, x = ?, y = ?, updated_at = ? WHERE id = ?"
+      ).run(mountId, mount.x, mount.y, now(), riderId);
+      const updated = tokenRow(riderId);
+      if (updated) {
+        socketTokenEvents(io, campaignId).updated(tokenWithOwner(updated), Boolean(updated.hidden));
+      }
+      ack?.({ ok: true });
       touchCampaign(campaignId);
     });
 
@@ -1640,7 +1746,22 @@ export function registerSocketServer(io: TypedServer): void {
             .prepare("SELECT id FROM tokens WHERE group_id = ? AND id != ? LIMIT 1")
             .get(row.group_id, tokenId)
         : null;
+      const releasedRiders = mountedRiders(tokenId);
+      if (releasedRiders.length) {
+        db.prepare(
+          "UPDATE tokens SET mounted_on_id = NULL, updated_at = ? WHERE mounted_on_id = ?"
+        ).run(now(), tokenId);
+      }
       db.prepare("DELETE FROM tokens WHERE id = ?").run(tokenId);
+      for (const rider of releasedRiders) {
+        const updated = tokenRow(rider.id);
+        if (updated) {
+          socketTokenEvents(io, campaignId).updated(
+            tokenWithOwner(updated),
+            Boolean(updated.hidden)
+          );
+        }
+      }
       const state = ensureState(campaignId);
       const allEntries = serializeInitiative(JSON.parse(state.initiative || "[]"));
       const activeId = allEntries[state.turn_index]?.id ?? null;

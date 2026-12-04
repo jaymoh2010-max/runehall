@@ -220,6 +220,12 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
     );
   }, [sceneTokens, user.id, characters]);
   const selectedToken = sceneTokens.find((token) => token.id === selectedTokenId) ?? null;
+  const selectedTokenMount = selectedToken?.mountedOnId
+    ? (sceneTokens.find((token) => token.id === selectedToken.mountedOnId) ?? null)
+    : null;
+  const selectedTokenRider = selectedToken
+    ? (sceneTokens.find((token) => token.mountedOnId === selectedToken.id) ?? null)
+    : null;
   const myCharacters = useMemo(
     () =>
       characters
@@ -305,6 +311,31 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
       current.map((token) => (token.id === tokenId ? { ...token, x, y } : token))
     );
     getSocket().emit("token:move", { campaignId, sceneId: activeSceneId!, tokenId, x, y });
+  };
+
+  const mountToken = (riderId: string, mountId: string | null) => {
+    const mount = mountId ? (tokens.find((token) => token.id === mountId) ?? null) : null;
+    const previousRider = tokens.find((token) => token.id === riderId) ?? null;
+    setTokens((current) =>
+      current.map((token) => {
+        if (token.id !== riderId) return token;
+        if (!mountId) return { ...token, mountedOnId: null };
+        return {
+          ...token,
+          mountedOnId: mountId,
+          x: mount?.x ?? token.x,
+          y: mount?.y ?? token.y,
+        };
+      })
+    );
+    getSocket().emit("token:mount", { campaignId, riderId, mountId }, (result) => {
+      if (result?.ok) return;
+      // Revert the optimistic placement if the server rejected the pairing.
+      setTokens((current) =>
+        current.map((token) => (token.id === riderId && previousRider ? previousRider : token))
+      );
+      toast(result?.error ?? "Could not change that mount.", "error");
+    });
   };
 
   const applyFog = (cells: string[], mode: FogMode) => {
@@ -1305,6 +1336,8 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
             onOpenCharacter={setSheetCharacterId}
             onMoveToken={moveToken}
             onResizeToken={(tokenId, size) => updateToken(tokenId, { size })}
+            onMountToken={mountToken}
+            onBlockedMove={(message) => toast(message, "info")}
             onFog={applyFog}
             fogBrush={activeScene.fogEnabled ? fogBrush : null}
             fogDrag={activeScene.fogEnabled && fogTool === "drag"}
@@ -1471,8 +1504,11 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
               isGm={isGm}
               sceneGmOnly={activeScene.visible === false}
               canManage={isGm || selectedToken.ownerId === user.id}
+              mount={selectedTokenMount}
+              rider={selectedTokenRider}
               onClose={() => setSelectedTokenId(null)}
               onUpdate={(patch) => updateToken(selectedToken.id, patch)}
+              onDismount={() => mountToken(selectedToken.id, null)}
               onDamage={(amount, damageType, nonlethal, critical) =>
                 damageToken(selectedToken.id, amount, damageType, nonlethal, critical)
               }

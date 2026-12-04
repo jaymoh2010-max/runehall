@@ -979,4 +979,12 @@ export const migrations: Migration[] = [
       ALTER TABLE schema_migrations ADD COLUMN checksum TEXT NOT NULL DEFAULT '';
     `,
   },
+  {
+    version: 60,
+    name: "token_mounts",
+    sql: `
+      ALTER TABLE tokens ADD COLUMN mounted_on_id TEXT;
+      CREATE INDEX IF NOT EXISTS idx_tokens_mounted_on ON tokens(mounted_on_id);
+    `,
+  },
 ];

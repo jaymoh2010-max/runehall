@@ -483,6 +483,7 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
       const groupMap = new Map<string, string>();
       const tokenMap = new Map<string, string>();
       const tokenEncounterRefs: { tokenId: string; oldEncounterId: string }[] = [];
+      const tokenMountRefs: { tokenId: string; oldMountId: string }[] = [];
       for (const token of records(payload.tokens, 200_000, "tokens")) {
         const oldId = text(token.id, "", 120);
         const oldSceneId = text(token.sceneId, "", 120);
@@ -541,8 +542,16 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
           ts
         );
         tokenMap.set(oldId, tokenId);
+        const oldMount = text(token.mountedOnId, "", 120);
+        if (oldMount) tokenMountRefs.push({ tokenId, oldMountId: oldMount });
         if (oldEncounter) tokenEncounterRefs.push({ tokenId, oldEncounterId: oldEncounter });
         stats.tokens += 1;
+      }
+      for (const { tokenId, oldMountId } of tokenMountRefs) {
+        const mountedOnId = tokenMap.get(oldMountId);
+        if (mountedOnId) {
+          db.prepare("UPDATE tokens SET mounted_on_id = ? WHERE id = ?").run(mountedOnId, tokenId);
+        }
       }
 
       const stateData = record(payload.state);

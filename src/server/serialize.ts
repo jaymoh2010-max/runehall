@@ -369,6 +369,7 @@ export function serializeToken(row: TokenRow, ownerName?: string): Token {
     initiativeBonus: row.initiative_bonus ?? null,
     groupId: row.group_id ?? null,
     groupName: row.group_name ?? null,
+    mountedOnId: row.mounted_on_id ?? null,
     conditions: normalizeTokenConditions(parseJson(row.conditions, [])),
     turnEffects: normalizeTokenTurnEffects(parseJson(row.turn_effects, {})),
     hidden: Boolean(row.hidden),

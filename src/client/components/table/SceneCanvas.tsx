@@ -27,6 +27,7 @@ import { canSeeCreatureStats } from "../../../shared/tokenVisibility";
 import { creatureAvatarDataUrl } from "../../../shared/creatureAvatar";
 import { measureGridDistance } from "../../../shared/measurement";
 import { blockingPropForMove } from "../../../shared/collision";
+import { mountBlockReason, tokenAtPoint } from "../../../shared/mounting";
 import { findPathAroundProps } from "../../../shared/pathfinding";
 import { blockingWallForMove, nearestWall } from "../../../shared/walls";
 import { computeVision } from "../../../shared/vision";
@@ -81,6 +82,10 @@ interface SceneCanvasProps {
   onMoveToken: (tokenId: string, x: number, y: number) => void;
   /** GM-only: change a token's square footprint without opening the editor. */
   onResizeToken?: (tokenId: string, size: number) => void;
+  /** Set or clear the token's mount. `mountId` is null when dismounting. */
+  onMountToken: (riderId: string, mountId: string | null) => void;
+  /** Report a drop that cannot be completed, usually stacking two tokens. */
+  onBlockedMove?: (message: string) => void;
   onFog: (cells: string[], mode: FogMode) => void;
   fogBrush: FogMode | null;
   fogDrag: boolean;
@@ -139,6 +144,8 @@ export function SceneCanvas({
   onOpenCharacter,
   onMoveToken,
   onResizeToken,
+  onMountToken,
+  onBlockedMove,
   onFog,
   fogBrush,
   fogDrag,
@@ -1365,21 +1372,7 @@ export function SceneCanvas({
     });
   };
 
-  const onTokenPointerUp = (event: ReactPointerEvent<HTMLDivElement>, token: Token) => {
-    if (dragging?.tokenId !== token.id) return;
-    for (const [tokenId, position] of Object.entries(dragging.positions)) {
-      const member = tokens.find((entry) => entry.id === tokenId);
-      if (member && Math.hypot(position.x - member.x, position.y - member.y) < 0.5) continue;
-      onMoveToken(tokenId, position.x, position.y);
-    }
-    dragTarget.current = null;
-    setDragging(null);
-    (event.currentTarget as HTMLElement).releasePointerCapture(event.pointerId);
-  };
-
-  const onTokenPointerCancel = (event: ReactPointerEvent<HTMLDivElement>, token: Token) => {
-    if (dragging?.tokenId !== token.id) return;
-    // Discard the previewed drag; do not emit token:move.
+  const endTokenDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
     dragTarget.current = null;
     setDragging(null);
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
@@ -1453,6 +1446,66 @@ export function SceneCanvas({
     event.stopPropagation();
     const size = Math.max(TOKEN_SIZE_MIN, Math.min(TOKEN_SIZE_MAX, token.size + delta));
     if (size !== token.size) onResizeToken(token.id, size);
+  };
+
+  const onTokenPointerUp = (event: ReactPointerEvent<HTMLDivElement>, token: Token) => {
+    if (dragging?.tokenId !== token.id) return;
+    const position = dragging.positions[token.id] ?? { x: token.x, y: token.y };
+    if (Math.hypot(position.x - token.x, position.y - token.y) < 0.5) {
+      endTokenDrag(event);
+      return;
+    }
+
+    const movingIds = new Set(Object.keys(dragging.positions));
+    const target = tokenAtPoint(tokens, position.x, position.y, scene.gridSize, movingIds);
+    const currentMountId = token.mountedOnId ?? null;
+
+    if (target && target.id !== currentMountId) {
+      const reason = mountBlockReason(token, target, tokens);
+      if (reason) {
+        // Tokens cannot share a square unless one is riding the other.
+        onBlockedMove?.(reason);
+        endTokenDrag(event);
+        return;
+      }
+      if (!window.confirm(`Mount ${target.name}? ${token.name} will ride on their token.`)) {
+        endTokenDrag(event);
+        return;
+      }
+      onMountToken(token.id, target.id);
+      // Group members still move with the primary token, but only the dragged
+      // token itself becomes the rider.
+      for (const [tokenId, memberPosition] of Object.entries(dragging.positions)) {
+        if (tokenId === token.id) continue;
+        const member = tokens.find((entry) => entry.id === tokenId);
+        if (!member || Math.hypot(memberPosition.x - member.x, memberPosition.y - member.y) < 0.5)
+          continue;
+        onMoveToken(tokenId, memberPosition.x, memberPosition.y);
+      }
+      endTokenDrag(event);
+      return;
+    }
+
+    if (target && target.id === currentMountId) {
+      // Dropping a rider back onto its mount keeps the pair together.
+      endTokenDrag(event);
+      return;
+    }
+
+    if (currentMountId) onMountToken(token.id, null);
+    for (const [tokenId, memberPosition] of Object.entries(dragging.positions)) {
+      const member = tokens.find((entry) => entry.id === tokenId);
+      if (!member || Math.hypot(memberPosition.x - member.x, memberPosition.y - member.y) < 0.5)
+        continue;
+      onMoveToken(tokenId, memberPosition.x, memberPosition.y);
+    }
+    endTokenDrag(event);
+  };
+
+  const onTokenPointerCancel = (event: ReactPointerEvent<HTMLDivElement>, token: Token) => {
+    if (dragging?.tokenId !== token.id) return;
+    // Discard the previewed drag; do not emit token:move.
+    endTokenDrag(event);
   };
 
   const dragPosition = (token: Token) =>
@@ -1603,6 +1656,20 @@ export function SceneCanvas({
     ? (tokens.find((token) => token.id === dragging.tokenId) ?? null)
     : null;
   const dragEnd = dragging && draggedToken ? dragging.positions[dragging.tokenId] : null;
+  const dragTargetToken =
+    dragging && draggedToken && dragEnd
+      ? tokenAtPoint(
+          tokens,
+          dragEnd.x,
+          dragEnd.y,
+          scene.gridSize,
+          new Set(Object.keys(dragging.positions))
+        )
+      : null;
+  const dragTargetReason =
+    draggedToken && dragTargetToken
+      ? mountBlockReason(draggedToken, dragTargetToken, tokens)
+      : null;
   const builtinMapColor = BUILTIN_MAPS.some((map) => map.imageUrl === scene.imageUrl && map.color);
   const fogRectPreview = fogRect
     ? {
@@ -1722,6 +1789,15 @@ export function SceneCanvas({
             !pointerMode &&
             !drawingTool;
           const resizeHandleSize = 14 / Math.max(zoom, 0.4);
+          const mountedOn = token.mountedOnId
+            ? (tokens.find((entry) => entry.id === token.mountedOnId) ?? null)
+            : null;
+          const dropClass =
+            dragTargetToken?.id === token.id
+              ? dragTargetReason
+                ? " is-stack-blocked"
+                : " is-mount-target"
+              : "";
           const showCreatureStats = canSeeCreatureStats(token, isGm);
           const character = token.characterId ? characterMap.get(token.characterId) : null;
           const summary = character?.summary;
@@ -1785,7 +1861,7 @@ export function SceneCanvas({
               disabled={Boolean(dragging) || Boolean(tokenResize) || fogHidden}
             >
               <div
-                className={`scene-token ${isSelected ? "is-selected" : ""} ${canDrag ? "can-drag" : ""} ${token.hidden && isGm ? "is-hidden" : ""} ${token.ownerId === userId && !isGm ? "is-own" : ""} ${fogHidden ? "is-fog-hidden" : ""}`}
+                className={`scene-token ${isSelected ? "is-selected" : ""} ${canDrag ? "can-drag" : ""} ${token.hidden && isGm ? "is-hidden" : ""} ${token.ownerId === userId && !isGm ? "is-own" : ""} ${fogHidden ? "is-fog-hidden" : ""} ${mountedOn && dragging?.tokenId !== token.id ? "is-mounted-rider" : ""}${dropClass}`}
                 style={{
                   width: size,
                   height: size,
@@ -1826,6 +1902,8 @@ export function SceneCanvas({
                   fogHidden
                     ? undefined
                     : `${token.name}${token.characterId ? ", character token" : ""}${
+                        mountedOn ? `, riding ${mountedOn.name}` : ""
+                      }${
                         showCreatureStats && token.hpMax !== null && token.hpCurrent !== null
                           ? `, ${token.hpCurrent} of ${token.hpMax} hit points`
                           : ""

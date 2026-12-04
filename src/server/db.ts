@@ -219,6 +219,7 @@ export interface TokenRow {
   initiative_bonus: number | null;
   group_id: string | null;
   group_name: string | null;
+  mounted_on_id: string | null;
   conditions: string;
   turn_effects: string;
   hidden: number;
