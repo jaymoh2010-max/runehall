@@ -48,6 +48,7 @@ import { CharacterSheetView } from "../sheet/CharacterSheetView";
 import { EncounterBuilder } from "../campaign/EncounterBuilder";
 import { DiceRollOverlay } from "../DiceRollOverlay";
 import { useCampaignTable, type LiveRollReveal } from "./useCampaignTable";
+import { characterTokenPayload } from "./characterDrag";
 import { sceneFogCells } from "../../../shared/fog";
 import { clampFogBrushSize, type FogBrushShape, type FogMode, type FogTool } from "./fogBrush";
 import { tokenVisibleInFog } from "./tokenFogVisibility";
@@ -179,15 +180,21 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
         if (token.sceneId !== activeSceneId) return false;
         if (isGm) return true;
         if (token.hidden) return false;
-        // Dynamic line-of-sight visibility is computed inside SceneCanvas from
-        // token vision. Manual fog can be resolved here so hidden tokens never
-        // reach the token panel or tab order.
-        if (activeScene?.fogEnabled && !activeScene.losEnabled) {
+        // Players always see their own token, even when it stands in fog. Other
+        // tokens still need a revealed cell before they are shown.
+        if (token.ownerId !== user.id && activeScene?.fogEnabled && !activeScene.losEnabled) {
           return tokenVisibleInFog(activeScene, token);
         }
         return true;
       }),
-    [tokens, activeSceneId, isGm, activeScene]
+    [tokens, activeSceneId, isGm, activeScene, user.id]
+  );
+  const placedCharacterIds = useMemo(
+    () =>
+      tokens
+        .filter((token) => token.sceneId === activeSceneId && token.characterId)
+        .map((token) => token.characterId!),
+    [tokens, activeSceneId]
   );
   const combatPromptGroups = useMemo<CombatPromptGroup[]>(() => {
     const groups = new globalThis.Map<string, CombatPromptGroup>();
@@ -352,6 +359,17 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
         toast(`${token.name} placed.`, "success");
       }
     );
+  };
+
+  const placeCharacterAt = (characterId: string, x: number, y: number) => {
+    const character = characters.find((entry) => entry.id === characterId);
+    if (!character) return;
+    if (!isGm && character.userId !== user.id) return;
+    if (!isGm && placedCharacterIds.includes(character.id)) {
+      toast(`${character.name} is already on this scene.`, "info");
+      return;
+    }
+    createToken(characterTokenPayload(character, x, y));
   };
 
   const createTokens = (partials: Partial<Token>[]) => {
@@ -971,6 +989,11 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
         else changePointerMode(!pointerMode);
         return;
       }
+      if (key === "t") {
+        event.preventDefault();
+        setAddTokenOpen(true);
+        return;
+      }
       if (!isGm) return;
       if (key === "r" && activeScene?.fogEnabled) {
         event.preventDefault();
@@ -992,11 +1015,6 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
         setMeasureMode(false);
         setPointerMode(false);
         setDrawingTool(null);
-        return;
-      }
-      if (key === "t") {
-        event.preventDefault();
-        setAddTokenOpen(true);
         return;
       }
       if (key === "i" && activeSceneId) {
@@ -1166,6 +1184,7 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
             selectedTokenId={selectedTokenId}
             onSelectToken={setSelectedTokenId}
             onOpenCharacter={setSheetCharacterId}
+            canDragCharacter={(character) => isGm || character.userId === user.id}
           />
         ) : null}
 
@@ -1311,6 +1330,7 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
               getSocket().emit("pointer:hide", { campaignId, sceneId: activeScene.id })
             }
             onDropMonster={isGm ? placeMonster : undefined}
+            onDropCharacter={placeCharacterAt}
             templateKind={templateKind}
             templateSize={templateSize}
             templateHidden={false}
@@ -1527,6 +1547,9 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
         onCreateMany={createTokens}
         defaultPosition={defaultPosition}
         gridSize={activeScene.gridSize}
+        isGm={isGm}
+        userId={user.id}
+        placedCharacterIds={placedCharacterIds}
       />
 
       <CombatStartModal
