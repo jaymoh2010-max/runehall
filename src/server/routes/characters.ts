@@ -969,6 +969,16 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
         .code(400)
         .send({ error: "That item is not available under this campaign's ruleset." });
     }
+    if (item.type === "kit" && quantity !== 1) {
+      return reply.code(400).send({
+        error: "Buy kits one at a time so their contents can be tracked separately.",
+      });
+    }
+    if (item.type === "kit" && draft.equipment.some((entry) => entry.itemId === itemId)) {
+      return reply.code(400).send({
+        error: "You already carry this kit. Use the Contents panel on your sheet to unpack it.",
+      });
+    }
     if (remainingStackSpace(draft, itemId) < quantity) {
       return reply.code(400).send({
         error: `That stack already holds ${

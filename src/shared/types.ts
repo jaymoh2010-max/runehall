@@ -816,6 +816,11 @@ export interface CharacterEquipment {
   staffSlotSpent?: boolean;
   /** Equipment IDs for runes etched onto this weapon, armor, or shield. */
   runes?: string[];
+  /**
+   * Remaining bundled contents for a kit after items have been unpacked.
+   * Absent means the kit still contains its full compendium contents.
+   */
+  kitContents?: EquipmentContent[];
 }
 
 export interface CharacterCurrency {

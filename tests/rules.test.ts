@@ -2010,6 +2010,23 @@ describe("PF2e character rules", () => {
     expect(derived.bulk.total).toBe(3);
   });
 
+  it("counts a kit's bundle Bulk until its contents are unpacked", () => {
+    const { draft, context } = buildCleric();
+    const pack = equipment.find((entry) => entry.name === "Adventurer's Pack")!;
+    draft.equipment = [{ itemId: pack.id, quantity: 1, equipped: false }];
+    let derived = computeCharacter(draft, {
+      ...context,
+      equipment: { ...context.equipment, [pack.id]: pack },
+    });
+    expect(derived.bulk.total).toBe(1);
+    draft.equipment = [{ itemId: pack.id, quantity: 1, equipped: false, kitContents: [] }];
+    derived = computeCharacter(draft, {
+      ...context,
+      equipment: { ...context.equipment, [pack.id]: pack },
+    });
+    expect(derived.bulk.total).toBe(0);
+  });
+
   it("raises a low ability score to 18 with Automatic Bonus Progression apex", () => {
     const { draft, context } = buildCleric();
     draft.level = 17;

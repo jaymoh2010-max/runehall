@@ -377,6 +377,36 @@ test("GM creates a campaign and builds a character through the lazy routes", asy
   await page.keyboard.press("Escape");
   await expect(itemPreview).toBeHidden();
 
+  const packSearchRow = page
+    .locator(".pb-item-row")
+    .filter({ hasText: "Adventurer's Pack" })
+    .first();
+  await expect(packSearchRow.getByRole("button", { name: "Buy" })).toBeEnabled();
+  await packSearchRow.getByRole("button", { name: "Buy" }).click();
+  await expect(page.getByText(/Bought 1× Adventurer's Pack/)).toBeVisible();
+  const packInventoryRow = page
+    .locator(".pb-inventory-row")
+    .filter({ hasText: "Adventurer's Pack" })
+    .first();
+  await expect(packInventoryRow).toBeVisible();
+  await packInventoryRow.getByRole("button", { name: "Contents" }).click();
+  const kitDialog = page.getByRole("dialog", { name: "Adventurer's Pack" });
+  await expect(kitDialog).toBeVisible();
+  const chalkRow = kitDialog.locator(".kit-content-row").filter({ hasText: "Chalk" });
+  await expect(chalkRow).toContainText("×10");
+  await chalkRow.getByRole("button", { name: "Take 1" }).click();
+  await expect(kitDialog.locator(".kit-content-row").filter({ hasText: "Chalk" })).toContainText(
+    "×9"
+  );
+  await expect(
+    page.locator(".pb-inventory-row").filter({ hasText: "Chalk" }).first()
+  ).toBeVisible();
+  await kitDialog
+    .locator(".modal-foot")
+    .getByRole("button", { name: "Close", exact: true })
+    .click();
+  await expect(kitDialog).toBeHidden();
+
   await page.getByRole("button", { name: "Actions", exact: true }).click();
   await page.getByPlaceholder("Search actions").fill("Stride");
   await expect(page.locator(".pb-action-row").filter({ hasText: "Stride" }).first()).toBeVisible({

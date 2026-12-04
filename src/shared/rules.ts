@@ -19,6 +19,7 @@ import {
   type DerivedCharacter,
   type DerivedSkill,
   type Equipment,
+  type EquipmentContent,
   type Feat,
   type FeatureSummary,
   type ProficiencyRank,
@@ -48,7 +49,12 @@ import { normalizePersistentDamageList } from "./persistentDamage";
 import { clampHeroPoints } from "./heroPoints";
 import { normalizeCharacterTurnEffects } from "./characterTurnEffects";
 import { INVESTED_LIMIT, investedCount } from "./itemActivation";
-import { ammoKindForWeapon, currencyBulk, mergeEquipmentEntries } from "./inventory";
+import {
+  MAX_ITEM_QUANTITY,
+  ammoKindForWeapon,
+  currencyBulk,
+  mergeEquipmentEntries,
+} from "./inventory";
 import { normalizeSustainedSpells } from "./sustain";
 import * as coverRules from "./cover";
 import {
@@ -1979,6 +1985,30 @@ export function normalizeCharacterDraft(input: unknown, fallbackName = "New Hero
     staffPrepared?: boolean;
     staffSlotSpent?: boolean;
     runes: string[];
+    kitContents?: EquipmentContent[];
+  };
+  const normalizeContents = (value: unknown, depth = 0): EquipmentContent[] => {
+    if (depth > 8) return [];
+    const entries: EquipmentContent[] = [];
+    for (const rawEntry of arr<Record<string, unknown>>(value).slice(0, 100)) {
+      if (!rawEntry || typeof rawEntry !== "object") continue;
+      const name = str(rawEntry.name).trim().slice(0, 120);
+      if (!name) continue;
+      const quantity = Math.max(
+        1,
+        Math.min(MAX_ITEM_QUANTITY, Math.floor(num(rawEntry.quantity, 1)))
+      );
+      const rawId = typeof rawEntry.itemId === "string" ? rawEntry.itemId.slice(0, 120) : "";
+      const itemId = /^(item|custom):/.test(rawId) ? rawId : undefined;
+      const children = normalizeContents(rawEntry.contents, depth + 1);
+      entries.push({
+        name,
+        quantity,
+        ...(itemId ? { itemId } : {}),
+        ...(children.length ? { contents: children } : {}),
+      });
+    }
+    return entries;
   };
   const equipmentMap = new Map<string, NormalizedEquipment>();
   for (const item of arr<Record<string, unknown>>(raw.equipment)) {
@@ -2007,6 +2037,9 @@ export function normalizeCharacterDraft(input: unknown, fallbackName = "New Hero
       ...(item.staffPrepared === true ? { staffPrepared: true } : {}),
       ...(item.staffSlotSpent === true ? { staffSlotSpent: true } : {}),
       runes,
+      ...(Array.isArray(item.kitContents)
+        ? { kitContents: normalizeContents(item.kitContents) }
+        : {}),
     };
     const existing = equipmentMap.get(itemId);
     equipmentMap.set(
@@ -4030,7 +4063,12 @@ export function computeCharacter(
       // applies once, not once per item in a stack (Player Core: "If you wear
       // a suit of armor, its Bulk is reduced by 1").
       const wornArmorReduction = entry.equipped && item.armor ? 1 : 0;
-      return sum + Math.max(0, (item.bulk || 0) * entry.quantity - wornArmorReduction);
+      // A kit's bundle Bulk covers its contents. Once every bundled item has
+      // been unpacked, only the empty container remains and its Bundle no
+      // longer contributes weight.
+      const emptyKit = item.type === "kit" && entry.kitContents?.length === 0;
+      const itemBulk = emptyKit ? 0 : item.bulk || 0;
+      return sum + Math.max(0, itemBulk * entry.quantity - wornArmorReduction);
     }, currencyBulk(draft.currency))
   );
   const capacity = 5 + abilityMods.str;

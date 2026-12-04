@@ -230,6 +230,7 @@ export function GearStep({
         {draft.equipment.map((entry) => {
           const item = context.equipment[entry.itemId];
           if (!item) return null;
+          const isKit = item.type === "kit";
           const runes = summarizeRunes(entry.runes, context.equipment);
           const attachedRunes = (entry.runes ?? [])
             .map((id) => context.equipment[id])
@@ -270,7 +271,7 @@ export function GearStep({
                     : ""}
                   {item.armor && runes.resilient ? ` · +${runes.resilient} saves` : ""}
                 </div>
-                <ItemContents contents={item.contents} />
+                <ItemContents contents={entry.kitContents ?? item.contents} />
                 {attachedRunes.length ? (
                   <div className="chip-row rune-chip-row">
                     {attachedRunes.map((rune) => (
@@ -296,6 +297,8 @@ export function GearStep({
                   <button
                     type="button"
                     aria-label={`Decrease ${item.name} quantity`}
+                    disabled={isKit}
+                    title={isKit ? "Kits are unpacked from the character sheet." : undefined}
                     onClick={() =>
                       update((current) => ({
                         ...current,
@@ -313,6 +316,8 @@ export function GearStep({
                   <button
                     type="button"
                     aria-label={`Increase ${item.name} quantity`}
+                    disabled={isKit}
+                    title={isKit ? "Kits are unpacked from the character sheet." : undefined}
                     onClick={() =>
                       update((current) => ({
                         ...current,

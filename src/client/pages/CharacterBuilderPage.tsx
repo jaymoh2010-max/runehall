@@ -1332,13 +1332,21 @@ export function CharacterBuilderPage({
           legacyLocked={legacyLocked}
           onLegacyChange={(value) => update((current) => ({ ...current, includeLegacy: value }))}
           onSelect={(item) => {
+            const existing = draft.equipment.find((entry) => entry.itemId === item.id);
+            if (existing && item.type === "kit") {
+              toast(
+                "You already carry this kit. Use its Contents panel on the sheet to unpack it.",
+                "info"
+              );
+              return;
+            }
             setContext((current) => ({
               ...current,
               equipment: { ...current.equipment, [item.id]: item },
             }));
             update((current) => {
-              const existing = current.equipment.find((entry) => entry.itemId === item.id);
-              if (existing) {
+              const currentEntry = current.equipment.find((entry) => entry.itemId === item.id);
+              if (currentEntry) {
                 return {
                   ...current,
                   equipment: current.equipment.map((entry) =>

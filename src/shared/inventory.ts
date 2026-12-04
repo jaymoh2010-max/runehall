@@ -6,6 +6,7 @@ import type {
   CharacterEquipment,
   DerivedAttack,
   Equipment,
+  EquipmentContent,
 } from "./types";
 
 export const MAX_ITEM_QUANTITY = 9999;
@@ -127,6 +128,154 @@ export function customItemToEquipment(item: CharacterCustomItem): Equipment {
   };
 }
 
+function cloneContent(entry: EquipmentContent): EquipmentContent {
+  return {
+    name: entry.name,
+    quantity: entry.quantity,
+    ...(entry.itemId ? { itemId: entry.itemId } : {}),
+    ...(entry.contents?.length ? { contents: cloneContents(entry.contents) } : {}),
+  };
+}
+
+function cloneContents(contents: EquipmentContent[]): EquipmentContent[] {
+  return contents.map(cloneContent);
+}
+
+function contentKey(entry: EquipmentContent): string {
+  return entry.itemId ?? entry.name.trim().toLowerCase();
+}
+
+function mergeContents(
+  existing: EquipmentContent[],
+  incoming: EquipmentContent[]
+): EquipmentContent[] {
+  const out = cloneContents(existing);
+  for (const entry of incoming) {
+    const key = contentKey(entry);
+    const match = out.find((candidate) => contentKey(candidate) === key);
+    if (!match) {
+      out.push(cloneContent(entry));
+      continue;
+    }
+    match.quantity = Math.min(MAX_ITEM_QUANTITY, match.quantity + entry.quantity);
+    if (entry.contents?.length) {
+      match.contents = mergeContents(match.contents ?? [], entry.contents);
+    }
+  }
+  return out;
+}
+
+/**
+ * Contents still inside a kit. An absent per-character snapshot means the kit
+ * is untouched and still has its full compendium contents.
+ */
+export function remainingKitContents(
+  entry: CharacterEquipment,
+  item: Equipment | null | undefined
+): EquipmentContent[] | null {
+  if (Array.isArray(entry.kitContents)) return entry.kitContents;
+  return item?.contents?.length ? item.contents : null;
+}
+
+export interface KitTakeResult {
+  draft: CharacterDraft;
+  taken: { name: string; quantity: number }[];
+}
+
+function newCustomItemId(): string {
+  const random =
+    globalThis.crypto?.randomUUID?.() ??
+    `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  return `custom:${random}`;
+}
+
+/**
+ * Take one unit of a nested kit content out of the kit and add it to the top
+ * level inventory. Taking a container also takes everything still inside it.
+ */
+export function takeKitContent(
+  draft: CharacterDraft,
+  kitItemId: string,
+  path: number[],
+  equipment: Record<string, Equipment>
+): KitTakeResult | { error: string } {
+  const entry = draft.equipment.find((candidate) => candidate.itemId === kitItemId);
+  if (!entry) return { error: "That kit is no longer in your inventory." };
+  const item = equipment[kitItemId];
+  const base = remainingKitContents(entry, item);
+  if (!base?.length) return { error: `${item?.name ?? "That kit"} has no contents to unpack.` };
+  if (entry.quantity !== 1) {
+    return { error: "Split the kit stack before unpacking items." };
+  }
+  if (!Array.isArray(path) || !path.length || path.length > 8) {
+    return { error: "Choose an item to unpack." };
+  }
+
+  const contents = cloneContents(base);
+  let parent = contents;
+  let target: EquipmentContent | null = null;
+  for (let index = 0; index < path.length; index += 1) {
+    const at = path[index];
+    if (!Number.isInteger(at) || at < 0 || at >= parent.length) {
+      return { error: "That item is no longer in the kit." };
+    }
+    target = parent[at];
+    if (index < path.length - 1) {
+      if (!target.contents?.length) return { error: "That item is no longer in the kit." };
+      parent = target.contents;
+    }
+  }
+  if (!target) return { error: "Choose an item to unpack." };
+
+  const taken: { name: string; quantity: number }[] = [];
+  const loose: EquipmentContent[] = [];
+  const collect = (node: EquipmentContent, quantity: number) => {
+    taken.push({ name: node.name, quantity });
+    loose.push({
+      name: node.name,
+      quantity,
+      ...(node.itemId ? { itemId: node.itemId } : {}),
+    });
+    for (const child of node.contents ?? []) collect(child, child.quantity * quantity);
+  };
+
+  if (target.quantity > 1) {
+    target.quantity -= 1;
+    collect(target, 1);
+  } else {
+    collect(target, 1);
+    parent.splice(path[path.length - 1], 1);
+  }
+
+  let next: CharacterDraft = {
+    ...draft,
+    equipment: draft.equipment.map((candidate) =>
+      candidate.itemId === kitItemId ? { ...candidate, kitContents: contents } : candidate
+    ),
+  };
+  for (const node of loose) {
+    let itemId = node.itemId;
+    if (!itemId) {
+      itemId = newCustomItemId();
+      next = {
+        ...next,
+        customItems: [
+          ...(next.customItems ?? []),
+          { id: itemId, name: node.name, description: "" },
+        ],
+      };
+    }
+    next = addItemToDraft(next, {
+      itemId,
+      quantity: node.quantity,
+      equipped: false,
+      invested: false,
+      runes: [],
+    });
+  }
+  return { draft: next, taken };
+}
+
 /**
  * Remove a quantity of one item from a draft. A partial stack keeps its runes
  * on the source; transferring the whole stack moves the runes with it.
@@ -157,6 +306,9 @@ export function removeItemQuantity(
       : {}),
     ...(wholeStack && entry.staffPrepared ? { staffPrepared: true } : {}),
     ...(wholeStack && entry.staffSlotSpent ? { staffSlotSpent: true } : {}),
+    ...(wholeStack && Array.isArray(entry.kitContents)
+      ? { kitContents: cloneContents(entry.kitContents) }
+      : {}),
     runes: wholeStack ? [...(entry.runes ?? [])] : [],
   };
   const equipment = draft.equipment.flatMap((candidate, candidateIndex) => {
@@ -234,6 +386,18 @@ export function mergeEquipmentEntries(
   };
   if (incoming.invested) merged.invested = true;
 
+  if (Array.isArray(existing.kitContents) || Array.isArray(incoming.kitContents)) {
+    if (Array.isArray(existing.kitContents) && Array.isArray(incoming.kitContents)) {
+      merged.kitContents = mergeContents(existing.kitContents, incoming.kitContents);
+    } else if (Array.isArray(existing.kitContents)) {
+      merged.kitContents = cloneContents(existing.kitContents);
+    } else if (Array.isArray(incoming.kitContents)) {
+      // The existing entry predates per-kit contents tracking, so treat it as
+      // an untouched kit and add the incoming snapshot to it.
+      merged.kitContents = mergeContents(cloneContents(incoming.kitContents), incoming.kitContents);
+    }
+  }
+
   if (usesKind === "consumable") {
     const remaining = (entry: CharacterEquipment): number => {
       const max = Math.max(1, Math.round(entry.usesMax ?? 0) || 1);
@@ -293,6 +457,7 @@ export function addItemToDraft(draft: CharacterDraft, moved: CharacterEquipment)
     ...(typeof moved.staffBaseCharges === "number"
       ? { staffBaseCharges: moved.staffBaseCharges }
       : {}),
+    ...(Array.isArray(moved.kitContents) ? { kitContents: cloneContents(moved.kitContents) } : {}),
     runes: [...new Set(moved.runes ?? [])].slice(0, 12),
   };
   if (existing) {

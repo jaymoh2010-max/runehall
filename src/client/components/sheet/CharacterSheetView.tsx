@@ -59,9 +59,11 @@ import {
   ammoKindForAmmo,
   consumeAttackItem,
   currencyToCp,
+  remainingKitContents,
   sellItemQuantity,
   setItemQuantity,
   spendCurrency,
+  takeKitContent,
 } from "../../../shared/inventory";
 import {
   AFFLICTION_PRESETS,
@@ -155,6 +157,7 @@ const CharacterBuilderPage = lazy(() =>
 );
 import { getSocket, joinCampaign } from "../../socket";
 import { CompendiumPreviewModal, parseCompendiumPreviewHref } from "../CompendiumPreview";
+import { KitContentsModal } from "./KitContentsModal";
 import {
   Avatar,
   Badge,
@@ -578,6 +581,8 @@ export function CharacterSheetView({
   const [customItemDescription, setCustomItemDescription] = useState("");
   const [customItemQuantity, setCustomItemQuantity] = useState("1");
   const [customItemSaving, setCustomItemSaving] = useState(false);
+  const [kitViewItemId, setKitViewItemId] = useState<string | null>(null);
+  const [kitUnpacking, setKitUnpacking] = useState<string | null>(null);
   const [purseEditing, setPurseEditing] = useState(false);
   const [purseDraft, setPurseDraft] = useState({ gp: "0", sp: "0", cp: "0" });
   const [purseSaving, setPurseSaving] = useState(false);
@@ -2760,6 +2765,48 @@ export function CharacterSheetView({
     itemSubcategory !== "all" ||
     itemLevelFilter !== "all" ||
     itemMagicOnly;
+  const kitViewEntry = kitViewItemId
+    ? (draft.equipment.find((entry) => entry.itemId === kitViewItemId) ?? null)
+    : null;
+  const kitViewItem = kitViewEntry ? (context.equipment[kitViewEntry.itemId] ?? null) : null;
+  const kitViewContents = kitViewEntry ? remainingKitContents(kitViewEntry, kitViewItem) : null;
+
+  const takeKitItem = async (path: number[]) => {
+    if (!canEdit || !kitViewItemId || kitUnpacking) return;
+    const result = takeKitContent(draft, kitViewItemId, path, context.equipment);
+    if ("error" in result) {
+      toast(result.error, "error");
+      return;
+    }
+    setKitUnpacking(path.join("."));
+    const saved = await persist(() => result.draft);
+    setKitUnpacking(null);
+    if (!saved) return;
+    // The unpack action adds item ids that were not previously owned, so the
+    // character context must learn their full equipment definitions.
+    try {
+      const nextDraft = draftRef.current ?? result.draft;
+      const contextResult = await api<{ context: CharacterContext }>(
+        `/api/characters/${character.id}/context`,
+        { method: "POST", body: { draft: nextDraft } }
+      );
+      setContext(contextResult.context);
+      setDerived(computeCharacter(nextDraft, contextResult.context));
+    } catch {
+      // The inventory entry still exists; a later refresh will fill its details.
+    }
+    const summary = result.taken
+      .slice(0, 3)
+      .map((entry) => (entry.quantity > 1 ? `${entry.name} ×${entry.quantity}` : entry.name))
+      .join(", ");
+    const remaining = result.taken.length - 3;
+    toast(
+      `Took ${summary}${remaining > 0 ? ` and ${remaining} more` : ""} from ${
+        kitViewItem?.name ?? "the kit"
+      }.`,
+      "success"
+    );
+  };
 
   return (
     <div
@@ -3743,7 +3790,7 @@ export function CharacterSheetView({
                             className="pb-qty"
                             type="number"
                             min={1}
-                            max={99}
+                            max={item.type === "kit" ? 1 : 99}
                             aria-label={`Quantity for ${item.name}`}
                             value={itemQuantities[item.id] ?? "1"}
                             onChange={(event) =>
@@ -3851,6 +3898,7 @@ export function CharacterSheetView({
                             ? (customItemsById.get(entry.itemId) ?? null)
                             : null;
                           const displayName = custom?.name ?? item?.name ?? entry.itemId;
+                          const isKit = item?.type === "kit";
                           const scrollRank = item ? scrollSpellRank(item) : null;
                           const wandRank = item ? wandSpellRank(item) : null;
                           const flexibleRank = item ? flexibleWandRank(item) : null;
@@ -3930,6 +3978,15 @@ export function CharacterSheetView({
                                 </Link>
                               )}
                               <div className="pb-row-actions">
+                                {item?.contents?.length ? (
+                                  <button
+                                    type="button"
+                                    className="pb-small-button"
+                                    onClick={() => setKitViewItemId(entry.itemId)}
+                                  >
+                                    Contents
+                                  </button>
+                                ) : null}
                                 <div
                                   className="pb-item-quantity"
                                   role="group"
@@ -3938,9 +3995,13 @@ export function CharacterSheetView({
                                   <button
                                     type="button"
                                     className="pb-small-button"
-                                    disabled={!canEdit || entry.quantity <= 1}
+                                    disabled={!canEdit || entry.quantity <= 1 || isKit}
                                     aria-label="Decrease quantity"
-                                    title={`Decrease ${displayName} quantity (manual adjustment)`}
+                                    title={
+                                      isKit
+                                        ? "Kits are unpacked from the Contents panel."
+                                        : `Decrease ${displayName} quantity (manual adjustment)`
+                                    }
                                     onClick={() =>
                                       void changeItemQuantity(entry.itemId, entry.quantity - 1)
                                     }
@@ -3951,9 +4012,13 @@ export function CharacterSheetView({
                                   <button
                                     type="button"
                                     className="pb-small-button"
-                                    disabled={!canEdit}
+                                    disabled={!canEdit || isKit}
                                     aria-label="Increase quantity"
-                                    title={`Increase ${displayName} quantity (manual adjustment; no coin cost)`}
+                                    title={
+                                      isKit
+                                        ? "Kits are unpacked from the Contents panel."
+                                        : `Increase ${displayName} quantity (manual adjustment; no coin cost)`
+                                    }
                                     onClick={() =>
                                       void changeItemQuantity(entry.itemId, entry.quantity + 1)
                                     }
@@ -6649,6 +6714,19 @@ export function CharacterSheetView({
           {customItemView?.description || "No description recorded."}
         </p>
       </Modal>
+      <KitContentsModal
+        open={Boolean(kitViewItemId)}
+        onClose={() => {
+          if (!kitUnpacking) setKitViewItemId(null);
+        }}
+        item={kitViewItem}
+        entry={kitViewEntry}
+        contents={kitViewContents}
+        canEdit={canEdit}
+        busyPath={kitUnpacking}
+        onTake={(path) => void takeKitItem(path)}
+        mode={mode}
+      />
       <Modal
         open={Boolean(conflict)}
         onClose={() => undefined}

@@ -7,14 +7,16 @@ import {
   customItemToEquipment,
   formatCurrency,
   purseChangeNotice,
+  remainingKitContents,
   remainingStackSpace,
   removeItemQuantity,
   sellItemQuantity,
   setItemQuantity,
   spendCurrency,
   splitCurrencyEvenly,
+  takeKitContent,
 } from "../src/shared/inventory";
-import type { CharacterEquipment } from "../src/shared/types";
+import type { CharacterEquipment, Equipment } from "../src/shared/types";
 
 function draftWith(equipment: CharacterEquipment[], currency = { gp: 0, sp: 0, cp: 0 }) {
   return { ...emptyCharacterDraft("Ledger Test"), equipment, currency };
@@ -112,6 +114,107 @@ describe("character inventory", () => {
     expect(result.sold).toBeNull();
     expect(result.earnedCp).toBe(0);
     expect(result.draft.currency).toEqual({ gp: 0, sp: 0, cp: 0 });
+  });
+});
+
+describe("kit unpacking", () => {
+  const pack: Equipment = {
+    id: "item:pack",
+    name: "Adventurer's Pack",
+    type: "kit",
+    level: 0,
+    price: { gp: 0, sp: 15, cp: 0, cpTotal: 150 },
+    bulk: 1,
+    rarity: "common",
+    traits: [],
+    usage: "",
+    description: "",
+    source: "Test",
+    license: "",
+    remaster: true,
+    playtest: false,
+    contents: [
+      {
+        name: "Backpack",
+        quantity: 1,
+        itemId: "item:backpack",
+        contents: [
+          { name: "Chalk", quantity: 10, itemId: "item:chalk" },
+          { name: "Torch", quantity: 5, itemId: "item:torch" },
+        ],
+      },
+    ],
+  };
+  const equipmentMap = { [pack.id]: pack };
+
+  it("takes one unit from a stacked kit entry", () => {
+    const draft = draftWith([{ itemId: pack.id, quantity: 1, equipped: false }]);
+    const result = takeKitContent(draft, pack.id, [0, 0], equipmentMap);
+    expect("error" in result).toBe(false);
+    if ("error" in result) return;
+    expect(result.taken).toEqual([{ name: "Chalk", quantity: 1 }]);
+    const entry = result.draft.equipment.find((candidate) => candidate.itemId === pack.id)!;
+    expect(remainingKitContents(entry, pack)?.[0].contents?.[0]).toMatchObject({
+      name: "Chalk",
+      quantity: 9,
+    });
+    expect(
+      result.draft.equipment.find((candidate) => candidate.itemId === "item:chalk")?.quantity
+    ).toBe(1);
+  });
+
+  it("takes a container and everything still inside it", () => {
+    const draft = draftWith([{ itemId: pack.id, quantity: 1, equipped: false }]);
+    const result = takeKitContent(draft, pack.id, [0], equipmentMap);
+    expect("error" in result).toBe(false);
+    if ("error" in result) return;
+    const entry = result.draft.equipment.find((candidate) => candidate.itemId === pack.id)!;
+    expect(entry.kitContents).toEqual([]);
+    expect(
+      result.draft.equipment.find((candidate) => candidate.itemId === "item:backpack")?.quantity
+    ).toBe(1);
+    expect(
+      result.draft.equipment.find((candidate) => candidate.itemId === "item:chalk")?.quantity
+    ).toBe(10);
+    expect(
+      result.draft.equipment.find((candidate) => candidate.itemId === "item:torch")?.quantity
+    ).toBe(5);
+  });
+
+  it("refuses to unpack a stacked kit until the stack is split", () => {
+    const draft = draftWith([{ itemId: pack.id, quantity: 2, equipped: false }]);
+    const result = takeKitContent(draft, pack.id, [0, 0], equipmentMap);
+    expect("error" in result && result.error).toMatch(/Split/);
+  });
+
+  it("preserves per-kit contents through draft normalization", () => {
+    const draft = normalizeCharacterDraft(
+      {
+        equipment: [
+          {
+            itemId: pack.id,
+            quantity: 1,
+            kitContents: [
+              {
+                name: "Backpack",
+                quantity: 1,
+                itemId: "item:backpack",
+                contents: [{ name: "Chalk", quantity: 3, itemId: "item:chalk" }],
+              },
+            ],
+          },
+        ],
+      },
+      "Kit Test"
+    );
+    expect(draft.equipment[0].kitContents).toEqual([
+      {
+        name: "Backpack",
+        quantity: 1,
+        itemId: "item:backpack",
+        contents: [{ name: "Chalk", quantity: 3, itemId: "item:chalk" }],
+      },
+    ]);
   });
 });
 

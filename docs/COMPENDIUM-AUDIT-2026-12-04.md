@@ -114,11 +114,15 @@ The Adventurer's Pack and Cartographer's Kit were storing Foundry's nested
 `system.items` as nothing more than description prose, and both had Bulk 0 even
 though the published bundle Bulk is 1. The ingest now preserves the nested
 items as a structured `contents` tree and the item detail, builder picker, and
-builder gear list display that tree. The kits still behave as one bundle
-purchase: buying one adds a single inventory entry with the bundle price and
-Bulk, not separate backpack/rope/torch lines. That matches the rule that the
-pack's Bulk value covers the entire bundle; separate inventory tracking would
-require an unpack/container-inventory feature.
+builder gear list display that tree.
+
+The character sheet can unpack items one at a time from the kit's Contents
+panel. Taking a leaf item adds it to inventory and decrements that kit's
+remaining count; taking a container adds the container and everything still
+inside it. The remaining contents are stored per character, so a partially
+unpacked pack survives saves, transfers, exports, and imports. The kit's bundle
+Bulk stays 1 while it has contents and drops to 0 once empty. Buying a second
+copy of the same kit is blocked so the contents state is never ambiguous.
 
 ## Remaining known differences
 

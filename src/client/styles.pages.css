@@ -12701,6 +12701,34 @@ body.table-fullscreen-active {
 .pb-inventory-row > a svg {
   color: var(--pb-orange);
 }
+.kit-contents-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.kit-contents-list .kit-contents-list {
+  margin: 6px 0 0 18px;
+  padding-left: 10px;
+  border-left: 1px solid var(--pb-line-soft);
+}
+.kit-content-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--pb-line-soft);
+}
+.kit-contents-list li:last-child > .kit-content-row {
+  border-bottom: none;
+}
+.kit-content-row > span {
+  min-width: 0;
+}
+.kit-content-row strong {
+  font-size: 0.8rem;
+  font-weight: 600;
+}
 .pb-spell-row {
   padding: 7px 9px;
 }
