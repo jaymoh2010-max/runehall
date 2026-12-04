@@ -38,6 +38,7 @@ import {
   type CompendiumEntryKind,
 } from "../../shared/compendium";
 import { formatCp } from "../api";
+import { ItemContents } from "./ItemContents";
 import { PageEyebrow, RarityTag, RichText, Tag } from "./ui";
 
 export type CompendiumEntry =
@@ -584,6 +585,7 @@ function renderBody(kind: CompendiumEntryKind, entry: CompendiumEntry): ReactNod
             html={item.description}
             empty="No separate rules text is provided for this item in the source data."
           />
+          <ItemContents contents={item.contents} />
         </>
       );
     }

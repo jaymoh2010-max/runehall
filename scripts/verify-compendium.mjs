@@ -500,6 +500,28 @@ for (const item of data.equipment ?? []) {
       fail(`item ${item.name}: healing consumable has no healing amount`);
     }
   }
+  if (item.type === "kit") {
+    if (!Array.isArray(item.contents) || !item.contents.length) {
+      fail(`item ${item.name}: kit has no structured contents`);
+    } else {
+      const checkContents = (entries, path) => {
+        for (const entry of entries ?? []) {
+          if (!entry || typeof entry.name !== "string" || !entry.name.trim()) {
+            fail(`item ${item.name}: ${path} has a nameless entry`);
+            continue;
+          }
+          if (!Number.isFinite(entry.quantity) || entry.quantity < 1) {
+            fail(`item ${item.name}: ${path}/${entry.name} has an invalid quantity`);
+          }
+          if (Array.isArray(entry.contents) && entry.contents.length) {
+            checkContents(entry.contents, `${path}/${entry.name}`);
+          }
+        }
+      };
+      checkContents(item.contents, "contents");
+    }
+    if (!(item.bulk > 0)) fail(`item ${item.name}: kit has no bundle Bulk`);
+  }
 }
 for (const monster of data.monsters ?? []) {
   if (!Number.isFinite(monster.level) || monster.level < -1 || monster.level > 30)

@@ -597,6 +597,39 @@ describe("compendium data", () => {
     }
   });
 
+  it("models kit bundles with their contents and bundle bulk", () => {
+    const pack = byName(equipment, "Adventurer's Pack");
+    expect(pack.bulk).toBe(1);
+    expect(pack.contents).toHaveLength(1);
+    const backpack = pack.contents?.[0];
+    expect(backpack).toMatchObject({ name: "Backpack", quantity: 1 });
+    expect(backpack?.contents).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: "Bedroll", quantity: 1 }),
+        expect.objectContaining({ name: "Chalk", quantity: 10 }),
+        expect.objectContaining({ name: "Flint and Steel", quantity: 1 }),
+        expect.objectContaining({ name: "Rope", quantity: 1 }),
+        expect.objectContaining({ name: "Rations", quantity: 2 }),
+        expect.objectContaining({ name: "Soap", quantity: 1 }),
+        expect.objectContaining({ name: "Torch", quantity: 5 }),
+        expect.objectContaining({ name: "Waterskin", quantity: 1 }),
+      ])
+    );
+
+    const kit = byName(equipment, "Cartographer's Kit");
+    expect(kit.bulk).toBe(1);
+    expect(kit.contents?.map((entry) => entry.name)).toEqual(
+      expect.arrayContaining([
+        "Compass",
+        "Standard Astrolabe",
+        "Writing Set",
+        "Ruler",
+        "Survey Map",
+      ])
+    );
+    for (const entry of kit.contents ?? []) expect(entry.itemId).toMatch(/^item:/);
+  });
+
   it("uses official equipment values", () => {
     const longsword = byName(equipment, "Longsword");
     expect(longsword.price.cpTotal).toBe(100);
