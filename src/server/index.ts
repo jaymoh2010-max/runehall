@@ -25,6 +25,7 @@ import { compendiumCounts, compendiumManifest } from "./compendium";
 import { backfillUploadedAssets } from "./assets";
 import { db } from "./db";
 import { registerSocketServer, type TypedServer } from "./socket";
+import { uploadReferencedInUserCampaigns } from "./uploadAccess";
 import { uploadsDir } from "./util";
 
 // Local-first: the compendium is read from data/compendium at boot.
@@ -123,18 +124,27 @@ app.addHook("preHandler", async (request, reply) => {
     .get(filename) as { campaign_id: string | null; uploaded_by: string | null } | undefined;
   if (!asset) return reply.code(404).send({ error: "Not found." });
   if (asset.campaign_id) {
-    if (!getMembership(asset.campaign_id, request.user.id)) {
+    if (
+      !getMembership(asset.campaign_id, request.user.id) &&
+      !uploadReferencedInUserCampaigns(db, request.user.id, filename)
+    ) {
       return reply.code(403).send({ error: "You can't view that asset." });
     }
   } else {
     // A campaign-less upload is normally a profile portrait. Avatars are
     // visible to signed-in users; every other orphaned upload stays with its
-    // uploader (or an administrator) instead of becoming globally readable.
+    // uploader (or an administrator) unless it is referenced by campaign
+    // content the viewer can access.
     const isAvatar = db
       .prepare("SELECT 1 AS ok FROM users WHERE avatar_url = ? LIMIT 1")
       .get(`/uploads/${filename}`);
     const ownsAsset = Boolean(asset.uploaded_by && asset.uploaded_by === request.user.id);
-    if (!isAvatar && !ownsAsset && !request.user.isAdmin) {
+    if (
+      !isAvatar &&
+      !ownsAsset &&
+      !request.user.isAdmin &&
+      !uploadReferencedInUserCampaigns(db, request.user.id, filename)
+    ) {
       return reply.code(403).send({ error: "You can't view that asset." });
     }
   }
