@@ -91,6 +91,7 @@ import { applyAttackPenalty, rollFormula, upgradeDegreeOfSuccess } from "../../.
 import type { LongRestResult } from "../../../shared/rest";
 import {
   canRestoreSpellUse,
+  cantripCastRank,
   castSpell,
   restoreSpellUse,
   spellCastOptions,
@@ -604,6 +605,7 @@ export function CharacterSheetView({
   const loadRequestRef = useRef(0);
   const draftRef = useRef<CharacterDraft | null>(null);
   const savingRef = useRef(false);
+  const castingRef = useRef(false);
   const pendingDraftRef = useRef<CharacterDraft | null>(null);
   const saveWaitersRef = useRef<Array<(ok: boolean) => void>>([]);
   const conflictDraftRef = useRef<CharacterDraft | null>(null);
@@ -947,6 +949,11 @@ export function CharacterSheetView({
         Object.values(context?.spells ?? {}).map((spell) => [spell.name.toLowerCase(), spell])
       ),
     [context?.spells]
+  );
+  const spellRankByName = useMemo(
+    () =>
+      new Map([...spellsByName.values()].map((spell) => [spell.name.toLowerCase(), spell.rank])),
+    [spellsByName]
   );
 
   const parsedDc = Number(sheetDc);
@@ -1651,12 +1658,13 @@ export function CharacterSheetView({
     }
   };
 
-  const openAreaPlacement = (spell: Spell, rank: number, group = ""): boolean => {
+  const openAreaPlacement = (spell: Spell, rank: number, group = "", amped = false): boolean => {
     const scaled = spellDamageAtRank(spell, rank);
     const area = parseSpellArea(spell.area, scaled.areaDelta ?? 0);
     if (!area) return false;
     const current = characterRef.current;
-    const damage = scaled.parts.map((part) => `${part.formula} ${part.type}`).join(" + ");
+    const damageParts = amped ? spellRollParts(spell, rank, { amped: true }) : scaled.parts;
+    const damage = damageParts.map((part) => `${part.formula} ${part.type}`).join(" + ");
     const save = spell.defense?.save
       ? `${spell.defense.save.slice(0, 1).toUpperCase()}${spell.defense.save.slice(1).toLowerCase()}`
       : "";
@@ -1680,6 +1688,7 @@ export function CharacterSheetView({
       save ? `${save}${saveDc !== null ? ` DC ${saveDc}` : ""}` : "",
       damage ? `${damage} damage` : "",
       spell.duration ? `Duration ${spell.duration}` : "",
+      scaled.steps > 0 && !scaled.supported ? "Heightening manual" : "",
     ]
       .filter(Boolean)
       .join(" · ");
@@ -1708,8 +1717,9 @@ export function CharacterSheetView({
         save,
         saveDc,
         basicSave: Boolean(spell.defense?.basic),
-        damageFormula: scaled.parts.map((part) => part.formula).join(" + "),
-        damageType: scaled.parts[0]?.type ?? "",
+        damageFormula: damageParts.map((part) => part.formula).join(" + "),
+        damageType: damageParts[0]?.type ?? "",
+        damageParts: damageParts.map((part) => ({ formula: part.formula, type: part.type })),
         effect,
       });
     } else {
@@ -1802,8 +1812,32 @@ export function CharacterSheetView({
     }
   };
 
+  const staffSpellCastable = (spell: Spell, rank: number): boolean => {
+    const traditions = (
+      [derived?.casterTradition, derived?.multiclassCaster?.tradition ?? null] as Array<
+        string | null | undefined
+      >
+    ).filter((tradition): tradition is string => Boolean(tradition));
+    const mainSlots = Boolean(derived?.spellSlots?.some((count) => count > 0));
+    const multiclassMax = (derived?.multiclassCaster?.spellSlots ?? []).reduce(
+      (max, count, index) => (count > 0 ? index + 1 : max),
+      0
+    );
+    if (!mainSlots && multiclassMax <= 0) return false;
+    if (rank > Math.max(derived?.maxSpellRank ?? 0, multiclassMax)) return false;
+    return (
+      !traditions.length ||
+      !spell.traditions.length ||
+      spell.traditions.some((tradition) => traditions.includes(tradition))
+    );
+  };
+
   const castStaffSpell = async (item: Equipment, spell: Spell, rank: number) => {
     if (!canEdit) return;
+    if (!staffSpellCastable(spell, rank)) {
+      toast(`${spell.name} is not on your spell list or is above the ranks you can cast.`, "error");
+      return;
+    }
     const entry = draftRef.current?.equipment.find((candidate) => candidate.itemId === item.id);
     if (!entry) {
       toast("That staff is no longer in the inventory.", "error");
@@ -1836,10 +1870,11 @@ export function CharacterSheetView({
     if (!saved) return;
     setStaffCast(null);
     const after = Math.max(0, remaining - rank);
+    const effectiveRank = rank === 0 ? cantripCastRank(draftRef.current?.level ?? 1) : rank;
     toast(
       rank
         ? `Cast ${spell.name} from ${item.name} using ${rank} charge${rank === 1 ? "" : "s"} (${after} left).`
-        : `Cast ${spell.name} from ${item.name}.`,
+        : `Cast ${spell.name} from ${item.name} at rank ${effectiveRank}.`,
       "success"
     );
     const current = characterRef.current;
@@ -1852,37 +1887,83 @@ export function CharacterSheetView({
         visibility: "all",
       });
     }
-    if (!openAreaPlacement(spell, rank, "Item")) {
-      setItemCastResult({ itemName: item.name, spell, rank });
+    if (!openAreaPlacement(spell, effectiveRank, "Item")) {
+      setItemCastResult({ itemName: item.name, spell, rank: effectiveRank });
     }
   };
 
+  const staffChargeBaseRank = Math.max(
+    derived?.maxSpellRank ?? 0,
+    (derived?.multiclassCaster?.spellSlots ?? []).reduce(
+      (max, count, index) => (count > 0 ? index + 1 : max),
+      0
+    )
+  );
+
   const chargeStaff = async (item: Equipment, mode: "prepare" | "expend" | "clear", rank = 0) => {
     if (!canEdit) return;
-    const base = Math.max(0, Math.min(20, Math.round(derived?.maxSpellRank ?? 0)));
+    const entry = draftRef.current?.equipment.find((candidate) => candidate.itemId === item.id);
+    if (mode === "prepare" && entry?.staffPrepared) {
+      toast(`${item.name} is already prepared today.`, "info");
+      return;
+    }
+    if (mode === "expend") {
+      if (rank < 1) {
+        toast("Choose a spell slot rank to expend.", "error");
+        return;
+      }
+      if (entry?.staffSlotSpent) {
+        toast(`You have already expended a spell slot into ${item.name} today.`, "info");
+        return;
+      }
+      if (staffSlotRemaining(rank) <= 0) {
+        toast(`No rank ${rank} spell slot remains.`, "error");
+        return;
+      }
+    }
+    const base = Math.max(0, Math.min(20, Math.round(staffChargeBaseRank)));
     // Daily preparation grants charges equal to the highest spell slot. A
-    // prepared caster may expend one additional slot; staves have no 5-charge
-    // cap. A prepared staff starts at full, so preparing anew resets the pool.
+    // prepared caster may expend one additional slot once per day; staves have
+    // no 5-charge cap. Preparing anew only fills the base pool.
     const max =
       mode === "clear"
         ? 0
         : mode === "prepare"
           ? base
           : Math.min(20, base + Math.max(0, Math.round(rank)));
-    const saved = await persist((currentDraft) => ({
-      ...currentDraft,
-      equipment: currentDraft.equipment.map((candidate) =>
-        candidate.itemId === item.id
+    const saved = await persist((currentDraft) => {
+      const currentEntry = currentDraft.equipment.find((candidate) => candidate.itemId === item.id);
+      const key = String(rank);
+      const slotsUsed =
+        mode === "expend"
           ? {
-              ...candidate,
-              usesKind: "charges",
-              usesMax: max,
-              usesUsed: 0,
-              staffBaseCharges: mode === "clear" ? 0 : base,
+              ...currentDraft.spells.slotsUsed,
+              [key]: Math.max(0, Math.round(Number(currentDraft.spells.slotsUsed[key]) || 0)) + 1,
             }
-          : candidate
-      ),
-    }));
+          : currentDraft.spells.slotsUsed;
+      return {
+        ...currentDraft,
+        spells: { ...currentDraft.spells, slotsUsed },
+        equipment: currentDraft.equipment.map((candidate) =>
+          candidate.itemId === item.id
+            ? {
+                ...candidate,
+                usesKind: "charges",
+                usesMax: max,
+                usesUsed: 0,
+                staffBaseCharges: mode === "clear" ? 0 : base,
+                staffPrepared: mode === "clear" ? false : true,
+                staffSlotSpent:
+                  mode === "clear"
+                    ? false
+                    : mode === "expend"
+                      ? true
+                      : Boolean(currentEntry?.staffSlotSpent),
+              }
+            : candidate
+        ),
+      };
+    });
     if (!saved) return;
     setStaffCharge(null);
     if (mode === "clear") {
@@ -1892,7 +1973,7 @@ export function CharacterSheetView({
     toast(
       mode === "prepare"
         ? `Prepared ${item.name} with ${max} charge${max === 1 ? "" : "s"}.`
-        : `Charged ${item.name} with ${max} charge${max === 1 ? "" : "s"}. Mark the spent spell slot manually.`,
+        : `Expended a rank ${rank} slot into ${item.name}; it now has ${max} charge${max === 1 ? "" : "s"}.`,
       "success"
     );
   };
@@ -1907,6 +1988,10 @@ export function CharacterSheetView({
 
   const castStaffSpellWithSlot = async (item: Equipment, spell: Spell, rank: number) => {
     if (!canEdit || rank < 1) return;
+    if (!staffSpellCastable(spell, rank)) {
+      toast(`${spell.name} is not on your spell list or is above the ranks you can cast.`, "error");
+      return;
+    }
     if (isPreparedCasterClass(context?.classData?.name)) {
       toast("Prepared casters charge a staff; they do not cast from it with a slot.", "error");
       return;
@@ -1988,6 +2073,7 @@ export function CharacterSheetView({
         ids: preparedCantripIds(draft, context),
       },
       { label: "Prepared", ids: draft.spells.prepared },
+      { label: "Studious", ids: draft.spells.studiousPrepared },
       {
         label: "Apparition",
         ids: (derived?.animistApparitions?.repertoire ?? []).map((entry) => entry.spell.id),
@@ -2133,52 +2219,57 @@ export function CharacterSheetView({
   );
 
   const cast = async (spell: Spell, group: string) => {
-    if (!canEdit || !context) return;
-    const currentDraft = draftRef.current;
-    if (!currentDraft) return;
-    const options = optionsForSpell(spell, group);
-    const key = `${group}:${spell.id}`;
-    const selected = castChoices[key] ?? (options[0] ? castOptionValue(options[0]) : "");
-    const choice = castChoiceFromValue(selected);
-    if (!choice) {
-      toast("No spell resource is available for that spell.", "error");
-      return;
-    }
-    const result = castSpell(currentDraft, spell, context, choice, {
-      focus: group === "Focus",
-      focusPointsMax: derived?.focusPointsMax ?? 0,
-      innate: group === "Innate",
-      innateRemaining: group === "Innate" ? innateUsesRemaining(currentDraft, spell) : undefined,
-      multiclass: group === "Multiclass",
-      multiclassSlots: derived?.multiclassCaster?.spellSlots ?? [],
-      multiclassSlotsUsed: currentDraft.spells.multiclassSlotsUsed,
-    });
-    if (!result) {
-      toast("That spell has no uses left at the selected rank.", "error");
-      return;
-    }
-    const sustains = spellNeedsSustain(spell);
-    const effectiveRank = result.option.castRank ?? result.option.rank;
-    const downcast = effectiveRank !== result.option.rank;
-    let nextDraft: CharacterDraft = result.draft;
-    if (sustains) {
-      nextDraft = beginSustainedSpell(nextDraft, spell, effectiveRank).draft;
-    }
-    const saved = await persist(nextDraft);
-    if (!saved) return;
-    const amped = result.option.resource === "amp";
-    toast(
-      `Cast ${spell.name} at rank ${effectiveRank}${downcast ? ` using a rank ${result.option.rank} slot` : ""}${amped ? " · amped" : ""}${sustains ? " · sustained" : ""}.`,
-      "success"
-    );
-    if (character?.campaignId) {
-      getSocket().emit("chat:send", {
-        campaignId: character.campaignId,
-        content: `${currentDraft.name} casts ${spell.name} at rank ${effectiveRank}${downcast ? ` using a rank ${result.option.rank} slot` : ""}${amped ? " (amped)" : ""} (${result.option.label}).`,
-        visibility: "all",
+    if (!canEdit || !context || castingRef.current) return;
+    castingRef.current = true;
+    try {
+      const currentDraft = draftRef.current;
+      if (!currentDraft) return;
+      const options = optionsForSpell(spell, group);
+      const key = `${group}:${spell.id}`;
+      const selected = castChoices[key] ?? (options[0] ? castOptionValue(options[0]) : "");
+      const choice = castChoiceFromValue(selected);
+      if (!choice) {
+        toast("No spell resource is available for that spell.", "error");
+        return;
+      }
+      const result = castSpell(currentDraft, spell, context, choice, {
+        focus: group === "Focus",
+        focusPointsMax: derived?.focusPointsMax ?? 0,
+        innate: group === "Innate",
+        innateRemaining: group === "Innate" ? innateUsesRemaining(currentDraft, spell) : undefined,
+        multiclass: group === "Multiclass",
+        multiclassSlots: derived?.multiclassCaster?.spellSlots ?? [],
+        multiclassSlotsUsed: currentDraft.spells.multiclassSlotsUsed,
       });
+      if (!result) {
+        toast("That spell has no uses left at the selected rank.", "error");
+        return;
+      }
+      const sustains = spellNeedsSustain(spell);
+      const effectiveRank = result.option.castRank ?? result.option.rank;
+      const downcast = effectiveRank !== result.option.rank;
+      let nextDraft: CharacterDraft = result.draft;
+      if (sustains) {
+        nextDraft = beginSustainedSpell(nextDraft, spell, effectiveRank).draft;
+      }
+      const saved = await persist(nextDraft);
+      if (!saved) return;
+      const amped = result.option.resource === "amp";
+      toast(
+        `Cast ${spell.name} at rank ${effectiveRank}${downcast ? ` using a rank ${result.option.rank} slot` : ""}${amped ? " · amped" : ""}${sustains ? " · sustained" : ""}.`,
+        "success"
+      );
+      if (character?.campaignId) {
+        getSocket().emit("chat:send", {
+          campaignId: character.campaignId,
+          content: `${currentDraft.name} casts ${spell.name} at rank ${effectiveRank}${downcast ? ` using a rank ${result.option.rank} slot` : ""}${amped ? " (amped)" : ""} (${result.option.label}).`,
+          visibility: "all",
+        });
+      }
+      openAreaPlacement(spell, effectiveRank, group, amped);
+    } finally {
+      castingRef.current = false;
     }
-    openAreaPlacement(spell, effectiveRank, group);
   };
 
   const selectedChoiceFor = (
@@ -2450,6 +2541,10 @@ export function CharacterSheetView({
         currency,
         spells: {
           ...next.spells,
+          cantrips:
+            spell.rank === 0 && !next.spells.cantrips.includes(spell.id)
+              ? [...next.spells.cantrips, spell.id]
+              : next.spells.cantrips,
           learned: alreadyKnown ? next.spells.learned : [...(next.spells.learned ?? []), spell.id],
         },
       };
@@ -2495,7 +2590,22 @@ export function CharacterSheetView({
   };
 
   const applyPreparations = async (next: CharacterDraft) => {
-    const saved = await persist(clearRecoveryImmunities(next));
+    const saved = await persist((currentDraft) =>
+      clearRecoveryImmunities({
+        ...currentDraft,
+        spells: {
+          ...currentDraft.spells,
+          prepared: next.spells.prepared,
+          preparedByRank: next.spells.preparedByRank,
+          preparedCantrips: next.spells.preparedCantrips,
+          studiousPrepared: next.spells.studiousPrepared,
+          attunedApparitions: next.spells.attunedApparitions,
+          primaryApparition: next.spells.primaryApparition,
+          fontChoice: next.spells.fontChoice,
+          preparationsPending: false,
+        },
+      })
+    );
     if (!saved) return;
     setPrepOpen(false);
     toast("Daily preparations complete.", "success");
@@ -3636,10 +3746,12 @@ export function CharacterSheetView({
                           );
                           const saleUnitCp = (item?.price.cpTotal ?? 0) + attachedRuneValueCp;
                           const staffEntries = item
-                            ? staffSpells(item, spellsByName.keys()).flatMap((staffSpell) => {
-                                const spell = spellsByName.get(staffSpell.name.toLowerCase());
-                                return spell ? [{ spell, rank: staffSpell.rank }] : [];
-                              })
+                            ? staffSpells(item, spellsByName.keys(), spellRankByName).flatMap(
+                                (staffSpell) => {
+                                  const spell = spellsByName.get(staffSpell.name.toLowerCase());
+                                  return spell ? [{ spell, rank: staffSpell.rank }] : [];
+                                }
+                              )
                             : [];
                           const staffMax = Math.max(0, Math.round(entry.usesMax ?? 0));
                           const staffRemaining = Math.max(
@@ -4343,7 +4455,11 @@ export function CharacterSheetView({
                     const castRank = selectedChoice
                       ? (selectedChoice.castRank ?? selectedChoice.rank)
                       : (spell?.rank ?? 0);
-                    const rollParts = spell ? spellRollParts(spell, castRank) : [];
+                    const rollParts = spell
+                      ? spellRollParts(spell, castRank, {
+                          amped: selectedChoice?.resource === "amp",
+                        })
+                      : [];
                     const attackMode = spell ? spellAttackMode(spell) : null;
                     const requiresAttack = attackMode === "spell";
                     const strikeOptions =
@@ -4363,7 +4479,7 @@ export function CharacterSheetView({
                     const sustained = spell ? sustainedSpellFor(draft, spell.id) : null;
                     const sustains = spell ? spellNeedsSustain(spell) : false;
                     const amp =
-                      spell && context?.classData?.name.toLowerCase() === "psychic"
+                      spell && options.some((option) => option.resource === "amp")
                         ? psiAmpFor(spell.id)
                         : null;
                     return (
@@ -5873,7 +5989,9 @@ export function CharacterSheetView({
         <SpellPicker
           open
           onClose={() => setItemCast(null)}
-          rank={itemCast.rank}
+          rank={null}
+          maxRank={itemCast.rank}
+          ritual={false}
           tradition={derived.casterTradition ?? derived.multiclassCaster?.tradition ?? null}
           classTrait={context.classData?.name.toLowerCase()}
           expanded={draft.contentMode === "expanded"}
@@ -6018,7 +6136,11 @@ export function CharacterSheetView({
                           >
                             <Button
                               size="sm"
-                              disabled={!canEdit || spellRank > pool.remaining}
+                              disabled={
+                                !canEdit ||
+                                spellRank > pool.remaining ||
+                                !staffSpellCastable(spell, spellRank)
+                              }
                               onClick={() => void castStaffSpell(staffCast.item, spell, spellRank)}
                             >
                               {spell.name}
@@ -6234,29 +6356,40 @@ export function CharacterSheetView({
           <div className="stack">
             <p className="muted small">
               Daily preparation gives the staff charges equal to your highest spell slot. A prepared
-              caster can expend one additional slot to add its rank; mark the spent slot manually.
+              caster can expend one additional slot once per day to add its rank.
             </p>
             <div className="chip-row">
               <Button
                 size="sm"
                 aria-label={`Prepare ${staffCharge.name} for today`}
+                disabled={Boolean(
+                  draft.equipment.find((entry) => entry.itemId === staffCharge.id)?.staffPrepared
+                )}
                 onClick={() => void chargeStaff(staffCharge, "prepare")}
               >
-                Prepare for today ({Math.max(0, derived.maxSpellRank)})
+                Prepare for today ({Math.max(0, staffChargeBaseRank)})
               </Button>
               {isPreparedCasterClass(classData?.name)
                 ? Array.from(
-                    { length: Math.min(10, Math.max(0, derived.maxSpellRank)) },
+                    { length: Math.min(10, Math.max(0, staffChargeBaseRank)) },
                     (_, index) => index + 1
-                  ).map((rank) => (
-                    <Button
-                      key={rank}
-                      size="sm"
-                      onClick={() => void chargeStaff(staffCharge, "expend", rank)}
-                    >
-                      Expend rank {rank}
-                    </Button>
-                  ))
+                  ).map((rank) => {
+                    const chargeEntry = draft.equipment.find(
+                      (entry) => entry.itemId === staffCharge.id
+                    );
+                    return (
+                      <Button
+                        key={rank}
+                        size="sm"
+                        disabled={Boolean(
+                          chargeEntry?.staffSlotSpent || staffSlotRemaining(rank) <= 0
+                        )}
+                        onClick={() => void chargeStaff(staffCharge, "expend", rank)}
+                      >
+                        Expend rank {rank}
+                      </Button>
+                    );
+                  })
                 : null}
             </div>
             <div>

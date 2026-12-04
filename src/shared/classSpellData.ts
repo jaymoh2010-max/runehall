@@ -660,6 +660,11 @@ export const SORCERER_BLOODLINE_SPELLS: Record<string, ClassSpellData[]> = {
       rank: 1,
     },
     {
+      id: "spell:jwK43yKsHTkJQvQ9",
+      name: "See the Unseen",
+      rank: 2,
+    },
+    {
       id: "spell:sxQZ6yqTn0czJxVd",
       name: "Fireball",
       rank: 3,
@@ -809,6 +814,11 @@ export const SORCERER_BLOODLINE_SPELLS: Record<string, ClassSpellData[]> = {
       id: "spell:wdA52JJnsuQWeyqz",
       name: "Harm",
       rank: 1,
+    },
+    {
+      id: "spell:jwK43yKsHTkJQvQ9",
+      name: "See the Unseen",
+      rank: 2,
     },
     {
       id: "spell:GUeRTriJkMlMlVrk",
@@ -2012,6 +2022,11 @@ export const WIZARD_CURRICULUM_SPELLS: Record<string, ClassSpellData[]> = {
       rank: 2,
     },
     {
+      id: "spell:jwK43yKsHTkJQvQ9",
+      name: "See the Unseen",
+      rank: 2,
+    },
+    {
       id: "spell:HXhWYJviWalN5tQ2",
       name: "Clairaudience",
       rank: 3,
@@ -2718,6 +2733,11 @@ export const WIZARD_CURRICULUM_SPELLS: Record<string, ClassSpellData[]> = {
     {
       id: "spell:6Ot4N22t5tPD51BO",
       name: "Knock",
+      rank: 2,
+    },
+    {
+      id: "spell:jwK43yKsHTkJQvQ9",
+      name: "See the Unseen",
       rank: 2,
     },
     {
@@ -3469,6 +3489,11 @@ export const WIZARD_CURRICULUM_SPELLS: Record<string, ClassSpellData[]> = {
     {
       id: "spell:4GE2ZdODgIQtg51c",
       name: "Darkness",
+      rank: 2,
+    },
+    {
+      id: "spell:jwK43yKsHTkJQvQ9",
+      name: "See the Unseen",
       rank: 2,
     },
     {

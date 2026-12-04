@@ -205,6 +205,7 @@ export function applyLongRest(
         studiousUsed: {},
         apparitionUsed: {},
         multiclassSlotsUsed: {},
+        castLog: [],
         preparationsPending: options.preparedCaster === true,
       },
       play: {

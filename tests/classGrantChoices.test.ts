@@ -446,7 +446,7 @@ describe("free class grant choices", () => {
     expect(oracleGrants.spells).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ name: "Interstellar Void", kind: "focus", rank: 3 }),
-        expect.objectContaining({ name: "Moonlight Bridge", kind: "focus", rank: 5 }),
+        expect.objectContaining({ name: "Moonlight Bridge", kind: "focus", rank: 6 }),
       ])
     );
   });

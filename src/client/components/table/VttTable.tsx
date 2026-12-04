@@ -136,6 +136,9 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
   const [templatePlacement, setTemplatePlacement] = useState<CastAreaRequest | null>(null);
   const [resolveAreaId, setResolveAreaId] = useState<string | null>(null);
   const [resolveDamageTotal, setResolveDamageTotal] = useState<number | null>(null);
+  const [resolveDamageParts, setResolveDamageParts] = useState<
+    Array<{ formula: string; type: string; total: number }>
+  >([]);
   const [resolveSaves, setResolveSaves] = useState<Record<string, RollResult>>({});
   const [resolveApplied, setResolveApplied] = useState<Record<string, number>>({});
   const [resolveApplying, setResolveApplying] = useState<Record<string, boolean>>({});
@@ -579,6 +582,7 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
       basicSave: meta?.basicSave ?? false,
       damageFormula: meta?.damageFormula ?? "",
       damageType: meta?.damageType ?? "",
+      damageParts: meta?.damageParts ?? template.damageParts ?? [],
       effect: meta?.effect ?? "",
     };
     getSocket().emit("template:add", {
@@ -589,13 +593,6 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
     const affected = tokensInTemplate(sceneTokens, full, activeScene.gridSize);
     if (meta) {
       const names = affected.map((token) => token.name).join(", ");
-      const effect = meta.effect ? `${meta.effect}. ` : "";
-      sendChat(
-        names
-          ? `${meta.characterName} casts ${meta.label}. ${effect}Targets in the area: ${names}.`
-          : `${meta.characterName} casts ${meta.label}. ${effect}No tokens are in the area.`,
-        false
-      );
       toast(
         names ? `${meta.label} affects ${names}.` : `${meta.label} placed; no tokens in the area.`,
         names ? "success" : "info"
@@ -642,6 +639,7 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
   const closeResolveArea = () => {
     setResolveAreaId(null);
     setResolveDamageTotal(null);
+    setResolveDamageParts([]);
     setResolveSaves({});
     setResolveApplied({});
     setResolveApplying({});
@@ -651,6 +649,7 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
   const openResolveArea = (template: AoeTemplate) => {
     setResolveAreaId(template.id ?? null);
     setResolveDamageTotal(null);
+    setResolveDamageParts([]);
     setResolveSaves({});
     setResolveApplied({});
     setResolveApplying({});
@@ -658,15 +657,24 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
   };
 
   const rollResolveDamage = () => {
-    if (!resolveArea?.damageFormula) {
+    const parts = resolveArea?.damageParts?.length
+      ? resolveArea.damageParts
+      : resolveArea?.damageFormula
+        ? [{ formula: resolveArea.damageFormula, type: resolveArea.damageType ?? "" }]
+        : [];
+    if (!parts.length) {
       toast("No damage formula is stored for this area.", "info");
       return;
     }
     try {
-      const result = rollFormula(resolveArea.damageFormula, {});
-      const total = result.total ?? 0;
+      const rolled = parts.map((part) => {
+        const result = rollFormula(part.formula, {});
+        return { ...part, total: result.total ?? 0 };
+      });
+      setResolveDamageParts(rolled);
+      const total = rolled.reduce((sum, part) => sum + part.total, 0);
       setResolveDamageTotal(total);
-      toast(`${templateLabel(resolveArea)} damage: ${total}`, "success");
+      toast(`${templateLabel(resolveArea!)} damage: ${total}`, "success");
     } catch {
       toast("That area damage formula could not be rolled.", "error");
     }
@@ -679,21 +687,49 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
       return;
     }
     if (resolveApplied[token.id] !== undefined || resolveApplyingRef.current.has(token.id)) return;
-    const amount = Math.max(0, Math.floor(resolveDamageTotal * multiplier));
-    if (!amount) return;
+    const parts = resolveDamageParts.length
+      ? resolveDamageParts
+      : [
+          {
+            formula: resolveArea.damageFormula ?? "",
+            type: resolveArea.damageType ?? "",
+            total: resolveDamageTotal,
+          },
+        ];
+    const amounts = parts.map((part) => ({
+      type: part.type,
+      amount: Math.max(0, Math.floor(part.total * multiplier)),
+    }));
+    if (!amounts.some((part) => part.amount > 0)) return;
     resolveApplyingRef.current.add(token.id);
     setResolveApplying((current) => ({ ...current, [token.id]: true }));
-    damageToken(token.id, amount, resolveArea.damageType ?? "", false, critical, (applied) => {
+    let remaining = amounts.length;
+    let appliedTotal = 0;
+    let failed = false;
+    const finish = () => {
+      remaining -= 1;
+      if (remaining > 0) return;
       resolveApplyingRef.current.delete(token.id);
       setResolveApplying((current) => {
         const next = { ...current };
         delete next[token.id];
         return next;
       });
-      if (applied !== null) {
-        setResolveApplied((current) => ({ ...current, [token.id]: applied }));
+      if (!failed) {
+        setResolveApplied((current) => ({ ...current, [token.id]: appliedTotal }));
       }
-    });
+    };
+    for (const part of amounts) {
+      if (!part.amount) {
+        finish();
+        continue;
+      }
+      damageToken(token.id, part.amount, part.type, false, critical, (applied) => {
+        if (applied === null) failed = true;
+        else appliedTotal += applied;
+        finish();
+      });
+    }
   };
 
   const rollResolveSave = (

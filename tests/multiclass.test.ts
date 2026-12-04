@@ -6,7 +6,7 @@ import {
   multiclassProficiencyRank,
   multiclassSlotCounts,
 } from "../src/shared/multiclass";
-import { emptyCharacterDraft } from "../src/shared/rules";
+import { emptyCharacterDraft, proficiencyBonus } from "../src/shared/rules";
 import { contextForDraft } from "../src/server/compendium";
 import { computeCharacter } from "../src/shared/rules";
 import { spellCastOptions } from "../src/shared/spellcasting";
@@ -51,6 +51,20 @@ describe("multiclass dedication cantrips", () => {
       variableTradition: true,
     });
     expect(multiclassDedicationFor(["feat:unknown"])).toBeNull();
+  });
+
+  it("does not grant Summoner dedication cantrips before Basic Spellcasting", () => {
+    const draft = emptyCharacterDraft("Summoner Dedication");
+    draft.classId = fighter.id;
+    draft.keyAbility = "str";
+    draft.level = 4;
+    draft.feats.class["2"] = "feat:SwzPqEsLzZpNufvm";
+    const dedication = computeCharacter(draft, contextForDraft(draft));
+    expect(dedication.multiclassCaster?.cantripLimit).toBe(0);
+
+    draft.feats.class["4"] = "feat:YY7wmYQ9ccAO8fut";
+    const basic = computeCharacter(draft, contextForDraft(draft));
+    expect(basic.multiclassCaster?.cantripLimit).toBe(2);
   });
 
   it("rejects a multiclass dedication for the character's own class", () => {
@@ -117,6 +131,20 @@ describe("multiclass dedication cantrips", () => {
     expect(expert.multiclassCaster?.spellDc).toBe((trained.multiclassCaster?.spellDc ?? 0) + 2);
     expect(expert.multiclassCaster?.spellAttack).toBe(
       (trained.multiclassCaster?.spellAttack ?? 0) + 2
+    );
+  });
+
+  it("uses the character's higher spellcasting proficiency for a dedication", () => {
+    const draft = emptyCharacterDraft("Wizard with Bard Dedication");
+    draft.classId = wizard.id;
+    draft.keyAbility = "int";
+    draft.level = 7;
+    draft.feats.class["2"] = "feat:dIH771mt4PcVTyAs"; // Bard Dedication
+    draft.feats.class["4"] = "feat:NSyzjkDdQU2A75mX"; // Basic Bard Spellcasting
+    const derived = computeCharacter(draft, contextForDraft(draft));
+    expect(derived.prof.spellcasting).toBe(2);
+    expect(derived.multiclassCaster?.spellAttack).toBe(
+      proficiencyBonus(2, 7) + derived.abilityMods.cha
     );
   });
 

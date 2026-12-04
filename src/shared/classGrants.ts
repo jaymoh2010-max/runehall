@@ -632,9 +632,13 @@ export const CLASS_GRANTS: Record<string, ClassGrant> = {
 
   // Necromancer grave spells
   "cf:oa47wZGEpPlVwPVz": {
-    spells: [focus("spell:cg1l2AxBenLU6JFE", "Necrotic Bomb")],
+    spells: [
+      focus("spell:cg1l2AxBenLU6JFE", "Necrotic Bomb"),
+      focusCantrip("spell:1JaRoJvlf8EPvnnD", "Create Thrall"),
+      focusCantrip("spell:NWDTNTpfPEc821pu", "Thrall Charge"),
+    ],
     focusPoints: 2,
-    notes: ["Thralls, grave spell effects, and additional grave spells remain manual."],
+    notes: ["Grave spell effects and additional grave spells remain manual."],
   },
   "cf:gyN8OZZ3txxIAKLf": {
     spells: [focus("spell:tFWa3ouvMC5Zz3P0", "Blood Infusion")],

@@ -457,8 +457,8 @@ const GREATER_REVELATION_OPTIONS: GrantChoiceOption[] = Object.entries(ORACLE_RE
         id: `greater-revelation:${featureId}`,
         name: spell.name,
         requiresClassOption: featureId,
-        // Greater Revelation is a 12th-level feat and grants a 5th-rank spell.
-        grant: { spells: [focus(spell.id, spell.name, undefined, 5)] },
+        // Greater Revelation is a 12th-level feat and grants a 6th-rank spell.
+        grant: { spells: [focus(spell.id, spell.name, undefined, 6)] },
         hint: `${mystery.name} greater revelation`,
       },
     ];
@@ -643,24 +643,18 @@ const WITCH_HEX_OPTIONS: GrantChoiceOption[] = [
   },
 ];
 
-const ORACLE_REVELATION_OPTIONS: GrantChoiceOption[] = [
-  ["Ancestors", "Ancestral Touch", "spell:d2pi7laQkzlr3wrS"],
-  ["Ashes", "Ashen Wind", "spell:NtzNCW32UlPdY2xS"],
-  ["Battle", "Weapon Trance", "spell:RpGB961b8FjXbGHi"],
-  ["Blight", "Ulcerous Canker", "spell:DnVTBGCsai6zqMwL"],
-  ["Bones", "Soul Siphon", "spell:D6T17BdazhNy3KPm"],
-  ["Cosmos", "Spray of Stars", "spell:mlNYROcFrUF8nFgk"],
-  ["Flames", "Incendiary Aura", "spell:AspA30tzKCHFWRf0"],
-  ["Life", "Life Link", "spell:2gQYrCPwBmwau26O"],
-  ["Lore", "Brain Drain", "spell:k2QrUk7jWMAWozMh"],
-  ["Tempest", "Tempest Touch", "spell:EzB9i7R6aBRAtJCh"],
-  ["Time", "Temporal Distortion", "spell:UbHK19RYbxRXWgWX"],
-].map(([name, spellName, spellId]) => ({
-  id: name.toLowerCase(),
-  name,
-  grant: { spells: [focus(spellId, spellName)], focusPoints: 1 },
-  hint: spellName,
-}));
+const ORACLE_REVELATION_OPTIONS: GrantChoiceOption[] = Object.entries(ORACLE_REVELATIONS).map(
+  ([featureId, mystery]) => ({
+    id: mystery.name.toLowerCase(),
+    name: mystery.name,
+    requiresClassOption: featureId,
+    grant: {
+      spells: [focus(mystery.initial.id, mystery.initial.name)],
+      focusPoints: 1,
+    },
+    hint: mystery.initial.name,
+  })
+);
 
 export const GRANT_CHOICE_GROUPS: GrantChoiceGroup[] = [
   {

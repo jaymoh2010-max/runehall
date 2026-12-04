@@ -128,6 +128,8 @@ export function removeItemQuantity(
     ...(wholeStack && typeof entry.staffBaseCharges === "number"
       ? { staffBaseCharges: entry.staffBaseCharges }
       : {}),
+    ...(wholeStack && entry.staffPrepared ? { staffPrepared: true } : {}),
+    ...(wholeStack && entry.staffSlotSpent ? { staffSlotSpent: true } : {}),
     runes: wholeStack ? [...(entry.runes ?? [])] : [],
   };
   const equipment = draft.equipment.flatMap((candidate, candidateIndex) => {
@@ -235,6 +237,8 @@ export function mergeEquipmentEntries(
       merged.staffBaseCharges =
         Math.max(0, Math.round(existing.staffBaseCharges ?? existing.usesMax ?? 0)) +
         Math.max(0, Math.round(incoming.staffBaseCharges ?? incoming.usesMax ?? 0));
+      merged.staffPrepared = Boolean(existing.staffPrepared || incoming.staffPrepared);
+      merged.staffSlotSpent = Boolean(existing.staffSlotSpent || incoming.staffSlotSpent);
     }
     merged.usesKind = usesKind;
     merged.usesMax = max;

@@ -59,7 +59,7 @@ describe("animist prepared and apparition spellcasting", () => {
       [1, [1], [1]],
       [3, [2, 1], [1, 1]],
       [10, [2, 2, 2, 2, 2], [2, 2, 2, 1, 1]],
-      [19, [2, 2, 2, 2, 2, 2, 2, 2, 2], [2, 2, 2, 2, 2, 2, 2, 2, 1, 1]],
+      [19, [2, 2, 2, 2, 2, 2, 2, 2, 2], [2, 2, 2, 2, 2, 2, 2, 2, 2, 1]],
     ] as const) {
       const draft = animistDraft(level);
       const derived = computeCharacter(draft, contextForDraft(draft));

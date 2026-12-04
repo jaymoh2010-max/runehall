@@ -239,7 +239,8 @@ function staffRank(label: string): number | null {
 /** Spells listed in a staff's activation block, grouped by their staff rank. */
 export function staffSpells(
   item: Pick<Equipment, "name" | "traits" | "description"> | null | undefined,
-  knownSpellNames?: Iterable<string>
+  knownSpellNames?: Iterable<string>,
+  spellRanks?: Map<string, number>
 ): StaffSpell[] {
   if (!item?.traits?.includes("staff")) return [];
   const text = String(item.description ?? "");
@@ -249,10 +250,14 @@ export function staffSpells(
   const seen = new Set<string>();
   const spells: StaffSpell[] = [];
   const add = (name: string, rank: number) => {
-    const key = `${rank}:${name.toLowerCase()}`;
+    // A staff row must never charge less than the spell's printed minimum
+    // rank; a few compendium lists are stale.
+    const minimum = spellRanks?.get(name.toLowerCase()) ?? 0;
+    const effectiveRank = Math.max(rank, minimum);
+    const key = `${effectiveRank}:${name.toLowerCase()}`;
     if (seen.has(key)) return;
     seen.add(key);
-    spells.push({ name, rank });
+    spells.push({ name, rank: effectiveRank });
   };
   for (const match of text.matchAll(STAFF_LIST_ITEM)) {
     const rank = staffRank(match[1]);

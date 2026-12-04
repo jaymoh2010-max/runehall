@@ -46,13 +46,16 @@ function splitNames(text) {
         .replace(/^[—–\-\s]+|[.—–\-\s]+$/g, "")
         .trim()
     )
-    .filter(
-      (name) =>
-        name &&
-        !/^(see|variable|choose|your|the|granting|once|level|there|taught|can be|in addition)\b/i.test(
+    .filter((name) => {
+      if (!name) return false;
+      const isSeeReference = /^see\b/i.test(name) && name.toLowerCase() !== "see the unseen";
+      return (
+        !isSeeReference &&
+        !/^(variable|choose|your|the|granting|once|level|there|taught|can be|in addition)\b/i.test(
           name
         )
-    );
+      );
+    });
 }
 
 function resolve(name, rank) {

@@ -9,6 +9,7 @@ import {
   castSpell,
   restoreSpellUse,
   spellCastOptions,
+  spellRollParts,
 } from "../src/shared/spellcasting";
 import type { ClassData, Spell } from "../src/shared/types";
 
@@ -85,6 +86,15 @@ describe("psychic psi amps", () => {
       opts
     );
     expect(restored?.play.focusPoints).toBe(2);
+  });
+
+  it("uses amp damage at the cantrip's cast rank", () => {
+    expect(spellRollParts(telekineticProjectile, 3)).toEqual([
+      expect.objectContaining({ formula: "4d6" }),
+    ]);
+    expect(spellRollParts(telekineticProjectile, 3, { amped: true })).toEqual([
+      expect.objectContaining({ formula: "6d6", type: "untyped" }),
+    ]);
   });
 
   it("cannot amp when the focus pool is empty", () => {

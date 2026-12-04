@@ -153,6 +153,68 @@ export const PSI_AMPS: Record<string, PsiAmpInfo> = {
   },
 };
 
+export interface PsiAmpDamage {
+  /** Damage formula at the spell's minimum rank. */
+  baseFormula: string;
+  /** Damage added for each amp heightening step. */
+  stepFormula: string;
+  /** Rank interval between amp heightening steps. */
+  interval: number;
+  type: string;
+}
+
+/**
+ * Structured amp damage for psi cantrips whose printed amp changes their
+ * damage. Utility amps and amps that add non-damage effects stay summary-only.
+ */
+export const PSI_AMP_DAMAGE: Record<string, PsiAmpDamage> = {
+  // Distant Grasp
+  "spell:60sgbuMWN0268dB7": {
+    baseFormula: "2d6",
+    stepFormula: "2d6",
+    interval: 1,
+    type: "untyped",
+  },
+  // Oscillating Wave
+  "spell:IxhGEKl63R4QBvkj": {
+    baseFormula: "3d4",
+    stepFormula: "2d4",
+    interval: 1,
+    type: "cold",
+  },
+  "spell:6DfLZBl8wKIV03Iq": {
+    baseFormula: "2d10",
+    stepFormula: "1d10",
+    interval: 1,
+    type: "fire",
+  },
+  // Silent Whisper
+  "spell:4gBIw4IDrSfFHik4": {
+    baseFormula: "1d10",
+    stepFormula: "2d10",
+    interval: 2,
+    type: "mental",
+  },
+  // Tangible Dream
+  "spell:sUr5KCpeE6AXfvPp": {
+    baseFormula: "2d6",
+    stepFormula: "2d6",
+    interval: 1,
+    type: "force",
+  },
+  // Unbound Step
+  "spell:5gophZ4AOKW4VW27": {
+    baseFormula: "3d4",
+    stepFormula: "2d4",
+    interval: 1,
+    type: "piercing",
+  },
+};
+
+export function psiAmpDamageFor(spellId: string): PsiAmpDamage | null {
+  return PSI_AMP_DAMAGE[spellId] ?? null;
+}
+
 export function psiAmpFor(spellId: string): PsiAmpInfo | null {
   return PSI_AMPS[spellId] ?? null;
 }

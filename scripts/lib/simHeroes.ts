@@ -17,6 +17,7 @@ import {
   cantripLimitFor,
   cantripPreparedLimitFor,
   casterInfo,
+  casterTraditionFor,
   classKeyOptions,
   computeCharacter,
   divineFontInfo,
@@ -220,7 +221,11 @@ function fillSpells(
   const caster = casterInfo(classData);
   if (caster.progression === "none") return;
 
-  const tradition = caster.tradition ?? caster.traditionOptions?.[0] ?? null;
+  const tradition =
+    caster.tradition ??
+    casterTraditionFor(draft, classData) ??
+    caster.traditionOptions?.[0] ??
+    null;
   draft.spells.tradition = tradition;
   const pool = remasterSpells.filter((spell) => !tradition || spell.traditions.includes(tradition));
   const classGrants = selectedClassGrants(draft, classData, deity);

@@ -9,10 +9,12 @@ import {
   preparedEntries,
   preparedUsedKey,
   studiousSlotInfoFor,
+  wizardHasCurriculum,
 } from "./rules";
 import { consumeInnateUse } from "./innate";
-import { psiAmpFor } from "./psiAmps";
-import type { CharacterContext, CharacterDraft, Spell } from "./types";
+import { psiAmpDamageFor, psiAmpFor } from "./psiAmps";
+import { selectedClassGrants } from "./classGrants";
+import type { CharacterContext, CharacterDraft, Spell, SpellCastRecord } from "./types";
 
 export type SpellCastResource =
   | "cantrip"
@@ -108,6 +110,15 @@ export function spellCastOptionAvailable(option: SpellCastOption | undefined): b
   return Boolean(option && (option.remaining === null || option.remaining > 0));
 }
 
+function canAmpSpell(draft: CharacterDraft, context: CharacterContext, spellId: string): boolean {
+  if (context.classData?.name.toLowerCase() !== "psychic") return false;
+  if (!psiAmpFor(spellId)) return false;
+  if (draft.spells.focus.includes(spellId)) return true;
+  return selectedClassGrants(draft, context.classData, context.deity).spells.some(
+    (spell) => spell.id === spellId && spell.kind === "focusCantrip"
+  );
+}
+
 export function spellCastOptions(
   spell: Spell,
   draft: CharacterDraft,
@@ -152,8 +163,7 @@ export function spellCastOptions(
           label: "Focus cantrip (at will)",
         },
       ];
-      const amp = psiAmpFor(spell.id);
-      if (amp && context.classData?.name.toLowerCase() === "psychic") {
+      if (canAmpSpell(draft, context, spell.id)) {
         const max = clampInt(opts.focusPointsMax ?? 0, 0, 3);
         options.push({
           rank: cantripCastRank(level),
@@ -188,8 +198,7 @@ export function spellCastOptions(
         label: "Cantrip",
       },
     ];
-    const amp = psiAmpFor(spell.id);
-    if (amp && context.classData?.name.toLowerCase() === "psychic") {
+    if (canAmpSpell(draft, context, spell.id)) {
       const max = clampInt(opts.focusPointsMax ?? 0, 0, 3);
       options.push({
         rank: cantripCastRank(level),
@@ -221,7 +230,17 @@ export function spellCastOptions(
 
   const caster = casterInfo(context.classData);
   if (caster.progression === "none" || caster.progression === "focus") return [];
-  const ordinary = ordinarySpellSlotsFor(level, caster.progression, context.classData?.name);
+  const wizardCurriculum = wizardHasCurriculum(
+    draft,
+    context.classData,
+    selectedClassGrants(draft, context.classData, context.deity).spells
+  );
+  const ordinary = ordinarySpellSlotsFor(
+    level,
+    caster.progression,
+    context.classData?.name,
+    wizardCurriculum
+  );
   if (!ordinary) return [];
   const apparition = animistApparitionInfo(draft, context);
   const maxRank = Math.max(ordinary.length, apparition?.slots.length ?? 0);
@@ -348,7 +367,9 @@ export function spellCastOptions(
     if (rank <= maxRank) pushOption(rank, rank);
   }
   if (signature.has(spell.id) && learnedRanks.length) {
-    for (let rank = Math.min(...learnedRanks); rank <= maxRank; rank += 1) {
+    // A signature spell learned above its minimum rank can also be cast at
+    // every lower rank down to the spell's printed minimum.
+    for (let rank = Math.max(1, spell.rank); rank <= maxRank; rank += 1) {
       pushOption(rank, rank);
     }
   } else {
@@ -363,6 +384,50 @@ export function spellCastOptions(
   }
 
   return options.sort((a, b) => a.rank - b.rank || (a.castRank ?? a.rank) - (b.castRank ?? b.rank));
+}
+
+/**
+ * Record the resource spent by one cast so Restore can undo that exact cast
+ * instead of refunding an unrelated spell's slot. Cantrips are free and are
+ * deliberately not logged.
+ */
+function withCastRecord(
+  draft: CharacterDraft,
+  spell: Spell,
+  option: SpellCastOption
+): CharacterDraft {
+  if (option.resource === "cantrip") return draft;
+  const record: SpellCastRecord = {
+    spellId: spell.id,
+    resource: option.resource,
+    rank: option.rank,
+    castRank: option.castRank ?? option.rank,
+  };
+  return {
+    ...draft,
+    spells: {
+      ...draft.spells,
+      castLog: [...(draft.spells.castLog ?? []), record].slice(-200),
+    },
+  };
+}
+
+function lastCastIndex(draft: CharacterDraft, spellId: string, choice: SpellCastChoice): number {
+  const log = draft.spells.castLog ?? [];
+  let fallback = -1;
+  for (let index = log.length - 1; index >= 0; index -= 1) {
+    const entry = log[index]!;
+    if (entry.spellId !== spellId) continue;
+    if (
+      entry.resource === choice.resource &&
+      entry.rank === choice.rank &&
+      entry.castRank === (choice.castRank ?? choice.rank)
+    ) {
+      return index;
+    }
+    if (fallback < 0) fallback = index;
+  }
+  return fallback;
 }
 
 export function castSpell(
@@ -395,7 +460,11 @@ export function castSpell(
     const current = clampInt(draft.play.focusPoints, 0, max);
     if (current < 1) return null;
     return {
-      draft: { ...draft, play: { ...draft.play, focusPoints: current - 1 } },
+      draft: withCastRecord(
+        { ...draft, play: { ...draft.play, focusPoints: current - 1 } },
+        spell,
+        option
+      ),
       option: { ...option, remaining: current - 1 },
     };
   }
@@ -404,7 +473,7 @@ export function castSpell(
     if (option.remaining !== null && option.remaining <= 0) return null;
     const next = option.remaining === null ? draft : consumeInnateUse(draft, spell.id);
     return {
-      draft: next,
+      draft: withCastRecord(next, spell, option),
       option: {
         ...option,
         remaining: option.remaining === null ? null : Math.max(0, option.remaining - 1),
@@ -417,7 +486,11 @@ export function castSpell(
     const current = clampInt(draft.play.focusPoints, 0, max);
     if (current < 1) return null;
     return {
-      draft: { ...draft, play: { ...draft.play, focusPoints: current - 1 } },
+      draft: withCastRecord(
+        { ...draft, play: { ...draft.play, focusPoints: current - 1 } },
+        spell,
+        option
+      ),
       option: { ...option, remaining: current - 1 },
     };
   }
@@ -435,14 +508,18 @@ export function castSpell(
     const spent = clampInt(draft.spells.fontUsed[spell.id], 0, copies);
     if (spent >= copies) return null;
     return {
-      draft: {
-        ...draft,
-        spells: {
-          ...draft.spells,
-          divineFontUsed: used + 1,
-          fontUsed: { ...draft.spells.fontUsed, [spell.id]: spent + 1 },
+      draft: withCastRecord(
+        {
+          ...draft,
+          spells: {
+            ...draft.spells,
+            divineFontUsed: used + 1,
+            fontUsed: { ...draft.spells.fontUsed, [spell.id]: spent + 1 },
+          },
         },
-      },
+        spell,
+        option
+      ),
       option: {
         ...option,
         remaining: Math.max(0, Math.min(font.slots - used - 1, copies - spent - 1)),
@@ -462,13 +539,17 @@ export function castSpell(
     );
     if (spent >= copies || totalUsed >= studious.count) return null;
     return {
-      draft: {
-        ...draft,
-        spells: {
-          ...draft.spells,
-          studiousUsed: { ...draft.spells.studiousUsed, [spell.id]: spent + 1 },
+      draft: withCastRecord(
+        {
+          ...draft,
+          spells: {
+            ...draft.spells,
+            studiousUsed: { ...draft.spells.studiousUsed, [spell.id]: spent + 1 },
+          },
         },
-      },
+        spell,
+        option
+      ),
       option: {
         ...option,
         remaining: Math.max(0, Math.min(studious.count - totalUsed - 1, copies - spent - 1)),
@@ -483,13 +564,17 @@ export function castSpell(
     const used = clampInt(draft.spells.apparitionUsed[key], 0, slotCount);
     if (slotCount <= 0 || used >= slotCount) return null;
     return {
-      draft: {
-        ...draft,
-        spells: {
-          ...draft.spells,
-          apparitionUsed: { ...draft.spells.apparitionUsed, [key]: used + 1 },
+      draft: withCastRecord(
+        {
+          ...draft,
+          spells: {
+            ...draft.spells,
+            apparitionUsed: { ...draft.spells.apparitionUsed, [key]: used + 1 },
+          },
         },
-      },
+        spell,
+        option
+      ),
       option: { ...option, remaining: Math.max(0, slotCount - used - 1) },
     };
   }
@@ -499,13 +584,17 @@ export function castSpell(
     const used = clampInt(draft.spells.multiclassSlotsUsed[key], 0, 99);
     if (option.remaining !== null && option.remaining <= 0) return null;
     return {
-      draft: {
-        ...draft,
-        spells: {
-          ...draft.spells,
-          multiclassSlotsUsed: { ...draft.spells.multiclassSlotsUsed, [key]: used + 1 },
+      draft: withCastRecord(
+        {
+          ...draft,
+          spells: {
+            ...draft.spells,
+            multiclassSlotsUsed: { ...draft.spells.multiclassSlotsUsed, [key]: used + 1 },
+          },
         },
-      },
+        spell,
+        option
+      ),
       option: { ...option, remaining: Math.max(0, (option.remaining ?? 0) - 1) },
     };
   }
@@ -531,56 +620,29 @@ export function castSpell(
     }
   }
   return {
-    draft: { ...draft, spells },
+    draft: withCastRecord({ ...draft, spells }, spell, option),
     option: { ...option, remaining: Math.max(0, (option.remaining ?? 0) - 1) },
   };
 }
 
 /**
- * Whether a previous cast can be undone. Restoring is intentionally narrower
- * than casting: it only lowers counters that the cast path raises, so manually
- * spent slot pips are never silently turned into unspent prepared copies.
+ * Whether a previous cast of this spell can be undone. The cast log records
+ * the exact resource, slot rank, and cast rank, so Restore never refunds a
+ * different spell's slot.
  */
 export function canRestoreSpellUse(
   draft: CharacterDraft,
   spell: Spell,
   choice: SpellCastChoice,
-  opts: { focusPointsMax?: number } = {}
+  _opts: { focusPointsMax?: number } = {}
 ): boolean {
   if (choice.resource === "cantrip") return false;
-  if (choice.resource === "innate") {
-    return Math.max(0, Math.round(Number(draft.spells.innateUsed[spell.id]) || 0)) > 0;
-  }
-  if (choice.resource === "focus" || choice.resource === "amp") {
-    const max = clampInt(opts.focusPointsMax ?? 0, 0, 3);
-    return clampInt(draft.play.focusPoints, 0, max) < max;
-  }
-  if (choice.resource === "font") {
-    const used = Math.max(0, Math.round(Number(draft.spells.divineFontUsed) || 0));
-    const spellUsed = Math.max(0, Math.round(Number(draft.spells.fontUsed[spell.id]) || 0));
-    return used > 0 || spellUsed > 0;
-  }
-  if (choice.resource === "studious") {
-    return Math.max(0, Math.round(Number(draft.spells.studiousUsed[spell.id]) || 0)) > 0;
-  }
-  if (choice.resource === "apparition") {
-    return (
-      Math.max(0, Math.round(Number(draft.spells.apparitionUsed[String(choice.rank)]) || 0)) > 0
-    );
-  }
-  if (choice.resource === "multiclass") {
-    return (
-      Math.max(0, Math.round(Number(draft.spells.multiclassSlotsUsed[String(choice.rank)]) || 0)) >
-      0
-    );
-  }
-  const key = String(choice.rank);
-  return Math.max(0, Math.round(Number(draft.spells.slotsUsed[key]) || 0)) > 0;
+  return lastCastIndex(draft, spell.id, choice) >= 0;
 }
 
 /**
- * Undo one cast of a spell, lowering the same counters that `castSpell`
- * raised. Returns null when there is nothing to restore.
+ * Undo the most recent cast of this spell, lowering exactly the counters that
+ * `castSpell` raised. Returns null when there is no recorded cast to restore.
  */
 export function restoreSpellUse(
   draft: CharacterDraft,
@@ -589,71 +651,77 @@ export function restoreSpellUse(
   choice: SpellCastChoice,
   opts: { focusPointsMax?: number } = {}
 ): CharacterDraft | null {
-  if (!canRestoreSpellUse(draft, spell, choice, opts)) return null;
+  const log = draft.spells.castLog ?? [];
+  const index = lastCastIndex(draft, spell.id, choice);
+  if (index < 0) return null;
+  const entry = log[index]!;
+  const castLog = log.filter((_, entryIndex) => entryIndex !== index);
+  const baseSpells: CharacterDraft["spells"] = { ...draft.spells, castLog };
 
-  if (choice.resource === "innate") {
+  if (entry.resource === "innate") {
     const used = Math.max(0, Math.round(Number(draft.spells.innateUsed[spell.id]) || 0));
     return {
       ...draft,
       spells: {
-        ...draft.spells,
+        ...baseSpells,
         innateUsed: { ...draft.spells.innateUsed, [spell.id]: Math.max(0, used - 1) },
       },
     };
   }
 
-  if (choice.resource === "focus" || choice.resource === "amp") {
-    const max = clampInt(opts.focusPointsMax ?? 0, 0, 3);
+  if (entry.resource === "focus" || entry.resource === "amp") {
+    const max = clampInt(opts.focusPointsMax ?? 3, 0, 3);
     const current = clampInt(draft.play.focusPoints, 0, max);
     return {
       ...draft,
       play: { ...draft.play, focusPoints: Math.min(max, current + 1) },
+      spells: baseSpells,
     };
   }
 
-  if (choice.resource === "font") {
+  if (entry.resource === "font") {
     const used = Math.max(0, Math.round(Number(draft.spells.divineFontUsed) || 0));
     const spellUsed = Math.max(0, Math.round(Number(draft.spells.fontUsed[spell.id]) || 0));
     return {
       ...draft,
       spells: {
-        ...draft.spells,
+        ...baseSpells,
         divineFontUsed: Math.max(0, used - 1),
         fontUsed: { ...draft.spells.fontUsed, [spell.id]: Math.max(0, spellUsed - 1) },
       },
     };
   }
 
-  if (choice.resource === "studious") {
+  if (entry.resource === "studious") {
     const used = Math.max(0, Math.round(Number(draft.spells.studiousUsed[spell.id]) || 0));
     return {
       ...draft,
       spells: {
-        ...draft.spells,
+        ...baseSpells,
         studiousUsed: { ...draft.spells.studiousUsed, [spell.id]: Math.max(0, used - 1) },
       },
     };
   }
 
-  if (choice.resource === "apparition") {
-    const key = String(choice.rank);
+  if (entry.resource === "apparition") {
+    const key = String(entry.rank);
     const used = Math.max(0, Math.round(Number(draft.spells.apparitionUsed[key]) || 0));
     return {
       ...draft,
       spells: {
-        ...draft.spells,
+        ...baseSpells,
         apparitionUsed: { ...draft.spells.apparitionUsed, [key]: Math.max(0, used - 1) },
       },
     };
   }
 
-  if (choice.resource === "multiclass") {
-    const key = String(choice.rank);
+  if (entry.resource === "multiclass") {
+    const key = String(entry.rank);
     const used = Math.max(0, Math.round(Number(draft.spells.multiclassSlotsUsed[key]) || 0));
     return {
       ...draft,
       spells: {
-        ...draft.spells,
+        ...baseSpells,
         multiclassSlotsUsed: {
           ...draft.spells.multiclassSlotsUsed,
           [key]: Math.max(0, used - 1),
@@ -662,14 +730,14 @@ export function restoreSpellUse(
     };
   }
 
-  const key = String(choice.rank);
+  const key = String(entry.rank);
   const used = Math.max(0, Math.round(Number(draft.spells.slotsUsed[key]) || 0));
   const spells: CharacterDraft["spells"] = {
-    ...draft.spells,
+    ...baseSpells,
     slotsUsed: { ...draft.spells.slotsUsed, [key]: Math.max(0, used - 1) },
   };
   if (isPreparedCasterClass(context.classData?.name)) {
-    const copyKey = preparedUsedKey(choice.rank, spell.id);
+    const copyKey = preparedUsedKey(entry.rank, spell.id);
     const spent = Math.max(0, Math.round(Number(draft.spells.preparedUsed[copyKey]) || 0));
     spells.preparedUsed = {
       ...draft.spells.preparedUsed,
@@ -866,7 +934,31 @@ export interface SpellRollPart {
  * Rollable damage or healing for a spell at its cast rank. Action-count
  * variants (heal/harm/force barrage) take precedence over the base damage row.
  */
-export function spellRollParts(spell: Spell, castRank: number): SpellRollPart[] {
+export function spellRollParts(
+  spell: Spell,
+  castRank: number,
+  opts: { amped?: boolean } = {}
+): SpellRollPart[] {
+  const amp = opts.amped ? psiAmpDamageFor(spell.id) : null;
+  if (amp) {
+    const baseRank = Math.max(1, spell.rank);
+    const rank = clampInt(castRank, baseRank, 10);
+    const steps = Math.max(0, Math.floor((rank - baseRank) / Math.max(1, amp.interval)));
+    let formula = amp.baseFormula;
+    if (steps > 0) {
+      const scaled = scaleSpellFormula(amp.stepFormula, steps);
+      if (scaled) formula = addSpellFormulas(formula, scaled);
+    }
+    return [
+      {
+        formula,
+        type: amp.type,
+        label: `${formula} ${amp.type} (amped)`,
+        rollLabel: `${spell.name} amped damage (${amp.type})`,
+        healing: false,
+      },
+    ];
+  }
   const variants = spellActionVariants(spell, castRank);
   if (variants.length) {
     return variants.map((variant) => ({

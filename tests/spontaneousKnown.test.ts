@@ -86,13 +86,15 @@ describe("spontaneous known-at-rank spells", () => {
     ]);
   });
 
-  it("does not let a signature spell drop below the rank where it was learned", () => {
+  it("lets a signature spell learned above its minimum use lower-rank versions", () => {
     const draft = sorcererDraft(11);
     draft.spells.known = [fireball.id];
     draft.spells.knownRanks = { [fireball.id]: [5] };
     draft.spells.signature = [fireball.id];
     const context = contextForDraft(draft);
-    expect(spellCastOptions(fireball, draft, context).map((option) => option.rank)).toEqual([5, 6]);
+    expect(spellCastOptions(fireball, draft, context).map((option) => option.rank)).toEqual([
+      3, 4, 5, 6,
+    ]);
   });
 
   it("spends the slot of the rank copy that was cast and restores it", () => {

@@ -3,6 +3,11 @@ import { tokenBounds, type CollisionRect } from "./collision";
 
 export type TemplateKind = "burst" | "emanation" | "cone" | "line" | "square";
 
+export interface AoeDamagePart {
+  formula: string;
+  type: string;
+}
+
 export interface AoeTemplate {
   /** Stable id for per-template removal and duration updates. */
   id?: string;
@@ -43,6 +48,8 @@ export interface AoeTemplate {
   /** Damage roll summary from the spell, for the area resolver. */
   damageFormula?: string;
   damageType?: string;
+  /** Per-type damage for spells whose parts use different types. */
+  damageParts?: AoeDamagePart[];
   /** Short save/damage summary shown in the placement prompt and area list. */
   effect?: string;
 }
@@ -64,6 +71,7 @@ export interface CastAreaRequest {
   basicSave?: boolean;
   damageFormula?: string;
   damageType?: string;
+  damageParts?: AoeDamagePart[];
   effect: string;
   casterTokenId?: string | null;
 }
@@ -334,6 +342,18 @@ export function normalizeAoeTemplate(value: unknown): AoeTemplate | null {
     record.save === "fortitude" || record.save === "reflex" || record.save === "will"
       ? record.save
       : null;
+  const damageParts = Array.isArray(record.damageParts)
+    ? record.damageParts
+        .slice(0, 8)
+        .map((part) => {
+          if (!part || typeof part !== "object" || Array.isArray(part)) return null;
+          const entry = part as Record<string, unknown>;
+          const formula = textValue(entry.formula, 120);
+          const type = textValue(entry.type, 40);
+          return formula ? { formula, type } : null;
+        })
+        .filter((part): part is AoeDamagePart => Boolean(part))
+    : [];
   return {
     id: optionalText(record.id, 80) ?? undefined,
     kind,
@@ -358,6 +378,7 @@ export function normalizeAoeTemplate(value: unknown): AoeTemplate | null {
     basicSave: record.basicSave === true ? true : undefined,
     damageFormula: optionalText(record.damageFormula, 120) ?? undefined,
     damageType: optionalText(record.damageType, 40) ?? undefined,
+    ...(damageParts.length ? { damageParts } : {}),
     effect: textValue(record.effect, 300),
   };
 }

@@ -214,9 +214,6 @@ export function DailyPreparationsModal({
               prepared: [],
               preparedByRank: {},
               preparedCantrips: [],
-              preparedUsed: {},
-              fontUsed: {},
-              divineFontUsed: 0,
             },
           }
         : current
@@ -234,11 +231,6 @@ export function DailyPreparationsModal({
         ...working.spells,
         preparedCantrips: cantrips,
         preparationsPending: false,
-        preparedUsed: {},
-        fontUsed: {},
-        divineFontUsed: 0,
-        studiousUsed: {},
-        apparitionUsed: {},
       },
     });
   };
@@ -310,9 +302,6 @@ export function DailyPreparationsModal({
                         spells: {
                           ...current.spells,
                           fontChoice: value,
-                          divineFontUsed: 0,
-                          fontUsed: {},
-                          preparedUsed: {},
                         },
                       }
                     : current

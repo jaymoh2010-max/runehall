@@ -100,6 +100,31 @@ describe("item activation descriptions", () => {
       healingFormula: "2d8+5",
     });
 
+    const multiUse = item({
+      name: "Twice Daily Cloak",
+      type: "equipment",
+      description:
+        "<p><strong>Activate</strong> Interact</p><p><strong>Frequency</strong> twice per day</p>",
+    });
+    expect(itemUseInfo(multiUse)).toMatchObject({
+      kind: "charged",
+      usesMax: 2,
+      frequency: "twice per day",
+    });
+
+    const hourly = item({
+      name: "Hourly Skin",
+      type: "equipment",
+      description:
+        "<p><strong>Activate</strong> Interact</p><p><strong>Frequency</strong> once per hour</p>",
+    });
+    expect(itemUseInfo(hourly)).toMatchObject({
+      kind: "activate",
+      usesMax: 0,
+      frequency: "once per hour (track manually)",
+    });
+    expect(itemUseInfo(equipmentByName("Wand Cane"))).toBeNull();
+
     const wand = item({
       name: "Wand of Heal (1st)",
       type: "equipment",
@@ -251,11 +276,16 @@ describe("using and activating items", () => {
         usesKind: "charges",
         usesMax: 3,
         usesUsed: 1,
+        staffBaseCharges: 3,
+        staffPrepared: true,
+        staffSlotSpent: true,
       },
     ]);
     const reset = resetItemUses(draft);
     expect(reset.equipment[0].usesUsed).toBe(3);
     expect(reset.equipment[0].usesMax).toBe(3);
+    expect(reset.equipment[0].staffPrepared).toBe(false);
+    expect(reset.equipment[0].staffSlotSpent).toBe(false);
   });
 });
 

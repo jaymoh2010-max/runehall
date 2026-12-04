@@ -26,6 +26,7 @@ import {
   type Severity,
   type SkillId,
   type Spell,
+  type SpellCastRecord,
   type SpellTradition,
   type PreparedSpellsByRank,
   type AnimistApparitionInfo,
@@ -472,8 +473,8 @@ export function animistSlots(level: number): number[] {
     [4, 4, 4, 4, 4, 4, 3, 3],
     [4, 4, 4, 4, 4, 4, 4, 3, 2],
     [4, 4, 4, 4, 4, 4, 4, 3, 3],
-    [4, 4, 4, 4, 4, 4, 4, 4, 3, 1],
-    [4, 4, 4, 4, 4, 4, 4, 4, 3, 1],
+    [4, 4, 4, 4, 4, 4, 4, 4, 4, 1],
+    [4, 4, 4, 4, 4, 4, 4, 4, 4, 1],
   ];
   const safe = Math.max(1, Math.min(20, Math.floor(level || 1)));
   return table[safe - 1];
@@ -531,8 +532,8 @@ export function animistApparitionSlots(level: number): number[] {
     [2, 2, 2, 2, 2, 2, 1, 1],
     [2, 2, 2, 2, 2, 2, 2, 1, 1],
     [2, 2, 2, 2, 2, 2, 2, 1, 1],
-    [2, 2, 2, 2, 2, 2, 2, 2, 1, 1],
-    [2, 2, 2, 2, 2, 2, 2, 2, 1, 1],
+    [2, 2, 2, 2, 2, 2, 2, 2, 2, 1],
+    [2, 2, 2, 2, 2, 2, 2, 2, 2, 1],
   ];
   const safe = Math.max(1, Math.min(20, Math.floor(level || 1)));
   return table[safe - 1];
@@ -543,9 +544,28 @@ export function animistApparitionLimit(level: number): number {
   return level >= 15 ? 4 : level >= 7 ? 3 : 2;
 }
 
+/**
+ * Whether the wizard's selected school grants curriculum spells. An unselected
+ * school keeps the provisional extra slot; the School of Unified Magical
+ * Theory has no curriculum and must not receive it.
+ */
+export function wizardHasCurriculum(
+  draft: CharacterDraft,
+  classData: ClassData | null | undefined,
+  grantedSpells?: Array<{ kind: string }>
+): boolean {
+  if (classData?.name.toLowerCase() !== "wizard") return true;
+  const group = classData.choiceGroups.find((entry) => entry.tag === "wizard-arcane-school");
+  const selected = group ? (draft.classChoices[group.key]?.length ?? 0) > 0 : false;
+  if (!selected) return true;
+  const grants = grantedSpells ?? selectedClassGrants(draft, classData).spells;
+  return grants.some((spell) => spell.kind === "curriculum");
+}
+
 /** Wizards gain one extra curriculum spell slot at each rank up to 9th. */
-export function wizardSlots(level: number): number[] {
-  return fullCasterSlots(level).map((count, index) => (index < 9 ? count + 1 : count));
+export function wizardSlots(level: number, hasCurriculum = true): number[] {
+  const slots = fullCasterSlots(level);
+  return hasCurriculum ? slots.map((count, index) => (index < 9 ? count + 1 : count)) : slots;
 }
 
 /** Clerics add divine font slots of their highest regular rank (heal or harm only). */
@@ -572,7 +592,8 @@ export function clericSlots(level: number): number[] {
 export function spellSlotsFor(
   level: number,
   progression: CasterProgression,
-  className?: string
+  className?: string,
+  wizardCurriculum = true
 ): number[] | null {
   if (progression === "full") {
     switch (className?.toLowerCase()) {
@@ -581,7 +602,7 @@ export function spellSlotsFor(
       case "cleric":
         return clericSlots(level);
       case "wizard":
-        return wizardSlots(level);
+        return wizardSlots(level, wizardCurriculum);
       case "bard":
         return bardSlots(level);
       case "sorcerer":
@@ -606,10 +627,11 @@ export function spellSlotsFor(
 export function ordinarySpellSlotsFor(
   level: number,
   progression: CasterProgression,
-  className?: string
+  className?: string,
+  wizardCurriculum = true
 ): number[] | null {
   if (className?.toLowerCase() === "cleric") return fullCasterSlots(level);
-  return spellSlotsFor(level, progression, className);
+  return spellSlotsFor(level, progression, className, wizardCurriculum);
 }
 
 const CANTRIP_LIMITS: Record<string, number> = {
@@ -622,7 +644,8 @@ const CANTRIP_LIMITS: Record<string, number> = {
   // A sorcerer's bloodline cantrip is one of the five cantrips they know, so
   // only four are chosen from the spell list.
   sorcerer: 4,
-  witch: 5,
+  // A witch's familiar knows 10 cantrips; only 5 are prepared each day.
+  witch: 10,
   // The wizard's spellbook starts with 10 cantrips and prepares five plus one
   // curriculum cantrip each day.
   wizard: 10,
@@ -635,7 +658,8 @@ const CANTRIP_LIMITS: Record<string, number> = {
   // An animist's two prepared cantrips are the only cantrips stored here;
   // apparition cantrips come from the attuned apparitions.
   animist: 2,
-  necromancer: 5,
+  // A necromancer's dirge knows eight cantrips; only 5 are prepared each day.
+  necromancer: 8,
 };
 
 /** Cantrips a class can know or hold in its spellbook/repertoire. */
@@ -1528,7 +1552,13 @@ export function ordinaryPreparedLimitAt(
   rank: number
 ): number {
   const caster = casterInfo(classData);
-  const ordinarySlots = ordinarySpellSlotsFor(draft.level, caster.progression, classData?.name);
+  const wizardCurriculum = wizardHasCurriculum(draft, classData);
+  const ordinarySlots = ordinarySpellSlotsFor(
+    draft.level,
+    caster.progression,
+    classData?.name,
+    wizardCurriculum
+  );
   const fontAtRank = derived.divineFontRank === rank ? (derived.divineFontSlots ?? 0) : 0;
   return (
     ordinarySlots?.[rank - 1] ?? Math.max(0, (derived.spellSlots?.[rank - 1] ?? 0) - fontAtRank)
@@ -1767,6 +1797,7 @@ export function emptyCharacterDraft(name = "New Hero"): CharacterDraft {
       innateUsed: {},
       innateMax: {},
       preparationsPending: false,
+      castLog: [],
     },
     equipment: [],
     customItems: [],
@@ -1919,6 +1950,8 @@ export function normalizeCharacterDraft(input: unknown, fallbackName = "New Hero
     usesMax?: number;
     usesKind?: "daily" | "charges" | "consumable";
     staffBaseCharges?: number;
+    staffPrepared?: boolean;
+    staffSlotSpent?: boolean;
     runes: string[];
   };
   const equipmentMap = new Map<string, NormalizedEquipment>();
@@ -1945,6 +1978,8 @@ export function normalizeCharacterDraft(input: unknown, fallbackName = "New Hero
             staffBaseCharges: Math.max(0, Math.min(20, Math.floor(item.staffBaseCharges))),
           }
         : {}),
+      ...(item.staffPrepared === true ? { staffPrepared: true } : {}),
+      ...(item.staffSlotSpent === true ? { staffSlotSpent: true } : {}),
       runes,
     };
     const existing = equipmentMap.get(itemId);
@@ -2025,9 +2060,9 @@ export function normalizeCharacterDraft(input: unknown, fallbackName = "New Hero
       tradition: TRADITIONS.includes(spells.tradition as SpellTradition)
         ? (spells.tradition as SpellTradition)
         : null,
-      cantrips: arr<string>(spells.cantrips).filter((x) => typeof x === "string"),
-      known: arr<string>(spells.known).filter((x) => typeof x === "string"),
-      spellbook: arr<string>(spells.spellbook).filter((x) => typeof x === "string"),
+      cantrips: [...new Set(arr<string>(spells.cantrips).filter((x) => typeof x === "string"))],
+      known: [...new Set(arr<string>(spells.known).filter((x) => typeof x === "string"))],
+      spellbook: [...new Set(arr<string>(spells.spellbook).filter((x) => typeof x === "string"))],
       learned: [
         ...new Set(
           arr<string>(spells.learned).filter(
@@ -2144,7 +2179,9 @@ export function normalizeCharacterDraft(input: unknown, fallbackName = "New Hero
           ? (spells.fontChoice.toLowerCase() as "heal" | "harm")
           : null,
       slotsUsed: Object.fromEntries(
-        Object.entries(obj(spells.slotsUsed)).filter(([, value]) => typeof value === "number")
+        Object.entries(obj(spells.slotsUsed))
+          .filter(([, value]) => typeof value === "number" && Number.isFinite(value))
+          .map(([key, value]) => [key, Math.max(0, Math.floor(value as number))])
       ) as Record<string, number>,
       preparedUsed: Object.fromEntries(
         Object.entries(obj(spells.preparedUsed))
@@ -2157,6 +2194,31 @@ export function normalizeCharacterDraft(input: unknown, fallbackName = "New Hero
           .map(([key, value]) => [key, Math.max(0, Math.floor(value as number))])
       ) as Record<string, number>,
       preparationsPending: spells.preparationsPending === true,
+      castLog: arr<Record<string, unknown>>(spells.castLog)
+        .map((entry) => {
+          const spellId = typeof entry.spellId === "string" ? entry.spellId : "";
+          const resource =
+            typeof entry.resource === "string"
+              ? (entry.resource as SpellCastRecord["resource"])
+              : null;
+          const validResources: SpellCastRecord["resource"][] = [
+            "focus",
+            "font",
+            "slot",
+            "multiclass",
+            "innate",
+            "studious",
+            "apparition",
+            "amp",
+          ];
+          if (!spellId || !resource || !validResources.includes(resource)) return null;
+          const rank = Math.max(1, Math.min(10, Math.round(Number(entry.rank) || 1)));
+          const castRank = Math.max(1, Math.min(10, Math.round(Number(entry.castRank) || rank)));
+          return { spellId, resource, rank, castRank };
+        })
+        .filter((entry): entry is SpellCastRecord => entry !== null)
+        // A day of play should never need more than this; keep the ledger small.
+        .slice(-200),
     },
     equipment: equipmentEntries,
     customItems,
@@ -4688,11 +4750,14 @@ export function computeCharacter(
     ? conditionEffects.checks[multiclassAbility]
     : conditionEffects.allChecks;
   const multiclassRank = multiclass
-    ? multiclassProficiencyRank(draft.level, {
-        expert: multiclassFeatSet.has(multiclass.expertFeatId),
-        master: multiclassFeatSet.has(multiclass.masterFeatId),
-      })
-    : 1;
+    ? Math.max(
+        prof.spellcasting,
+        multiclassProficiencyRank(draft.level, {
+          expert: multiclassFeatSet.has(multiclass.expertFeatId),
+          master: multiclassFeatSet.has(multiclass.masterFeatId),
+        })
+      )
+    : prof.spellcasting;
   const multiclassSpellDc =
     multiclass && multiclassAbility
       ? 10 +
@@ -4748,7 +4813,12 @@ export function computeCharacter(
   // Charisma-based proficiency and any higher spellcasting proficiency the
   // character already has. They never lower an existing proficiency.
   const hasInnateSpells = draft.spells.innate.length > 0;
-  const innateRank = Math.max(draft.level >= 12 ? 2 : 1, prof.spellcasting, focusRank);
+  const innateRank = Math.max(
+    draft.level >= 12 ? 2 : 1,
+    prof.spellcasting,
+    focusRank,
+    multiclassRank
+  );
   const innateMod = abilityMods.cha;
   const innateCondition = conditionEffects.checks.cha;
   const innateSpellDc = hasInnateSpells
@@ -5034,7 +5104,8 @@ export function computeCharacter(
   });
 
   // --- Spells --------------------------------------------------------------
-  const slots = spellSlotsFor(draft.level, caster.progression, classData?.name);
+  const wizardCurriculum = wizardHasCurriculum(draft, classData, classGrants.spells);
+  const slots = spellSlotsFor(draft.level, caster.progression, classData?.name, wizardCurriculum);
   const maxSpellRank = slots
     ? Math.max(slots.length, animistApparitions?.slots.length ?? 0)
     : caster.progression === "none"
@@ -5176,9 +5247,24 @@ export function computeCharacter(
     }
   }
   if (caster.progression !== "none") {
-    for (const spellId of sourceSpells) {
-      if (!context.spells[spellId])
+    for (const spellId of [...new Set([...draft.spells.cantrips, ...sourceSpells])]) {
+      const spell = context.spells[spellId];
+      if (!spell) {
         issue("warning", "A selected spell is missing from the compendium.", "spells");
+        continue;
+      }
+      if (
+        tradition &&
+        spell.traditions.length > 0 &&
+        !spell.traditions.includes(tradition) &&
+        !grantedSpellIds.has(spellId)
+      ) {
+        issue(
+          "warning",
+          `${spell.name} is not a ${tradition} spell for this character's spell list.`,
+          "spells"
+        );
+      }
     }
   }
   if (multiclass) {
@@ -5271,7 +5357,12 @@ export function computeCharacter(
   }
   const preparedCaster = PREPARED_CASTER_CLASSES.has(classData?.name.toLowerCase() ?? "");
   if (preparedCaster && draft.spells.prepared.length) {
-    const ordinarySlots = ordinarySpellSlotsFor(draft.level, caster.progression, classData?.name);
+    const ordinarySlots = ordinarySpellSlotsFor(
+      draft.level,
+      caster.progression,
+      classData?.name,
+      wizardCurriculum
+    );
     const fontInfo = divineFontInfo(draft.level, classData?.name);
     const fontChoices = deityFontChoices(context.deity);
     const fontChoice = effectiveFontChoice(draft, {
@@ -5951,6 +6042,10 @@ export function computeCharacter(
             spellSlots: multiclassSlots,
             spellDc: multiclassSpellDc,
             spellAttack: multiclassSpellAttack,
+            cantripLimit:
+              multiclass.cantripsRequireBasic && !multiclassFeatSet.has(multiclass.basicFeatId)
+                ? 0
+                : multiclass.cantripLimit,
           }
         : null,
     maxSpellRank,

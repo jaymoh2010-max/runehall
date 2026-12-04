@@ -48,6 +48,7 @@ const armorPotency1 = byName(equipment, "Armor Potency (+1)");
 const resilient = byName(equipment, "Resilient");
 const reinforcingMinor = byName(equipment, "Reinforcing Rune (Minor)");
 const heal = byName(spells, "Heal");
+const fearSpell = byName(spells, "Fear");
 
 const build = {
   name: "Imported Hero",
@@ -202,6 +203,8 @@ describe("Pathbuilder import", () => {
   it("maps spells and focus spells by name", () => {
     const { draft, report } = importPathbuilder({
       ...build,
+      class: "Wizard",
+      keyability: "int",
       spellCasters: [
         {
           name: "Wizard",
@@ -217,15 +220,62 @@ describe("Pathbuilder import", () => {
     });
     expect(draft.spells.tradition).toBe("arcane");
     expect(draft.spells.cantrips).toContain("spell:WBmvzNDfpwka3qT4");
-    expect(draft.spells.known).toContain("spell:rfZpqmj0AIIdkVIs");
+    expect(draft.spells.spellbook).toContain("spell:rfZpqmj0AIIdkVIs");
     expect(draft.spells.prepared).toContain("spell:rfZpqmj0AIIdkVIs");
     expect(draft.spells.focus).toContain("spell:sxQZ6yqTn0czJxVd");
     expect(report.unmatched).toEqual([]);
   });
 
+  it("keeps spontaneous spells known at multiple ranks", () => {
+    const { draft } = importPathbuilder({
+      ...build,
+      class: "Sorcerer",
+      keyability: "cha",
+      spellCasters: [
+        {
+          name: "Sorcerer",
+          magicTradition: "occult",
+          spellcastingType: "spontaneous",
+          spells: [
+            { spellLevel: 1, list: ["Fear"] },
+            { spellLevel: 3, list: ["Fear"] },
+          ],
+        },
+      ],
+    });
+    const fear = draft.spells.known.find((id) => id === fearSpell.id);
+    expect(fear).toBe(fearSpell.id);
+    expect(draft.spells.knownRanks[fearSpell.id]).toEqual([1, 3]);
+  });
+
+  it("routes dedication casters to multiclass spell lists", () => {
+    const { draft } = importPathbuilder({
+      ...build,
+      class: "Fighter",
+      spellCasters: [
+        {
+          name: "Wizard",
+          magicTradition: "arcane",
+          spellcastingType: "prepared",
+          spells: [
+            { spellLevel: 0, list: ["Light"] },
+            { spellLevel: 1, list: ["Heal"] },
+          ],
+        },
+      ],
+    });
+    expect(draft.spells.multiclassTradition).toBe("arcane");
+    expect(draft.spells.multiclassCantrips).toContain("spell:WBmvzNDfpwka3qT4");
+    expect(draft.spells.multiclassSpells).toContain(heal.id);
+    expect(draft.spells.known).not.toContain(heal.id);
+    expect(draft.spells.cantrips).not.toContain("spell:WBmvzNDfpwka3qT4");
+  });
+
   it("preserves prepared-slot duplicates and warns about spellbooks", () => {
     const { draft, report } = importPathbuilder({
       ...build,
+      class: "Wizard",
+      keyability: "int",
       spellCasters: [
         {
           name: "Wizard",
@@ -236,7 +286,7 @@ describe("Pathbuilder import", () => {
       ],
     });
     expect(draft.spells.prepared.filter((id) => id === heal.id)).toHaveLength(2);
-    expect(draft.spells.known.filter((id) => id === heal.id)).toHaveLength(1);
+    expect(draft.spells.spellbook.filter((id) => id === heal.id)).toHaveLength(1);
     expect(report.warnings.join(" ")).toContain("prepared list");
   });
 

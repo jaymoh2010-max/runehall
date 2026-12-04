@@ -798,6 +798,10 @@ export interface CharacterEquipment {
   usesKind?: "daily" | "charges" | "consumable";
   /** The base staff pool restored after a long rest, before expended slots. */
   staffBaseCharges?: number;
+  /** True once this staff has been prepared today. */
+  staffPrepared?: boolean;
+  /** True once a prepared caster has expended a slot into this staff today. */
+  staffSlotSpent?: boolean;
   /** Equipment IDs for runes etched onto this weapon, armor, or shield. */
   runes?: string[];
 }
@@ -997,6 +1001,16 @@ export interface RunesmithState {
   etched: RunesmithEtchedRune[];
 }
 
+/** A resource spent by one completed cast, used to undo that exact cast. */
+export interface SpellCastRecord {
+  spellId: string;
+  resource: "focus" | "font" | "slot" | "multiclass" | "innate" | "studious" | "apparition" | "amp";
+  /** Slot rank used for the cast. */
+  rank: number;
+  /** Effective rank of the spell when a higher slot was used. */
+  castRank: number;
+}
+
 export interface CharacterDraft {
   version: 1;
   name: string;
@@ -1132,6 +1146,8 @@ export interface CharacterDraft {
     innateMax: Record<string, number>;
     /** True after a long rest until a prepared caster confirms today's spells. */
     preparationsPending: boolean;
+    /** Completed casts in chronological order; Restore pops the matching entry. */
+    castLog: SpellCastRecord[];
   };
   equipment: CharacterEquipment[];
   /** Homebrew and story items stored alongside the compendium inventory. */

@@ -25,6 +25,23 @@ describe("area templates", () => {
     expect(templateLabel({ kind: "cone", size: 15 })).toBe("Cone 15 ft.");
   });
 
+  it("preserves per-type area damage parts", () => {
+    const template = normalizeAoeTemplate({
+      kind: "burst",
+      size: 20,
+      damageFormula: "2d8 + 2d8",
+      damageType: "bludgeoning",
+      damageParts: [
+        { formula: "2d8", type: "bludgeoning" },
+        { formula: "2d8", type: "cold" },
+      ],
+    });
+    expect(template?.damageParts).toEqual([
+      { formula: "2d8", type: "bludgeoning" },
+      { formula: "2d8", type: "cold" },
+    ]);
+  });
+
   it("normalizes the hidden flag and keeps it through a list round-trip", () => {
     expect(normalizeAoeTemplate({ kind: "burst", size: 20 })?.hidden).toBe(false);
     expect(normalizeAoeTemplate({ kind: "burst", size: 20, hidden: true })?.hidden).toBe(true);

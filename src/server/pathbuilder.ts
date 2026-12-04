@@ -550,6 +550,9 @@ export function importPathbuilder(
     cantrips: new Set<string>(draft.spells.cantrips),
     known: new Set<string>(draft.spells.known),
     focus: new Set<string>(draft.spells.focus),
+    multiclassCantrips: new Set<string>(draft.spells.multiclassCantrips),
+    multiclassSpells: new Set<string>(draft.spells.multiclassSpells),
+    innate: new Set<string>(draft.spells.innate),
   };
   const addSpell = (rawName: unknown, target: Set<string>) => {
     const name = text(rawName, 160);
@@ -564,6 +567,7 @@ export function importPathbuilder(
     return spell.id;
   };
   const preparedByRank: Record<string, string[]> = {};
+  const knownRanks: Record<string, number[]> = {};
   let preparedCasters = 0;
   let multiplePreparedCasters = false;
   for (const caster of arr<Obj>(build.spellCasters)) {
@@ -571,6 +575,8 @@ export function importPathbuilder(
     const isPrepared = text(caster.spellcastingType).toLowerCase() === "prepared";
     const casterName = text(caster.name);
     const isFontCaster = /font/i.test(casterName);
+    const isPrimaryCaster =
+      !classData || isFontCaster || casterName.toLowerCase() === classData.name.toLowerCase();
     if (isPrepared && casterTradition) {
       if (
         preparedCasters > 0 &&
@@ -582,21 +588,49 @@ export function importPathbuilder(
       preparedCasters += 1;
     }
     if (!draft.spells.tradition && casterTradition) draft.spells.tradition = casterTradition;
+    if (
+      !isPrimaryCaster &&
+      !/innate|ancestry|heritage/i.test(casterName) &&
+      casterTradition &&
+      !draft.spells.multiclassTradition
+    ) {
+      draft.spells.multiclassTradition = casterTradition;
+    }
 
     const groups = arr<Obj>(caster.spells);
     for (const group of groups) {
       const rank = Math.max(0, Math.round(num(group.spellLevel, 0)));
+      const isInnateCaster = /innate|ancestry|heritage/i.test(casterName);
       for (const name of arr(group.list)) {
         if (!casterTradition) {
           addSpell(name, spellSets.focus);
         } else if (rank === 0) {
-          addSpell(name, spellSets.cantrips);
+          addSpell(
+            name,
+            isPrimaryCaster
+              ? spellSets.cantrips
+              : isInnateCaster
+                ? spellSets.innate
+                : spellSets.multiclassCantrips
+          );
         } else {
-          addSpell(name, spellSets.known);
+          const id = addSpell(
+            name,
+            isPrimaryCaster
+              ? spellSets.known
+              : isInnateCaster
+                ? spellSets.innate
+                : spellSets.multiclassSpells
+          );
+          if (id && isPrimaryCaster && !isPrepared) {
+            knownRanks[id] = [...new Set([...(knownRanks[id] ?? []), rank])].sort(
+              (left, right) => left - right
+            );
+          }
         }
       }
     }
-    if (!isPrepared || !casterTradition) continue;
+    if (!isPrepared || !casterTradition || !isPrimaryCaster) continue;
 
     const perDay = arr(caster.perDay).map((value) => Math.max(0, Math.round(num(value, 0))));
     const rawPrepared = arr<unknown>(caster.prepared);
@@ -707,9 +741,13 @@ export function importPathbuilder(
   } else {
     draft.spells.known = [...spellSets.known];
   }
+  draft.spells.knownRanks = knownRanks;
   draft.spells.preparedByRank = preparedByRank;
   draft.spells.prepared = flattenPreparedByRank(preparedByRank);
   draft.spells.focus = [...spellSets.focus];
+  draft.spells.multiclassCantrips = [...spellSets.multiclassCantrips];
+  draft.spells.multiclassSpells = [...spellSets.multiclassSpells];
+  draft.spells.innate = [...spellSets.innate];
   if (preparedCasters) {
     warnings.push(
       "Prepared casters import their prepared list; add any missing spellbook spells in the Spells step."

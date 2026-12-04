@@ -574,7 +574,7 @@ export function SpellPicker({
   if (!legacy) params.set("legacy", "0");
   if (!expanded) params.set("core", "1");
   if (recommended) params.set("recommended", "1");
-  if (ritual) params.set("ritual", "1");
+  if (ritual !== undefined) params.set("ritual", ritual ? "1" : "0");
   if (query.trim()) params.set("q", query.trim());
   if (psychicCantrips) {
     params.set("traitAll", "psychic");

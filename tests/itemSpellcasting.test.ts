@@ -248,6 +248,28 @@ describe("staff spell lists", () => {
     expect(unresolved.slice(0, 20)).toEqual([]);
   });
 
+  it("never lists a staff spell below its printed rank", () => {
+    const staff = {
+      id: "item:staff",
+      name: "Test Staff",
+      type: "equipment",
+      level: 1,
+      price: { gp: 0, sp: 0, cp: 0, cpTotal: 0 },
+      bulk: 1,
+      rarity: "common",
+      traits: ["staff", "magical"],
+      usage: "held-in-one-hand",
+      description: "<ul><li><strong>4th</strong> Test Spell</li></ul>",
+      source: "Test",
+      license: "ORC",
+      remaster: true,
+      playtest: false,
+    } as Equipment;
+    expect(staffSpells(staff, ["Test Spell"], new Map([["test spell", 5]]))).toEqual([
+      { name: "Test Spell", rank: 5 },
+    ]);
+  });
+
   it("returns no list for non-staff items", () => {
     const sword = equipment.find((entry) => entry.name === "Longsword")!;
     expect(staffSpells(sword)).toEqual([]);

@@ -209,6 +209,36 @@ describe("spell casting", () => {
     expect(castSpell(restored!, fireball, context, { rank: 3, resource: "slot" })).not.toBeNull();
   });
 
+  it("restores only the spell that actually spent the resource", () => {
+    const draft = draftFor(wizard);
+    const context = contextFor(wizard, [fireball, thunderstrike]);
+    draft.level = 5;
+    draft.spells.known = [fireball.id, thunderstrike.id];
+    draft.spells.preparedByRank = { "3": [fireball.id, thunderstrike.id] };
+    draft.spells.prepared = [fireball.id, thunderstrike.id];
+
+    const cast = castSpell(draft, fireball, context, { rank: 3, resource: "slot" });
+    expect(cast?.draft.spells.slotsUsed).toEqual({ "3": 1 });
+    expect(cast?.draft.spells.castLog).toHaveLength(1);
+
+    // The other prepared spell has no cast to restore; it must not refund Fireball.
+    expect(canRestoreSpellUse(cast!.draft, thunderstrike, { rank: 3, resource: "slot" })).toBe(
+      false
+    );
+    expect(
+      restoreSpellUse(cast!.draft, thunderstrike, context, { rank: 3, resource: "slot" })
+    ).toBeNull();
+    expect(cast!.draft.spells.slotsUsed).toEqual({ "3": 1 });
+
+    const restored = restoreSpellUse(cast!.draft, fireball, context, {
+      rank: 3,
+      resource: "slot",
+    });
+    expect(restored?.spells.slotsUsed).toEqual({ "3": 0 });
+    expect(restored?.spells.preparedUsed).toEqual({ [`3:${fireball.id}`]: 0 });
+    expect(restored?.spells.castLog).toEqual([]);
+  });
+
   it("downcasts non-signature spontaneous spells and heightens signatures", () => {
     const draft = draftFor(sorcerer);
     const context = contextFor(sorcerer, [fireball]);

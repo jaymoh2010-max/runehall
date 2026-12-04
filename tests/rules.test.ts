@@ -931,7 +931,7 @@ describe("PF2e character rules", () => {
     expect(animistPreparedSlots(15)).toEqual([2, 2, 2, 2, 2, 2, 2, 1]);
     expect(animistApparitionSlots(15)).toEqual([2, 2, 2, 2, 2, 2, 1, 1]);
     expect(animistPreparedSlots(19)).toEqual([2, 2, 2, 2, 2, 2, 2, 2, 2]);
-    expect(animistApparitionSlots(19)).toEqual([2, 2, 2, 2, 2, 2, 2, 2, 1, 1]);
+    expect(animistApparitionSlots(19)).toEqual([2, 2, 2, 2, 2, 2, 2, 2, 2, 1]);
     expect(animistApparitionLimit(1)).toBe(2);
     expect(animistApparitionLimit(7)).toBe(3);
     expect(animistApparitionLimit(15)).toBe(4);
@@ -940,6 +940,7 @@ describe("PF2e character rules", () => {
     expect(spellSlotsFor(5, "full", "Cleric")).toEqual([3, 3, 7]);
     expect(spellSlotsFor(15, "full", "Cleric")).toEqual([3, 3, 3, 3, 3, 3, 3, 8]);
     expect(spellSlotsFor(1, "full", "Wizard")).toEqual([3]);
+    expect(spellSlotsFor(1, "full", "Wizard", false)).toEqual([2]);
     expect(spellSlotsFor(5, "full", "Wizard")).toEqual([4, 4, 3]);
     expect(spellSlotsFor(1, "full", "Bard")).toEqual([2]);
     expect(spellSlotsFor(5, "full", "Bard")).toEqual([3, 3, 2]);
@@ -966,8 +967,12 @@ describe("PF2e character rules", () => {
     expect(cantripLimitFor(classes.find((entry) => entry.name === "Psychic"))).toBe(3);
     expect(cantripLimitFor(classes.find((entry) => entry.name === "Animist"))).toBe(2);
     expect(cantripLimitFor(classes.find((entry) => entry.name === "Magus"))).toBe(8);
+    expect(cantripLimitFor(classes.find((entry) => entry.name === "Witch"))).toBe(10);
+    expect(cantripLimitFor(classes.find((entry) => entry.name === "Necromancer"))).toBe(8);
     expect(cantripPreparedLimitFor(classes.find((entry) => entry.name === "Wizard"))).toBe(5);
     expect(cantripPreparedLimitFor(classes.find((entry) => entry.name === "Magus"))).toBe(5);
+    expect(cantripPreparedLimitFor(classes.find((entry) => entry.name === "Witch"))).toBe(5);
+    expect(cantripPreparedLimitFor(classes.find((entry) => entry.name === "Necromancer"))).toBe(5);
     expect(cantripPreparedLimitFor(classes.find((entry) => entry.name === "Animist"))).toBe(2);
     expect(cantripPreparedLimitFor(classes.find((entry) => entry.name === "Sorcerer"))).toBeNull();
     const heal = spells.find((entry) => entry.name === "Heal")!;

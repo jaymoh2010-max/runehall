@@ -155,6 +155,9 @@ function normalizedSpellName(name: string): string {
 }
 
 const spellByName = new Map(spells.map((item) => [normalizedSpellName(item.name), item] as const));
+const spellRankByName = new Map(
+  spells.map((item) => [item.name.toLowerCase(), item.rank] as const)
+);
 
 export function lookupItem(id: string): unknown | null {
   const kind = compendiumKindFromId(id);
@@ -715,6 +718,7 @@ export function contextForDraft(
     ...sourceSpellIds(draft, classData),
     ...draft.spells.prepared,
     ...Object.values(draft.spells.preparedByRank ?? {}).flat(),
+    ...draft.spells.studiousPrepared,
     ...draft.spells.focus,
     ...draft.spells.rituals,
     ...draft.spells.innate,
@@ -753,7 +757,11 @@ export function contextForDraft(
         const spell = spellByName.get(normalizedSpellName(wand.name));
         if (spell) spellMap[spell.id] = spell;
       }
-      for (const staffSpell of staffSpells(item)) {
+      for (const staffSpell of staffSpells(
+        item,
+        spells.map((spell) => spell.name),
+        spellRankByName
+      )) {
         const spell = spellByName.get(normalizedSpellName(staffSpell.name));
         if (spell) spellMap[spell.id] = spell;
       }

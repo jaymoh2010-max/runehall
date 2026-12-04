@@ -57,8 +57,36 @@ function hasActivation(description: string): boolean {
   return /<strong>\s*Activate|(?:^|<p>)\s*Activate\b/i.test(String(description || ""));
 }
 
-function isLimitedFrequency(frequency: string): boolean {
-  return /once per\s+(?:day|hour|week|10 minutes|minute)/i.test(frequency);
+interface FrequencyUsage {
+  times: number;
+  period: "day" | "hour" | "week" | "minute" | "other";
+}
+
+const FREQUENCY_WORDS: Record<string, number> = {
+  once: 1,
+  twice: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+};
+
+function frequencyUsage(frequency: string | null): FrequencyUsage | null {
+  if (!frequency) return null;
+  const word = frequency.match(
+    /\b(once|twice|three|four|five)\s+(?:times?\s+)?per\s+(day|hour|week|minute|10 minutes)\b/i
+  );
+  const numeric = frequency.match(/\b(\d+)\s+times?\s+per\s+(day|hour|week|minute|10 minutes)\b/i);
+  const match = word ?? numeric;
+  if (!match) return null;
+  const times = word ? (FREQUENCY_WORDS[word[1]!.toLowerCase()] ?? 1) : Number(numeric![1]);
+  const rawPeriod = match[2]!.toLowerCase();
+  const period: FrequencyUsage["period"] =
+    rawPeriod === "day" || rawPeriod === "hour" || rawPeriod === "week"
+      ? rawPeriod
+      : rawPeriod === "minute" || rawPeriod === "10 minutes"
+        ? "minute"
+        : "other";
+  return { times: Math.max(1, Math.min(20, Math.round(times))), period };
 }
 
 /**
@@ -74,7 +102,9 @@ export function itemUseInfo(item: Equipment | null | undefined): ItemUseInfo | n
   const frequency = activationFrequency(description);
   // Wands are permanent items even when the compendium types them as
   // consumables, so they must not spend their inventory stack on activation.
-  if (traits.includes("wand")) {
+  // A wand-trait item with no Activate entry (such as a Wand Cane) is not an
+  // activatable wand itself.
+  if (traits.includes("wand") && hasActivation(description)) {
     return {
       kind: "charged",
       label: "Activate",
@@ -106,20 +136,24 @@ export function itemUseInfo(item: Equipment | null | undefined): ItemUseInfo | n
       : null;
   }
   if (hasActivation(description)) {
-    if (frequency && isLimitedFrequency(frequency)) {
+    const usage = frequencyUsage(frequency);
+    if (usage?.period === "day") {
       return {
         kind: "charged",
         label: "Activate",
-        usesMax: 1,
+        usesMax: usage.times,
         frequency,
         healingFormula,
       };
     }
+    // Per-hour and per-week abilities need exploration-time tracking. Surface
+    // the frequency for manual resolution instead of pretending it is a daily
+    // or unlimited activation.
     return {
       kind: "activate",
       label: "Activate",
       usesMax: 0,
-      frequency,
+      frequency: usage ? `${frequency} (track manually)` : frequency,
       healingFormula,
     };
   }
@@ -309,9 +343,18 @@ export function resetItemUses(draft: CharacterDraft): CharacterDraft {
         // the rest; return to the staff's base daily pool, empty until the
         // player prepares it again.
         const base = Math.max(0, Math.round(entry.staffBaseCharges ?? entry.usesMax ?? 0));
-        return entry.usesMax === base && entry.usesUsed === base
+        return entry.usesMax === base &&
+          entry.usesUsed === base &&
+          !entry.staffPrepared &&
+          !entry.staffSlotSpent
           ? entry
-          : { ...entry, usesMax: base, usesUsed: base };
+          : {
+              ...entry,
+              usesMax: base,
+              usesUsed: base,
+              staffPrepared: false,
+              staffSlotSpent: false,
+            };
       }
       // Multi-use consumables do not refill at daily preparation.
       if (entry.usesKind === "consumable") return entry;

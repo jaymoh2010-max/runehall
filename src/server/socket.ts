@@ -1,5 +1,6 @@
 import type { Server, Socket } from "socket.io";
 import {
+  canEditCharacter,
   getCampaignRole,
   getCharacter,
   getMembership,
@@ -1528,7 +1529,11 @@ export function registerSocketServer(io: TypedServer): void {
       // back so a GM-applied Frightened or Prone changes the player's math.
       if (updated?.character_id && token.conditions !== undefined) {
         const character = getCharacter(updated.character_id);
-        if (character && (!character.campaign_id || character.campaign_id === campaignId)) {
+        if (
+          character &&
+          canEditCharacter(character, socket.data.user.id) &&
+          (!character.campaign_id || character.campaign_id === campaignId)
+        ) {
           try {
             const draft = normalizeCharacterDraft(JSON.parse(character.data), character.name);
             draft.play.conditions = sheetConditionsFromToken(
@@ -1551,7 +1556,11 @@ export function registerSocketServer(io: TypedServer): void {
       // the character sheet so the player's next view is consistent.
       if (updated?.character_id && token.hpCurrent !== undefined) {
         const character = getCharacter(updated.character_id);
-        if (character && (!character.campaign_id || character.campaign_id === campaignId)) {
+        if (
+          character &&
+          canEditCharacter(character, socket.data.user.id) &&
+          (!character.campaign_id || character.campaign_id === campaignId)
+        ) {
           try {
             const draft = normalizeCharacterDraft(JSON.parse(character.data), character.name);
             const maxHp = computeCharacter(draft, contextForCharacter(character, draft)).maxHp;

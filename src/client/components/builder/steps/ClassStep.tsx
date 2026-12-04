@@ -234,6 +234,7 @@ export function ClassStep({
                 draft.spells.tradition ||
                 draft.spells.cantrips.length ||
                 draft.spells.known.length ||
+                draft.spells.spellbook.length ||
                 draft.spells.prepared.length ||
                 Object.keys(draft.spells.preparedByRank).length ||
                 draft.spells.focus.length ||
@@ -264,7 +265,15 @@ export function ClassStep({
                     tradition: null,
                     cantrips: [],
                     known: [],
+                    spellbook: [],
+                    learned: [],
                     knownRanks: {},
+                    signature: [],
+                    multiclassCantrips: [],
+                    multiclassSpells: [],
+                    multiclassSlotsUsed: {},
+                    multiclassTradition: null,
+                    castLog: [],
                     prepared: [],
                     preparedByRank: {},
                     preparedCantrips: [],
@@ -474,6 +483,9 @@ export function ClassStep({
                                   ...current.classChoices,
                                   [group.key]: nextPicks,
                                 },
+                                // Subclass-dependent grants (mysteries, bloodlines,
+                                // patrons, schools) must not survive a change.
+                                grantChoices: {},
                               };
                             })
                           }

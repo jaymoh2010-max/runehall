@@ -10,6 +10,8 @@ export interface MulticlassDedication {
   /** The dedication allows any of these key abilities (Psychic: Int or Cha). */
   variableAbility?: AbilityKey[];
   cantripLimit: number;
+  /** Summoner's dedication grants no cantrips until Basic Spellcasting. */
+  cantripsRequireBasic?: boolean;
   basicFeatId: string;
   expertFeatId: string;
   masterFeatId: string;
@@ -133,6 +135,7 @@ const DEDICATIONS: Record<string, DedicationData> = {
     variableTradition: true,
     ability: "cha",
     cantripLimit: 2,
+    cantripsRequireBasic: true,
     basicFeatId: "feat:YY7wmYQ9ccAO8fut",
     expertFeatId: "feat:s6y6JzPW2K8k4m8k",
     masterFeatId: "feat:kPsJIz19viZy8YjO",
