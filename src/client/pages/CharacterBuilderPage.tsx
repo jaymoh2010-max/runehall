@@ -1,13 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ChangeEvent,
-  type FormEvent,
-  type MouseEvent,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -198,6 +189,9 @@ export function CharacterBuilderPage({
   const [conflict, setConflict] = useState<CharacterRecord | null>(null);
   const [checklistOpen, setChecklistOpen] = useState(false);
   const [portraitOpen, setPortraitOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importText, setImportText] = useState("");
+  const [importError, setImportError] = useState("");
   const initialized = useRef(false);
   const skipInitialSave = useRef(true);
   const saveInFlight = useRef(false);
@@ -591,27 +585,50 @@ export function CharacterBuilderPage({
     URL.revokeObjectURL(url);
   };
 
-  const importJson = async (file: File) => {
+  const openImport = () => {
+    setImportText("");
+    setImportError("");
+    setImportOpen(true);
+  };
+
+  const chooseImportFile = async (file: File | null) => {
+    setImportError("");
+    if (!file) return;
     try {
-      const parsed = JSON.parse(await file.text());
+      setImportText(await file.text());
+    } catch {
+      setImportError("That file could not be read.");
+    }
+  };
+
+  const importJson = () => {
+    if (!importText.trim()) return;
+    try {
+      const parsed = JSON.parse(importText);
       if (
         !parsed ||
         parsed.format !== "runehall-character" ||
         parsed.version !== 1 ||
         !parsed.data
       ) {
-        throw new Error("Choose a Runehall character export (.runehall.json).");
+        throw new Error("Paste a Runehall character export (.runehall.json).");
       }
-      if (!window.confirm("Replace this character with the imported file?")) return;
-      const normalized = normalizeCharacterDraft(parsed.data, file.name.replace(/\.json$/i, ""));
+      if (!window.confirm("Replace this character with the imported JSON?")) return;
+      const normalized = normalizeCharacterDraft(
+        parsed.data,
+        parsed.data.name || "Imported character"
+      );
       update((current) => ({
         ...normalized,
         portraitUrl: current.portraitUrl ?? normalized.portraitUrl,
       }));
+      setImportOpen(false);
+      setImportText("");
+      setImportError("");
       toast("Character imported. Review the choices before your next session.", "success");
       setStep("review");
     } catch (err) {
-      toast(`Could not import that file: ${errorMessage(err)}`, "error");
+      setImportError(err instanceof SyntaxError ? "That is not valid JSON." : errorMessage(err));
     }
   };
 
@@ -854,7 +871,7 @@ export function CharacterBuilderPage({
           <ReviewStep
             {...props}
             onExport={exportJson}
-            onImport={importJson}
+            onImport={openImport}
             onDelete={removeCharacter}
           />
         );
@@ -953,25 +970,9 @@ export function CharacterBuilderPage({
           <Link to={`/characters/${id}`} className="btn btn-secondary btn-sm" onClick={openSheet}>
             <ScrollText size={15} /> Sheet
           </Link>
-          <Button
-            variant="ghost"
-            size="sm"
-            icon={<FileUp size={15} />}
-            onClick={() => document.getElementById("builder-import")?.click()}
-          >
+          <Button variant="ghost" size="sm" icon={<FileUp size={15} />} onClick={openImport}>
             Import
           </Button>
-          <input
-            id="builder-import"
-            type="file"
-            accept="application/json,.json"
-            hidden
-            onChange={(event: ChangeEvent<HTMLInputElement>) => {
-              const file = event.target.files?.[0];
-              if (file) void importJson(file);
-              event.target.value = "";
-            }}
-          />
         </div>
       </header>
 
@@ -1513,6 +1514,64 @@ export function CharacterBuilderPage({
                 : "The builder switches to the new level. Review the sheet when you are ready."}
             </p>
           ) : null}
+        </div>
+      </Modal>
+      <Modal
+        open={importOpen}
+        onClose={() => {
+          setImportOpen(false);
+          setImportError("");
+        }}
+        elevated
+        wide
+        title="Import character JSON"
+        subtitle="Load a Runehall character export. Choose a file or paste the JSON."
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setImportOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              icon={<FileUp size={15} />}
+              onClick={importJson}
+              disabled={!importText.trim()}
+            >
+              Import character
+            </Button>
+          </>
+        }
+      >
+        <div className="stack">
+          {importError ? <div className="auth-error">{importError}</div> : null}
+          <Field
+            label="Character JSON file"
+            hint="Use Export JSON in the Review chapter to create a .runehall.json file."
+          >
+            <Input
+              type="file"
+              accept="application/json,.json"
+              onChange={(event) => {
+                const file = event.target.files?.[0] ?? null;
+                event.target.value = "";
+                void chooseImportFile(file);
+              }}
+            />
+          </Field>
+          <Field label="Or paste the JSON">
+            <Textarea
+              value={importText}
+              onChange={(event) => {
+                setImportText(event.target.value);
+                setImportError("");
+              }}
+              placeholder='{"format":"runehall-character","version":1,"data":{...}}'
+              rows={8}
+            />
+          </Field>
+          <p className="tiny muted">
+            Importing replaces this character&apos;s builder data. Changes save automatically.
+          </p>
         </div>
       </Modal>
       <Modal

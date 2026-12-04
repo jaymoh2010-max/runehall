@@ -1,5 +1,3 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
   ArrowRight,
@@ -128,12 +126,11 @@ export function ReviewStep({
   onDelete,
 }: BuilderProps & {
   onExport: () => void;
-  onImport: (file: File) => void;
+  onImport: () => void;
   onDelete: () => void;
 }) {
   const errors = derived.validation.filter((issue) => issue.severity === "error");
   const warnings = derived.validation.filter((issue) => issue.severity === "warning");
-  const fileRef = useRef<HTMLInputElement>(null);
   return (
     <div className="step">
       <StepHeading
@@ -290,23 +287,12 @@ export function ReviewStep({
           <Button icon={<Download size={15} />} onClick={onExport}>
             Export JSON
           </Button>
-          <Button icon={<FileUp size={15} />} onClick={() => fileRef.current?.click()}>
+          <Button icon={<FileUp size={15} />} onClick={onImport}>
             Import JSON
           </Button>
           <Button variant="danger" icon={<Trash2 size={15} />} onClick={onDelete}>
             Delete
           </Button>
-          <input
-            ref={fileRef}
-            type="file"
-            accept="application/json,.json"
-            hidden
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              if (file) onImport(file);
-              event.target.value = "";
-            }}
-          />
         </div>
       </Card>
       <div className="step-actions">
