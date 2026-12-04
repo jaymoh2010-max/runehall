@@ -121,18 +121,18 @@ export function CoreToolbar({
             Scenes
           </Button>
         ) : null}
+        <div className="toolbar-sep" />
+        <Button
+          size="sm"
+          variant="ghost"
+          icon={<Plus size={14} />}
+          onClick={onAddToken}
+          title={isGm ? "Place a token (T)" : "Place your character on this scene (T)"}
+        >
+          {isGm ? "Add token" : "Place token"}
+        </Button>
         {isGm ? (
           <>
-            <div className="toolbar-sep" />
-            <Button
-              size="sm"
-              variant="ghost"
-              icon={<Plus size={14} />}
-              onClick={onAddToken}
-              title="Place a token (T)"
-            >
-              Add token
-            </Button>
             <Button
               size="sm"
               variant="ghost"

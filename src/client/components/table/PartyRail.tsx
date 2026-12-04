@@ -3,6 +3,7 @@ import { Heart, Shield, Sparkles, Swords, Users } from "lucide-react";
 import type { CharacterRecord, PresenceUser, Token } from "../../../shared/types";
 import { signed } from "../../../shared/rules";
 import { Avatar, Tag } from "../ui";
+import { CHARACTER_DRAG_TYPE, type CharacterDragPayload } from "./characterDrag";
 
 interface PartyRailProps {
   characters: CharacterRecord[];
@@ -12,6 +13,7 @@ interface PartyRailProps {
   selectedTokenId: string | null;
   onSelectToken: (tokenId: string) => void;
   onOpenCharacter: (characterId: string) => void;
+  canDragCharacter?: (character: CharacterRecord) => boolean;
 }
 
 export function PartyRail({
@@ -22,6 +24,7 @@ export function PartyRail({
   selectedTokenId,
   onSelectToken,
   onOpenCharacter,
+  canDragCharacter,
 }: PartyRailProps) {
   const onlineUserIds = useMemo(() => new Set(presence.map((person) => person.userId)), [presence]);
   const [popoverPosition, setPopoverPosition] = useState<{ id: string; top: number } | null>(null);
@@ -71,6 +74,7 @@ export function PartyRail({
           const hpPercent = maxHp > 0 ? Math.max(0, Math.min(100, (currentHp / maxHp) * 100)) : 0;
           const isSelected = Boolean(token && token.id === selectedTokenId);
           const isOnline = onlineUserIds.has(character.userId);
+          const canDrag = canDragCharacter?.(character) ?? false;
           return (
             <div
               key={character.id}
@@ -80,8 +84,17 @@ export function PartyRail({
             >
               <button
                 type="button"
-                className={`party-avatar-button ${isSelected ? "is-selected" : ""} ${token ? "is-on-scene" : ""}`}
+                className={`party-avatar-button ${isSelected ? "is-selected" : ""} ${token ? "is-on-scene" : ""} ${canDrag ? "is-draggable" : ""}`}
                 aria-label={`${character.name}${summary ? `, level ${summary.level} ${summary.className}` : ", unfinished character"}. ${isOnline ? "Online" : "Offline"}. Open character sheet.`}
+                title={canDrag ? "Drag onto the map to place this character" : undefined}
+                draggable={canDrag}
+                onDragStart={(event) => {
+                  if (!canDrag) return;
+                  const payload: CharacterDragPayload = { characterId: character.id };
+                  event.dataTransfer.setData(CHARACTER_DRAG_TYPE, JSON.stringify(payload));
+                  event.dataTransfer.setData("text/plain", character.name);
+                  event.dataTransfer.effectAllowed = "copy";
+                }}
                 onClick={() => onOpenCharacter(character.id)}
               >
                 <Avatar name={character.name} src={summary?.portraitUrl} size={34} />

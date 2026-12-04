@@ -74,3 +74,49 @@ test("awards to one hero leave the rest of the party untouched", async ({ page }
   });
   expect(encodedOriginBypass.status()).toBe(403);
 });
+
+test("a character can be dragged from the party rail onto the map", async ({ page }) => {
+  const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const user = {
+    username: `drag_gm_${runId}`,
+    displayName: "Drag GM",
+    password: "e2e-password-123",
+    bootstrapToken: "e2e-bootstrap-token",
+  };
+  const registered = await page.request.post("/api/auth/register", { data: user });
+  expect(registered.ok(), await registered.text()).toBe(true);
+
+  const campaign = await page.request.post("/api/campaigns", {
+    data: { name: `Drag Placement ${runId}` },
+  });
+  expect(campaign.ok(), await campaign.text()).toBe(true);
+  const campaignId = ((await campaign.json()) as { campaign: { id: string } }).campaign.id;
+
+  const character = await page.request.post("/api/characters", {
+    data: { name: "Drag Hero", campaignId },
+  });
+  expect(character.ok(), await character.text()).toBe(true);
+  const characterId = ((await character.json()) as { character: { id: string } }).character.id;
+
+  await page.goto(`/campaigns/${campaignId}`);
+  await expect(page.locator(".scene-viewport")).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator(".core-connection")).toHaveClass(/is-online/, { timeout: 15_000 });
+
+  const avatar = page.locator(".vtt-party-rail").getByRole("button", { name: /Drag Hero/ });
+  await expect(avatar).toHaveAttribute("draggable", "true");
+  const viewport = page.locator(".scene-viewport");
+  const box = await viewport.boundingBox();
+  expect(box).toBeTruthy();
+  await avatar.dragTo(viewport, {
+    targetPosition: { x: box!.width * 0.42, y: box!.height * 0.5 },
+  });
+
+  await expect(page.getByRole("button", { name: /Drag Hero, character token/ })).toBeVisible({
+    timeout: 15_000,
+  });
+  const table = (await (await page.request.get(`/api/campaigns/${campaignId}/table`)).json()) as {
+    tokens: { name: string; characterId: string | null; x: number; y: number }[];
+  };
+  const token = table.tokens.find((entry) => entry.name === "Drag Hero");
+  expect(token?.characterId).toBe(characterId);
+});

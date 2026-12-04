@@ -68,6 +68,7 @@ The campaign simulation exercises two complete 1-20 campaigns per run, one XP an
 ### Table and combat
 
 - Scene maps, grid calibration, fog, walls/doors, lights, vision, props, templates, measurement, and player-safe filtering.
+- Players can place their own character token on a visible scene once per scene by using the toolbar or dragging their portrait from the party rail; the server enforces character ownership and limits custom token creation to the GM.
 - Encounter budgets, waves, reinforcements, grouped monsters, hidden combatants, and cleanup.
 - Initiative, grouped and hidden combatants, and start/end-of-turn automation: persistent damage, round-based affliction timers, dying recovery, fast healing, and regeneration for linked characters and unlinked tokens.
 - Typed and nonlethal damage, monster resistances/weaknesses/immunities, temporary HP, dying/wounded/unconscious, doomed, regeneration, fast healing, and persistent damage.

@@ -6456,6 +6456,12 @@ body.table-fullscreen-active {
   place-items: center;
   cursor: pointer;
 }
+.party-avatar-button.is-draggable {
+  cursor: grab;
+}
+.party-avatar-button.is-draggable:active {
+  cursor: grabbing;
+}
 .party-avatar-button .avatar {
   border: 2px solid #2b3648;
   transition:
@@ -7657,6 +7663,9 @@ body.table-fullscreen-active {
 }
 .scene-token.is-fog-hidden {
   pointer-events: none;
+}
+.scene-token.is-own {
+  z-index: 6;
 }
 .scene-token img {
   width: 100%;

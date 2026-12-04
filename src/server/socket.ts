@@ -571,7 +571,17 @@ function createToken(
     sendError(socket, "That scene does not exist.");
     return null;
   }
-  if (!requireGm(socket, campaignId)) return null;
+  const role = getCampaignRole(campaignId, socket.data.user.id);
+  if (!role) return null;
+  const isGm = role === "gm";
+  if (!isGm && scene.visible === 0) {
+    sendError(socket, "That scene is GM-only.");
+    return null;
+  }
+  if (!isGm && !(typeof incoming.characterId === "string" && incoming.characterId)) {
+    sendError(socket, "Choose one of your characters.");
+    return null;
+  }
   let character = null as ReturnType<typeof getCharacter>;
   if (typeof incoming.characterId === "string" && incoming.characterId) {
     character = getCharacter(incoming.characterId);
@@ -580,15 +590,37 @@ function createToken(
       return null;
     }
   }
-  const name = safeString(incoming.name, character?.name ?? "Token", 80);
-  const size = clamp(safeInt(incoming.size, character ? 1 : 1, 1, 6), 1, 6);
+  if (!isGm) {
+    if (
+      !character ||
+      character.user_id !== socket.data.user.id ||
+      character.campaign_id !== campaignId
+    ) {
+      sendError(socket, "You can only place your own character.");
+      return null;
+    }
+    const existing = db
+      .prepare("SELECT id FROM tokens WHERE scene_id = ? AND character_id = ?")
+      .get(sceneId, character.id) as { id: string } | undefined;
+    if (existing) {
+      sendError(socket, "That character is already on this scene.");
+      return null;
+    }
+  }
+  const name = isGm
+    ? safeString(incoming.name, character?.name ?? "Token", 80)
+    : (character?.name ?? "Token");
+  const size = isGm ? clamp(safeInt(incoming.size, character ? 1 : 1, 1, 6), 1, 6) : 1;
   const x = clamp(Number(incoming.x) || scene.grid_size / 2, 0, scene.width);
   const y = clamp(Number(incoming.y) || scene.grid_size / 2, 0, scene.height);
-  let hpMax: number | null = incoming.hpMax ?? null;
-  let hpCurrent: number | null = incoming.hpCurrent ?? hpMax;
-  let ac: number | null = incoming.ac ?? null;
-  let ownerId =
-    typeof incoming.ownerId === "string" ? incoming.ownerId : (character?.user_id ?? null);
+  let hpMax: number | null = isGm ? (incoming.hpMax ?? null) : null;
+  let hpCurrent: number | null = isGm ? (incoming.hpCurrent ?? hpMax) : null;
+  let ac: number | null = isGm ? (incoming.ac ?? null) : null;
+  let ownerId = isGm
+    ? typeof incoming.ownerId === "string"
+      ? incoming.ownerId
+      : (character?.user_id ?? null)
+    : socket.data.user.id;
   if (ownerId) {
     if (!getMembership(campaignId, ownerId)) ownerId = null;
   }
@@ -611,24 +643,27 @@ function createToken(
   const id = newId("tok");
   const ts = now();
   const initiativeBonus =
-    incoming.initiativeBonus === null || incoming.initiativeBonus === undefined
-      ? null
-      : safeInt(incoming.initiativeBonus, 0, -100, 1000);
-  const visionRadius = clamp(safeInt(incoming.visionRadius, 60, 0, 240), 0, 240);
-  const lightRadius = clamp(safeInt(incoming.lightRadius, 0, 0, 240), 0, 240);
-  const lightColor = normalizeLightColor(incoming.lightColor);
-  const visionMode = normalizeTokenVisionMode(incoming.visionMode);
-  const groupId = incoming.groupId ? safeString(incoming.groupId, "", 80) || null : null;
-  const groupName = groupId ? safeString(incoming.groupName, name, 80) : null;
+    isGm && incoming.initiativeBonus !== null && incoming.initiativeBonus !== undefined
+      ? safeInt(incoming.initiativeBonus, 0, -100, 1000)
+      : null;
+  const visionRadius = isGm ? clamp(safeInt(incoming.visionRadius, 60, 0, 240), 0, 240) : 60;
+  const lightRadius = isGm ? clamp(safeInt(incoming.lightRadius, 0, 0, 240), 0, 240) : 0;
+  const lightColor = isGm ? normalizeLightColor(incoming.lightColor) : normalizeLightColor(null);
+  const visionMode = isGm
+    ? normalizeTokenVisionMode(incoming.visionMode)
+    : normalizeTokenVisionMode(undefined);
+  const groupId = isGm && incoming.groupId ? safeString(incoming.groupId, "", 80) || null : null;
+  const groupName = isGm && groupId ? safeString(incoming.groupName, name, 80) : null;
   const turnEffects = character
     ? characterTokenTurnEffects(
         normalizeCharacterDraft(parseJson(character.data, {}), character.name).play
       )
     : normalizeTokenTurnEffects(incoming.turnEffects);
-  const monsterId =
-    typeof incoming.monsterId === "string" && incoming.monsterId
+  const monsterId = isGm
+    ? typeof incoming.monsterId === "string" && incoming.monsterId
       ? safeString(incoming.monsterId, "", 120) || null
-      : null;
+      : null
+    : null;
   db.prepare(
     `INSERT INTO tokens (id, scene_id, name, image_url, character_id, monster_id, owner_id, x, y, size, vision_radius, light_radius, light_color, vision_mode, color, hp_current, hp_max, ac, initiative_bonus, group_id, group_name, conditions, turn_effects, hidden, locked, sort_order, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
@@ -636,7 +671,7 @@ function createToken(
     id,
     sceneId,
     name,
-    incoming.imageUrl ? safeString(incoming.imageUrl, "", 500) : character ? null : null,
+    isGm && incoming.imageUrl ? safeString(incoming.imageUrl, "", 500) : null,
     character?.id ?? null,
     monsterId,
     ownerId,
@@ -647,17 +682,17 @@ function createToken(
     lightRadius,
     lightColor,
     visionMode,
-    safeString(incoming.color, "#c8a96b", 30),
+    isGm ? safeString(incoming.color, "#c8a96b", 30) : "#c8a96b",
     hpCurrent,
     hpMax,
     ac,
     initiativeBonus,
     groupId,
     groupName,
-    JSON.stringify(normalizeTokenConditions(incoming.conditions)),
+    JSON.stringify(isGm ? normalizeTokenConditions(incoming.conditions) : []),
     JSON.stringify(turnEffects),
-    incoming.hidden ? 1 : 0,
-    incoming.locked ? 1 : 0,
+    isGm && incoming.hidden ? 1 : 0,
+    isGm && incoming.locked ? 1 : 0,
     Date.now(),
     ts,
     ts

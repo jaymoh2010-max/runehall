@@ -49,6 +49,7 @@ import {
 import { AMBIENT_LIGHT_OPTIONS, PARTY_VISION_OPTIONS } from "../../../shared/lighting";
 import { stripHtml } from "../../../shared/compendium";
 import { HoverCard } from "../HoverCard";
+import { characterTokenPayload } from "./characterDrag";
 import { api, uploadImage } from "../../api";
 import { createThumbnailFile } from "../../thumbnail";
 import { errorMessage } from "../../stores";
@@ -82,6 +83,9 @@ export function AddTokenModal({
   onCreateMany,
   defaultPosition,
   gridSize = 70,
+  isGm = true,
+  userId,
+  placedCharacterIds = [],
 }: {
   open: boolean;
   onClose: () => void;
@@ -90,7 +94,14 @@ export function AddTokenModal({
   onCreateMany?: (tokens: Partial<Token>[]) => void;
   defaultPosition: { x: number; y: number };
   gridSize?: number;
+  isGm?: boolean;
+  userId?: string;
+  placedCharacterIds?: string[];
 }) {
+  const ownCharacters = useMemo(
+    () => (isGm ? characters : characters.filter((character) => character.userId === userId)),
+    [characters, isGm, userId]
+  );
   const [tab, setTab] = useState<"party" | "monster" | "custom">("party");
   const [monsterQuery, setMonsterQuery] = useState("");
   const [monsters, setMonsters] = useState<Monster[]>([]);
@@ -107,13 +118,13 @@ export function AddTokenModal({
 
   useEffect(() => {
     if (!open) return;
-    setTab(characters.length ? "party" : "monster");
+    setTab(isGm && !ownCharacters.length ? "monster" : "party");
     setMonsterQuery("");
     setSelectedMonster(null);
     setMonsterCount("1");
     setMonsterTemplate("standard");
     setError("");
-  }, [open, characters.length]);
+  }, [open, isGm, ownCharacters.length]);
 
   useEffect(() => {
     if (!open || tab !== "monster") return;
@@ -173,33 +184,39 @@ export function AddTokenModal({
     <Modal
       open={open}
       onClose={onClose}
-      title="Add a token"
-      subtitle="Place a party member, a monster, or a custom marker."
+      title={isGm ? "Add a token" : "Place your token"}
+      subtitle={
+        isGm
+          ? "Place a party member, a monster, or a custom marker."
+          : "Place one of your characters on the active scene."
+      }
       wide
     >
-      <div className="segmented" style={{ marginBottom: 16 }}>
-        <button
-          type="button"
-          className={tab === "party" ? "is-active" : ""}
-          onClick={() => setTab("party")}
-        >
-          <Users size={13} /> Party
-        </button>
-        <button
-          type="button"
-          className={tab === "monster" ? "is-active" : ""}
-          onClick={() => setTab("monster")}
-        >
-          <Swords size={13} /> Bestiary
-        </button>
-        <button
-          type="button"
-          className={tab === "custom" ? "is-active" : ""}
-          onClick={() => setTab("custom")}
-        >
-          <Plus size={13} /> Custom
-        </button>
-      </div>
+      {isGm ? (
+        <div className="segmented" style={{ marginBottom: 16 }}>
+          <button
+            type="button"
+            className={tab === "party" ? "is-active" : ""}
+            onClick={() => setTab("party")}
+          >
+            <Users size={13} /> Party
+          </button>
+          <button
+            type="button"
+            className={tab === "monster" ? "is-active" : ""}
+            onClick={() => setTab("monster")}
+          >
+            <Swords size={13} /> Bestiary
+          </button>
+          <button
+            type="button"
+            className={tab === "custom" ? "is-active" : ""}
+            onClick={() => setTab("custom")}
+          >
+            <Plus size={13} /> Custom
+          </button>
+        </div>
+      ) : null}
       {error ? (
         <div className="auth-error" style={{ marginBottom: 12 }}>
           {error}
@@ -208,49 +225,42 @@ export function AddTokenModal({
 
       {tab === "party" ? (
         <div className="token-add-list">
-          {characters.map((character) => (
-            <div key={character.id} className="token-add-row">
-              <Avatar name={character.name} src={character.summary?.portraitUrl} size={42} />
-              <div className="grow">
-                <strong>{character.name}</strong>
-                <p className="tiny muted">
-                  {character.summary
-                    ? `Level ${character.summary.level} ${character.summary.className} · ${character.summary.hp} HP · AC ${character.summary.ac}`
-                    : "Unfinished character"}
-                  {character.ownerName ? ` · ${character.ownerName}` : ""}
-                </p>
+          {ownCharacters.map((character) => {
+            const alreadyPlaced = !isGm && placedCharacterIds.includes(character.id);
+            return (
+              <div key={character.id} className="token-add-row">
+                <Avatar name={character.name} src={character.summary?.portraitUrl} size={42} />
+                <div className="grow">
+                  <strong>{character.name}</strong>
+                  <p className="tiny muted">
+                    {character.summary
+                      ? `Level ${character.summary.level} ${character.summary.className} · ${character.summary.hp} HP · AC ${character.summary.ac}`
+                      : "Unfinished character"}
+                    {character.ownerName ? ` · ${character.ownerName}` : ""}
+                  </p>
+                </div>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  icon={<Plus size={13} />}
+                  disabled={alreadyPlaced}
+                  onClick={() => {
+                    onCreate(
+                      characterTokenPayload(character, defaultPosition.x, defaultPosition.y)
+                    );
+                    onClose();
+                  }}
+                >
+                  {alreadyPlaced ? "On scene" : "Place"}
+                </Button>
               </div>
-              <Button
-                size="sm"
-                variant="primary"
-                icon={<Plus size={13} />}
-                onClick={() => {
-                  onCreate({
-                    name: character.name,
-                    characterId: character.id,
-                    ownerId: character.userId,
-                    imageUrl: character.summary?.portraitUrl ?? null,
-                    x: defaultPosition.x,
-                    y: defaultPosition.y,
-                    size: 1,
-                    color: "#c8a96b",
-                    hpCurrent: character.summary?.currentHp ?? character.summary?.hp ?? null,
-                    hpMax: character.summary?.hp ?? null,
-                    ac: character.summary?.ac ?? null,
-                    conditions: [],
-                    hidden: false,
-                    locked: false,
-                  });
-                  onClose();
-                }}
-              >
-                Place
-              </Button>
-            </div>
-          ))}
-          {!characters.length ? (
+            );
+          })}
+          {!ownCharacters.length ? (
             <p className="muted small">
-              No characters in this campaign yet. Create one from the Party tab.
+              {isGm
+                ? "No characters in this campaign yet. Create one from the Party tab."
+                : "You don't have a character in this campaign yet."}
             </p>
           ) : null}
         </div>

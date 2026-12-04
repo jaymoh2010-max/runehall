@@ -716,7 +716,34 @@ test("player sees the core table without GM tools", async ({ page, browser }) =>
   await expect(page.getByRole("button", { name: "Add token", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Bestiary", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Scenes", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Place token", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "My sheet", exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Place token", exact: true }).click();
+  const placeDialog = page.getByRole("dialog", { name: "Place your token" });
+  await expect(placeDialog).toBeVisible();
+  await expect(placeDialog.getByText("Bestiary", { exact: true })).toHaveCount(0);
+  await expect(placeDialog.getByText("Pathbuilder E2E Hero")).toBeVisible();
+  await expect(placeDialog.getByText("E2E Hero", { exact: true })).toHaveCount(0);
+  await placeDialog
+    .locator(".token-add-row")
+    .filter({ hasText: "Pathbuilder E2E Hero" })
+    .getByRole("button", { name: "Place", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: /Pathbuilder E2E Hero, character token/ })
+  ).toBeVisible({ timeout: 15_000 });
+
+  await page.getByRole("button", { name: "Place token", exact: true }).click();
+  const placedDialog = page.getByRole("dialog", { name: "Place your token" });
+  await expect(placedDialog).toBeVisible();
+  await expect(
+    placedDialog
+      .locator(".token-add-row")
+      .filter({ hasText: "Pathbuilder E2E Hero" })
+      .getByRole("button", { name: "On scene" })
+  ).toBeDisabled();
+  await placedDialog.getByRole("button", { name: "Close" }).click();
 
   await page.getByRole("button", { name: "My sheet", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Pathbuilder E2E Hero" })).toBeVisible();
@@ -773,6 +800,14 @@ test("player sees the core table without GM tools", async ({ page, browser }) =>
   await adminPage.goto(campaignPath + "?tab=table");
   await expect(adminPage.getByRole("button", { name: "Add token", exact: true })).toBeVisible();
   await expect(adminPage.getByRole("button", { name: "Bestiary", exact: true })).toBeVisible();
+  await adminPage.getByRole("button", { name: /Pathbuilder E2E Hero, character token/ }).click();
+  const adminTokenPanel = adminPage.locator(".core-token-panel");
+  await expect(adminTokenPanel).toBeVisible();
+  await adminTokenPanel.getByRole("button", { name: "Delete token" }).click();
+  await adminTokenPanel.getByRole("button", { name: "Confirm delete" }).click();
+  await expect(
+    adminPage.getByRole("button", { name: /Pathbuilder E2E Hero, character token/ })
+  ).toHaveCount(0);
   await adminContext.close();
 });
 
@@ -1464,6 +1499,11 @@ test("GM places a token, chats, rolls, and opens the scenes manager", async ({ p
   await initiativeControls.getByRole("button", { name: "GM", exact: true }).click();
   await page.getByRole("menuitem", { name: "Roll initiative" }).click();
   await expect(page.locator(".initiative-chip.is-active")).toBeVisible({ timeout: 15_000 });
+  const heroInitiative = page.locator(".core-initiative-row").filter({
+    has: page.locator(".initiative-name", { hasText: /^E2E Hero$/ }),
+  });
+  await heroInitiative.locator(".initiative-order").click();
+  await expect(heroInitiative).toHaveClass(/is-active/);
   const sustainReminder = page.getByTestId("table-sustain-reminder");
   await expect(sustainReminder).toContainText("Flaming Sphere");
   await sustainReminder.getByRole("button", { name: "Sustain", exact: true }).click();

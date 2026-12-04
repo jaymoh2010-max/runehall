@@ -46,6 +46,7 @@ import { initialsForName, Tag } from "../ui";
 import { HoverCard } from "../HoverCard";
 import { DrawingToolbar, type DrawingTool } from "./DrawingToolbar";
 import { BESTIARY_DRAG_TYPE, type BestiaryDragPayload } from "./bestiaryDrag";
+import { CHARACTER_DRAG_TYPE, type CharacterDragPayload } from "./characterDrag";
 import {
   templateLabel,
   templateRadiusPx,
@@ -99,6 +100,7 @@ interface SceneCanvasProps {
   onPointer: (x: number, y: number) => void;
   onPointerEnd: () => void;
   onDropMonster?: (monster: Monster, count: number, x: number, y: number) => void;
+  onDropCharacter?: (characterId: string, x: number, y: number) => void;
   templateKind: TemplateKind | null;
   templateSize: number;
   templateHidden: boolean;
@@ -156,6 +158,7 @@ export function SceneCanvas({
   onPointer,
   onPointerEnd,
   onDropMonster,
+  onDropCharacter,
   templateKind,
   templateSize,
   templateHidden,
@@ -320,18 +323,22 @@ export function SceneCanvas({
     if (isGm || !scene.fogEnabled) return new Set<string>();
     if (!scene.losEnabled) {
       return new Set(
-        tokens.filter((token) => !tokenVisibleInFog(scene, token)).map((token) => token.id)
+        tokens
+          .filter((token) => token.ownerId !== userId && !tokenVisibleInFog(scene, token))
+          .map((token) => token.id)
       );
     }
     const visibleCells = new Set<string>([...(vision?.visible ?? []), ...exploredCells]);
     return new Set(
       tokens
         .filter(
-          (token) => !tokenFootprintCells(scene, token).some((cell) => visibleCells.has(cell))
+          (token) =>
+            token.ownerId !== userId &&
+            !tokenFootprintCells(scene, token).some((cell) => visibleCells.has(cell))
         )
         .map((token) => token.id)
     );
-  }, [isGm, scene, tokens, vision, exploredCells]);
+  }, [isGm, scene, tokens, vision, exploredCells, userId]);
 
   useEffect(() => {
     if (!wallMode) {
@@ -646,13 +653,29 @@ export function SceneCanvas({
   };
 
   const onViewportDragOver = (event: ReactDragEvent<HTMLDivElement>) => {
-    if (!onDropMonster) return;
-    if (!Array.from(event.dataTransfer.types).includes(BESTIARY_DRAG_TYPE)) return;
+    if (!onDropMonster && !onDropCharacter) return;
+    const types = Array.from(event.dataTransfer.types);
+    if (!types.includes(BESTIARY_DRAG_TYPE) && !types.includes(CHARACTER_DRAG_TYPE)) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = "copy";
   };
 
   const onViewportDrop = (event: ReactDragEvent<HTMLDivElement>) => {
+    const point = scenePoint(event.clientX, event.clientY);
+    const half = scene.gridSize / 2;
+    const x = snap(Math.max(half, Math.min(scene.width - half, point.x)), scene.gridOffsetX);
+    const y = snap(Math.max(half, Math.min(scene.height - half, point.y)), scene.gridOffsetY);
+    const rawCharacter = event.dataTransfer.getData(CHARACTER_DRAG_TYPE);
+    if (rawCharacter && onDropCharacter) {
+      event.preventDefault();
+      try {
+        const payload = JSON.parse(rawCharacter) as CharacterDragPayload;
+        if (payload?.characterId) onDropCharacter(payload.characterId, x, y);
+      } catch {
+        // Ignore malformed drag payloads.
+      }
+      return;
+    }
     if (!onDropMonster) return;
     const raw = event.dataTransfer.getData(BESTIARY_DRAG_TYPE);
     if (!raw) return;
@@ -662,11 +685,16 @@ export function SceneCanvas({
       if (!payload?.monster?.id) return;
       const count = Math.max(1, Math.min(20, Math.round(Number(payload.count) || 1)));
       const cells = Math.max(1, Math.round(Number(payload.monster.sizeCells) || 1));
-      const point = scenePoint(event.clientX, event.clientY);
-      const half = (cells * scene.gridSize) / 2;
-      const x = snap(Math.max(half, Math.min(scene.width - half, point.x)), scene.gridOffsetX);
-      const y = snap(Math.max(half, Math.min(scene.height - half, point.y)), scene.gridOffsetY);
-      onDropMonster(payload.monster, count, x, y);
+      const monsterHalf = (cells * scene.gridSize) / 2;
+      const monsterX = snap(
+        Math.max(monsterHalf, Math.min(scene.width - monsterHalf, point.x)),
+        scene.gridOffsetX
+      );
+      const monsterY = snap(
+        Math.max(monsterHalf, Math.min(scene.height - monsterHalf, point.y)),
+        scene.gridOffsetY
+      );
+      onDropMonster(payload.monster, count, monsterX, monsterY);
     } catch {
       // Ignore malformed drag payloads.
     }
@@ -1580,7 +1608,7 @@ export function SceneCanvas({
               disabled={Boolean(dragging) || fogHidden}
             >
               <div
-                className={`scene-token ${isSelected ? "is-selected" : ""} ${canDrag ? "can-drag" : ""} ${token.hidden && isGm ? "is-hidden" : ""} ${fogHidden ? "is-fog-hidden" : ""}`}
+                className={`scene-token ${isSelected ? "is-selected" : ""} ${canDrag ? "can-drag" : ""} ${token.hidden && isGm ? "is-hidden" : ""} ${token.ownerId === userId && !isGm ? "is-own" : ""} ${fogHidden ? "is-fog-hidden" : ""}`}
                 style={{
                   width: size,
                   height: size,
