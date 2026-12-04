@@ -47,6 +47,7 @@ import { HoverCard } from "../HoverCard";
 import { DrawingToolbar, type DrawingTool } from "./DrawingToolbar";
 import { BESTIARY_DRAG_TYPE, type BestiaryDragPayload } from "./bestiaryDrag";
 import { CHARACTER_DRAG_TYPE, type CharacterDragPayload } from "./characterDrag";
+import { TOKEN_SIZE_MAX, TOKEN_SIZE_MIN, tokenSizeFromPointer } from "./tokenResize";
 import {
   templateLabel,
   templateRadiusPx,
@@ -76,6 +77,8 @@ interface SceneCanvasProps {
   onSelectTokens: (ids: string[], additive?: boolean) => void;
   onOpenCharacter: (id: string) => void;
   onMoveToken: (tokenId: string, x: number, y: number) => void;
+  /** GM-only: change a token's square footprint without opening the editor. */
+  onResizeToken?: (tokenId: string, size: number) => void;
   onFog: (cells: string[], mode: FogMode) => void;
   fogBrush: FogMode | null;
   fogDrag: boolean;
@@ -134,6 +137,7 @@ export function SceneCanvas({
   onSelectTokens,
   onOpenCharacter,
   onMoveToken,
+  onResizeToken,
   onFog,
   fogBrush,
   fogDrag,
@@ -189,6 +193,11 @@ export function SceneCanvas({
     feet: number;
     squares: number;
   } | null>(null);
+  const [tokenResize, setTokenResize] = useState<{
+    tokenId: string;
+    size: number;
+  } | null>(null);
+  const tokenResizeRef = useRef<{ tokenId: string; size: number } | null>(null);
   const [panning, setPanning] = useState<{
     startX: number;
     startY: number;
@@ -359,6 +368,38 @@ export function SceneCanvas({
     pointerHeld.current = false;
     setLocalPointer(null);
   }, [pointerMode, scene.id]);
+
+  useEffect(() => {
+    const resize = tokenResizeRef.current;
+    if (!resize) return;
+    const toolActive =
+      previewMode ||
+      templateKind ||
+      measureMode ||
+      propMode ||
+      wallMode ||
+      fogBrush ||
+      fogDrag ||
+      pointerMode ||
+      drawingTool;
+    if (toolActive || selectedTokenId !== resize.tokenId) {
+      tokenResizeRef.current = null;
+      setTokenResize(null);
+    }
+  }, [
+    scene.id,
+    isGm,
+    previewMode,
+    templateKind,
+    measureMode,
+    propMode,
+    wallMode,
+    fogBrush,
+    fogDrag,
+    pointerMode,
+    drawingTool,
+    selectedTokenId,
+  ]);
 
   useEffect(() => {
     setExploredCells(loadExplored(scene, userId));
@@ -1295,6 +1336,74 @@ export function SceneCanvas({
     }
   };
 
+  const onTokenResizePointerDown = (event: ReactPointerEvent<HTMLButtonElement>, token: Token) => {
+    if (!isGm || !onResizeToken) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.button !== 0) return;
+    const resize = { tokenId: token.id, size: token.size };
+    tokenResizeRef.current = resize;
+    setTokenResize(resize);
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const onTokenResizePointerMove = (event: ReactPointerEvent<HTMLButtonElement>, token: Token) => {
+    const resize = tokenResizeRef.current;
+    if (!resize || resize.tokenId !== token.id) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const point = scenePoint(event.clientX, event.clientY);
+    const size = tokenSizeFromPointer({
+      pointer: point,
+      center: { x: token.x, y: token.y },
+      gridSize: scene.gridSize,
+      min: TOKEN_SIZE_MIN,
+      max: TOKEN_SIZE_MAX,
+    });
+    if (size === resize.size) return;
+    const next = { ...resize, size };
+    tokenResizeRef.current = next;
+    setTokenResize(next);
+  };
+
+  const onTokenResizePointerUp = (event: ReactPointerEvent<HTMLButtonElement>, token: Token) => {
+    const resize = tokenResizeRef.current;
+    if (!resize || resize.tokenId !== token.id) return;
+    event.preventDefault();
+    event.stopPropagation();
+    tokenResizeRef.current = null;
+    setTokenResize(null);
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    if (onResizeToken && resize.size !== token.size) onResizeToken(token.id, resize.size);
+  };
+
+  const onTokenResizePointerCancel = (
+    event: ReactPointerEvent<HTMLButtonElement>,
+    token: Token
+  ) => {
+    if (tokenResizeRef.current?.tokenId !== token.id) return;
+    event.stopPropagation();
+    tokenResizeRef.current = null;
+    setTokenResize(null);
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  };
+
+  const onTokenResizeKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, token: Token) => {
+    if (!onResizeToken) return;
+    let delta = 0;
+    if (event.key === "ArrowRight" || event.key === "ArrowUp") delta = 1;
+    else if (event.key === "ArrowLeft" || event.key === "ArrowDown") delta = -1;
+    if (!delta) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const size = Math.max(TOKEN_SIZE_MIN, Math.min(TOKEN_SIZE_MAX, token.size + delta));
+    if (size !== token.size) onResizeToken(token.id, size);
+  };
+
   const dragPosition = (token: Token) =>
     dragging?.positions[token.id] ?? { x: token.x, y: token.y };
 
@@ -1533,7 +1642,8 @@ export function SceneCanvas({
           </svg>
         ) : null}
         {tokens.map((token) => {
-          const size = token.size * scene.gridSize;
+          const resizingSize = tokenResize?.tokenId === token.id ? tokenResize.size : null;
+          const size = (resizingSize ?? token.size) * scene.gridSize;
           const position = dragPosition(token);
           const fogHidden = fogHiddenTokenIds.has(token.id);
           const defaultArt =
@@ -1545,6 +1655,22 @@ export function SceneCanvas({
               : (defaultArt ?? creatureAvatarDataUrl(token.name, token.monsterId ?? token.name)));
           const canDrag = !fogHidden && (isGm || (token.ownerId === userId && !token.locked));
           const isSelected = selectedTokenIds.includes(token.id) || selectedTokenId === token.id;
+          const canResize =
+            Boolean(onResizeToken) &&
+            isGm &&
+            selectedTokenId === token.id &&
+            !fogHidden &&
+            !previewMode &&
+            !dragging &&
+            !templateKind &&
+            !measureMode &&
+            !propMode &&
+            !wallMode &&
+            !fogBrush &&
+            !fogDrag &&
+            !pointerMode &&
+            !drawingTool;
+          const resizeHandleSize = 14 / Math.max(zoom, 0.4);
           const showCreatureStats = canSeeCreatureStats(token, isGm);
           const character = token.characterId ? characterMap.get(token.characterId) : null;
           const summary = character?.summary;
@@ -1605,7 +1731,7 @@ export function SceneCanvas({
                     ? "Double-click for the character sheet"
                     : undefined
               }
-              disabled={Boolean(dragging) || fogHidden}
+              disabled={Boolean(dragging) || Boolean(tokenResize) || fogHidden}
             >
               <div
                 className={`scene-token ${isSelected ? "is-selected" : ""} ${canDrag ? "can-drag" : ""} ${token.hidden && isGm ? "is-hidden" : ""} ${token.ownerId === userId && !isGm ? "is-own" : ""} ${fogHidden ? "is-fog-hidden" : ""}`}
@@ -1681,6 +1807,30 @@ export function SceneCanvas({
                   </span>
                 ) : null}
                 {token.locked ? <span className="token-lock" title="Locked"></span> : null}
+                {resizingSize ? (
+                  <span className="scene-token-resize-label">
+                    {resizingSize}×{resizingSize}
+                  </span>
+                ) : null}
+                {canResize ? (
+                  <button
+                    type="button"
+                    className="scene-token-resize"
+                    aria-label={`Resize ${token.name} token`}
+                    title={`Resize token (${token.size}×${token.size})`}
+                    style={{
+                      width: resizeHandleSize,
+                      height: resizeHandleSize,
+                      right: -resizeHandleSize / 2,
+                      bottom: -resizeHandleSize / 2,
+                    }}
+                    onPointerDown={(event) => onTokenResizePointerDown(event, token)}
+                    onPointerMove={(event) => onTokenResizePointerMove(event, token)}
+                    onPointerUp={(event) => onTokenResizePointerUp(event, token)}
+                    onPointerCancel={(event) => onTokenResizePointerCancel(event, token)}
+                    onKeyDown={(event) => onTokenResizeKeyDown(event, token)}
+                  />
+                ) : null}
               </div>
             </HoverCard>
           );

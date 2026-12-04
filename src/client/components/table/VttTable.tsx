@@ -1302,6 +1302,7 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
             onSelectTokens={selectTokens}
             onOpenCharacter={setSheetCharacterId}
             onMoveToken={moveToken}
+            onResizeToken={(tokenId, size) => updateToken(tokenId, { size })}
             onFog={applyFog}
             fogBrush={activeScene.fogEnabled ? fogBrush : null}
             fogDrag={activeScene.fogEnabled && fogTool === "drag"}

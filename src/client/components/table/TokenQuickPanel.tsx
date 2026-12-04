@@ -24,6 +24,7 @@ import { CompendiumDetail } from "../CompendiumDetail";
 import { PortraitPicker } from "../PortraitPicker";
 import { Avatar, Button, IconButton, Tag } from "../ui";
 import { MonsterActions } from "./MonsterActions";
+import { TOKEN_SIZE_MAX } from "./tokenResize";
 import { defaultSecretRolls } from "./tokenPanelDefaults";
 
 /**
@@ -675,7 +676,7 @@ export function TokenQuickPanel({
               value={token.size}
               onChange={(event) => onUpdate({ size: Number(event.target.value) || 1 })}
             >
-              {[1, 2, 3, 4].map((size) => (
+              {Array.from({ length: TOKEN_SIZE_MAX }, (_entry, index) => index + 1).map((size) => (
                 <option key={size} value={size}>
                   {size}×{size}
                 </option>

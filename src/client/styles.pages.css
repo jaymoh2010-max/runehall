@@ -7665,6 +7665,37 @@ body.table-fullscreen-active {
     0 0 0 3px rgba(229, 202, 145, 0.5),
     0 7px 22px rgba(0, 0, 0, 0.5);
 }
+.scene-token-resize {
+  position: absolute;
+  z-index: 7;
+  padding: 0;
+  border: 1px solid #20170b;
+  border-radius: 3px;
+  background: var(--gold-bright);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.65);
+  cursor: nwse-resize;
+  touch-action: none;
+}
+.scene-token-resize:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+.scene-token-resize-label {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 6px);
+  z-index: 8;
+  transform: translateX(-50%);
+  padding: 1px 5px;
+  border: 1px solid rgba(229, 202, 145, 0.5);
+  border-radius: 4px;
+  background: rgba(8, 11, 16, 0.94);
+  color: var(--gold-bright);
+  font-size: 11px;
+  line-height: 1.3;
+  white-space: nowrap;
+  pointer-events: none;
+}
 .scene-token.is-hidden {
   opacity: 0.55;
   border-style: dashed;
