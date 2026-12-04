@@ -553,3 +553,72 @@ test("action skill checks roll from the character's current skill", async ({ pag
   await roll.click();
   await expect(page.getByText(/Long Jump \(Athletics\):/)).toBeVisible({ timeout: 15_000 });
 });
+
+test("players adjust their purse from the sheet and the GM gets a private chat notice", async ({
+  page,
+  browser,
+}) => {
+  const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const gm = {
+    username: `purse_gm_${runId}`,
+    displayName: "Purse GM",
+    password: "e2e-password-123",
+    bootstrapToken: "e2e-bootstrap-token",
+  };
+  const registered = await page.request.post("/api/auth/register", { data: gm });
+  expect(registered.ok(), await registered.text()).toBe(true);
+
+  const campaignResponse = await page.request.post("/api/campaigns", {
+    data: { name: `Purse Isolation ${runId}` },
+  });
+  expect(campaignResponse.ok(), await campaignResponse.text()).toBe(true);
+  const campaign = (await campaignResponse.json()) as {
+    campaign: { id: string; inviteCode: string };
+  };
+
+  const playerContext = await browser.newContext();
+  const playerPage = await playerContext.newPage();
+  const player = {
+    username: `purse_pl_${runId}`,
+    displayName: "Purse Player",
+    password: "e2e-password-123",
+    bootstrapToken: "e2e-bootstrap-token",
+  };
+  const playerRegistered = await playerPage.request.post("/api/auth/register", { data: player });
+  expect(playerRegistered.ok(), await playerRegistered.text()).toBe(true);
+  const joined = await playerPage.request.post("/api/campaigns/join", {
+    data: { code: campaign.campaign.inviteCode },
+  });
+  expect(joined.ok(), await joined.text()).toBe(true);
+
+  const created = await playerPage.request.post("/api/characters", {
+    data: { name: "Purse Hero", campaignId: campaign.campaign.id },
+  });
+  expect(created.ok(), await created.text()).toBe(true);
+  const characterId = ((await created.json()) as { character: { id: string } }).character.id;
+
+  await page.goto(`/campaigns/${campaign.campaign.id}?tab=table`);
+  await expect(page.locator(".core-connection")).toHaveClass(/is-online/, { timeout: 15_000 });
+
+  await playerPage.goto(`/characters/${characterId}`);
+  await expect(playerPage.getByRole("heading", { name: "Purse Hero" })).toBeVisible({
+    timeout: 15_000,
+  });
+  await playerPage.getByRole("button", { name: "Gear", exact: true }).click();
+  await playerPage.getByRole("button", { name: "Edit money" }).click();
+  await expect(playerPage.getByText("Saving sends the GM a private chat notice.")).toBeVisible();
+  await playerPage.getByLabel("Gold coins").fill("12");
+  await playerPage.getByRole("button", { name: "Save money" }).click();
+
+  const notice = page.locator(".chat-message.is-system").filter({ hasText: "Purse" });
+  await expect(notice).toContainText("Purse Hero's purse", { timeout: 15_000 });
+  await expect(notice).toContainText("+12 gp");
+  await expect(playerPage.locator(".pb-currency").first()).toContainText("12");
+
+  await playerPage.goto(`/campaigns/${campaign.campaign.id}?tab=table`);
+  await expect(playerPage.locator(".core-connection")).toHaveClass(/is-online/, {
+    timeout: 15_000,
+  });
+  await expect(playerPage.locator(".chat-message.is-system")).toHaveCount(0);
+  await playerContext.close();
+});

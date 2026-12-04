@@ -49,7 +49,7 @@ Four campaign sections:
 - Core sources by default, with an **Expanded sources** toggle.
 - Feat prerequisite checks and curated always-on effects for common feats and items.
 - Weapon, armor, and shield runes; bulk; wealth; inventory.
-- **Gear browser** in the sheet: search the item database, buy with coins, and equip or invest. The GM can enable free **Grant** access for players in campaign settings.
+- **Gear browser** in the sheet: search the item database, buy with coins, and equip or invest. The GM can enable free **Grant** access for players in campaign settings. Players can also edit their carried coins from the sheet; changes post a private notice to the GM in chat.
 - Prepared spells and cantrips, spontaneous, focus, innate, and ritual spell tracking.
 - Printable character sheet.
 - Pathbuilder 2e JSON import.

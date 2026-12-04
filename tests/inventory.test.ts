@@ -5,6 +5,8 @@ import {
   addItemToDraft,
   currencyToCp,
   customItemToEquipment,
+  formatCurrency,
+  purseChangeNotice,
   remainingStackSpace,
   removeItemQuantity,
   sellItemQuantity,
@@ -130,6 +132,20 @@ describe("character currency", () => {
     expect(splitCurrencyEvenly(1001, 4)).toEqual([251, 250, 250, 250]);
     expect(splitCurrencyEvenly(2, 4)).toEqual([1, 1, 0, 0]);
     expect(splitCurrencyEvenly(1000, 4).reduce((sum, part) => sum + part, 0)).toBe(1000);
+  });
+
+  it("formats held coins and purse-change notices for the GM", () => {
+    expect(formatCurrency({ gp: 1, sp: 2, cp: 3 })).toBe("1 gp 2 sp 3 cp");
+    expect(formatCurrency({ gp: 0, sp: 0, cp: 0 })).toBe("0 cp");
+    expect(purseChangeNotice("Arin", { gp: 1, sp: 2, cp: 0 }, { gp: 3, sp: 2, cp: 0 })).toBe(
+      "Arin's purse: 1 gp 2 sp → 3 gp 2 sp (+2 gp)."
+    );
+    expect(purseChangeNotice("Arin", { gp: 1, sp: 0, cp: 0 }, { gp: 0, sp: 10, cp: 0 })).toBe(
+      "Arin's purse: 1 gp → 10 sp."
+    );
+    expect(purseChangeNotice("Arin", { gp: 2, sp: 0, cp: 0 }, { gp: 1, sp: 5, cp: 0 })).toBe(
+      "Arin's purse: 2 gp → 1 gp 5 sp (-5 sp)."
+    );
   });
 
   it("represents custom inventory items as harmless equipment entries", () => {

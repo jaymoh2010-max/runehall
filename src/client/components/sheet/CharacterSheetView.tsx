@@ -186,6 +186,8 @@ const TABS: { id: SheetTab; label: string }[] = [
 
 const RANK_LABELS = ["U", "T", "E", "M", "L"];
 
+const COIN_LABELS = { gp: "Gold", sp: "Silver", cp: "Copper" } as const;
+
 const COMPANION_KIND_LABELS: Record<string, string> = {
   animal: "Animal companion",
   familiar: "Familiar",
@@ -208,6 +210,13 @@ function castChoiceFromValue(value: string): SpellCastChoice | null {
     resource: resource as SpellCastChoice["resource"],
     ...(castRankText && Number.isFinite(castRank) ? { castRank } : {}),
   };
+}
+
+/** Coins are whole, non-negative values; keep absurd pastes from overflowing. */
+function parsePurseCoin(value: string): number {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return 0;
+  return Math.max(0, Math.min(1_000_000_000, Math.floor(parsed)));
 }
 const ABILITY_LABELS: Record<AbilityKey, string> = {
   str: "STR",
@@ -569,6 +578,9 @@ export function CharacterSheetView({
   const [customItemDescription, setCustomItemDescription] = useState("");
   const [customItemQuantity, setCustomItemQuantity] = useState("1");
   const [customItemSaving, setCustomItemSaving] = useState(false);
+  const [purseEditing, setPurseEditing] = useState(false);
+  const [purseDraft, setPurseDraft] = useState({ gp: "0", sp: "0", cp: "0" });
+  const [purseSaving, setPurseSaving] = useState(false);
   const [ammoChoices, setAmmoChoices] = useState<Record<string, string>>({});
   const [strikeChoices, setStrikeChoices] = useState<Record<string, string>>({});
   const [giveEntry, setGiveEntry] = useState<CharacterEquipment | null>(null);
@@ -762,6 +774,8 @@ export function CharacterSheetView({
     setStrikeChoices({});
     setGiveEntry(null);
     setGiveError("");
+    setPurseEditing(false);
+    setPurseSaving(false);
     secretInitialized.current = defaultHiddenRolls !== undefined;
     setSheetSecret(defaultHiddenRolls === true);
     // Route reuse keeps this component mounted. Drop every piece of state that
@@ -1391,6 +1405,47 @@ export function CharacterSheetView({
         );
       }
     );
+  };
+
+  const startPurseEdit = () => {
+    if (!canEdit || !draft) return;
+    setPurseDraft({
+      gp: String(draft.currency.gp),
+      sp: String(draft.currency.sp),
+      cp: String(draft.currency.cp),
+    });
+    setPurseEditing(true);
+  };
+
+  const cancelPurseEdit = () => {
+    if (purseSaving) return;
+    setPurseEditing(false);
+  };
+
+  const savePurse = async () => {
+    if (!canEdit || !draft || purseSaving) return;
+    const currency = {
+      gp: parsePurseCoin(purseDraft.gp),
+      sp: parsePurseCoin(purseDraft.sp),
+      cp: parsePurseCoin(purseDraft.cp),
+    };
+    if (
+      currency.gp === draft.currency.gp &&
+      currency.sp === draft.currency.sp &&
+      currency.cp === draft.currency.cp
+    ) {
+      setPurseEditing(false);
+      return;
+    }
+    setPurseSaving(true);
+    const saved = await persist((current) => ({
+      ...current,
+      currency,
+      // Carried coins are play state now, not the builder's starting budget.
+      wealthBudgetCp: null,
+    }));
+    setPurseSaving(false);
+    if (saved) setPurseEditing(false);
   };
 
   const buyItem = async (item: Equipment, mode: "buy" | "grant") => {
@@ -3467,17 +3522,92 @@ export function CharacterSheetView({
 
             {tab === "gear" ? (
               <div className="pb-stack">
-                <div className="pb-currency">
-                  {(["gp", "sp", "cp"] as const).map((coin) => (
-                    <div key={coin}>
-                      <span>{coin.toUpperCase()}</span>
-                      <strong>{draft.currency[coin]}</strong>
-                    </div>
-                  ))}
-                  <div>
-                    <span>Total</span>
-                    <strong>{formatCp(currencyToCp(draft.currency))}</strong>
+                <div className="pb-purse">
+                  <div className="pb-purse-head">
+                    <span className="pb-purse-title">Purse</span>
+                    {canEdit && !purseEditing ? (
+                      <button type="button" className="pb-small-button" onClick={startPurseEdit}>
+                        Edit money
+                      </button>
+                    ) : null}
                   </div>
+                  <div className={`pb-currency ${purseEditing ? "is-editing" : ""}`}>
+                    {(["gp", "sp", "cp"] as const).map((coin) => (
+                      <div key={coin}>
+                        <span>{coin.toUpperCase()}</span>
+                        {purseEditing ? (
+                          <Input
+                            className="pb-coin-input"
+                            type="number"
+                            min={0}
+                            step={1}
+                            inputMode="numeric"
+                            aria-label={`${COIN_LABELS[coin]} coins`}
+                            value={purseDraft[coin]}
+                            disabled={purseSaving}
+                            onChange={(event) =>
+                              setPurseDraft((current) => ({
+                                ...current,
+                                [coin]: event.target.value,
+                              }))
+                            }
+                            onKeyDown={(event) => {
+                              if (event.key === "Enter") {
+                                event.preventDefault();
+                                void savePurse();
+                              } else if (event.key === "Escape") {
+                                event.preventDefault();
+                                cancelPurseEdit();
+                              }
+                            }}
+                          />
+                        ) : (
+                          <strong>{draft.currency[coin]}</strong>
+                        )}
+                      </div>
+                    ))}
+                    <div>
+                      <span>Total</span>
+                      <strong>
+                        {formatCp(
+                          currencyToCp(
+                            purseEditing
+                              ? {
+                                  gp: parsePurseCoin(purseDraft.gp),
+                                  sp: parsePurseCoin(purseDraft.sp),
+                                  cp: parsePurseCoin(purseDraft.cp),
+                                }
+                              : draft.currency
+                          )
+                        )}
+                      </strong>
+                    </div>
+                  </div>
+                  {purseEditing ? (
+                    <div className="pb-purse-actions">
+                      <span className="tiny muted">
+                        {character?.campaignId && character.permissions?.canAdvance === false
+                          ? "Saving sends the GM a private chat notice."
+                          : "Coins carried on this character."}
+                      </span>
+                      <button
+                        type="button"
+                        className="pb-small-button"
+                        onClick={cancelPurseEdit}
+                        disabled={purseSaving}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        className="pb-small-button is-primary"
+                        onClick={() => void savePurse()}
+                        disabled={purseSaving}
+                      >
+                        {purseSaving ? "Saving…" : "Save money"}
+                      </button>
+                    </div>
+                  ) : null}
                 </div>
 
                 <div className="pb-gear-search">

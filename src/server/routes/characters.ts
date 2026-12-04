@@ -33,6 +33,7 @@ import { db, type CampaignRow, type CharacterRow, type TokenRow } from "../db";
 import { serializeCharacter, serializeToken, touchCampaign } from "../serialize";
 import { shiftGolarionDate } from "../../shared/calendar";
 import { broadcastCampaignSummary } from "../campaignEvents";
+import { sendGmChatNotice } from "../chatNotices";
 import { tokenEventsFor } from "../tokenEvents";
 import {
   addCurrency,
@@ -41,6 +42,7 @@ import {
   remainingStackSpace,
   currencyToCp,
   formatCopper,
+  purseChangeNotice,
   removeItemQuantity,
   spendCurrency,
   splitCurrencyEvenly,
@@ -457,7 +459,25 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
     const updated = getCharacter(id);
     const owner = getUser(updated!.user_id);
     syncCharacterDraft(app, row, draft, summary);
-    if (row.campaign_id) touchCampaign(row.campaign_id);
+    if (row.campaign_id) {
+      const actorRole = getCampaignRole(row.campaign_id, request.user.id);
+      const currencyChanged =
+        existingDraft.currency.gp !== draft.currency.gp ||
+        existingDraft.currency.sp !== draft.currency.sp ||
+        existingDraft.currency.cp !== draft.currency.cp;
+      if (actorRole === "player" && currencyChanged) {
+        try {
+          sendGmChatNotice(app, {
+            campaignId: row.campaign_id,
+            authorName: "Purse",
+            content: purseChangeNotice(draft.name, existingDraft.currency, draft.currency),
+          });
+        } catch {
+          // The character save is authoritative; a chat notice must not undo it.
+        }
+      }
+      touchCampaign(row.campaign_id);
+    }
     return reply.send({
       character: serializeCharacter(updated!, owner?.display_name ?? "", {
         canEdit: true,

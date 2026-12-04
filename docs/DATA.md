@@ -6,6 +6,8 @@ Runehall generates its local compendium from the [Foundry VTT PF2e system](https
 
 The generated files live in `data/compendium/`. They are committed/generated separately from the SQLite database so they can be rebuilt without touching user data. `ritualData.json` holds the structured primary/secondary ritual checks that the spell rows do not carry; the server merges it into spell context at load time.
 
+The current generated data is pinned to Foundry commit `fd0fd918a6b49c0812430db7c5a4662942709c4b` (2026-12-04). See `docs/COMPENDIUM-AUDIT-2026-12-04.md` for the latest item audit.
+
 The generated compendium is currently tracked in Git so a fresh clone is runnable without a data download (about 40 MB). Re-running ingest replaces those files and can grow repository history; regenerate only when the source commit or normalization changes, or move the folder to Git LFS / a release artifact if history size becomes a problem.
 
 ### Packs used
@@ -93,7 +95,7 @@ npm run ingest
 The ingest records the source Git commit, a short ref, and whether the working tree was dirty in `data/compendium/manifest.json`. Use those fields to reproduce a known-good compendium later:
 
 ```bash
-git -C "$cache" checkout a70593f7d52ba6357c3bdc05c09dcb9d4f2765dc
+git -C "$cache" checkout fd0fd918a6b49c0812430db7c5a4662942709c4b
 npm run ingest
 ```
 
@@ -163,6 +165,7 @@ The verifier checks manifest counts, unique and prefixed IDs, required fields, c
 - **Deduplication:** monsters use name + level, preferring Monster Core over NPC Core; legacy/remaster duplicates remain available and default to remaster in most pickers.
 - **Creature reconciliation:** `scripts/monster-overrides.json` applies AoN-verified HP, AC, saves, Perception, size, skills, and rarity corrections. Speed and attack-list differences are left to their source representation because they often encode alternate forms or abilities.
 - **Equipment editions:** each item keeps its `remaster` flag, and the gear picker and character-sheet item browser display a Remastered or Legacy label so mixed-era prices and groups are explicit.
+- **Equipment corrections:** `scripts/compendium-overrides.mjs` carries level, price, bulk, rarity, trait, and name corrections confirmed against the published item pages. The current set covers 99 items where Foundry's export still drifts from Archives of Nethys; see `docs/COMPENDIUM-AUDIT-2026-12-04.md`.
 - **Vehicles:** when a source vehicle has no prose description, the UI derives a statblock summary (level, size, HP, AC, hardness, speed, crew, passengers, and price).
 
 ## Licensing

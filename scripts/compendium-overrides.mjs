@@ -348,8 +348,15 @@ export const MONSTER_OVERRIDES = {
   },
 };
 
-/** Equipment bulk/trait values corrected against the published item pages. */
+/**
+ * Equipment level/price/bulk/rarity/trait values corrected against the
+ * published item pages on Archives of Nethys. Foundry's data still carries a
+ * number of transcription errors (mostly prices off by a factor of ten and
+ * variant levels assigned to the wrong rarity tier), so these corrections are
+ * applied after every ingest.
+ */
 export const EQUIPMENT_OVERRIDES = {
+  // Foundry fixes that predate the 2026-12 audit.
   Switchscythe: { bulk: 2 },
   Polytool: { bulk: 0.1 },
   "Holy Water": { weapon: { group: "bomb" } },
@@ -359,6 +366,123 @@ export const EQUIPMENT_OVERRIDES = {
   "Rotary Bow": { weapon: { group: "bow" } },
   "Taw Launcher": { weapon: { group: "bow" } },
   "Tri-bladed Katar": { weapon: { group: "brawling" } },
+
+  // Level corrections.
+  "Rattling Bolt (Greater)": { level: 16 },
+  "Vernai Shell": { level: 15 },
+  "Blood-Drinker": { level: 16 },
+  Lifebloom: { level: 8 },
+  "Reaper's Sigh": { level: 8 },
+  "Songbird's Brush": { level: 15 },
+  "Chimera Thread": { level: 4 },
+  "Harpy's Talon": { level: 2 },
+  "Stolen Countenance": { level: 11 },
+  "Beekeeper's Smoker": { level: 2 },
+  "Traveler's Chair": { level: 1, price: { gp: 5 } },
+  "Cartographer's Kit": { level: 3, price: { gp: 42 } },
+  // Treasure Vault prints the Major at 17 and the Greater at 20; Foundry has
+  // the two variant names reversed.
+  "Judgment Thurible (Greater)": {
+    name: "Judgment Thurible (Major)",
+    level: 17,
+    price: { gp: 14000 },
+  },
+  "Judgment Thurible (Major)": {
+    name: "Judgment Thurible (Greater)",
+    level: 20,
+    price: { gp: 65000 },
+  },
+
+  // Price corrections.
+  "Rusting Ammunition (Greater)": { price: { gp: 3600 } },
+  "Elven Chain (Standard-Grade)": { price: { gp: 2500 } },
+  "Elven Chain (High-Grade)": { price: { gp: 52000 } },
+  "Slumber Arrow": { price: { gp: 10 } },
+  "Dark Pepper Powder": { price: { gp: 7 } },
+  "Digly's Oil of Sympathy (Minor)": { price: { gp: 40 } },
+  Fearcracker: { price: { gp: 5 } },
+  "Hero Killer": { price: { gp: 120 } },
+  "Look-Me-Not": { price: { gp: 150 } },
+  "One Day's Breath": { price: { gp: 6 } },
+  "Three Day's Breath": { price: { gp: 25 } },
+  "Ten Day's Breath": { price: { gp: 100 } },
+  "Aeon Stone (Peering)": { price: { gp: 9500 } },
+  "Arclord Eye": { price: { gp: 350 } },
+  "Bellows Pipes": { price: { gp: 50 } },
+  "Chromatic Robe": { price: { gp: 950 } },
+  "Gloves of Precision": { price: { gp: 900 } },
+  "Paradigm Cube": { price: { gp: 450 } },
+  "Ring of Fair Assessment": { price: { gp: 35 } },
+  "Sanguine Pendant (Greater)": { price: { gp: 13000 } },
+  "The Lens of the Outreaching Eye": { price: { sp: 1 } },
+  "Traitor's Ring": { price: { gp: 1, sp: 5 } },
+  "Undertaker's Manifest": { price: { gp: 220 } },
+  "Whispering Veil": { price: { gp: 2600 } },
+  "Sihedron Medallion": { price: { gp: 16 } },
+  "Lyrakien Staff": { price: { gp: 225 } },
+  "Mentalist's Staff (Greater)": { price: { gp: 460 } },
+  "Steelscour (Major)": { price: { gp: 210 } },
+  "Hollow Robes": { price: { gp: 300 } },
+
+  // Rarity corrections.
+  Swarmsuit: { rarity: "uncommon" },
+  "Swarmsuit (Impenetrable)": { rarity: "uncommon" },
+
+  // Bulk corrections.
+  "Cloister Robe (Lesser)": { bulk: 1 },
+  "Cloister Robe (Moderate)": { bulk: 1 },
+  "Cloister Robe (Greater)": { bulk: 1 },
+  "Cloister Robe (Major)": { bulk: 1 },
+  "Tales in Timber": { bulk: 2 },
+  "Tales in Timber (Greater)": { bulk: 2 },
+  "Tales in Timber (Major)": { bulk: 2 },
+  "Smuggler's Sack (Type I)": { bulk: 1 },
+  "Smuggler's Sack (Type II)": { bulk: 1 },
+  "Smuggler's Sack (Type III)": { bulk: 1 },
+  "Smuggler's Sack (Type IV)": { bulk: 1 },
+  "Smuggler's Sack (Type V)": { bulk: 1 },
+  "Knapsack of Halflingkind": { bulk: 0.1 },
+  "Knapsack of Halflingkind (Greater)": { bulk: 0.1 },
+  "Feyfoul (Lesser)": { bulk: 0.1 },
+  "Feyfoul (Moderate)": { bulk: 0.1 },
+  "Feyfoul (Greater)": { bulk: 0.1 },
+  "Poet's Fritter (Lesser)": { bulk: 0.1 },
+  "Poet's Fritter (Moderate)": { bulk: 0.1 },
+  "Poet's Fritter (Greater)": { bulk: 0.1 },
+  "Smoke Screen Snare (Lesser)": { bulk: 0.1 },
+  "Smoke Screen Snare (Greater)": { bulk: 0.1 },
+  "Sparking Spellgun (Moderate)": { bulk: 0.1 },
+  "Sparking Spellgun (Greater)": { bulk: 0.1 },
+  "Crown of the Fire Eater": { bulk: 0.1 },
+  "Crown of the Fire Eater (Greater)": { bulk: 0.1 },
+  "Crown of the Fire Eater (Major)": { bulk: 0.1 },
+  "Commander's Signet": { bulk: 0.1 },
+  "General's Signet": { bulk: 0.1 },
+  Eversweep: { bulk: 0.1 },
+  "Eversweep (Greater)": { bulk: 0.1 },
+  "Jester's Bell": { bulk: 0.1 },
+  "Jester's Bell (Greater)": { bulk: 0.1 },
+  "Jester's Bell (Major)": { bulk: 0.1 },
+  "Tattletale Orb (Clear Quartz)": { bulk: 1 },
+  "Tattletale Orb (Moonstone)": { bulk: 1 },
+  "Tattletale Orb (Obsidian)": { bulk: 1 },
+  "Tattletale Orb (Peridot)": { bulk: 1 },
+  "Tattletale Orb (Selenite)": { bulk: 1 },
+  "Waffle Iron (Mithral)": { bulk: 1 },
+  "Waffle Iron (High-grade Mithral)": { bulk: 1 },
+  "Staff of Metal": { bulk: 1 },
+  "Staff of Metal (Greater)": { bulk: 1 },
+  "Staff of Metal (Major)": { bulk: 1 },
+  "Buzzsaw Axe": { bulk: 1 },
+  "Buzzsaw Axe (Greater)": { bulk: 1 },
+  "Buzzsaw Axe (Major)": { bulk: 1 },
+  "Floating Tent (Four-Person)": { bulk: 2 },
+  "Fan of Soothing Winds": { bulk: 1 },
+  "Fan of Soothing Winds (Greater)": { bulk: 1 },
+  "Staff-Storing Shield": { bulk: 1 },
+  "Wondrous Figurine, Stuffed Fox": { bulk: 0.1 },
+  "Skyrider Sword": { bulk: 1 },
+  "Skyrider Sword (Greater)": { bulk: 1 },
 };
 
 /**
@@ -379,6 +503,12 @@ export function applyNameOverrides(items, overrides) {
     const override = overrides[item.name];
     if (!override) return item;
     const merged = { ...item, ...override };
+    if (override.price) {
+      const gp = Number(override.price.gp ?? 0) || 0;
+      const sp = Number(override.price.sp ?? 0) || 0;
+      const cp = Number(override.price.cp ?? 0) || 0;
+      merged.price = { gp, sp, cp, cpTotal: gp * 100 + sp * 10 + cp };
+    }
     if (override.weapon && item.weapon) merged.weapon = { ...item.weapon, ...override.weapon };
     if (override.armor && item.armor) merged.armor = { ...item.armor, ...override.armor };
     if (override.shield && item.shield) merged.shield = { ...item.shield, ...override.shield };

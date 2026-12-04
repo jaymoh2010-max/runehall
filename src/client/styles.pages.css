@@ -8763,6 +8763,13 @@ body.table-fullscreen-active {
   border-left: 2px solid var(--gold-deep);
   padding-left: 7px;
 }
+.chat-message.is-system {
+  border-left: 2px solid rgba(229, 202, 145, 0.65);
+  padding-left: 7px;
+}
+.chat-message.is-system .chat-text {
+  color: var(--gold-bright);
+}
 .chat-message-head {
   display: flex;
   align-items: center;
@@ -12293,6 +12300,51 @@ body.table-fullscreen-active {
 }
 .pb-currency strong {
   font-size: 0.9rem;
+}
+.pb-purse {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pb-purse-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.pb-purse-title {
+  color: var(--pb-muted);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.pb-currency .pb-coin-input {
+  width: 100%;
+  min-width: 0;
+  height: 30px;
+  padding: 2px 4px;
+  border: 1px solid var(--pb-line);
+  border-radius: 3px;
+  background: #10151d;
+  color: var(--pb-text);
+  font: inherit;
+  font-size: 0.82rem;
+  text-align: center;
+}
+.pb-currency .pb-coin-input:focus {
+  outline: 1px solid var(--pb-orange);
+  outline-offset: 0;
+}
+.pb-purse-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.pb-purse-actions .tiny {
+  flex: 1 1 180px;
 }
 .pb-gear-search {
   padding: 8px;

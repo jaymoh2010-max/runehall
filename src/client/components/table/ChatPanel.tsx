@@ -406,7 +406,7 @@ function ChatMessageRow({
   }
   return (
     <div
-      className={`chat-message ${self ? "is-self" : ""} ${message.visibility === "gm" ? "is-private" : ""}`}
+      className={`chat-message ${self ? "is-self" : ""} ${message.visibility === "gm" ? "is-private" : ""} ${message.type === "system" ? "is-system" : ""}`}
     >
       <div className="chat-message-head">
         <Avatar name={message.authorName} size={23} />
