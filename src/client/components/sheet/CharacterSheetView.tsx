@@ -126,6 +126,7 @@ import {
 } from "../../../shared/runes";
 import { psiAmpFor } from "../../../shared/psiAmps";
 import { ritualPrimaryCheckInfo, ritualPrimarySkillNames } from "../../../shared/ritual";
+import { classActionsFor } from "../../../shared/classActions";
 import {
   beginSustainedSpell,
   endSustainedSpell,
@@ -2047,6 +2048,11 @@ export function CharacterSheetView({
   const actionCategories = useMemo(
     () => [...new Set(actions.map((action) => action.category).filter(Boolean))].sort(),
     [actions]
+  );
+
+  const sheetClassActions = useMemo(
+    () => (draft && derived ? classActionsFor(draft, derived, classData) : []),
+    [draft, derived, classData]
   );
 
   const canGrant =
@@ -4563,6 +4569,65 @@ export function CharacterSheetView({
                         })}
                       </div>
                     </details>
+                  </div>
+                ) : null}
+                {sheetClassActions.length ? (
+                  <div className="pb-subsection">
+                    <div className="pb-status-head">
+                      <h3>Class actions</h3>
+                      <span>{sheetClassActions.length}</span>
+                    </div>
+                    <div className="pb-action-list">
+                      {sheetClassActions.map((ability) => (
+                        <div className="pb-action-row pb-class-action" key={ability.id}>
+                          <span className="pb-action-cost">{ability.actionCost}</span>
+                          <div className="pb-class-action-body">
+                            <div className="pb-action-copy">
+                              <strong>{ability.name}</strong>
+                              <em>{ability.summary}</em>
+                            </div>
+                            <div className="pb-row-actions pb-class-action-rolls">
+                              {ability.attack ? (
+                                <button
+                                  type="button"
+                                  className="pb-small-button"
+                                  aria-label={`Roll ${ability.name} attack`}
+                                  onClick={() =>
+                                    postRoll(ability.attack!.formula, `${ability.name} attack`)
+                                  }
+                                >
+                                  <Dices size={13} /> Attack {signed(ability.attack.bonus)}
+                                </button>
+                              ) : null}
+                              {ability.damage.map((damage) => (
+                                <button
+                                  key={damage.label}
+                                  type="button"
+                                  className="pb-small-button"
+                                  aria-label={`Roll ${ability.name} ${damage.label}`}
+                                  onClick={() =>
+                                    postRoll(
+                                      damage.formula,
+                                      `${ability.name} ${damage.label}`,
+                                      null
+                                    )
+                                  }
+                                >
+                                  {damage.label}
+                                </button>
+                              ))}
+                            </div>
+                            {ability.notes.length ? (
+                              <ul className="pb-class-action-notes">
+                                {ability.notes.map((note) => (
+                                  <li key={note}>{note}</li>
+                                ))}
+                              </ul>
+                            ) : null}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 ) : null}
                 <div className="pb-action-search">

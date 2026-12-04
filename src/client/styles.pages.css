@@ -12910,6 +12910,26 @@ body.table-fullscreen-active {
   font-size: 0.64rem;
   font-style: normal;
 }
+.pb-class-action {
+  align-items: flex-start;
+}
+.pb-class-action-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+.pb-class-action-rolls {
+  justify-content: flex-start;
+}
+.pb-class-action-notes {
+  margin: 0;
+  padding-left: 15px;
+  color: var(--pb-muted);
+  font-size: 0.64rem;
+  line-height: 1.4;
+}
 .pb-detail-edit {
   display: flex;
   flex-direction: column;

@@ -9,7 +9,11 @@ test.describe.configure({ mode: "serial" });
 const runId = Date.now().toString(36);
 const compendiumClasses = JSON.parse(
   fs.readFileSync(path.resolve("data", "compendium", "classes.json"), "utf8")
-) as { id: string; name: string }[];
+) as {
+  id: string;
+  name: string;
+  choiceGroups: { key: string; options: { id: string; name: string }[] }[];
+}[];
 const compendiumSpells = JSON.parse(
   fs.readFileSync(path.resolve("data", "compendium", "spells.json"), "utf8")
 ) as { id: string; name: string }[];
@@ -1332,6 +1336,44 @@ test("Pathbuilder JSON import creates a character from the dashboard", async ({ 
   await expect(page.getByRole("heading", { name: "Pathbuilder E2E Hero" })).toBeVisible({
     timeout: 15_000,
   });
+});
+
+test("thaumaturge sheet exposes Fling Magic damage rolls", async ({ page }) => {
+  await signIn(page, admin);
+  const campaignId = campaignPath.split("/").pop();
+  const thaumaturge = compendiumClasses.find((entry) => entry.name === "Thaumaturge")!;
+  const implementGroup = thaumaturge.choiceGroups.find((group) =>
+    group.options.some((option) => option.name === "Wand")
+  )!;
+  const wand = implementGroup.options.find((option) => option.name === "Wand")!;
+  const created = await page.request.post("/api/characters", {
+    data: { name: "E2E Fling Magic", campaignId },
+  });
+  expect(created.ok()).toBe(true);
+  const character = (await created.json()) as { character: { id: string } };
+
+  const draft = emptyCharacterDraft("E2E Fling Magic");
+  draft.classId = thaumaturge.id;
+  draft.level = 9;
+  draft.keyAbility = "cha";
+  draft.classChoices[implementGroup.key] = [wand.id];
+  const saved = await page.request.put(`/api/characters/${character.character.id}`, {
+    data: { data: draft, force: true },
+  });
+  expect(saved.ok()).toBe(true);
+
+  await page.goto(`/characters/${character.character.id}`);
+  await expect(page.getByRole("heading", { name: "E2E Fling Magic" })).toBeVisible({
+    timeout: 15_000,
+  });
+  await page.getByRole("button", { name: "Actions", exact: true }).click();
+  const card = page.locator(".pb-class-action").filter({ hasText: "Fling Magic" });
+  await expect(card).toBeVisible();
+  await expect(card.getByText("7d4 damage")).toBeVisible();
+  await expect(card.getByRole("button", { name: "Roll Fling Magic 7d4 damage" })).toBeVisible();
+  await expect(card.getByText(/Basic Reflex DC \d+/)).toBeVisible();
+
+  await page.request.delete(`/api/characters/${character.character.id}`);
 });
 
 test("GM places a token, chats, rolls, and opens the scenes manager", async ({ page, browser }) => {
