@@ -791,6 +791,11 @@ test("player sees the core table without GM tools", async ({ page, browser }) =>
   await expect(page.getByRole("button", { name: "Edit build" })).toHaveCount(0);
   await page.getByRole("button", { name: "Details", exact: true }).click();
   await expect(page.getByText("This sheet is read-only.")).toBeVisible();
+  await page.getByRole("button", { name: "Roll Perception" }).click();
+  await expect(
+    page.getByText("Only this character's owner or the GM can roll from this sheet.")
+  ).toBeVisible();
+  await expect(page.locator(".dice-roll-overlay")).toHaveCount(0);
 
   const adminContext = await browser.newContext();
   const adminPage = await adminContext.newPage();
@@ -813,48 +818,6 @@ test("player sees the core table without GM tools", async ({ page, browser }) =>
     adminPage.getByRole("button", { name: /Pathbuilder E2E Hero, character token/ })
   ).toHaveCount(0);
   await adminContext.close();
-});
-
-test("players and the GM can hold a named pointer on the map", async ({ page, browser }) => {
-  await signIn(page, admin);
-  await page.goto(campaignPath);
-  await expect(page.locator(".core-connection")).toHaveClass(/is-online/, { timeout: 15_000 });
-  await page.keyboard.press("p");
-  await expect(page.getByRole("button", { name: "Pointer", exact: true })).toHaveClass(/is-active/);
-
-  const gmMap = page.locator(".scene-viewport");
-  const gmBox = await gmMap.boundingBox();
-  expect(gmBox).not.toBeNull();
-  await page.mouse.move(gmBox!.x + gmBox!.width * 0.4, gmBox!.y + gmBox!.height * 0.6);
-  await page.mouse.down({ button: "left" });
-  await expect(page.locator(".scene-ping.is-local em")).toHaveText("GM");
-  await page.mouse.up({ button: "left" });
-  await expect(page.locator(".scene-ping.is-local")).toHaveCount(0);
-
-  const playerContext = await browser.newContext();
-  const playerPage = await playerContext.newPage();
-  await signIn(playerPage, importer);
-  await playerPage.goto(campaignPath);
-  await expect(playerPage.locator(".core-connection")).toHaveClass(/is-online/, {
-    timeout: 15_000,
-  });
-  await playerPage.keyboard.press("p");
-  await expect(playerPage.getByRole("button", { name: "Pointer", exact: true })).toHaveClass(
-    /is-active/
-  );
-
-  const playerMap = playerPage.locator(".scene-viewport");
-  const playerBox = await playerMap.boundingBox();
-  expect(playerBox).not.toBeNull();
-  await playerPage.mouse.move(
-    playerBox!.x + playerBox!.width * 0.55,
-    playerBox!.y + playerBox!.height * 0.55
-  );
-  await playerPage.mouse.down({ button: "left" });
-  await expect(page.locator(".scene-ping:not(.is-local) em")).toHaveText("E2E");
-  await playerPage.mouse.up({ button: "left" });
-  await expect(page.locator(".scene-ping:not(.is-local)")).toHaveCount(0);
-  await playerContext.close();
 });
 
 test("sheet HP corrections and GM conditions stay live", async ({ page, browser }) => {

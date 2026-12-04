@@ -119,7 +119,7 @@ The script writes:
 | `deities.json` | Domains, divine font, skill, favored weapon, spells |
 | `domains.json` | Domain descriptions, initial/advanced domain spells, deity and pantheon lists |
 | `conditions.json` | Conditions |
-| `actions.json` | Actions and activities |
+| `actions.json` | Actions and activities, tagged with their source `pack` and `group` (class, ancestry, heritage, archetype, equipment, spell) for character availability filtering |
 | `monsters.json` | Bestiary/NPC data, attacks, abilities, stat block |
 | `hazards.json` | Hazard level, complexity, stealth, disable/reset/routine, abilities |
 | `vehicles.json` | Vehicle level, price, AC/HP, crew, speed, collision data |

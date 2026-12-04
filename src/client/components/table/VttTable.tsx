@@ -14,7 +14,6 @@ import type {
 import { SAVE_LABELS } from "../../../shared/types";
 import { DEGREE_LABELS, rollFormula, signed } from "../../../shared/dice";
 import { suggestedTokenPosition } from "../../../shared/tokens";
-import { pointerLabel } from "../../../shared/pointer";
 import { DRAWING_COLORS, DRAWING_WIDTHS } from "../../../shared/drawings";
 import { tokenTurnEffectsFromMonster } from "../../../shared/tokenTurnEffects";
 import {
@@ -1325,7 +1324,6 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
             onMoveProp={() => undefined}
             pointerMode={pointerMode}
             onPointerMode={changePointerMode}
-            viewerLabel={pointerLabel(user.displayName, isGm)}
             remotePointers={remotePointers}
             onPointer={(x, y) =>
               getSocket().emit("pointer", { campaignId, sceneId: activeScene.id, x, y })

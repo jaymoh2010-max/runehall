@@ -7889,49 +7889,126 @@ body.table-fullscreen-active {
 .scene-viewport.is-pointing .scene-prop {
   pointer-events: none;
 }
-.scene-ping {
+.scene-pointer-trails {
   position: absolute;
-  z-index: 8;
-  transform: translate(-50%, -50%);
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 9;
+  overflow: visible;
   pointer-events: none;
 }
-.scene-ping.is-local span {
-  border-color: #fff;
-  background: rgba(255, 255, 255, 0.18);
-}
-.scene-ping.is-local em {
-  color: #fff;
-}
-.scene-ping span {
-  display: block;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  border: 2px solid var(--gold-bright);
-  background: rgba(232, 93, 22, 0.18);
-  animation: pingPulse 1s ease-out infinite;
-}
-.scene-ping em {
+.scene-pointer-layer {
   position: absolute;
-  left: 28px;
-  top: -4px;
-  font-style: normal;
-  font-size: 10px;
-  white-space: nowrap;
-  color: var(--gold-bright);
-  background: rgba(8, 11, 16, 0.85);
-  padding: 1px 5px;
-  border-radius: 3px;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
 }
-@keyframes pingPulse {
-  0% {
-    transform: scale(0.55);
-    opacity: 1;
-  }
-  100% {
-    transform: scale(1.8);
-    opacity: 0;
-  }
+.scene-ping {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  z-index: 10;
+  pointer-events: none;
+  will-change: transform;
+}
+.scene-ping.is-local {
+  z-index: 11;
+}
+.scene-ping-dot {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--pointer-size);
+  height: var(--pointer-size);
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: var(--pointer-color);
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.22),
+    0 0 calc(var(--pointer-size) * 0.9) color-mix(in srgb, var(--pointer-color) 60%, transparent);
+}
+.scene-ping-name,
+.scene-pointer-edge-hint {
+  --pointer-tag-bg: color-mix(in srgb, var(--pointer-color) 58%, #14111a);
+  border-radius: 999px;
+  background: var(--pointer-tag-bg);
+  color: #fff;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.38);
+}
+.scene-ping-name {
+  position: absolute;
+  left: 0;
+  bottom: calc(var(--pointer-size) * 0.5 + max(4px, var(--pointer-size) * 0.3));
+  transform: translateX(-50%);
+  padding: 2px 8px;
+  font-size: var(--pointer-label-size);
+}
+.scene-pointer-edge-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  overflow: hidden;
+  pointer-events: none;
+}
+.scene-pointer-edge-hint {
+  position: absolute;
+  padding: 3px 9px;
+  font-size: 11px;
+}
+.scene-pointer-edge-hint::before {
+  content: "";
+  position: absolute;
+  width: 0;
+  height: 0;
+  border: 6px solid transparent;
+}
+.scene-pointer-edge-hint.is-left {
+  transform: translate(0, -50%);
+}
+.scene-pointer-edge-hint.is-left::before {
+  left: -6px;
+  top: 50%;
+  transform: translateY(-50%);
+  border-right-color: var(--pointer-tag-bg);
+  border-left-width: 0;
+}
+.scene-pointer-edge-hint.is-right {
+  transform: translate(-100%, -50%);
+}
+.scene-pointer-edge-hint.is-right::before {
+  right: -6px;
+  top: 50%;
+  transform: translateY(-50%);
+  border-left-color: var(--pointer-tag-bg);
+  border-right-width: 0;
+}
+.scene-pointer-edge-hint.is-top {
+  transform: translate(-50%, 0);
+}
+.scene-pointer-edge-hint.is-top::before {
+  left: 50%;
+  top: -6px;
+  transform: translateX(-50%);
+  border-bottom-color: var(--pointer-tag-bg);
+  border-top-width: 0;
+}
+.scene-pointer-edge-hint.is-bottom {
+  transform: translate(-50%, -100%);
+}
+.scene-pointer-edge-hint.is-bottom::before {
+  left: 50%;
+  bottom: -6px;
+  transform: translateX(-50%);
+  border-top-color: var(--pointer-tag-bg);
+  border-bottom-width: 0;
 }
 .scene-zoom {
   position: absolute;

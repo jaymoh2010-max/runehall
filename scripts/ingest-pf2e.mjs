@@ -866,7 +866,14 @@ for (const file of walkJson(path.join(PACKS, "conditions"))) {
 }
 for (const file of walkJson(path.join(PACKS, "actions"))) {
   const j = readJson(file);
-  if (j?.type === "action") raw.actions.push(j);
+  if (j?.type === "action") {
+    const relative = path.relative(path.join(PACKS, "actions"), file).split(path.sep);
+    raw.actions.push({
+      ...j,
+      __pack: relative[1] ? relative[0] : "",
+      __group: relative[2] ? relative[1] : "",
+    });
+  }
 }
 for (const file of walkJson(path.join(PACKS, "hazards"))) {
   const j = readJson(file);
@@ -1933,6 +1940,8 @@ const actions = raw.actions
       license: pub.license,
       remaster: pub.remaster,
       description: cleanHtml(s.description?.value),
+      pack: j.__pack,
+      group: j.__group,
     };
   })
   .sort((a, b) => a.name.localeCompare(b.name));
