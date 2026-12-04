@@ -234,7 +234,14 @@ describe("multiclass dedication cantrips", () => {
       multiclassSlots: derived.multiclassCaster?.spellSlots ?? [],
       multiclassSlotsUsed: draft.spells.multiclassSlotsUsed,
     });
-    expect(options.map((option) => option.rank)).toEqual([1]);
+    // The spell stays at rank 1; higher dedication slots are downcasts, not
+    // free heightening.
+    expect(options.map((option) => [option.rank, option.castRank ?? option.rank])).toEqual([
+      [1, 1],
+      [2, 1],
+      [3, 1],
+    ]);
+    expect(options.some((option) => option.castRank === undefined && option.rank > 1)).toBe(false);
   });
 
   it("offers every available dedication slot rank for heightening", () => {

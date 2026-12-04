@@ -30,6 +30,20 @@ const RITUAL_SKILL_SET = new Set<string>(RITUAL_SKILLS);
 /** Perception can be a ritual primary check in newer rituals. */
 const RITUAL_CHECK_SET = new Set<string>([...RITUAL_SKILLS, "perception"]);
 
+/** Generic words that can precede "Lore" without naming a custom skill. */
+const LORE_STOPWORDS = new Set([
+  "a",
+  "an",
+  "the",
+  "any",
+  "one",
+  "specific",
+  "appropriate",
+  "chosen",
+  "related",
+  "relevant",
+]);
+
 export interface RitualPrimaryCheck {
   /** The primary-check text as printed, without the "Primary Check" label. */
   text: string;
@@ -56,11 +70,12 @@ function skillsIn(text: string): string[] {
     const match = new RegExp(`\\b${skill}\\b`, "i").exec(text);
     if (match) found.push({ index: match.index, skill });
   }
-  // Lore checks name a custom Lore skill, for example "Cooking Lore".
-  for (const match of text.matchAll(
-    /\b([A-Za-z][A-Za-z'’-]*(?:\s+[A-Za-z][A-Za-z'’-]*)?)\s+Lore\b/gi
-  )) {
+  // Lore checks name a custom Lore skill, for example "Cooking Lore". Require
+  // a capitalized proper name so generic phrases like "a Lore skill" or "any
+  // Lore" do not become fake skills.
+  for (const match of text.matchAll(/\b([A-Z][A-Za-z'’-]*(?:\s+[A-Z][A-Za-z'’-]*)?)\s+Lore\b/g)) {
     const name = `${match[1]!.trim().toLowerCase()} lore`;
+    if (LORE_STOPWORDS.has(name.split(/\s+/)[0]!)) continue;
     if (!found.some((entry) => entry.skill === name)) {
       found.push({ index: match.index ?? 0, skill: name });
     }

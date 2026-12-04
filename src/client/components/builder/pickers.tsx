@@ -625,7 +625,7 @@ export function SpellPicker({
                   ? `Choose a spell of rank ${maxRank} or lower`
                   : "Choose a spell"
       }
-      subtitle={`${total} options${tradition ? ` · ${tradition}` : ""}`}
+      subtitle={`${total} options${tradition ? ` · ${tradition.split(",").join(" / ")}` : ""}`}
       onClose={onClose}
     >
       <div className="picker-layout">

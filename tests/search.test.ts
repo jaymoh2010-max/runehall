@@ -78,6 +78,24 @@ describe("compendium search", () => {
     );
   });
 
+  it("filters spells by one or more traditions", () => {
+    const arcane = searchSpells({ tradition: "arcane", limit: 200, includeLegacy: true });
+    const arcaneAndDivine = searchSpells({
+      tradition: "arcane,divine",
+      limit: 200,
+      includeLegacy: true,
+    });
+    expect(arcane.total).toBeGreaterThan(0);
+    expect(arcaneAndDivine.total).toBeGreaterThan(arcane.total);
+    expect(
+      arcaneAndDivine.items.every(
+        (spell) =>
+          spell.traits.includes("focus") ||
+          spell.traditions.some((tradition) => tradition === "arcane" || tradition === "divine")
+      )
+    ).toBe(true);
+  });
+
   it("filters recommended spells and equipment to common options", () => {
     const spells = searchSpells({ limit: 200, includeLegacy: true, recommended: true });
     const items = searchEquipment({ limit: 200, includeLegacy: true, recommended: true });

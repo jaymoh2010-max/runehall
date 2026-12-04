@@ -1809,6 +1809,20 @@ export function CharacterSheetView({
     options: { flexible?: boolean } = {}
   ) => {
     if (!canEdit) return;
+    const traditions: string[] = [
+      ...new Set(
+        [derived?.casterTradition, derived?.multiclassCaster?.tradition].filter(
+          (tradition): tradition is NonNullable<typeof tradition> => Boolean(tradition)
+        )
+      ),
+    ];
+    if (
+      spell.traditions.length &&
+      !spell.traditions.some((tradition) => traditions.includes(tradition))
+    ) {
+      toast(`${spell.name} is not on your spell list.`, "error");
+      return;
+    }
     const entry = draftRef.current?.equipment.find((candidate) => candidate.itemId === item.id);
     if (!entry) {
       toast("That wand is no longer in the inventory.", "error");
@@ -1892,7 +1906,7 @@ export function CharacterSheetView({
       [derived?.casterTradition, derived?.multiclassCaster?.tradition ?? null] as Array<
         string | null | undefined
       >
-    ).filter((tradition): tradition is string => Boolean(tradition));
+    ).filter((tradition): tradition is NonNullable<typeof tradition> => Boolean(tradition));
     const mainSlots = Boolean(derived?.spellSlots?.some((count) => count > 0));
     const multiclassMax = (derived?.multiclassCaster?.spellSlots ?? []).reduce(
       (max, count, index) => (count > 0 ? index + 1 : max),
@@ -1974,12 +1988,36 @@ export function CharacterSheetView({
       0
     )
   );
+  const staffPrimaryPrepared = isPreparedCasterClass(context?.classData?.name);
+  const staffPrimarySpontaneous =
+    !staffPrimaryPrepared &&
+    derived?.casterProgression !== "none" &&
+    derived?.casterProgression !== "focus";
+  const staffPreparedCharges =
+    staffPrimaryPrepared || derived?.multiclassCaster?.casting === "prepared";
+  // Only a spontaneous spellcaster can supplement a staff's charges with a
+  // spell slot. A prepared multiclass dedication still prepares charges.
+  const staffSlotCasting =
+    staffPrimarySpontaneous || derived?.multiclassCaster?.casting === "spontaneous";
 
   const chargeStaff = async (item: Equipment, mode: "prepare" | "expend" | "clear", rank = 0) => {
     if (!canEdit) return;
     const entry = draftRef.current?.equipment.find((candidate) => candidate.itemId === item.id);
+    if (mode !== "clear") {
+      const otherPrepared = draftRef.current?.equipment.some(
+        (candidate) => candidate.itemId !== item.id && candidate.staffPrepared
+      );
+      if (otherPrepared) {
+        toast("Only one staff can be prepared per day. Clear the other staff first.", "error");
+        return;
+      }
+    }
     if (mode === "prepare" && entry?.staffPrepared) {
       toast(`${item.name} is already prepared today.`, "info");
+      return;
+    }
+    if (mode === "expend" && !staffPreparedCharges) {
+      toast("Only prepared spellcasters can expend a slot into a staff.", "error");
       return;
     }
     if (mode === "expend") {
@@ -2006,19 +2044,62 @@ export function CharacterSheetView({
         : mode === "prepare"
           ? base
           : Math.min(20, base + Math.max(0, Math.round(rank)));
+    // Spend an ordinary prepared slot first; a prepared multiclass dedication
+    // supplies the slot when the primary prepared pool is exhausted.
+    const rankKey = String(rank);
+    const ordinaryTotal = Math.max(0, Math.round(derived?.spellSlots?.[rank - 1] ?? 0));
+    const font =
+      rank === derived?.divineFontRank ? Math.max(0, Math.round(derived?.divineFontSlots ?? 0)) : 0;
+    const ordinaryUsed = Math.max(
+      0,
+      Math.round(Number(draftRef.current?.spells.slotsUsed[rankKey] ?? 0))
+    );
+    const ordinaryRemaining = staffPrimaryPrepared
+      ? Math.max(0, ordinaryTotal - font - ordinaryUsed)
+      : 0;
+    const multiclassTotal = Math.max(
+      0,
+      Math.round(derived?.multiclassCaster?.spellSlots?.[rank - 1] ?? 0)
+    );
+    const multiclassUsed = Math.max(
+      0,
+      Math.round(Number(draftRef.current?.spells.multiclassSlotsUsed[rankKey] ?? 0))
+    );
+    const multiclassRemaining =
+      derived?.multiclassCaster?.casting === "prepared"
+        ? Math.max(0, multiclassTotal - multiclassUsed)
+        : 0;
+    const useMulticlassSlot =
+      mode === "expend" && ordinaryRemaining <= 0 && multiclassRemaining > 0;
     const saved = await persist((currentDraft) => {
       const currentEntry = currentDraft.equipment.find((candidate) => candidate.itemId === item.id);
-      const key = String(rank);
-      const slotsUsed =
-        mode === "expend"
-          ? {
-              ...currentDraft.spells.slotsUsed,
-              [key]: Math.max(0, Math.round(Number(currentDraft.spells.slotsUsed[key]) || 0)) + 1,
-            }
-          : currentDraft.spells.slotsUsed;
+      const key = rankKey;
+      const spells =
+        mode !== "expend"
+          ? currentDraft.spells
+          : useMulticlassSlot
+            ? {
+                ...currentDraft.spells,
+                multiclassSlotsUsed: {
+                  ...currentDraft.spells.multiclassSlotsUsed,
+                  [key]:
+                    Math.max(
+                      0,
+                      Math.round(Number(currentDraft.spells.multiclassSlotsUsed[key]) || 0)
+                    ) + 1,
+                },
+              }
+            : {
+                ...currentDraft.spells,
+                slotsUsed: {
+                  ...currentDraft.spells.slotsUsed,
+                  [key]:
+                    Math.max(0, Math.round(Number(currentDraft.spells.slotsUsed[key]) || 0)) + 1,
+                },
+              };
       return {
         ...currentDraft,
-        spells: { ...currentDraft.spells, slotsUsed },
+        spells,
         equipment: currentDraft.equipment.map((candidate) =>
           candidate.itemId === item.id
             ? {
@@ -2053,7 +2134,13 @@ export function CharacterSheetView({
     );
   };
 
-  const staffSlotRemaining = (rank: number): number => {
+  const spellOnTradition = (
+    spell: Spell | undefined,
+    tradition: string | null | undefined
+  ): boolean =>
+    !spell || !tradition || !spell.traditions.length || spell.traditions.includes(tradition);
+
+  const staffSlotRemaining = (rank: number, spell?: Spell): number => {
     const total = Math.max(0, Math.round(derived?.spellSlots?.[rank - 1] ?? 0));
     const font =
       rank === derived?.divineFontRank ? Math.max(0, Math.round(derived?.divineFontSlots ?? 0)) : 0;
@@ -2066,7 +2153,16 @@ export function CharacterSheetView({
       0,
       Math.round(Number(draft?.spells.multiclassSlotsUsed[String(rank)] ?? 0))
     );
-    return Math.max(0, total - font - used) + Math.max(0, multiclassTotal - multiclassUsed);
+    const ordinaryEligible = spell
+      ? staffPrimarySpontaneous && spellOnTradition(spell, derived?.casterTradition)
+      : staffPrimaryPrepared;
+    const multiclassEligible = spell
+      ? derived?.multiclassCaster?.casting === "spontaneous" &&
+        spellOnTradition(spell, derived?.multiclassCaster?.tradition)
+      : derived?.multiclassCaster?.casting === "prepared";
+    const ordinary = ordinaryEligible ? Math.max(0, total - font - used) : 0;
+    const multiclass = multiclassEligible ? Math.max(0, multiclassTotal - multiclassUsed) : 0;
+    return ordinary + multiclass;
   };
 
   const castStaffSpellWithSlot = async (item: Equipment, spell: Spell, rank: number) => {
@@ -2075,11 +2171,11 @@ export function CharacterSheetView({
       toast(`${spell.name} is not on your spell list or is above the ranks you can cast.`, "error");
       return;
     }
-    if (isPreparedCasterClass(context?.classData?.name)) {
-      toast("Prepared casters charge a staff; they do not cast from it with a slot.", "error");
+    if (!staffSlotCasting) {
+      toast("Only spontaneous casters can supplement a staff with a spell slot.", "error");
       return;
     }
-    if (staffSlotRemaining(rank) <= 0) {
+    if (staffSlotRemaining(rank, spell) <= 0) {
       toast(`No rank ${rank} spell slot remains.`, "error");
       return;
     }
@@ -2103,8 +2199,16 @@ export function CharacterSheetView({
         0,
         Math.round(Number(currentDraft.spells.multiclassSlotsUsed[key] ?? 0))
       );
-      const useMulticlass =
-        ordinaryTotal - font - ordinaryUsed <= 0 && multiclassTotal - multiclassUsed > 0;
+      const ordinaryRemaining =
+        staffPrimarySpontaneous && spellOnTradition(spell, derived?.casterTradition)
+          ? Math.max(0, ordinaryTotal - font - ordinaryUsed)
+          : 0;
+      const multiclassRemaining =
+        derived?.multiclassCaster?.casting === "spontaneous" &&
+        spellOnTradition(spell, derived?.multiclassCaster?.tradition)
+          ? Math.max(0, multiclassTotal - multiclassUsed)
+          : 0;
+      const useMulticlass = ordinaryRemaining <= 0 && multiclassRemaining > 0;
       return {
         ...currentDraft,
         spells: {
@@ -3988,14 +4092,28 @@ export function CharacterSheetView({
                           );
                           const wandMax = Math.max(1, Math.round(entry.usesMax ?? 1));
                           const wandUsed = Math.max(0, Math.round(entry.usesUsed ?? 0)) >= wandMax;
-                          const itemCasterTradition =
-                            derived?.casterTradition ??
-                            derived?.multiclassCaster?.tradition ??
-                            null;
+                          const itemCasterTraditions: string[] = [
+                            ...new Set(
+                              [
+                                derived?.casterTradition,
+                                derived?.multiclassCaster?.tradition,
+                              ].filter((tradition): tradition is NonNullable<typeof tradition> =>
+                                Boolean(tradition)
+                              )
+                            ),
+                          ];
+                          const itemSpellOnList = (spell: Spell) =>
+                            spell.traditions.length === 0 ||
+                            spell.traditions.some((tradition) =>
+                              itemCasterTraditions.includes(tradition)
+                            );
+                          const staffPreparable = staffEntries.some(({ spell }) =>
+                            itemSpellOnList(spell)
+                          );
                           // A spellcasting archetype's own DC and tradition are
                           // enough to activate scrolls, wands, and staves.
                           const canCastItem =
-                            Boolean(itemCasterTradition) &&
+                            itemCasterTraditions.length > 0 &&
                             (derived?.spellDc != null ||
                               derived?.multiclassCaster?.spellDc != null);
                           const fixedWand = item ? specificWandSpell(item) : null;
@@ -4008,12 +4126,7 @@ export function CharacterSheetView({
                               : null;
                           const fixedWandCastable =
                             Boolean(fixedWandSpell && fixedWandRank && canCastItem) &&
-                            Boolean(
-                              fixedWandSpell &&
-                              itemCasterTradition &&
-                              (fixedWandSpell.traditions.length === 0 ||
-                                fixedWandSpell.traditions.includes(itemCasterTradition))
-                            );
+                            Boolean(fixedWandSpell && itemSpellOnList(fixedWandSpell));
                           return (
                             <div className="pb-inventory-row" key={entry.itemId}>
                               {custom ? (
@@ -4193,7 +4306,10 @@ export function CharacterSheetView({
                                         {wandUsed ? "Used today" : "Cast wand"}
                                       </button>
                                     ) : null}
-                                    {item && staffEntries.length && canCastItem ? (
+                                    {item &&
+                                    staffEntries.length &&
+                                    canCastItem &&
+                                    staffPreparable ? (
                                       <>
                                         <span className="tiny muted">
                                           {staffRemaining} / {staffMax} charges
@@ -6200,7 +6316,15 @@ export function CharacterSheetView({
           rank={null}
           maxRank={itemCast.rank}
           ritual={false}
-          tradition={derived.casterTradition ?? derived.multiclassCaster?.tradition ?? null}
+          tradition={
+            [
+              ...new Set(
+                [derived.casterTradition, derived.multiclassCaster?.tradition].filter(
+                  (tradition): tradition is NonNullable<typeof tradition> => Boolean(tradition)
+                )
+              ),
+            ].join(",") || null
+          }
           classTrait={context.classData?.name.toLowerCase()}
           expanded={draft.contentMode === "expanded"}
           onExpandedChange={() => undefined}
@@ -6356,14 +6480,14 @@ export function CharacterSheetView({
                                 ? ` · ${spellRank} charge${spellRank === 1 ? "" : "s"}`
                                 : ""}
                             </Button>
-                            {spellRank && !isPreparedCasterClass(classData?.name) ? (
+                            {spellRank && staffSlotCasting ? (
                               <Button
                                 variant="ghost"
                                 size="sm"
                                 disabled={
                                   !canEdit ||
                                   pool.remaining < 1 ||
-                                  staffSlotRemaining(spellRank) <= 0
+                                  staffSlotRemaining(spellRank, spell) <= 0
                                 }
                                 aria-label={`Cast ${spell.name} using a rank ${spellRank} slot`}
                                 title={`Use a rank ${spellRank} spell slot and 1 staff charge`}
@@ -6577,7 +6701,7 @@ export function CharacterSheetView({
               >
                 Prepare for today ({Math.max(0, staffChargeBaseRank)})
               </Button>
-              {isPreparedCasterClass(classData?.name)
+              {staffPreparedCharges
                 ? Array.from(
                     { length: Math.min(10, Math.max(0, staffChargeBaseRank)) },
                     (_, index) => index + 1
