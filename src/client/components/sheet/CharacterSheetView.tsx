@@ -44,6 +44,7 @@ import type {
 import { filterAvailableActions } from "../../../shared/actionAvailability";
 import { actionSkillChecks } from "../../../shared/actionChecks";
 import {
+  applyDailyPreparations,
   computeCharacter,
   isPreparedCasterClass,
   normalizeCharacterDraft,
@@ -2591,20 +2592,7 @@ export function CharacterSheetView({
 
   const applyPreparations = async (next: CharacterDraft) => {
     const saved = await persist((currentDraft) =>
-      clearRecoveryImmunities({
-        ...currentDraft,
-        spells: {
-          ...currentDraft.spells,
-          prepared: next.spells.prepared,
-          preparedByRank: next.spells.preparedByRank,
-          preparedCantrips: next.spells.preparedCantrips,
-          studiousPrepared: next.spells.studiousPrepared,
-          attunedApparitions: next.spells.attunedApparitions,
-          primaryApparition: next.spells.primaryApparition,
-          fontChoice: next.spells.fontChoice,
-          preparationsPending: false,
-        },
-      })
+      clearRecoveryImmunities(applyDailyPreparations(currentDraft, next))
     );
     if (!saved) return;
     setPrepOpen(false);

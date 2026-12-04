@@ -624,6 +624,32 @@ export function spellSlotsFor(
 }
 
 /** Ordinary prepared slots; a cleric's divine font is tracked separately. */
+/**
+ * Merge a completed daily-preparation draft into the latest character draft.
+ * Only the prepared lists and attunement change; slots, font, focus, innate,
+ * item uses, and the cast ledger remain whatever the table has already spent.
+ * A long rest is the only place that resets those resources.
+ */
+export function applyDailyPreparations(
+  current: CharacterDraft,
+  prepared: CharacterDraft
+): CharacterDraft {
+  return {
+    ...current,
+    spells: {
+      ...current.spells,
+      prepared: prepared.spells.prepared,
+      preparedByRank: prepared.spells.preparedByRank,
+      preparedCantrips: prepared.spells.preparedCantrips,
+      studiousPrepared: prepared.spells.studiousPrepared,
+      attunedApparitions: prepared.spells.attunedApparitions,
+      primaryApparition: prepared.spells.primaryApparition,
+      fontChoice: prepared.spells.fontChoice,
+      preparationsPending: false,
+    },
+  };
+}
+
 export function ordinarySpellSlotsFor(
   level: number,
   progression: CasterProgression,

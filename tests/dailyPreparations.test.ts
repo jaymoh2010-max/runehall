@@ -5,6 +5,7 @@ import { contextForDraft } from "../src/server/compendium";
 import { computeCharacter } from "../src/shared/rules";
 import {
   addPreparedSpellCopy,
+  applyDailyPreparations,
   canPrepareSpellAtRank,
   emptyCharacterDraft,
   isPreparedCasterClass,
@@ -59,6 +60,36 @@ describe("daily spell preparation", () => {
     expect(prepared.spells.preparedByRank["1"]).toEqual([heal.id]);
     expect(prepared.spells.fontChoice).toBe("heal");
     expect(preparedEntries(prepared, context)).toEqual([{ id: heal.id, rank: 1, font: true }]);
+  });
+
+  it("merges today's list without resetting already-spent resources", () => {
+    const current = clericDraft();
+    current.level = 5;
+    current.spells.divineFontUsed = 4;
+    current.spells.fontUsed = { [heal.id]: 3 };
+    current.spells.slotsUsed = { "3": 1 };
+    current.spells.castLog = [
+      { spellId: heal.id, resource: "font", rank: 3, castRank: 3 },
+      { spellId: forceBarrage.id, resource: "slot", rank: 3, castRank: 3 },
+    ];
+    current.play.hp = 11;
+
+    const working = structuredClone(current);
+    working.spells.prepared = [harm.id];
+    working.spells.preparedByRank = { "3": [harm.id] };
+    working.spells.fontChoice = "harm";
+    working.play.hp = 99;
+
+    const merged = applyDailyPreparations(current, working);
+    expect(merged.spells.prepared).toEqual([harm.id]);
+    expect(merged.spells.preparedByRank).toEqual({ "3": [harm.id] });
+    expect(merged.spells.fontChoice).toBe("harm");
+    expect(merged.spells.preparationsPending).toBe(false);
+    expect(merged.spells.divineFontUsed).toBe(4);
+    expect(merged.spells.fontUsed).toEqual({ [heal.id]: 3 });
+    expect(merged.spells.slotsUsed).toEqual({ "3": 1 });
+    expect(merged.spells.castLog).toEqual(current.spells.castLog);
+    expect(merged.play.hp).toBe(11);
   });
 
   it("rejects preparation once both ordinary and font room are full", () => {
