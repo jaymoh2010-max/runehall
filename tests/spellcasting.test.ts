@@ -242,6 +242,28 @@ describe("spell casting", () => {
     expect(restored?.spells.castLog).toEqual([]);
   });
 
+  it("does not restore a different slot rank of the same spell", () => {
+    const draft = draftFor(wizard);
+    const context = contextFor(wizard, [fireball]);
+    draft.level = 9;
+    draft.spells.known = [fireball.id];
+    draft.spells.preparedByRank = { "5": [fireball.id] };
+    draft.spells.prepared = [fireball.id];
+
+    const cast = castSpell(draft, fireball, context, { rank: 5, resource: "slot" })!;
+    expect(canRestoreSpellUse(cast.draft, fireball, { rank: 3, resource: "slot" })).toBe(false);
+    expect(
+      restoreSpellUse(cast.draft, fireball, context, { rank: 3, resource: "slot" })
+    ).toBeNull();
+    expect(cast.draft.spells.slotsUsed).toEqual({ "5": 1 });
+
+    const restored = restoreSpellUse(cast.draft, fireball, context, {
+      rank: 5,
+      resource: "slot",
+    });
+    expect(restored?.spells.slotsUsed).toEqual({ "5": 0 });
+  });
+
   it("clears the matching prepared copy when a slot pip is undone", () => {
     const draft = draftFor(wizard);
     const context = contextFor(wizard, [fireball]);

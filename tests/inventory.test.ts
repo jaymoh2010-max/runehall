@@ -6,6 +6,7 @@ import {
   currencyToCp,
   customItemToEquipment,
   formatCurrency,
+  mergeEquipmentEntries,
   purseChangeNotice,
   remainingKitContents,
   remainingStackSpace,
@@ -215,6 +216,19 @@ describe("kit unpacking", () => {
         contents: [{ name: "Chalk", quantity: 3, itemId: "item:chalk" }],
       },
     ]);
+  });
+
+  it("does not duplicate contents when an untracked kit merges with a tracked one", () => {
+    const merged = mergeEquipmentEntries(
+      { itemId: pack.id, quantity: 1, equipped: false },
+      {
+        itemId: pack.id,
+        quantity: 1,
+        equipped: false,
+        kitContents: [{ name: "Chalk", quantity: 3, itemId: "item:chalk" }],
+      }
+    );
+    expect(merged.kitContents).toEqual([{ name: "Chalk", quantity: 3, itemId: "item:chalk" }]);
   });
 });
 

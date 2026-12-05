@@ -392,9 +392,11 @@ export function mergeEquipmentEntries(
     } else if (Array.isArray(existing.kitContents)) {
       merged.kitContents = cloneContents(existing.kitContents);
     } else if (Array.isArray(incoming.kitContents)) {
-      // The existing entry predates per-kit contents tracking, so treat it as
-      // an untouched kit and add the incoming snapshot to it.
-      merged.kitContents = mergeContents(cloneContents(incoming.kitContents), incoming.kitContents);
+      // The existing entry predates per-kit contents tracking. There is no
+      // compendium definition here to reconstruct its full contents, so keep
+      // the incoming snapshot instead of duplicating it. Callers prevent
+      // stacking kits whenever the item definition is available.
+      merged.kitContents = cloneContents(incoming.kitContents);
     }
   }
 

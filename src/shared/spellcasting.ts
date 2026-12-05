@@ -431,7 +431,6 @@ function withCastRecord(
 
 function lastCastIndex(draft: CharacterDraft, spellId: string, choice: SpellCastChoice): number {
   const log = draft.spells.castLog ?? [];
-  let fallback = -1;
   for (let index = log.length - 1; index >= 0; index -= 1) {
     const entry = log[index]!;
     if (entry.spellId !== spellId) continue;
@@ -442,9 +441,8 @@ function lastCastIndex(draft: CharacterDraft, spellId: string, choice: SpellCast
     ) {
       return index;
     }
-    if (fallback < 0) fallback = index;
   }
-  return fallback;
+  return -1;
 }
 
 export function castSpell(

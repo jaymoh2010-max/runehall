@@ -810,6 +810,17 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
         1,
         Math.min(owned.quantity, Math.floor(Number(body.quantity) || 1))
       );
+      const definition = equipment.find((entry) => entry.id === itemId) ?? null;
+      if (definition?.type === "kit") {
+        if (owned.quantity !== 1 || quantity !== 1) {
+          return reply
+            .code(400)
+            .send({ error: "Kits must be transferred whole and cannot be stacked." });
+        }
+        if (targetDraft.equipment.some((entry) => entry.itemId === itemId)) {
+          return reply.code(400).send({ error: "That character already carries this kit." });
+        }
+      }
       if (remainingStackSpace(targetDraft, itemId) < quantity) {
         return reply
           .code(400)
@@ -1107,8 +1118,20 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
     }
 
     if (kind === "item") {
+      const awardedDefinition = equipment.find((entry) => entry.id === awardedItem!.id) ?? null;
+      if (awardedDefinition?.type === "kit" && quantity !== 1) {
+        return reply
+          .code(400)
+          .send({ error: "Award kits one at a time so their contents stay separate." });
+      }
       for (const target of targets) {
         const targetDraft = parseDraft(parseJson(target.data, {}), target.name);
+        if (
+          awardedDefinition?.type === "kit" &&
+          targetDraft.equipment.some((entry) => entry.itemId === awardedItem!.id)
+        ) {
+          return reply.code(400).send({ error: `${target.name} already carries this kit.` });
+        }
         if (remainingStackSpace(targetDraft, awardedItem!.id) < quantity) {
           return reply.code(400).send({
             error: `${target.name}'s stack cannot hold ${quantity} more of that item.`,
