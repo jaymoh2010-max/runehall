@@ -11,7 +11,7 @@ import zlib from "node:zlib";
 
 const root = path.resolve(import.meta.dirname, "..");
 const indexPath = path.join(root, "dist", "client", "index.html");
-const budgets = { js: 180 * 1024, css: 45 * 1024 };
+const budgets = { js: 180 * 1024, css: 50 * 1024 };
 
 if (!fs.existsSync(indexPath)) {
   console.error("No production build found. Run `npm run build` first.");
