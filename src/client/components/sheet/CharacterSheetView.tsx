@@ -3198,8 +3198,8 @@ export function CharacterSheetView({
                 <strong>{draft.level}</strong>
               </span>
               <span>
-                <em>XP</em>
-                <strong>{draft.play.xp}</strong>
+                <em>Advancement</em>
+                <strong>GM</strong>
               </span>
             </div>
           </div>

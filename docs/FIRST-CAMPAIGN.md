@@ -59,8 +59,8 @@ This is the short checklist for the friend hosting Runehall and for the GM runni
    - **Core Remastered** for a new group using Player Core / Player Core 2.
    - **Expanded Remastered** to include the wider local compendium.
    - **Legacy + Remastered** only if the table intentionally wants older content.
-3. Decide **Milestone** or **XP tracking** advancement. Milestone hides XP and leaves level-ups to
-   the GM; neither mode levels anyone automatically.
+3. Advancement is manual. The GM grants levels from **Party** when the story calls for it. There is
+   no XP tracking mode, XP ledger, or automatic level-up.
 4. Open the invite dialog and copy the **invite link** or seven-character code.
 5. Tell players whether to build a character in Runehall or import a Pathbuilder 2e JSON export.
    Imported join requests wait in **Campaign → Settings → Join requests** for approval.
@@ -79,9 +79,10 @@ This is the short checklist for the friend hosting Runehall and for the GM runni
 
 ## GM: session 1 checklist
 
-1. Open **Party** and confirm every approved character is present, at the expected level, and not
-   marked **Needs choices**. If a card is marked, the player can open **Edit** and the pinned
-   checklist links to every unresolved chapter.
+1. Open **Party**, click **Start session**, and confirm every approved character is present, at the
+   expected level, and not marked **Needs choices**. Starting the session restores each character
+   to 1 Hero Point. If a card is marked, the player can open **Edit** and the pinned checklist links
+   to every unresolved chapter.
 2. Open **Table**, pick or create a scene, and upload a map if needed.
 3. Add character tokens from **Add token**, then place monsters from the bestiary.
 4. Roll initiative when combat starts. The tracker keeps rounds and the current combatant.
@@ -97,20 +98,23 @@ This is the short checklist for the friend hosting Runehall and for the GM runni
 6. Use the **Soundtrack** panel to upload a track or add one from the bundled CC0 music library.
    Players click **Join audio** once; they can leave audio locally without pausing the table. After
    a reload, the GM also gets **Join audio** when shared playback is already running.
-7. Track HP, conditions, and XP on the character sheet. Quest XP can only be paid out in XP
-   tracking mode; milestone campaigns store the value for reference. A direct HP correction
-   applies dying/unconscious at 0 and wounded when the character is healed back above 0, without
-   consuming temporary HP.
-8. Record notes, handouts, and quests in **Journal**. Mark handouts visible when players should see
-   them. A paid quest keeps its reward marker even if the handout is edited later.
-9. Advance the party from **Party** or **Settings** when the story calls for it. No character levels
-   up automatically.
-10. Before ending the night, write a short session summary in **Journal** and take a backup.
+7. Track HP and conditions on the character sheet. A direct HP correction applies
+   dying/unconscious at 0 and wounded when the character is healed back above 0, without consuming
+   temporary HP.
+8. Record notes, handouts, and quests in **Journal**. Quests track status only; there is no quest XP
+   reward. Mark handouts visible when players should see them.
+9. Grant levels from **Party** when the story calls for it: **Grant level to party** advances
+   everyone, and **Level up** on a card advances one character. No character levels up automatically.
+   Players finish their new feat, skill, and spell choices in the builder, which still supports
+   planning through level 20.
+10. Before ending the night, open **Party**, click **End session**, write the recap, and take a backup.
 
 ## Known limits worth telling the table
 
 - The builder is strong but not every feat, spell, or item effect is automated. Read the effect and
   apply manual bonuses when needed.
+- Advancement is manual. There is no XP tracking, XP ledger, or Golarion calendar/time-control UI in
+  the current build. Use the session log and table notes for campaign bookkeeping.
 - Spell heightening/cast-time spending and the common Heal/Harm/Force Barrage action variants are
   automated. On **End turn**, Runehall rolls persistent damage, advances round-based affliction
   onset/interval/maximum durations, and applies fast healing/regeneration and dying recovery for

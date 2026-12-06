@@ -20,7 +20,7 @@
 ### What is still prototype-level
 - **Rules automation is partial.** Feat prerequisites are enforced for mechanical requirements, while complex/story prerequisites are flagged for review; some subclass/feature/item effects are manual, and companions plus unusual split-caster/archetype interactions are not automated. This can make a sheet look correct while missing situational bonuses.
 - **Realtime recovery is revision-aware.** Reconnects refetch the authoritative table, campaign revisions detect missed events, character saves reject stale writes, and the table socket/state layer now lives in a tested hook with pure event reducers.
-- **Table polish is deep.** AoE templates, condition values/durations, multi-select, group drag, bulk actions, player self-service token placement from the toolbar or party rail, scene playlists, generated thumbnails, combat-log filters, first-run setup, GM-drawn walls/doors, line-of-sight fog, a grid or circular fog-reveal brush with size presets, drag-to-reveal rectangles, Reveal All, per-token vision radii, light sources, normal/low-light/darkvision senses, shared/per-player vision, explored-area memory, 37 categorized built-in battle maps, layered scene props, wall/closed-door movement collision, per-token light colors, cover/concealment readouts, shared freehand drawing tools with GM erase/clear controls, a Golarion calendar, quest handouts with one-time XP rewards, and a campaign soundtrack are built. Condition duration ticking, movement budgets, and delay/ready/ties remain manual or future work; group-check request creation is retired, and full dynamic shadow-casting remains future work.
+- **Table polish is deep.** AoE templates, condition values/durations, multi-select, group drag, bulk actions, player self-service token placement from the toolbar or party rail, scene playlists, generated thumbnails, combat-log filters, first-run setup, GM-drawn walls/doors, line-of-sight fog, a grid or circular fog-reveal brush with size presets, drag-to-reveal rectangles, Reveal All, per-token vision radii, light sources, normal/low-light/darkvision senses, shared/per-player vision, explored-area memory, 37 categorized built-in battle maps, layered scene props, wall/closed-door movement collision, per-token light colors, cover/concealment readouts, shared freehand drawing tools with GM erase/clear controls, a GM-run session log, quest handouts with status tracking, and a campaign soundtrack are built. Condition duration ticking, movement budgets, and delay/ready/ties remain manual or future work; group-check request creation is retired, and full dynamic shadow-casting remains future work.
 - **Content volume needs curation.** The builder exposes 540 backgrounds and 29 classes by default. That is impressive, but overwhelming; not every option has the same automation quality.
 - **Test coverage is unit + smoke + browser E2E + simulation.** Dice, rules math, compendium integrity, content tiers, security, and migrations are unit-tested; the GM/player campaign flow and registration/admin flows have an automated smoke test; Playwright covers registration, admin audit controls, campaign creation, the character builder and sheet, compendium routes, player-safe campaign access, and table interactions (token placement, chat, dice rolls, and the scenes manager). Upload edge cases (bad signatures, mismatched/unsupported types, empty files, oversized files and dimensions, foreign campaigns, and cleanup after rejection) are covered by the smoke test.
 - **Code health has guardrails.** Route-level splitting keeps the entry bundle near 107–122 KB gzip, and `npm run check` now covers types, lint (ESLint), formatting (Prettier), tests, build, and bundle budgets. The table state layer is tested; some large components remain.
@@ -237,15 +237,16 @@ Then immediately add **guided level-up**: a dedicated “Level up” flow that e
 **Goal:** make Runehall useful between sessions, not just during them.
 
 - [x] **Encounter builder (core)**
-  - Campaign-level **Milestone / XP budget** toggle. Milestone hides encounter XP; XP mode shows creature XP, party-size thresholds, difficulty, and the XP each PC earns.
+  - Always-visible PF2e encounter budget: creature XP, party-size thresholds, difficulty, and the budget used by the fight. XP is not awarded; the GM grants levels manually.
   - Saved encounters per campaign with scene assignment, notes, monster counts, and custom NPCs.
   - Bestiary search and level filtering; add one or many copies of a creature.
   - Launch creates numbered monster tokens on the scene, starts a fresh initiative order, and activates the scene.
   - GM-only writes and reads; players never see encounter prep.
   - Campaign export now includes encounters.
-- [x] **GM party advancement**
-  - **Level up party** on the Party tab advances every campaign character by one level and refreshes sheets and linked tokens.
-  - Players finish their new feat, skill, and spell choices in the builder.
+- [x] **GM party advancement and session log**
+  - **Grant level to party** on the Party tab advances every campaign character by one level and refreshes sheets and linked tokens; **Level up** on a card advances one character.
+  - Players finish their new feat, skill, and spell choices in the builder, which still plans through level 20.
+  - The GM starts and ends sessions; starting restores 1 Hero Point, and ending records the title, recap, date, and duration.
 - [x] **Handouts and journal attachments (core)**
   - Journal entries can be **entries** or **handouts**.
   - Attach up to 12 local images with a thumbnail gallery and a full-size preview.
@@ -286,7 +287,7 @@ Then immediately add **guided level-up**: a dedicated “Level up” flow that e
 - [x] **Asset cleanup**
   - `npm run cleanup-assets` scans every database table for `/uploads/` references and reports unused files.
   - Dry-run by default; `--delete` removes only unreferenced files, and `--verbose` lists them all.
-- [ ] Automatic XP tracking (intentionally skipped for now).
+- [x] Automatic XP tracking and the XP ledger are removed for now. Advancement is GM-granted; encounter budgets remain for difficulty planning.
 
 Acceptance: a GM can prepare a full session in Runehall and start it with one “Activate scene / roll initiative” flow.
 
@@ -524,26 +525,19 @@ Acceptance: a GM can prepare a full session in Runehall and start it with one �
   - Uploaded tracks use the campaign upload store, are protected from orphan cleanup, and stay separate from the image asset library. Deleting a track removes its uploaded backing file once nothing else references it; bundled library files are never removed.
   - Campaign export includes track metadata; import restores tracks whose audio files already exist in `data/uploads` or the bundled library.
   - Covered by audio-signature unit tests, a two-socket smoke check of upload, playback, export/import, and deletion, and a browser upload/play/remove and library-add flow.
-- [x] **Quest handouts and one-time XP rewards**
-  - A handout can be marked Active, Completed, or Failed and carry an XP reward.
-  - The Journal has a Quests filter and shows the status and reward on the handout.
-  - When a quest is Completed, the GM can award its XP to the whole party once; the entry records the award and refuses a second payout, even after the handout is edited.
-  - Quest XP is only paid out in XP tracking mode; milestone campaigns store the value for reference and reject the award.
-  - Quest rewards use the existing character XP field and never trigger automatic leveling.
-  - Covered by journal unit tests, a two-user smoke check of the award and double-award guard, and a browser quest/reward flow.
+- [x] **Quest handouts (XP rewards retired)**
+  - A handout can be marked Active, Completed, or Failed.
+  - The Journal has a Quests filter and shows the status on the handout.
+  - Quest XP, reward markers, and the award flow were removed with XP tracking; quests now track status only.
 - [x] **Player-facing inventory and transfers**
   - The character sheet shows gear stacks, equipped state, bulk, gear value, and the purse.
   - Players can adjust quantities, equip or unequip gear, and remove items from the sheet.
   - A player can give an item stack or coins to another character in the same campaign.
   - Transfers are server-side, revision-checked, and applied to both sheets atomically.
   - Received items arrive unequipped; transferring a whole stack moves its runes.
-- [x] **In-world calendar**
-  - Campaigns track a Golarion date in Absalom Reckoning with the standard month lengths and a leap day in Calistril every four years.
-  - The GM can set the date or advance it by 1 or 7 days.
-  - Calendar changes broadcast a role-safe campaign summary, so players viewing the campaign see the new date without switching tabs.
-  - Partial calendar updates preserve omitted fields, and blank or non-numeric values are rejected.
-  - The date is preserved by campaign export/import.
-  - Covered by calendar unit tests and a two-socket smoke check.
+- [x] **In-world calendar (retired)**
+  - The calendar/time-control UI was removed. Legacy date columns remain in old databases as inert archive data so upgrades do not delete rows.
+  - Use the session log and table notes for campaign time bookkeeping.
 - [x] **Campaign asset library**
   - Uploaded images are tracked with their campaign, original name, type, and size.
   - The GM-only Assets tab lists scene art, token art, portraits, NPC art, and handout images with usage labels.
@@ -621,16 +615,15 @@ Acceptance: a GM can prepare a full session in Runehall and start it with one �
 - [x] **Per-turn movement tracking (retired)**
   - The movement-budget UI was removed in the manual-first reset. The initiative bar does not show movement used or enforce Speed, and the token drag readout is informational only.
   - Shared movement helpers remain for distance and path math, but movement and action economy are tracked at the table.
-- [x] **GM-controlled advancement and XP awards**
-  - The default advancement mode is Milestone, where the GM decides when the party or an individual character levels up.
-  - Optional XP tracking adds PF2e encounter budgets plus an award flow for one character, several characters, or the whole party.
-  - Campaigns choose fast, medium, or slow advancement (800/1,000/1,200 XP per level); progress bars and level-up subtraction use the chosen threshold.
-  - XP awards support encounters, simple/complex hazards by level difference, minor/moderate/major accomplishments (10/30/80), quests, and other awards. The GM gets a recent-award ledger.
-  - XP awards never trigger a level-up; the GM uses **Level up** on a party card or **Level up party**.
-  - Advancing a character consumes up to one level's threshold and preserves any excess.
-  - Party cards show XP progress when tracking is enabled, and the character sheet shows awarded XP.
+- [x] **GM-controlled manual advancement**
+  - The GM grants one level to the whole party or to one character from the Party tab.
+  - XP tracking, advancement speeds, the XP ledger, quest XP, and the award flow were removed for now. Encounter XP budgets remain for difficulty planning.
   - Campaign characters can only change level through the GM; the builder disables level changes for players, and the server rejects attempts to bypass it. Uncampaigned characters stay owner-editable.
-  - XP awards are GM-only, audited, and covered by unit tests, the two-user smoke test, and the browser suite.
+  - Level grants sync linked-token HP/AC and open the persistent level-up checklist. Covered by unit tests, the campaign simulation, the two-user smoke test, and the browser suite.
+- [x] **Session log**
+  - The GM starts a session, which restores each character to 1 Hero Point.
+  - Ending a session records its title, recap, date, and duration.
+  - Sessions are included in campaign export/import and broadcast live to the table.
 - [x] **Turn-start and turn-end automation**
   - **End turn** resolves the outgoing combatant's end-of-turn persistent damage and round-based affliction timers, then the incoming combatant's start-of-turn fast healing, regeneration, and dying recovery.
   - Persistent damage rolls all types, applies the total once, updates dying once, then attempts one DC 15 flat check per type. Afflictions advance onset, interval, and maximum-duration timers, and roll the stage save when an interval expires.

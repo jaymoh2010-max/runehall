@@ -20,7 +20,6 @@ import type {
   Monster,
   Scene,
   Token,
-  XpMode,
 } from "../../../shared/types";
 import {
   ENCOUNTER_DIFFICULTY_LABELS,
@@ -67,7 +66,6 @@ export interface EncounterLaunchResult {
 export function EncounterBuilder({
   campaignId,
   isGm,
-  xpMode,
   characters,
   scenes,
   activeSceneId,
@@ -76,7 +74,6 @@ export function EncounterBuilder({
 }: {
   campaignId: string;
   isGm: boolean;
-  xpMode: XpMode;
   characters: CharacterRecord[];
   scenes: Scene[];
   activeSceneId: string | null;
@@ -462,10 +459,8 @@ export function EncounterBuilder({
           <PageEyebrow>GM preparation</PageEyebrow>
           <h2>Encounters</h2>
           <p>
-            Build a fight from the bestiary, check the budget, then launch it onto the table.
-            {xpMode === "milestone"
-              ? " Milestone mode keeps XP budgets hidden."
-              : " XP mode shows the PF2e budget and difficulty."}
+            Build a fight from the bestiary, check the PF2e budget and difficulty, then launch it
+            onto the table. Levels are granted manually from the Party tab.
           </p>
         </div>
         <Button
@@ -599,7 +594,7 @@ export function EncounterBuilder({
                   </Field>
                 </Card>
 
-                <Card className={`encounter-budget ${xpMode === "xp" ? "" : "is-milestone"}`}>
+                <Card className="encounter-budget">
                   <div className="encounter-budget-head">
                     <div>
                       <PageEyebrow>Party setup</PageEyebrow>
@@ -609,13 +604,9 @@ export function EncounterBuilder({
                           : `${partySize} ${partySize === 1 ? "character" : "characters"} at level ${partyLevel}`}
                       </h3>
                     </div>
-                    {xpMode === "xp" ? (
-                      <Badge tone={ENCOUNTER_DIFFICULTY_TONES[budget.difficulty]}>
-                        {ENCOUNTER_DIFFICULTY_LABELS[budget.difficulty]}
-                      </Badge>
-                    ) : (
-                      <Tag tone="gold">Milestone</Tag>
-                    )}
+                    <Badge tone={ENCOUNTER_DIFFICULTY_TONES[budget.difficulty]}>
+                      {ENCOUNTER_DIFFICULTY_LABELS[budget.difficulty]}
+                    </Badge>
                   </div>
                   <div className="encounter-party-controls">
                     <Field
@@ -674,47 +665,39 @@ export function EncounterBuilder({
                     ))}
                   </div>
 
-                  {xpMode === "xp" ? (
-                    <>
-                      <div className="encounter-budget-bar">
-                        <ProgressBar
-                          value={budget.awardXp}
-                          max={Math.max(1, budget.thresholds.extreme)}
-                          label={
-                            <span>
-                              <strong>{budget.awardXp} XP</strong> against a{" "}
-                              <strong>{budget.thresholds.moderate} XP</strong> moderate budget
-                            </span>
-                          }
-                        />
-                      </div>
-                      <div className="encounter-thresholds">
-                        {(["trivial", "low", "moderate", "severe", "extreme"] as const).map(
-                          (difficulty) => (
-                            <span
-                              key={difficulty}
-                              className={`encounter-threshold ${budget.difficulty === difficulty ? "is-active" : ""}`}
-                            >
-                              <span>{ENCOUNTER_DIFFICULTY_LABELS[difficulty]}</span>
-                              <strong>{budget.thresholds[difficulty]} XP</strong>
-                            </span>
-                          )
-                        )}
-                      </div>
-                      <p className="tiny muted">
-                        Each PC earns <strong>{budget.awardXp} XP</strong> if they overcome this
-                        encounter. Party-size adjustments change the budget, not the award.{" "}
-                        {budget.nextThreshold
-                          ? `${budget.nextThreshold - budget.awardXp} XP to the next tier.`
-                          : "This fight is past the extreme budget."}
-                      </p>
-                    </>
-                  ) : (
-                    <p className="tiny muted">
-                      Encounter XP is hidden in milestone mode. Level the party from the Party tab
-                      when the story calls for it.
-                    </p>
-                  )}
+                  <div className="encounter-budget-bar">
+                    <ProgressBar
+                      value={budget.awardXp}
+                      max={Math.max(1, budget.thresholds.extreme)}
+                      label={
+                        <span>
+                          <strong>{budget.awardXp} XP</strong> against a{" "}
+                          <strong>{budget.thresholds.moderate} XP</strong> moderate budget
+                        </span>
+                      }
+                    />
+                  </div>
+                  <div className="encounter-thresholds">
+                    {(["trivial", "low", "moderate", "severe", "extreme"] as const).map(
+                      (difficulty) => (
+                        <span
+                          key={difficulty}
+                          className={`encounter-threshold ${budget.difficulty === difficulty ? "is-active" : ""}`}
+                        >
+                          <span>{ENCOUNTER_DIFFICULTY_LABELS[difficulty]}</span>
+                          <strong>{budget.thresholds[difficulty]} XP</strong>
+                        </span>
+                      )
+                    )}
+                  </div>
+                  <p className="tiny muted">
+                    This encounter uses <strong>{budget.awardXp} XP</strong> of the party budget.
+                    Party-size adjustments change the budget, not the encounter&apos;s difficulty
+                    tier.{" "}
+                    {budget.nextThreshold
+                      ? `${budget.nextThreshold - budget.awardXp} XP to the next tier.`
+                      : "This fight is past the extreme budget."}
+                  </p>
                 </Card>
 
                 <div className="encounter-columns">
@@ -752,7 +735,7 @@ export function EncounterBuilder({
                                   <strong>Wave {wave.wave}</strong> · {wave.creatures}{" "}
                                   {wave.creatures === 1 ? "creature" : "creatures"}
                                 </span>
-                                {xpMode === "xp" ? <Tag tone="gold">{waveXp} XP</Tag> : null}
+                                <Tag tone="gold">{waveXp} XP</Tag>
                               </div>
                               {waveCombatants.map((combatant) => (
                                 <div key={combatant.id} className="encounter-roster-row">
@@ -760,11 +743,7 @@ export function EncounterBuilder({
                                     <div className="row wrap" style={{ gap: 7 }}>
                                       <strong>{combatant.name}</strong>
                                       <Tag tone="neutral">Level {combatant.level}</Tag>
-                                      {xpMode === "xp" ? (
-                                        <Tag tone="gold">
-                                          {combatantXp(combatant, partyLevel)} XP
-                                        </Tag>
-                                      ) : null}
+                                      <Tag tone="gold">{combatantXp(combatant, partyLevel)} XP</Tag>
                                     </div>
                                     <span className="tiny muted">
                                       {combatant.hp !== null ? `${combatant.hp} HP` : "HP not set"}
@@ -1007,12 +986,10 @@ export function EncounterBuilder({
                     </span>
                     <span>
                       {wave.creatures} {wave.creatures === 1 ? "creature" : "creatures"}
-                      {xpMode === "xp"
-                        ? ` · ${encounterAwardXp(
-                            selected.combatants.filter((combatant) => combatant.wave === wave.wave),
-                            partyLevel
-                          )} XP`
-                        : ""}
+                      {` · ${encounterAwardXp(
+                        selected.combatants.filter((combatant) => combatant.wave === wave.wave),
+                        partyLevel
+                      )} XP`}
                     </span>
                   </button>
                 ))}
@@ -1063,9 +1040,7 @@ export function EncounterBuilder({
                   {launchMode === "reinforce"
                     ? "Reinforcements arrive at the bottom edge of the scene. The current round and active turn stay put."
                     : "Starts round 1 and rolls initiative for every visible token on the scene. Fresh launch also replaces tokens this encounter already placed here."}
-                  {xpMode === "xp"
-                    ? ` ${launchBudget.awardXp} XP against a ${launchBudget.thresholds.moderate} XP moderate budget.`
-                    : ""}
+                  {` ${launchBudget.awardXp} XP against a ${launchBudget.thresholds.moderate} XP moderate budget.`}
                 </span>
               </div>
             </div>

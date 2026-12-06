@@ -2,7 +2,6 @@
 // Core PF2e vocabulary
 // ---------------------------------------------------------------------------
 import type { AoeTemplate } from "./templates";
-import type { GolarionDate } from "./calendar";
 
 export type AbilityKey = "str" | "dex" | "con" | "int" | "wis" | "cha";
 export type SaveKey = "fortitude" | "reflex" | "will";
@@ -421,27 +420,23 @@ export type ContentMode = "core" | "expanded";
  */
 export type CampaignRuleset = "core" | "expanded" | "legacy";
 
-/**
- * How the GM wants to handle advancement. Milestone mode hides encounter XP
- * budgets; XP mode shows the PF2e budget so encounters can be balanced.
- * Party levels are always advanced by the GM in both modes.
- */
-export type XpMode = "milestone" | "xp";
+/** A GM-started session record. Levels are granted manually. */
+export type CampaignSessionStatus = "active" | "ended";
 
-/** GM Core advancement pace; medium is 1,000 XP per level. */
-export type AdvancementSpeed = "fast" | "medium" | "slow";
-
-/** The source of an XP award, used for the GM's award ledger. */
-export type XpAwardKind = "encounter" | "hazard" | "accomplishment" | "quest" | "other";
-
-export interface XpAward {
+export interface CampaignSession {
   id: string;
   campaignId: string;
-  kind: XpAwardKind;
-  amount: number;
-  reason: string;
-  recipientCount: number;
+  /** Monotonic session number within the campaign, starting at 1. */
+  number: number;
+  title: string;
+  summary: string;
+  status: CampaignSessionStatus;
+  startedAt: number;
+  endedAt: number | null;
+  startedBy: string | null;
+  endedBy: string | null;
   createdAt: number;
+  updatedAt: number;
 }
 
 export interface RitualData {
@@ -921,7 +916,6 @@ export interface CharacterPlay {
   treatWoundsImmune: boolean;
   /** Character IDs of healers whose Battle Medicine this target is immune to. */
   battleMedicineImmuneBy: string[];
-  xp: number;
   shieldRaised: boolean;
 }
 
@@ -1211,7 +1205,6 @@ export interface CharacterSummary {
   saveUpgrades?: Record<"fortitude" | "reflex" | "will", boolean>;
   heroPoints: number;
   focusPoints: number;
-  xp: number;
   conditions: string[];
   portraitUrl: string | null;
   /** Required builder choices still unresolved. Older saved summaries may omit this. */
@@ -1231,8 +1224,6 @@ export interface CharacterRecord {
   summary: CharacterSummary | null;
   /** Set when the character belongs to a campaign; the GM's ruleset wins. */
   campaignRuleset?: CampaignRuleset | null;
-  /** Set when the character belongs to a campaign; used for XP progress. */
-  campaignAdvancementSpeed?: AdvancementSpeed | null;
   /** Set when the campaign uses the Free Archetype variant. */
   campaignFreeArchetype?: boolean | null;
   /** Set when the campaign uses Automatic Bonus Progression. */
@@ -1435,7 +1426,6 @@ export interface DerivedCharacter {
   validation: ValidationIssue[];
   /** Condition math already folded into AC, saves, checks, DCs, HP, and Speed. */
   conditionEffects: ConditionModifiers;
-  xp: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -1500,38 +1490,6 @@ export interface CampaignJoinRequest extends PendingJoinRequest {
   validation: ValidationIssue[];
 }
 
-/** Player-initiated actions that wait for the GM's approval. */
-export type CampaignRequestKind = "level-up" | "journal";
-export type CampaignRequestStatus = "pending" | "approved" | "denied" | "withdrawn";
-
-/**
- * A queued player request. The server keeps the validated payload so approval
- * can apply the exact action the player proposed.
- */
-export interface CampaignRequest {
-  id: string;
-  campaignId: string;
-  characterId: string | null;
-  characterName: string;
-  kind: CampaignRequestKind;
-  title: string;
-  detail: string;
-  note: string;
-  status: CampaignRequestStatus;
-  playerId: string;
-  playerName: string;
-  gmNote: string;
-  resolvedByName: string | null;
-  createdAt: number;
-  resolvedAt: number | null;
-  payload: {
-    fromLevel?: number;
-    toLevel?: number;
-    title?: string;
-    content?: string;
-  };
-}
-
 export interface CampaignSummary {
   id: string;
   name: string;
@@ -1541,16 +1499,12 @@ export interface CampaignSummary {
   inviteCode: string;
   role: "gm" | "player";
   ruleset: CampaignRuleset;
-  xpMode: XpMode;
-  advancementSpeed: AdvancementSpeed;
   /** Campaign variant: grant an extra archetype feat at every even level. */
   freeArchetype: boolean;
   /** Campaign variant: grant automatic attack/defense/save/Perception/skill potency. */
   automaticBonusProgression: boolean;
   /** Players may add compendium gear without paying, when the GM allows it. */
   playerItemGrant: boolean;
-  /** Current in-world date for this campaign. */
-  worldDate: GolarionDate;
   memberCount: number;
   characterCount: number;
   /** Pending join requests, shown to the GM only. */
@@ -1618,12 +1572,6 @@ export interface EncounterWaveSummary {
 }
 
 /** Party treasure by level from GM Core table 10-9 (four characters). */
-export interface TreasureBudget {
-  level: number;
-  totalGp: number;
-  currencyGp: number;
-}
-
 export type NpcAttitude = "hostile" | "unfriendly" | "indifferent" | "friendly" | "helpful";
 
 export interface CampaignFaction {
@@ -1941,10 +1889,6 @@ export interface JournalEntry {
   attachments: JournalAttachment[];
   /** Optional quest tracking on handouts. */
   questStatus: QuestStatus;
-  /** XP reward paid when the quest is completed. */
-  questXp: number;
-  /** Set once the quest reward has been paid. */
-  questRewardedAt: number | null;
   createdBy: string | null;
   authorName: string;
   createdAt: number;
@@ -2000,8 +1944,6 @@ export interface CampaignTable {
     inviteCode: string;
     role: "gm" | "player";
     ruleset: CampaignRuleset;
-    xpMode: XpMode;
-    advancementSpeed: AdvancementSpeed;
   };
   members: CampaignMember[];
   characters: CharacterRecord[];
@@ -2276,6 +2218,7 @@ export interface ServerToClientEvents {
   "journal:created": (entry: JournalEntry) => void;
   "journal:updated": (entry: JournalEntry) => void;
   "journal:deleted": (payload: { entryId: string }) => void;
+  "sessions:updated": (sessions: CampaignSession[]) => void;
   "join-request:created": (payload: {
     requestId: string;
     characterName: string;
@@ -2285,19 +2228,8 @@ export interface ServerToClientEvents {
     requestId: string | null;
     status: "approved" | "declined" | "withdrawn";
   }) => void;
-  "campaign-request:created": (payload: {
-    requestId: string;
-    kind: CampaignRequestKind;
-    title: string;
-    playerName: string;
-  }) => void;
-  "campaign-request:updated": (payload: {
-    requestId: string;
-    status: CampaignRequestStatus;
-  }) => void;
   "campaign:revision": (payload: { revision: number }) => void;
   "campaign:updated": (campaign: CampaignSummary) => void;
-  "safety:signal": (payload: { message: string; createdAt: number }) => void;
   "error:toast": (payload: { message: string }) => void;
 }
 

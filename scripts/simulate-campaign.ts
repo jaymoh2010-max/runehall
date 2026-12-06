@@ -5,10 +5,10 @@
  * Boots an isolated server, creates real accounts and campaigns, and plays two
  * complete 1-20 arcs through the HTTP and Socket.IO APIs:
  *
- *   A. "The Ashen Crown" - XP advancement, tokens, scene visibility,
- *      initiative ownership, handouts, quests, and export/import.
- *   B. "The Quiet Ledger" - milestone advancement, story level-ups,
- *      quest gating, and live campaign metadata.
+ *   A. "The Ashen Crown" - manual party advancement, sessions, tokens,
+ *      scene visibility, initiative ownership, handouts, and export/import.
+ *   B. "The Quiet Ledger" - individual level grants, story quests,
+ *      session logging, and live campaign metadata.
  *
  * The output separates hard failures (things the app should do and does not),
  * observations (rule gaps or risky behaviour), and metrics. It is deterministic
@@ -24,7 +24,6 @@ import net from "node:net";
 import path from "node:path";
 import { io, type Socket } from "socket.io-client";
 import { characterSummary, computeCharacter } from "../src/shared/rules";
-import { normalizeAdvancementSpeed, xpPerLevel } from "../src/shared/xp";
 import { buildSimulatedHero, contextForDraft } from "./lib/simHeroes";
 import type { CharacterDraft, CharacterRecord } from "../src/shared/types";
 
@@ -347,20 +346,13 @@ async function runCampaignA(gm: Account, players: Account[]): Promise<void> {
     cookie: gm.cookie,
     body: {
       name: campaignName,
-      description: "A 1-20 simulation campaign with XP advancement.",
+      description: "A 1-20 simulation campaign with manual GM advancement.",
       ruleset: "expanded",
-      xpMode: "xp",
-      advancementSpeed: "fast",
     },
   });
   const campaign = created.payload.campaign;
   const campaignId = campaign.id as string;
   const inviteCode = campaign.inviteCode as string;
-  const levelXp = xpPerLevel(normalizeAdvancementSpeed(campaign.advancementSpeed));
-  assertEqual(campaign.xpMode, "xp", "Campaign XP mode");
-  assertEqual(campaign.advancementSpeed, "fast", "Campaign advancement speed");
-  assertEqual(levelXp, 800, "Fast advancement threshold");
-  assertEqual(campaign.worldDate?.year, 4726, "Default world year");
   assertEqual(campaign.memberCount, 1, "New campaign member count");
 
   const heroSpecs = [
@@ -841,7 +833,29 @@ async function runCampaignA(gm: Account, players: Account[]): Promise<void> {
     }
   );
 
-  // --- Party advancement and journal ---------------------------------------
+  // --- Sessions and manual advancement -------------------------------------
+  await check(campaignName, "GM starts and ends a session log", async () => {
+    const started = await api(`/api/campaigns/${campaignId}/sessions/start`, {
+      method: "POST",
+      cookie: gm.cookie,
+      body: {},
+    });
+    assertEqual(started.payload.session.number, 1, "First session number");
+    assertEqual(started.payload.session.status, "active", "Session active after start");
+    const table = await getTable(campaignId, gm.cookie);
+    for (const hero of heroes) {
+      assertEqual(summaryFor(table, hero.id).heroPoints, 1, `${hero.name} session hero point`);
+    }
+    const ended = await api(`/api/campaigns/${campaignId}/sessions/end`, {
+      method: "POST",
+      cookie: gm.cookie,
+      body: { title: "The road to the abbey", summary: "The party found the drowned map." },
+    });
+    assertEqual(ended.payload.session.status, "ended", "Session ended");
+    assert(ended.payload.session.endedAt, "Session end time missing");
+    assertEqual(ended.payload.sessions.length, 1, "Session log length");
+  });
+
   await check(campaignName, "GM level-up advances the party and syncs tokens", async () => {
     const before = await getTable(campaignId, gm.cookie);
     for (const hero of heroes) {
@@ -870,35 +884,41 @@ async function runCampaignA(gm: Account, players: Account[]): Promise<void> {
     }
   });
 
-  await check(campaignName, "XP campaign advances to level 20 and enforces the cap", async () => {
-    for (let level = 3; level <= 20; level++) {
-      const leveled = await api(`/api/campaigns/${campaignId}/level-up`, {
+  await check(
+    campaignName,
+    "manual advancement reaches level 20 and enforces the cap",
+    async () => {
+      for (let level = 3; level <= 20; level++) {
+        const leveled = await api(`/api/campaigns/${campaignId}/level-up`, {
+          method: "POST",
+          cookie: gm.cookie,
+          body: {},
+        });
+        assertEqual(leveled.payload.leveled, 4, `Party level-up to ${level}`);
+        assertEqual(leveled.payload.atMaxLevel, 0, `Unexpected max-level count at ${level}`);
+      }
+      const after = await getTable(campaignId, gm.cookie);
+      for (const hero of heroes) {
+        const summary = summaryFor(after, hero.id);
+        assertEqual(summary.level, 20, `${hero.name} level at cap`);
+        const token = (after.tokens as Json[]).find(
+          (entry) => entry.id === tokens.get(hero.id)?.id
+        );
+        assert(token, `${hero.name} token missing at level 20`);
+        assertEqual(token.hpMax, summary.hp, `${hero.name} level-20 token max HP`);
+        assertEqual(token.ac, summary.ac, `${hero.name} level-20 token AC`);
+      }
+      const capped = await api(`/api/campaigns/${campaignId}/level-up`, {
         method: "POST",
         cookie: gm.cookie,
         body: {},
       });
-      assertEqual(leveled.payload.leveled, 4, `Party level-up to ${level}`);
-      assertEqual(leveled.payload.atMaxLevel, 0, `Unexpected max-level count at ${level}`);
+      assertEqual(capped.payload.leveled, 0, "Level 20 cap: no characters advanced");
+      assertEqual(capped.payload.atMaxLevel, 4, "Level 20 cap: party counted");
     }
-    const after = await getTable(campaignId, gm.cookie);
-    for (const hero of heroes) {
-      const summary = summaryFor(after, hero.id);
-      assertEqual(summary.level, 20, `${hero.name} level at cap`);
-      const token = (after.tokens as Json[]).find((entry) => entry.id === tokens.get(hero.id)?.id);
-      assert(token, `${hero.name} token missing at level 20`);
-      assertEqual(token.hpMax, summary.hp, `${hero.name} level-20 token max HP`);
-      assertEqual(token.ac, summary.ac, `${hero.name} level-20 token AC`);
-    }
-    const capped = await api(`/api/campaigns/${campaignId}/level-up`, {
-      method: "POST",
-      cookie: gm.cookie,
-      body: {},
-    });
-    assertEqual(capped.payload.leveled, 0, "Level 20 cap: no characters advanced");
-    assertEqual(capped.payload.atMaxLevel, 4, "Level 20 cap: party counted");
-  });
+  );
 
-  await check(campaignName, "handouts and quest rewards respect player visibility", async () => {
+  await check(campaignName, "handouts and quests respect player visibility", async () => {
     const shared = (
       await api(`/api/campaigns/${campaignId}/journal`, {
         method: "POST",
@@ -909,7 +929,6 @@ async function runCampaignA(gm: Account, players: Account[]): Promise<void> {
           visible: true,
           kind: "handout",
           questStatus: "completed",
-          questXp: 40,
         },
       })
     ).payload.entry;
@@ -936,17 +955,7 @@ async function runCampaignA(gm: Account, players: Account[]): Promise<void> {
       ),
       "GM-only handout leaked to the player"
     );
-    const award = await api(`/api/campaigns/${campaignId}/journal/${shared.id}/award-quest-xp`, {
-      method: "POST",
-      cookie: gm.cookie,
-      body: {},
-    });
-    assertEqual(award.payload.amount, 40, "Quest XP amount");
-    assertEqual(award.payload.recipients, 4, "Quest XP recipients");
-    const table = await getTable(campaignId, gm.cookie);
-    for (const hero of heroes) {
-      assertEqual(summaryFor(table, hero.id).xp, 40, `${hero.name} quest XP`);
-    }
+    assertEqual(shared.questStatus, "completed", "Quest status saved");
   });
 
   // --- Permissions, export/import ------------------------------------------
@@ -979,6 +988,7 @@ async function runCampaignA(gm: Account, players: Account[]): Promise<void> {
       );
       assert((payload.scenes as Json[]).length >= 1, "Export did not include scenes");
       assert((payload.journal as Json[]).length >= 2, "Export did not include journal entries");
+      assert((payload.sessions as Json[]).length >= 1, "Export did not include the session log");
       assertEqual(payload.state.activeSceneId, sceneId, "Export active scene");
       metric("campaignA.exportBytes", JSON.stringify(payload).length);
 
@@ -990,6 +1000,7 @@ async function runCampaignA(gm: Account, players: Account[]): Promise<void> {
       const importedCampaign = imported.payload.campaign;
       assert(importedCampaign.id !== campaignId, "Import reused the source campaign id");
       assertEqual(imported.payload.stats.characters, 4, "Imported character count");
+      assertEqual(imported.payload.stats.sessions, 1, "Imported session count");
       const importedTable = await getTable(importedCampaign.id, gm.cookie);
       assertEqual(importedTable.characters.length, 4, "Imported table party size");
       assert(
@@ -1036,15 +1047,13 @@ async function runCampaignB(gm: Account, players: Account[]): Promise<void> {
     cookie: gm.cookie,
     body: {
       name: campaignName,
-      description: "A milestone campaign with story advancement and replacement characters.",
+      description: "A manual-advancement campaign with individual level grants.",
       ruleset: "core",
-      xpMode: "milestone",
     },
   });
   const campaign = created.payload.campaign;
   const campaignId = campaign.id as string;
   const inviteCode = campaign.inviteCode as string;
-  assertEqual(campaign.xpMode, "milestone", "Milestone campaign XP mode");
 
   const heroes: CharacterRecord[] = [];
   for (let index = 0; index < 2; index++) {
@@ -1060,29 +1069,43 @@ async function runCampaignB(gm: Account, players: Account[]): Promise<void> {
     await joinCampaign(players[index], campaignId, inviteCode, hero.id);
   }
 
-  await check(campaignName, "milestone level-ups need no XP and preserve zero XP", async () => {
-    const table = await getTable(campaignId, gm.cookie);
-    assertEqual(table.characters.length, 2, "Milestone party size");
-    let currentLevel = 1;
-    for (const targetLevel of [5, 10, 15, 20]) {
-      while (currentLevel < targetLevel) {
-        const result = await api(`/api/campaigns/${campaignId}/level-up`, {
-          method: "POST",
-          cookie: gm.cookie,
-          body: {},
-        });
-        assertEqual(result.payload.leveled, 2, `Milestone level-up to ${currentLevel + 1}`);
-        currentLevel += 1;
-      }
-      const after = await getTable(campaignId, gm.cookie);
-      for (const hero of heroes) {
-        assertEqual(summaryFor(after, hero.id).level, targetLevel, `${hero.name} story level`);
-        assertEqual(summaryFor(after, hero.id).xp, 0, `${hero.name} milestone XP`);
-      }
+  await check(campaignName, "individual level grants advance one character", async () => {
+    const before = await getTable(campaignId, gm.cookie);
+    const beforeLevels = heroes.map((hero) => summaryFor(before, hero.id).level);
+    const target = heroes[0];
+    const result = await api(`/api/campaigns/${campaignId}/level-up`, {
+      method: "POST",
+      cookie: gm.cookie,
+      body: { characterId: target.id },
+    });
+    assertEqual(result.payload.leveled, 1, "Individual level grant count");
+    const after = await getTable(campaignId, gm.cookie);
+    assertEqual(summaryFor(after, target.id).level, beforeLevels[0] + 1, "Target level");
+    assertEqual(summaryFor(after, heroes[1].id).level, beforeLevels[1], "Other character level");
+  });
+
+  await check(campaignName, "party level grants advance everyone", async () => {
+    const before = await getTable(campaignId, gm.cookie);
+    const beforeLevels = new Map(
+      heroes.map((hero) => [hero.id, summaryFor(before, hero.id).level])
+    );
+    const result = await api(`/api/campaigns/${campaignId}/level-up`, {
+      method: "POST",
+      cookie: gm.cookie,
+      body: {},
+    });
+    assertEqual(result.payload.leveled, 2, "Party level grant count");
+    const after = await getTable(campaignId, gm.cookie);
+    for (const hero of heroes) {
+      assertEqual(
+        summaryFor(after, hero.id).level,
+        (beforeLevels.get(hero.id) ?? 1) + 1,
+        `${hero.name} party level grant`
+      );
     }
   });
 
-  await check(campaignName, "quest XP is gated in milestone mode", async () => {
+  await check(campaignName, "quests track status without XP rewards", async () => {
     const quest = (
       await api(`/api/campaigns/${campaignId}/journal`, {
         method: "POST",
@@ -1093,21 +1116,11 @@ async function runCampaignB(gm: Account, players: Account[]): Promise<void> {
           visible: true,
           kind: "handout",
           questStatus: "completed",
-          questXp: 200,
         },
       })
     ).payload.entry;
-    const award = await api(`/api/campaigns/${campaignId}/journal/${quest.id}/award-quest-xp`, {
-      method: "POST",
-      cookie: gm.cookie,
-      body: {},
-      expect: null,
-    });
-    assertEqual(award.status, 400, "Milestone quest XP award status");
-    const table = await getTable(campaignId, gm.cookie);
-    for (const hero of heroes) {
-      assertEqual(summaryFor(table, hero.id).xp, 0, `${hero.name} milestone quest XP`);
-    }
+    assertEqual(quest.questStatus, "completed", "Quest status");
+    assertEqual(quest.questXp, undefined, "Removed quest XP field");
   });
 
   await check(campaignName, "live campaign metadata reaches a connected player", async () => {

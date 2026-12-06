@@ -106,14 +106,9 @@ export interface CampaignRow {
   gm_id: string;
   invite_code: string;
   ruleset: string;
-  xp_mode: string;
-  advancement_speed: string;
   free_archetype: number;
   automatic_bonus_progression: number;
   player_item_grant: number;
-  world_year: number;
-  world_month: number;
-  world_day: number;
   audio_track_id: string | null;
   audio_playing: number;
   audio_position: number;
@@ -122,6 +117,21 @@ export interface CampaignRow {
   created_at: number;
   updated_at: number;
   last_played_at: number | null;
+}
+
+export interface CampaignSessionRow {
+  id: string;
+  campaign_id: string;
+  number: number;
+  title: string;
+  summary: string;
+  status: string;
+  started_at: number;
+  ended_at: number | null;
+  started_by: string | null;
+  ended_by: string | null;
+  created_at: number;
+  updated_at: number;
 }
 
 export interface CampaignSessionZeroRow {
@@ -275,39 +285,9 @@ export interface JournalRow {
   kind: string;
   attachments: string;
   quest_status: string;
-  quest_xp: number;
-  quest_rewarded_at: number | null;
   created_by: string | null;
   created_at: number;
   updated_at: number;
-}
-
-export interface XpAwardRow {
-  id: string;
-  campaign_id: string;
-  actor_id: string | null;
-  kind: string;
-  amount: number;
-  reason: string;
-  recipient_count: number;
-  created_at: number;
-}
-
-export interface CampaignRequestRow {
-  id: string;
-  campaign_id: string;
-  character_id: string | null;
-  kind: string;
-  title: string;
-  detail: string;
-  note: string;
-  payload: string;
-  status: string;
-  player_id: string;
-  gm_note: string;
-  resolved_by: string | null;
-  created_at: number;
-  resolved_at: number | null;
 }
 
 export interface EncounterRow {

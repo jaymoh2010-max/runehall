@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import type { CharacterDraft, CharacterSummary } from "../../shared/types";
+import type { CampaignSession, CharacterDraft, CharacterSummary } from "../../shared/types";
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -26,6 +26,7 @@ import {
   type CampaignChapterRow,
   type CampaignNpcRow,
   type CampaignRow,
+  type CampaignSessionRow,
   type CampaignSessionZeroRow,
   type CharacterRow,
   type EncounterRow,
@@ -33,7 +34,6 @@ import {
   type MessageRow,
   type SceneRow,
   type TokenRow,
-  type XpAwardRow,
 } from "../db";
 import {
   serializeAudioTrack,
@@ -42,6 +42,7 @@ import {
   serializeCampaignKnowledge,
   serializeCampaignChapter,
   serializeCampaignNpc,
+  serializeCampaignSession,
   serializeCampaignSummary,
   serializeCampaignSessionZero,
   serializeCharacter,
@@ -53,7 +54,6 @@ import {
   serializeMessage,
   serializeScene,
   serializeToken,
-  serializeXpAward,
   touchCampaign,
 } from "../serialize";
 import { tokenEventsFor } from "../tokenEvents";
@@ -65,9 +65,7 @@ import {
   characterContentViolationMessage,
   characterContentViolations,
   isCampaignRuleset,
-  isXpMode,
   normalizeCampaignRuleset,
-  normalizeXpMode,
   rulesetContentMode,
   rulesetIncludesLegacy,
 } from "../../shared/content";
@@ -79,20 +77,13 @@ import {
 } from "../../shared/rules";
 import { levelUpCurrentHp } from "../../shared/levelup";
 import { applyLongRest, type LongRestResult } from "../../shared/rest";
-import { shiftGolarionDate } from "../../shared/calendar";
 import {
   isJournalKind,
   normalizeJournalAttachments,
   normalizeJournalKind,
   normalizeQuestStatus,
-  normalizeQuestXp,
 } from "../../shared/journal";
-import {
-  consumeLevelXp,
-  isAdvancementSpeed,
-  normalizeAdvancementSpeed,
-  type AdvancementSpeed,
-} from "../../shared/xp";
+import { resetHeroPoints } from "../../shared/heroPoints";
 import { collectUploadUrls } from "../../shared/campaignArchive";
 import { compendiumManifest, contextForDraft } from "../compendium";
 import { contextForCampaign, contextForCharacter } from "../campaignContext";
@@ -260,12 +251,6 @@ function advanceCharacterLevel(
   );
   const before = characterSummary(draft, context);
   draft.level += 1;
-  if (normalizeXpMode(campaign.xp_mode) === "xp") {
-    draft.play.xp = consumeLevelXp(
-      draft.play.xp,
-      normalizeAdvancementSpeed(campaign.advancement_speed)
-    );
-  }
   const after = characterSummary(
     draft,
     contextForDraft(
@@ -317,6 +302,24 @@ function advanceCharacterLevel(
     ),
   });
   return summary;
+}
+
+function campaignSessions(campaignId: string): CampaignSession[] {
+  return (
+    db
+      .prepare(
+        `SELECT * FROM campaign_sessions
+         WHERE campaign_id = ?
+         ORDER BY number ASC, started_at ASC`
+      )
+      .all(campaignId) as CampaignSessionRow[]
+  ).map(serializeCampaignSession);
+}
+
+function broadcastCampaignSessions(app: FastifyInstance, campaignId: string): CampaignSession[] {
+  const sessions = campaignSessions(campaignId);
+  app.broadcastCampaign(campaignId, "sessions:updated", sessions);
+  return sessions;
 }
 
 function refreshVariantSummaries(app: FastifyInstance, campaign: CampaignRow): void {
@@ -404,14 +407,6 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
       return reply.code(400).send({ error: "Choose a valid campaign ruleset." });
     }
     const ruleset = isCampaignRuleset(body.ruleset) ? body.ruleset : "core";
-    if (body.xpMode !== undefined && !isXpMode(body.xpMode)) {
-      return reply.code(400).send({ error: "Choose milestone or XP budget advancement." });
-    }
-    const xpMode = normalizeXpMode(body.xpMode);
-    if (body.advancementSpeed !== undefined && !isAdvancementSpeed(body.advancementSpeed)) {
-      return reply.code(400).send({ error: "Choose fast, medium, or slow advancement." });
-    }
-    const advancementSpeed: AdvancementSpeed = normalizeAdvancementSpeed(body.advancementSpeed);
     let code = inviteCode();
     for (let attempt = 0; attempt < 10; attempt++) {
       const exists = db.prepare("SELECT id FROM campaigns WHERE invite_code = ?").get(code);
@@ -423,8 +418,8 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
     const ownerId = request.user.id;
     transaction(() => {
       db.prepare(
-        "INSERT INTO campaigns (id, name, description, gm_id, invite_code, ruleset, xp_mode, advancement_speed, created_at, updated_at, last_played_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-      ).run(id, name, description, ownerId, code, ruleset, xpMode, advancementSpeed, ts, ts, ts);
+        "INSERT INTO campaigns (id, name, description, gm_id, invite_code, ruleset, created_at, updated_at, last_played_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+      ).run(id, name, description, ownerId, code, ruleset, ts, ts, ts);
       db.prepare(
         "UPDATE campaigns SET free_archetype = ?, automatic_bonus_progression = ? WHERE id = ?"
       ).run(
@@ -443,7 +438,7 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
       actor: request.user,
       targetType: "campaign",
       targetId: id,
-      detail: `${name} (${ruleset}/${xpMode}/${advancementSpeed})`,
+      detail: `${name} (${ruleset})`,
       request,
     });
     return reply.code(201).send({
@@ -798,6 +793,7 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
       members,
       characters,
       joinRequests: role === "gm" ? joinRequestViews(id) : [],
+      sessions: campaignSessions(id),
     });
   });
 
@@ -884,6 +880,7 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
         )
         .all(id) as CampaignChapterRow[]
     ).map((chapter) => serializeCampaignChapter(chapter));
+    const sessions = campaignSessions(id);
     const audioTracks = (
       db
         .prepare(
@@ -927,15 +924,11 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
       factions,
       knowledge,
       chapters,
+      sessions,
       messages,
       journal,
       audioTracks,
       assets,
-      xpAwards: (
-        db
-          .prepare("SELECT * FROM xp_awards WHERE campaign_id = ? ORDER BY created_at ASC")
-          .all(id) as XpAwardRow[]
-      ).map(serializeXpAward),
       state: {
         activeSceneId: state?.active_scene_id ?? null,
         initiative: serializeInitiative(parseJson(state?.initiative, [])),
@@ -1023,19 +1016,8 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
     if (body.ruleset !== undefined && !isCampaignRuleset(body.ruleset)) {
       return reply.code(400).send({ error: "Choose a valid campaign ruleset." });
     }
-    if (body.xpMode !== undefined && !isXpMode(body.xpMode)) {
-      return reply.code(400).send({ error: "Choose milestone or XP budget advancement." });
-    }
-    if (body.advancementSpeed !== undefined && !isAdvancementSpeed(body.advancementSpeed)) {
-      return reply.code(400).send({ error: "Choose fast, medium, or slow advancement." });
-    }
     const ruleset =
       body.ruleset === undefined ? normalizeCampaignRuleset(row.ruleset) : body.ruleset;
-    const xpMode = body.xpMode === undefined ? normalizeXpMode(row.xp_mode) : body.xpMode;
-    const advancementSpeed =
-      body.advancementSpeed === undefined
-        ? normalizeAdvancementSpeed(row.advancement_speed)
-        : body.advancementSpeed;
     const freeArchetype =
       body.freeArchetype === undefined ? Boolean(row.free_archetype) : body.freeArchetype === true;
     const automaticBonusProgression =
@@ -1050,13 +1032,11 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
       freeArchetype !== Boolean(row.free_archetype) ||
       automaticBonusProgression !== Boolean(row.automatic_bonus_progression);
     db.prepare(
-      "UPDATE campaigns SET name = ?, description = ?, ruleset = ?, xp_mode = ?, advancement_speed = ?, free_archetype = ?, automatic_bonus_progression = ?, player_item_grant = ?, updated_at = ? WHERE id = ?"
+      "UPDATE campaigns SET name = ?, description = ?, ruleset = ?, free_archetype = ?, automatic_bonus_progression = ?, player_item_grant = ?, updated_at = ? WHERE id = ?"
     ).run(
       name,
       description,
       ruleset,
-      xpMode,
-      advancementSpeed,
       freeArchetype ? 1 : 0,
       automaticBonusProgression ? 1 : 0,
       playerItemGrant ? 1 : 0,
@@ -1090,7 +1070,7 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
       actor: request.user,
       targetType: "campaign",
       targetId: id,
-      detail: `${name} (${ruleset}/${xpMode}/${advancementSpeed}; free archetype ${
+      detail: `${name} (${ruleset}; free archetype ${
         freeArchetype ? "on" : "off"
       }; automatic bonus progression ${automaticBonusProgression ? "on" : "off"}; player gear grant ${
         playerItemGrant ? "on" : "off"
@@ -1303,6 +1283,181 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
     });
   });
 
+  app.get("/api/campaigns/:id/sessions", async (request, reply) => {
+    if (!request.user) return reply.code(401).send({ error: "Sign in to continue." });
+    const { id } = request.params as { id: string };
+    const row = getCampaign(id);
+    if (!row) return reply.code(404).send({ error: "Campaign not found." });
+    if (!roleFor(row, request.user.id)) {
+      return reply.code(403).send({ error: "You're not a member of that campaign." });
+    }
+    return reply.send({ sessions: campaignSessions(id) });
+  });
+
+  /**
+   * The GM starts a session. This is the table's session boundary: it creates
+   * the log entry and restores the PF2e start-of-session Hero Point.
+   */
+  app.post("/api/campaigns/:id/sessions/start", async (request, reply) => {
+    if (!request.user) return reply.code(401).send({ error: "Sign in to continue." });
+    const { id } = request.params as { id: string };
+    const row = getCampaign(id);
+    if (!row) return reply.code(404).send({ error: "Campaign not found." });
+    if (roleFor(row, request.user.id) !== "gm") {
+      return reply.code(403).send({ error: "Only the GM can start a session." });
+    }
+    const active = db
+      .prepare("SELECT * FROM campaign_sessions WHERE campaign_id = ? AND status = 'active'")
+      .get(id) as CampaignSessionRow | undefined;
+    if (active) {
+      return reply.code(409).send({ error: "A session is already running. End it first." });
+    }
+
+    const ts = now();
+    const sessionId = newId("sess");
+    const next = db
+      .prepare(
+        "SELECT COALESCE(MAX(number), 0) + 1 AS number FROM campaign_sessions WHERE campaign_id = ?"
+      )
+      .get(id) as { number: number };
+    const number = Math.max(1, Math.round(next.number));
+    const characterRows = campaignCharacters(id);
+    const updates: { row: CharacterRow; draft: CharacterDraft; summary: CharacterSummary }[] = [];
+    transaction(() => {
+      db.prepare(
+        `INSERT INTO campaign_sessions
+         (id, campaign_id, number, title, summary, status, started_at, ended_at, started_by, ended_by, created_at, updated_at)
+         VALUES (?, ?, ?, ?, '', 'active', ?, NULL, ?, NULL, ?, ?)`
+      ).run(sessionId, id, number, `Session ${number}`, ts, request.user!.id, ts, ts);
+      for (const character of characterRows) {
+        let draft;
+        try {
+          draft = normalizeCharacterDraft(JSON.parse(character.data), character.name);
+        } catch {
+          continue;
+        }
+        if (draft.play.heroPoints === 1) continue;
+        draft.play.heroPoints = resetHeroPoints();
+        const summary = characterSummary(draft, contextForCampaign(id, draft));
+        db.prepare(
+          "UPDATE characters SET data = ?, summary = ?, updated_at = ?, revision = revision + 1 WHERE id = ?"
+        ).run(JSON.stringify(draft), JSON.stringify(summary), ts, character.id);
+        updates.push({ row: character, draft, summary });
+      }
+      touchCampaign(id);
+    });
+
+    for (const update of updates) {
+      app.broadcastCampaign(id, "character:updated", {
+        characterId: update.row.id,
+        summary: update.summary,
+        name: update.draft.name,
+        data: update.draft,
+        revision: Number(
+          (
+            db.prepare("SELECT revision FROM characters WHERE id = ?").get(update.row.id) as
+              { revision: number } | undefined
+          )?.revision ?? 0
+        ),
+      });
+    }
+    const session = serializeCampaignSession(
+      db
+        .prepare("SELECT * FROM campaign_sessions WHERE id = ?")
+        .get(sessionId) as CampaignSessionRow
+    );
+    const sessions = broadcastCampaignSessions(app, id);
+    broadcastCampaignSummary(app, getCampaign(id)!);
+    logAudit({
+      action: "campaign.session_start",
+      actor: request.user,
+      targetType: "campaign",
+      targetId: id,
+      detail: `Session ${number} started; reset Hero Points for ${updates.length} characters`,
+      request,
+    });
+    return reply.code(201).send({
+      session,
+      sessions,
+      characters: campaignCharacters(id).map((character) =>
+        serializeCharacter(character, character.owner_name, { canEdit: true, canView: true })
+      ),
+    });
+  });
+
+  /** The GM ends the active session and records its log summary. */
+  app.post("/api/campaigns/:id/sessions/end", async (request, reply) => {
+    if (!request.user) return reply.code(401).send({ error: "Sign in to continue." });
+    const { id } = request.params as { id: string };
+    const row = getCampaign(id);
+    if (!row) return reply.code(404).send({ error: "Campaign not found." });
+    if (roleFor(row, request.user.id) !== "gm") {
+      return reply.code(403).send({ error: "Only the GM can end a session." });
+    }
+    const active = db
+      .prepare("SELECT * FROM campaign_sessions WHERE campaign_id = ? AND status = 'active'")
+      .get(id) as CampaignSessionRow | undefined;
+    if (!active) {
+      return reply.code(409).send({ error: "There is no active session to end." });
+    }
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    const title = safeString(body.title, active.title || `Session ${active.number}`, 140);
+    const summary = sanitizeUserText(body.summary, 20_000);
+    const ts = now();
+    db.prepare(
+      `UPDATE campaign_sessions
+       SET title = ?, summary = ?, status = 'ended', ended_at = ?, ended_by = ?, updated_at = ?
+       WHERE id = ?`
+    ).run(title, summary, ts, request.user.id, ts, active.id);
+    touchCampaign(id);
+    const session = serializeCampaignSession(
+      db
+        .prepare("SELECT * FROM campaign_sessions WHERE id = ?")
+        .get(active.id) as CampaignSessionRow
+    );
+    const sessions = broadcastCampaignSessions(app, id);
+    broadcastCampaignSummary(app, getCampaign(id)!);
+    logAudit({
+      action: "campaign.session_end",
+      actor: request.user,
+      targetType: "campaign",
+      targetId: id,
+      detail: `Session ${active.number} ended${summary ? " with a summary" : ""}`,
+      request,
+    });
+    return reply.send({ session, sessions });
+  });
+
+  /** Edit a session's log fields after the fact. */
+  app.patch("/api/campaigns/:id/sessions/:sessionId", async (request, reply) => {
+    if (!request.user) return reply.code(401).send({ error: "Sign in to continue." });
+    const { id, sessionId } = request.params as { id: string; sessionId: string };
+    const row = getCampaign(id);
+    if (!row) return reply.code(404).send({ error: "Campaign not found." });
+    if (roleFor(row, request.user.id) !== "gm") {
+      return reply.code(403).send({ error: "Only the GM can edit the session log." });
+    }
+    const existing = db
+      .prepare("SELECT * FROM campaign_sessions WHERE id = ? AND campaign_id = ?")
+      .get(sessionId, id) as CampaignSessionRow | undefined;
+    if (!existing) return reply.code(404).send({ error: "Session not found." });
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    const title = safeString(body.title, existing.title, 140);
+    const summary =
+      body.summary === undefined ? existing.summary : sanitizeUserText(body.summary, 20_000);
+    const ts = now();
+    db.prepare(
+      "UPDATE campaign_sessions SET title = ?, summary = ?, updated_at = ? WHERE id = ?"
+    ).run(title, summary, ts, sessionId);
+    const session = serializeCampaignSession(
+      db
+        .prepare("SELECT * FROM campaign_sessions WHERE id = ?")
+        .get(sessionId) as CampaignSessionRow
+    );
+    const sessions = broadcastCampaignSessions(app, id);
+    return reply.send({ session, sessions });
+  });
+
   app.post("/api/campaigns/:id/level-up", async (request, reply) => {
     if (!request.user) return reply.code(401).send({ error: "Sign in to continue." });
     const { id } = request.params as { id: string };
@@ -1421,13 +1576,6 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
     }
 
     touchCampaign(id);
-    const restDate = shiftGolarionDate(
-      { year: row.world_year, month: row.world_month, day: row.world_day },
-      1
-    );
-    db.prepare(
-      "UPDATE campaigns SET world_year = ?, world_month = ?, world_day = ?, updated_at = ? WHERE id = ?"
-    ).run(restDate.year, restDate.month, restDate.day, now(), id);
     broadcastCampaignSummary(app, getCampaign(id)!);
     const characters = campaignCharacters(id).map((character) =>
       serializeCharacter(character, character.owner_name, {
@@ -1488,13 +1636,12 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
     const kind = isJournalKind(body.kind) ? body.kind : "note";
     const attachments = normalizeJournalAttachments(body.attachments);
     const questStatus = kind === "handout" ? normalizeQuestStatus(body.questStatus) : "none";
-    const questXp = kind === "handout" ? normalizeQuestXp(body.questXp) : 0;
     const entryId = newId("journal");
     const ts = now();
     db.prepare(
       `INSERT INTO journal_entries
-        (id, campaign_id, title, content, visible, kind, attachments, quest_status, quest_xp, quest_rewarded_at, created_by, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        (id, campaign_id, title, content, visible, kind, attachments, quest_status, created_by, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       entryId,
       id,
@@ -1504,8 +1651,6 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
       kind,
       JSON.stringify(attachments),
       questStatus,
-      questXp,
-      null,
       request.user.id,
       ts,
       ts
@@ -1548,24 +1693,14 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
         ? normalizeJournalAttachments(parseJson(existing.attachments, []))
         : normalizeJournalAttachments(body.attachments);
     const existingStatus = normalizeQuestStatus(existing.quest_status);
-    const existingXp = normalizeQuestXp(existing.quest_xp);
     const questStatus =
       kind === "handout"
         ? body.questStatus === undefined
           ? existingStatus
           : normalizeQuestStatus(body.questStatus)
         : "none";
-    const questXp =
-      kind === "handout"
-        ? body.questXp === undefined
-          ? existingXp
-          : normalizeQuestXp(body.questXp)
-        : 0;
-    // A paid quest reward stays paid even if the GM later edits the handout;
-    // this prevents a double award through the same entry.
-    const questRewardedAt = existing.quest_rewarded_at;
     db.prepare(
-      "UPDATE journal_entries SET title = ?, content = ?, visible = ?, kind = ?, attachments = ?, quest_status = ?, quest_xp = ?, quest_rewarded_at = ?, updated_at = ? WHERE id = ?"
+      "UPDATE journal_entries SET title = ?, content = ?, visible = ?, kind = ?, attachments = ?, quest_status = ?, updated_at = ? WHERE id = ?"
     ).run(
       title,
       content,
@@ -1573,8 +1708,6 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
       kind,
       JSON.stringify(attachments),
       questStatus,
-      questXp,
-      questRewardedAt,
       now(),
       entryId
     );
@@ -1604,8 +1737,8 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
     const ts = now();
     db.prepare(
       `INSERT INTO journal_entries
-        (id, campaign_id, title, content, visible, kind, attachments, quest_status, quest_xp, quest_rewarded_at, created_by, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        (id, campaign_id, title, content, visible, kind, attachments, quest_status, created_by, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       duplicateId,
       id,
@@ -1615,8 +1748,6 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
       normalizeJournalKind(existing.kind),
       existing.attachments,
       normalizeQuestStatus(existing.quest_status),
-      normalizeQuestXp(existing.quest_xp),
-      null,
       request.user.id,
       ts,
       ts
@@ -1630,128 +1761,6 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
     touchCampaign(id);
     broadcastJournalCreated(app, id, serializeJournal(row));
     return reply.code(201).send({ entry: serializeJournal(row) });
-  });
-
-  app.post("/api/campaigns/:id/journal/:entryId/award-quest-xp", async (request, reply) => {
-    if (!request.user) return reply.code(401).send({ error: "Sign in to continue." });
-    const { id, entryId } = request.params as { id: string; entryId: string };
-    const role = getMembership(id, request.user.id)?.role;
-    if (role !== "gm") {
-      return reply.code(403).send({ error: "Only the GM can award quest XP." });
-    }
-    const campaign = getCampaign(id);
-    if (!campaign) return reply.code(404).send({ error: "Campaign not found." });
-    if (normalizeXpMode(campaign.xp_mode) !== "xp") {
-      return reply.code(400).send({ error: "Quest XP is only awarded in XP tracking mode." });
-    }
-    const existing = db
-      .prepare("SELECT * FROM journal_entries WHERE id = ? AND campaign_id = ?")
-      .get(entryId, id) as JournalRow | undefined;
-    if (!existing) return reply.code(404).send({ error: "Journal entry not found." });
-    if (
-      normalizeJournalKind(existing.kind) !== "handout" ||
-      normalizeQuestStatus(existing.quest_status) !== "completed"
-    ) {
-      return reply.code(400).send({ error: "Complete a quest handout before awarding its XP." });
-    }
-    if (existing.quest_rewarded_at) {
-      return reply.code(409).send({ error: "That quest reward has already been awarded." });
-    }
-    const amount = normalizeQuestXp(existing.quest_xp);
-    if (amount < 1) return reply.code(400).send({ error: "Set a quest XP reward first." });
-    const body = (request.body ?? {}) as Record<string, unknown>;
-    const requested = Array.isArray(body.characterIds)
-      ? body.characterIds.filter((value): value is string => typeof value === "string")
-      : [];
-    const rows = db
-      .prepare("SELECT * FROM characters WHERE campaign_id = ?")
-      .all(id) as CharacterRow[];
-    const selected = requested.length
-      ? rows.filter((character) => requested.includes(character.id))
-      : rows;
-    if (!selected.length) {
-      return reply.code(400).send({ error: "Choose at least one character in this campaign." });
-    }
-    let recipients = 0;
-    let skipped = 0;
-    let rewardedAt = 0;
-    let questAwardId = "";
-    const actorId = request.user.id;
-    const updates: { character: CharacterRow; draft: CharacterDraft; summary: CharacterSummary }[] =
-      [];
-    transaction(() => {
-      for (const character of selected) {
-        let draft;
-        try {
-          draft = normalizeCharacterDraft(JSON.parse(character.data), character.name);
-        } catch {
-          skipped += 1;
-          continue;
-        }
-        draft.play.xp = Math.max(0, Math.round(draft.play.xp + amount));
-        const summary = characterSummary(draft, contextForCampaign(id, draft));
-        db.prepare(
-          "UPDATE characters SET data = ?, summary = ?, updated_at = ?, revision = revision + 1 WHERE id = ?"
-        ).run(JSON.stringify(draft), JSON.stringify(summary), now(), character.id);
-        updates.push({ character, draft, summary });
-        recipients += 1;
-      }
-      rewardedAt = now();
-      db.prepare(
-        "UPDATE journal_entries SET quest_rewarded_at = ?, updated_at = ? WHERE id = ?"
-      ).run(rewardedAt, rewardedAt, entryId);
-      questAwardId = newId("xpa");
-      db.prepare(
-        "INSERT INTO xp_awards (id, campaign_id, actor_id, kind, amount, reason, recipient_count, created_at) VALUES (?, ?, ?, 'quest', ?, ?, ?, ?)"
-      ).run(questAwardId, id, actorId, amount, `Quest: ${existing.title}`, recipients, rewardedAt);
-    });
-    for (const update of updates) {
-      app.broadcastCampaign(id, "character:updated", {
-        characterId: update.character.id,
-        summary: update.summary,
-        name: update.draft.name,
-        data: update.draft,
-        revision: Number(
-          (
-            db.prepare("SELECT revision FROM characters WHERE id = ?").get(update.character.id) as
-              { revision: number } | undefined
-          )?.revision ?? 0
-        ),
-      });
-    }
-    touchCampaign(id);
-    logAudit({
-      action: "campaign.quest_xp",
-      actor: request.user,
-      targetType: "campaign",
-      targetId: id,
-      detail: `${amount} XP from ${existing.title} to ${recipients} characters`,
-      request,
-    });
-    const row = db
-      .prepare(
-        `SELECT j.*, u.display_name AS author_name FROM journal_entries j
-         LEFT JOIN users u ON u.id = j.created_by WHERE j.id = ?`
-      )
-      .get(entryId) as JournalRow & { author_name: string | null };
-    broadcastJournalUpdated(app, id, serializeJournal(row), Boolean(existing.visible));
-    const characters = campaignCharacters(id).map((character) =>
-      serializeCharacter(character, character.owner_name, {
-        canEdit: true,
-        canView: true,
-      })
-    );
-    const award = db
-      .prepare("SELECT * FROM xp_awards WHERE id = ?")
-      .get(questAwardId) as XpAwardRow;
-    return reply.send({
-      entry: serializeJournal(row),
-      amount,
-      recipients,
-      skipped,
-      characters,
-      award: serializeXpAward(award),
-    });
   });
 
   app.delete("/api/campaigns/:id/journal/:entryId", async (request, reply) => {

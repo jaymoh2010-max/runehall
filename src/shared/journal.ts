@@ -13,11 +13,6 @@ export function normalizeQuestStatus(value: unknown): QuestStatus {
   return value === "active" || value === "completed" || value === "failed" ? value : "none";
 }
 
-export function normalizeQuestXp(value: unknown): number {
-  const amount = typeof value === "number" && Number.isFinite(value) ? Math.round(value) : 0;
-  return Math.max(0, Math.min(1_000, amount));
-}
-
 export function isJournalKind(value: unknown): value is JournalKind {
   return value === "note" || value === "handout";
 }

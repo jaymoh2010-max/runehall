@@ -10,7 +10,6 @@ import {
   encounterWaveSummaries,
   partyDefaults,
 } from "../src/shared/encounters";
-import { isXpMode, normalizeXpMode } from "../src/shared/content";
 
 describe("PF2e encounter XP", () => {
   it("uses the official creature XP table", () => {
@@ -159,15 +158,5 @@ describe("party defaults", () => {
       completed: 0,
       incomplete: 0,
     });
-  });
-});
-
-describe("campaign XP mode", () => {
-  it("accepts milestone and xp only", () => {
-    expect(isXpMode("milestone")).toBe(true);
-    expect(isXpMode("xp")).toBe(true);
-    expect(isXpMode("automatic")).toBe(false);
-    expect(normalizeXpMode("xp")).toBe("xp");
-    expect(normalizeXpMode("nonsense")).toBe("milestone");
   });
 });

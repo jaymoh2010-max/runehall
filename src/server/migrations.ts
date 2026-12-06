@@ -1033,4 +1033,46 @@ export const migrations: Migration[] = [
       WHERE color = '';
     `,
   },
+  {
+    version: 62,
+    name: "campaign_session_log",
+    sql: `
+      CREATE TABLE IF NOT EXISTS campaign_sessions (
+        id TEXT PRIMARY KEY,
+        campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,
+        number INTEGER NOT NULL,
+        title TEXT NOT NULL DEFAULT '',
+        summary TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'ended')),
+        started_at INTEGER NOT NULL,
+        ended_at INTEGER,
+        started_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+        ended_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_campaign_sessions_number
+        ON campaign_sessions(campaign_id, number);
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_campaign_sessions_active
+        ON campaign_sessions(campaign_id) WHERE status = 'active';
+    `,
+  },
+  {
+    version: 63,
+    name: "retain_legacy_progression_archive",
+    sql: `
+      -- Legacy XP and campaign-request tables stay in place so an existing
+      -- hosted database never loses historical rows during an upgrade.
+      SELECT 1;
+    `,
+  },
+  {
+    version: 64,
+    name: "retain_retired_archive_tables",
+    sql: `
+      -- Session-zero, safety, and player-note tables are export/import
+      -- archive data. Keep them even though the live UI no longer uses them.
+      SELECT 1;
+    `,
+  },
 ];

@@ -9,7 +9,6 @@ import type {
   RollResult,
   Scene,
   Token,
-  XpMode,
 } from "../../../shared/types";
 import { SAVE_LABELS } from "../../../shared/types";
 import { DEGREE_LABELS, rollFormula, signed } from "../../../shared/dice";
@@ -60,7 +59,6 @@ interface VttTableProps {
   user: PublicUser;
   isGm: boolean;
   active: boolean;
-  xpMode: XpMode;
 }
 
 interface RollReveal {
@@ -69,7 +67,7 @@ interface RollReveal {
   roller: string;
 }
 
-export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: VttTableProps) {
+export function VttTable({ initial, campaignId, user, isGm, active }: VttTableProps) {
   const toast = useToasts((state) => state.push);
   const [rollReveals, setRollReveals] = useState<RollReveal[]>([]);
   const queueRollReveal = useCallback(({ messageId, result, roller }: LiveRollReveal) => {
@@ -1650,7 +1648,6 @@ export function VttTable({ initial, campaignId, user, isGm, active, xpMode }: Vt
         <EncounterBuilder
           campaignId={campaignId}
           isGm={isGm}
-          xpMode={xpMode}
           characters={characters}
           scenes={scenes}
           activeSceneId={activeSceneId}

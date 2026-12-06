@@ -8,7 +8,7 @@ import type {
   CampaignFaction,
   CampaignKnowledgeEntry,
   CampaignChapter,
-  CampaignRequest,
+  CampaignSession,
   CampaignSummary,
   CampaignSessionZero,
   CharacterRecord,
@@ -23,10 +23,8 @@ import type {
   Scene,
   Token,
   ValidationIssue,
-  XpAward,
 } from "../shared/types";
-import { normalizeCampaignRuleset, normalizeXpMode } from "../shared/content";
-import { normalizeAdvancementSpeed, normalizeXpAwardKind } from "../shared/xp";
+import { normalizeCampaignRuleset } from "../shared/content";
 import { normalizeTokenTurnEffects } from "../shared/tokenTurnEffects";
 import { isAudioMood } from "../shared/audio";
 import {
@@ -39,7 +37,6 @@ import {
   normalizeJournalAttachments,
   normalizeJournalKind,
   normalizeQuestStatus,
-  normalizeQuestXp,
 } from "../shared/journal";
 import { normalizeWalls } from "../shared/walls";
 import { normalizeSceneProps } from "../shared/props";
@@ -52,8 +49,8 @@ import {
   type CampaignFactionRow,
   type CampaignKnowledgeRow,
   type CampaignChapterRow,
-  type CampaignRequestRow,
   type CampaignRow,
+  type CampaignSessionRow,
   type CampaignSessionZeroRow,
   type CharacterRow,
   type EncounterCombatantRow,
@@ -63,7 +60,6 @@ import {
   type SceneRow,
   type TokenRow,
   type UserRow,
-  type XpAwardRow,
 } from "./db";
 import { parseJson } from "./util";
 import { pendingJoinRequestCount, type JoinRequestViewRow } from "./access";
@@ -72,7 +68,6 @@ import { monsters } from "./compendium";
 import { creatureAvatarUrl } from "../shared/creatureAvatar";
 import { normalizeTokenConditions } from "../shared/tokens";
 import { normalizeAoeTemplates } from "../shared/templates";
-import { normalizeGolarionDate } from "../shared/calendar";
 import { normalizeSessionZeroChecklist } from "../shared/sessionZero";
 import {
   normalizeHazardComplexity,
@@ -81,7 +76,6 @@ import {
   normalizeReputation,
 } from "../shared/people";
 import { normalizeChapterLevel, normalizeChapterStatus } from "../shared/chapters";
-import { isCampaignRequestKind, isCampaignRequestStatus } from "../shared/requests";
 
 const monsterById = new Map(monsters.map((monster) => [monster.id, monster]));
 
@@ -100,22 +94,32 @@ export function serializeCampaignSummary(
     inviteCode: role === "gm" ? campaign.invite_code : "",
     role,
     ruleset: normalizeCampaignRuleset(campaign.ruleset),
-    xpMode: normalizeXpMode(campaign.xp_mode),
-    advancementSpeed: normalizeAdvancementSpeed(campaign.advancement_speed),
     freeArchetype: Boolean(campaign.free_archetype),
     automaticBonusProgression: Boolean(campaign.automatic_bonus_progression),
     playerItemGrant: Boolean(campaign.player_item_grant),
-    worldDate: normalizeGolarionDate({
-      year: campaign.world_year,
-      month: campaign.world_month,
-      day: campaign.world_day,
-    }),
     memberCount: counts.memberCount,
     characterCount: counts.characterCount,
     pendingJoinRequests: role === "gm" ? pendingJoinRequestCount(campaign.id) : undefined,
     createdAt: campaign.created_at,
     updatedAt: campaign.updated_at,
     lastPlayedAt: campaign.last_played_at,
+  };
+}
+
+export function serializeCampaignSession(row: CampaignSessionRow): CampaignSession {
+  return {
+    id: row.id,
+    campaignId: row.campaign_id,
+    number: Math.max(1, Math.round(row.number)),
+    title: row.title,
+    summary: row.summary,
+    status: row.status === "ended" ? "ended" : "active",
+    startedAt: row.started_at,
+    endedAt: row.ended_at ?? null,
+    startedBy: row.started_by ?? null,
+    endedBy: row.ended_by ?? null,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
   };
 }
 
@@ -223,34 +227,6 @@ export function serializeJoinRequest(
   };
 }
 
-export function serializeCampaignRequest(
-  row: CampaignRequestRow,
-  names: {
-    playerName?: string | null;
-    characterName?: string | null;
-    resolvedByName?: string | null;
-  } = {}
-): CampaignRequest {
-  return {
-    id: row.id,
-    campaignId: row.campaign_id,
-    characterId: row.character_id,
-    characterName: names.characterName ?? "",
-    kind: isCampaignRequestKind(row.kind) ? row.kind : "journal",
-    title: row.title,
-    detail: row.detail,
-    note: row.note,
-    status: isCampaignRequestStatus(row.status) ? row.status : "pending",
-    playerId: row.player_id,
-    playerName: names.playerName ?? "",
-    gmNote: row.gm_note,
-    resolvedByName: names.resolvedByName ?? null,
-    createdAt: row.created_at,
-    resolvedAt: row.resolved_at ?? null,
-    payload: parseJson(row.payload, {}) as CampaignRequest["payload"],
-  };
-}
-
 export function serializeCharacter(
   row: CharacterRow,
   ownerName = "",
@@ -261,12 +237,11 @@ export function serializeCharacter(
   const campaignRow = row.campaign_id
     ? (db
         .prepare(
-          "SELECT ruleset, advancement_speed, free_archetype, automatic_bonus_progression, player_item_grant FROM campaigns WHERE id = ?"
+          "SELECT ruleset, free_archetype, automatic_bonus_progression, player_item_grant FROM campaigns WHERE id = ?"
         )
         .get(row.campaign_id) as
         | {
             ruleset: string;
-            advancement_speed: string;
             free_archetype: number;
             automatic_bonus_progression: number;
             player_item_grant: number;
@@ -274,9 +249,6 @@ export function serializeCharacter(
         | undefined)
     : undefined;
   const campaignRuleset = campaignRow ? normalizeCampaignRuleset(campaignRow.ruleset) : null;
-  const campaignAdvancementSpeed = campaignRow
-    ? normalizeAdvancementSpeed(campaignRow.advancement_speed)
-    : null;
   return {
     id: row.id,
     userId: row.user_id,
@@ -285,7 +257,6 @@ export function serializeCharacter(
     data: data as CharacterRecord["data"],
     summary: summary as CharacterRecord["summary"],
     campaignRuleset,
-    campaignAdvancementSpeed,
     campaignFreeArchetype: campaignRow ? Boolean(campaignRow.free_archetype) : null,
     campaignAutomaticBonusProgression: campaignRow
       ? Boolean(campaignRow.automatic_bonus_progression)
@@ -408,8 +379,6 @@ export function serializeJournal(row: JournalRow & { author_name?: string | null
     kind: normalizeJournalKind(row.kind),
     attachments: normalizeJournalAttachments(parseJson(row.attachments, [])),
     questStatus: normalizeQuestStatus(row.quest_status),
-    questXp: normalizeQuestXp(row.quest_xp),
-    questRewardedAt: row.quest_rewarded_at ?? null,
     createdBy: row.created_by,
     authorName: row.author_name || "The GM",
     createdAt: row.created_at,
@@ -543,18 +512,6 @@ export function serializeCampaignChapter(
   };
   if (privateView) chapter.gmNotes = row.gm_notes ?? "";
   return chapter;
-}
-
-export function serializeXpAward(row: XpAwardRow): XpAward {
-  return {
-    id: row.id,
-    campaignId: row.campaign_id,
-    kind: normalizeXpAwardKind(row.kind),
-    amount: Math.max(0, Math.round(row.amount)),
-    reason: row.reason,
-    recipientCount: Math.max(0, Math.round(row.recipient_count)),
-    createdAt: row.created_at,
-  };
 }
 
 export function serializeInitiative(value: unknown): InitiativeEntry[] {

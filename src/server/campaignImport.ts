@@ -6,12 +6,9 @@ import { db, transaction } from "./db";
 import { characterSummary, normalizeCharacterDraft } from "../shared/rules";
 import {
   normalizeCampaignRuleset,
-  normalizeXpMode,
   rulesetContentMode,
   rulesetIncludesLegacy,
 } from "../shared/content";
-import { normalizeGolarionDate } from "../shared/calendar";
-import { normalizeAdvancementSpeed, normalizeXpAwardKind } from "../shared/xp";
 import { normalizeSessionZeroChecklist } from "../shared/sessionZero";
 import {
   normalizeHazardComplexity,
@@ -31,7 +28,6 @@ import {
   normalizeJournalAttachments,
   normalizeJournalKind,
   normalizeQuestStatus,
-  normalizeQuestXp,
 } from "../shared/journal";
 import { normalizeTokenConditions } from "../shared/tokens";
 import { normalizeAoeTemplates } from "../shared/templates";
@@ -90,8 +86,8 @@ export interface CampaignImportStats {
   npcs: number;
   knowledge: number;
   chapters: number;
+  sessions: number;
   audioTracks: number;
-  xpAwards: number;
   embeddedAssets: number;
 }
 
@@ -189,12 +185,9 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
   if (!name) throw new Error("The export does not contain a campaign name.");
   const description = longText(campaignData.description, "", 2000);
   const ruleset = normalizeCampaignRuleset(campaignData.ruleset);
-  const xpMode = normalizeXpMode(campaignData.xpMode);
-  const advancementSpeed = normalizeAdvancementSpeed(campaignData.advancementSpeed);
   const freeArchetype = campaignData.freeArchetype === true;
   const automaticBonusProgression = campaignData.automaticBonusProgression === true;
   const playerItemGrant = campaignData.playerItemGrant === true;
-  const worldDate = normalizeGolarionDate(campaignData.worldDate);
 
   const stats: CampaignImportStats = {
     characters: 0,
@@ -208,8 +201,8 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
     npcs: 0,
     knowledge: 0,
     chapters: 0,
+    sessions: 0,
     audioTracks: 0,
-    xpAwards: 0,
     embeddedAssets: 0,
   };
 
@@ -219,23 +212,8 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
       const campaignId = newId("camp");
       const ts = now();
       db.prepare(
-        "INSERT INTO campaigns (id, name, description, gm_id, invite_code, ruleset, xp_mode, advancement_speed, world_year, world_month, world_day, created_at, updated_at, last_played_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-      ).run(
-        campaignId,
-        name,
-        description,
-        userId,
-        uniqueInviteCode(),
-        ruleset,
-        xpMode,
-        advancementSpeed,
-        worldDate.year,
-        worldDate.month,
-        worldDate.day,
-        ts,
-        ts,
-        ts
-      );
+        "INSERT INTO campaigns (id, name, description, gm_id, invite_code, ruleset, created_at, updated_at, last_played_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+      ).run(campaignId, name, description, userId, uniqueInviteCode(), ruleset, ts, ts, ts);
       db.prepare(
         "UPDATE campaigns SET free_archetype = ?, automatic_bonus_progression = ?, player_item_grant = ? WHERE id = ?"
       ).run(
@@ -646,8 +624,8 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
       for (const entry of records(payload.journal, 50_000, "journal")) {
         db.prepare(
           `INSERT INTO journal_entries
-          (id, campaign_id, title, content, visible, kind, attachments, quest_status, quest_xp, quest_rewarded_at, created_by, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          (id, campaign_id, title, content, visible, kind, attachments, quest_status, created_by, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         ).run(
           newId("journal"),
           campaignId,
@@ -657,8 +635,6 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
           normalizeJournalKind(entry.kind),
           JSON.stringify(normalizeJournalAttachments(entry.attachments)),
           normalizeQuestStatus(entry.questStatus),
-          normalizeQuestXp(entry.questXp),
-          entry.questRewardedAt ? timestamp(entry.questRewardedAt, ts) : null,
           (() => {
             const oldAuthor = text(entry.createdBy, "", 120);
             return oldAuthor
@@ -871,22 +847,29 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
         stats.npcs += 1;
       }
 
-      for (const award of records(payload.xpAwards, 50_000, "XP awards")) {
+      let activeSessionImported = false;
+      for (const [index, session] of records(payload.sessions, 20_000, "sessions").entries()) {
+        const startedAt = timestamp(session.startedAt, ts);
+        const wantsActive = session.status === "active" && !activeSessionImported;
+        if (wantsActive) activeSessionImported = true;
         db.prepare(
-          `INSERT INTO xp_awards
-           (id, campaign_id, actor_id, kind, amount, reason, recipient_count, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+          `INSERT INTO campaign_sessions
+           (id, campaign_id, number, title, summary, status, started_at, ended_at,
+            started_by, ended_by, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?)`
         ).run(
-          newId("xpa"),
+          newId("sess"),
           campaignId,
-          userId,
-          normalizeXpAwardKind(award.kind),
-          numberValue(award.amount, 0, 0, 1_000_000),
-          longText(award.reason, "", 2_000),
-          numberValue(award.recipientCount, 0, 0, 1_000),
-          timestamp(award.createdAt, ts)
+          index + 1,
+          text(session.title, `Session ${index + 1}`, 140),
+          longText(session.summary, "", 20_000),
+          wantsActive ? "active" : "ended",
+          startedAt,
+          wantsActive ? null : timestamp(session.endedAt, startedAt),
+          startedAt,
+          timestamp(session.updatedAt, startedAt)
         );
-        stats.xpAwards += 1;
+        stats.sessions += 1;
       }
 
       return { campaignId, stats };

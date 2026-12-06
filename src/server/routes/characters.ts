@@ -31,7 +31,6 @@ import { importPathbuilder } from "../pathbuilder";
 import { extractPathbuilderBuild } from "../pathbuilderInput";
 import { db, type CampaignRow, type CharacterRow, type TokenRow } from "../db";
 import { serializeCharacter, serializeToken, touchCampaign } from "../serialize";
-import { shiftGolarionDate } from "../../shared/calendar";
 import { broadcastCampaignSummary } from "../campaignEvents";
 import { sendGmChatNotice } from "../chatNotices";
 import { tokenEventsFor } from "../tokenEvents";
@@ -76,22 +75,6 @@ function parseDraft(raw: unknown, fallbackName = "New Hero"): CharacterDraft {
 
 function summarize(draft: CharacterDraft, campaignId: string | null = null): CharacterSummary {
   return characterSummary(draft, contextForCampaign(campaignId, draft));
-}
-
-/** Long rests consume in-world days, not just character resources. */
-function advanceCampaignDate(app: FastifyInstance, campaignId: string, days: number): void {
-  if (days <= 0) return;
-  const campaign = getCampaign(campaignId);
-  if (!campaign) return;
-  const worldDate = shiftGolarionDate(
-    { year: campaign.world_year, month: campaign.world_month, day: campaign.world_day },
-    days
-  );
-  db.prepare(
-    "UPDATE campaigns SET world_year = ?, world_month = ?, world_day = ?, updated_at = ? WHERE id = ?"
-  ).run(worldDate.year, worldDate.month, worldDate.day, now(), campaignId);
-  const updated = getCampaign(campaignId);
-  if (updated) broadcastCampaignSummary(app, updated);
 }
 
 export function syncCharacterDraft(

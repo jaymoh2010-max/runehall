@@ -1080,7 +1080,6 @@ function resolveUnlinkedTokenStartOfTurn(
       focusPoints: 0,
       afflictions: [],
       persistentDamage: [],
-      xp: 0,
       shieldRaised: false,
       fastHealing: effects.fastHealing,
       fastHealingActive: effects.fastHealingActive,

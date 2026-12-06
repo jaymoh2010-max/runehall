@@ -2103,75 +2103,41 @@ async function main() {
         visible: true,
         kind: "handout",
         questStatus: "completed",
-        questXp: 40,
       },
     })
   ).payload.entry;
-  if (questEntry.questStatus !== "completed" || questEntry.questXp !== 40) {
-    throw new Error("Quest fields were not saved on the handout");
+  if (questEntry.questStatus !== "completed" || questEntry.questXp !== undefined) {
+    throw new Error("Quest status was not saved cleanly");
   }
-  const beforeQuestXp = await api(`/api/characters/${character.id}`, { cookie: playerCookie });
-  const startingXp = beforeQuestXp.payload.character.data.play.xp;
-  const milestoneQuestAward = await fetch(
-    `${base}/api/campaigns/${campaign.id}/journal/${questEntry.id}/award-quest-xp`,
-    {
-      method: "POST",
-      headers: { cookie: gmCookie, "content-type": "application/json" },
-      body: "{}",
-    }
-  );
-  if (milestoneQuestAward.status !== 400) {
-    throw new Error("Milestone campaigns could award quest XP");
-  }
-  await api(`/api/campaigns/${campaign.id}`, {
-    method: "PATCH",
+
+  const startedSession = await api(`/api/campaigns/${campaign.id}/sessions/start`, {
+    method: "POST",
     cookie: gmCookie,
-    body: { xpMode: "xp" },
+    body: {},
   });
-  const questAward = await api(
-    `/api/campaigns/${campaign.id}/journal/${questEntry.id}/award-quest-xp`,
-    { method: "POST", cookie: gmCookie, body: {} }
-  );
   if (
-    questAward.payload.amount !== 40 ||
-    questAward.payload.recipients < 1 ||
-    questAward.payload.entry.questRewardedAt === null
+    startedSession.payload.session?.status !== "active" ||
+    startedSession.payload.session?.number !== 1
   ) {
-    throw new Error("Quest XP was not awarded to the party");
+    throw new Error("GM could not start a session");
   }
-  const afterQuestXp = await api(`/api/characters/${character.id}`, { cookie: playerCookie });
-  if (afterQuestXp.payload.character.data.play.xp !== startingXp + 40) {
-    throw new Error("Quest XP did not reach the party character");
+  const sessionTable = await api(`/api/campaigns/${campaign.id}/table`, { cookie: gmCookie });
+  const sessionHero = sessionTable.payload.characters.find((entry) => entry.id === character.id);
+  if (sessionHero?.summary?.heroPoints !== 1) {
+    throw new Error("Starting a session did not restore the Hero Point");
   }
-  const repeatQuest = await fetch(
-    `${base}/api/campaigns/${campaign.id}/journal/${questEntry.id}/award-quest-xp`,
-    {
-      method: "POST",
-      headers: { cookie: gmCookie, "content-type": "application/json" },
-      body: "{}",
-    }
-  );
-  if (repeatQuest.status !== 409) {
-    throw new Error("A quest reward could be awarded twice");
-  }
-  const editedQuest = await api(`/api/campaigns/${campaign.id}/journal/${questEntry.id}`, {
-    method: "PUT",
+  const endedSession = await api(`/api/campaigns/${campaign.id}/sessions/end`, {
+    method: "POST",
     cookie: gmCookie,
-    body: { questXp: 60 },
+    body: { title: "Smoke Session", summary: "The brass key was recovered." },
   });
-  if (editedQuest.payload.entry.questRewardedAt === null) {
-    throw new Error("Editing a paid quest cleared its reward marker");
+  if (
+    endedSession.payload.session?.status !== "ended" ||
+    endedSession.payload.session?.summary !== "The brass key was recovered."
+  ) {
+    throw new Error("GM could not end the session with a recap");
   }
-  const playerQuest = await fetch(
-    `${base}/api/campaigns/${campaign.id}/journal/${questEntry.id}/award-quest-xp`,
-    {
-      method: "POST",
-      headers: { cookie: playerCookie, "content-type": "application/json" },
-      body: "{}",
-    }
-  );
-  if (playerQuest.status !== 403) throw new Error("Player could award quest XP");
-  log("quest handouts award XP once and record the reward");
+  log("quests track status and sessions start/end with a recap");
 
   const recoveryDraft = JSON.parse(JSON.stringify(forcedSave.payload.character.data));
   recoveryDraft.skills.trained = [

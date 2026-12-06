@@ -4059,56 +4059,65 @@
 .party-stats .stat-value {
   font-size: 1.05rem;
 }
-.party-xp {
-  display: grid;
-  gap: 5px;
-  margin-bottom: 12px;
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.015);
-}
-.party-xp .progress-wrap {
-  margin: 0;
-}
-.party-xp > .badge {
-  justify-self: start;
-}
-.xp-quick {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: -4px;
-}
-.xp-recipients {
-  display: grid;
-  gap: 6px;
-  max-height: 240px;
-  overflow-y: auto;
-  padding: 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.015);
-}
-.xp-ledger {
-  margin-top: 22px;
-}
-.xp-ledger .section-title {
-  margin-bottom: 10px;
-}
-.xp-ledger-row {
-  padding-top: 8px;
-  border-top: 1px solid var(--line);
-  gap: 16px;
-}
-.xp-ledger-row:first-child {
-  padding-top: 0;
-  border-top: 0;
-}
 .party-card-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+.session-log {
+  margin-top: 28px;
+}
+.session-log .section-title {
+  margin-bottom: 12px;
+}
+.session-active {
+  padding: 14px 16px;
+  border-color: rgba(103, 201, 107, 0.35);
+  background: rgba(103, 201, 107, 0.045);
+}
+.session-active-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+.session-active-head .tiny {
+  margin-left: auto;
+}
+.session-history {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+.session-entry {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.012);
+  padding: 12px 14px;
+}
+.session-entry-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.session-number {
+  color: var(--gold-bright);
+  font-family: var(--font-display);
+  font-size: 1.02rem;
+  line-height: 1.4;
+}
+.session-summary {
+  margin: 8px 0 0;
+  color: var(--text-2);
+  font-size: 0.9rem;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+@media (max-width: 700px) {
+  .session-active-head .tiny {
+    margin-left: 0;
+    width: 100%;
+  }
 }
 .request-card {
   margin-bottom: 14px;
@@ -4234,20 +4243,6 @@
 .journal-detail-head h2 {
   font-size: 1.5rem;
   margin-top: 4px;
-}
-.quest-reward-banner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  border: 1px solid rgba(232, 93, 22, 0.3);
-  border-radius: 8px;
-  background: rgba(232, 93, 22, 0.05);
-  padding: 10px 12px;
-  margin-bottom: 15px;
-}
-.quest-reward-banner p {
-  margin: 2px 0 0;
 }
 .journal-body {
   color: var(--text-2);
@@ -4781,23 +4776,6 @@
 }
 .settings-card {
   padding: 20px;
-}
-.settings-advanced {
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  border-radius: 8px;
-  padding: 10px 12px;
-  background: rgba(255, 255, 255, 0.015);
-}
-.settings-advanced summary {
-  cursor: pointer;
-  color: var(--muted);
-  font-size: 0.82rem;
-}
-.settings-advanced[open] summary {
-  margin-bottom: 10px;
-}
-.settings-advanced .field + .field {
-  margin-top: 10px;
 }
 .invite-code-row {
   display: flex;

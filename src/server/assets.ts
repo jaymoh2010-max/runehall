@@ -17,13 +17,10 @@ const GLOBAL_TABLES = [
   "encounter_combatants",
   "campaign_audio_tracks",
   // Export/import-only campaign tables can still contain legacy upload URLs.
-  "campaign_player_notes",
-  "campaign_safety_preferences",
   "campaign_factions",
   "campaign_knowledge",
   "campaign_chapters",
   "campaign_session_zero",
-  "campaign_requests",
 ];
 const IMAGE_MIME: Record<string, string> = {
   ".png": "image/png",
