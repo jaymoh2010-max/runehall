@@ -333,6 +333,10 @@ test("GM creates a campaign and builds a character through the lazy routes", asy
   await takeCoins.click();
   await expect(page.getByRole("button", { name: /Take .* as coins/ })).toHaveCount(0);
 
+  const levelPlanSelect = page.locator(".level-select");
+  await expect(levelPlanSelect.locator("option")).toHaveCount(20);
+  await expect(levelPlanSelect.locator("option").last()).toHaveText("Level 20");
+
   await page.getByRole("link", { name: "Open character sheet" }).click();
   await expect(page).toHaveURL(/\/characters\/[^/]+$/, { timeout: 15_000 });
   await expect(page.getByRole("heading", { name: "E2E Hero" })).toBeVisible();
@@ -1096,6 +1100,29 @@ test("GM awards gold to the party and an item to one hero", async ({ page }) => 
   });
   expect(purchase.status()).toBe(400);
   expect(await purchase.text()).toContain("Not enough coins");
+});
+
+test("GM starts and ends a session from the party tab", async ({ page }) => {
+  test.setTimeout(60_000);
+  await signIn(page, admin);
+  await page.goto(`${campaignPath}?tab=party`);
+  await page.getByRole("button", { name: "Start session" }).click();
+  await expect(page.getByText("Session 1", { exact: false }).first()).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(page.getByText("Hero Points were restored to 1")).toBeVisible();
+
+  await page.getByRole("button", { name: "End session 1" }).click();
+  const dialog = page.getByRole("dialog", { name: "End session 1" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel("Title").fill("The Drowned Abbey");
+  await dialog
+    .getByLabel("Session summary")
+    .fill("The party found the crown and lost the ferryman.");
+  await dialog.getByRole("button", { name: "End session" }).click();
+  await expect(dialog).toBeHidden({ timeout: 15_000 });
+  await expect(page.getByText("The Drowned Abbey")).toBeVisible();
+  await expect(page.getByText("The party found the crown and lost the ferryman.")).toBeVisible();
 });
 
 test("players add and remove custom inventory items", async ({ page }) => {

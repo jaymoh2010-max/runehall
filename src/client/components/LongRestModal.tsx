@@ -125,7 +125,7 @@ export function LongRestModal({
         <p className="tiny muted">
           {preparedCaster
             ? "Prepared casters choose today's spells after the rest; their current prepared list stays selected as the starting point."
-            : "Spell slots, focus points, and per-day item uses reset. Hero points and XP are unchanged."}{" "}
+            : "Spell slots, focus points, and per-day item uses reset. Hero points and level are unchanged."}{" "}
           Companion HP is not touched, and other conditions are left for the GM to adjudicate.
         </p>
         {draft.play.afflictions.length ? (

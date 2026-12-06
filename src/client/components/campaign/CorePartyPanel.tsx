@@ -1,15 +1,22 @@
 import { Link } from "react-router-dom";
-import { Gift, Moon, Pencil, Plus, ScrollText, Sparkles, Users } from "lucide-react";
-import type { CharacterRecord } from "../../../shared/types";
+import { Gift, Moon, Pencil, Plus, ScrollText, Sparkles, TrendingUp, Users } from "lucide-react";
+import type { CampaignSession, CharacterRecord } from "../../../shared/types";
 import { Avatar, Badge, Button, EmptyState, PageEyebrow, Stat } from "../ui";
+import { SessionLog } from "./SessionLog";
 
 export function CorePartyPanel({
   characters,
   isGm,
   onNewCharacter,
   onLevelUp,
+  onLevelUpParty,
   onAwardTreasure,
   onLongRest,
+  sessions,
+  activeSession,
+  onStartSession,
+  onEndSession,
+  sessionBusy,
   levelingId,
   resting,
 }: {
@@ -17,8 +24,14 @@ export function CorePartyPanel({
   isGm: boolean;
   onNewCharacter: () => void;
   onLevelUp: (characterId: string) => void;
+  onLevelUpParty: () => void;
   onAwardTreasure: () => void;
   onLongRest: () => void;
+  sessions: CampaignSession[];
+  activeSession: CampaignSession | null;
+  onStartSession: () => void;
+  onEndSession: () => void;
+  sessionBusy: boolean;
   levelingId: string | null;
   resting: boolean;
 }) {
@@ -31,6 +44,17 @@ export function CorePartyPanel({
           <p>Open a sheet to roll, manage gear, or make changes between sessions.</p>
         </div>
         <div className="row wrap" style={{ gap: 8 }}>
+          {isGm ? (
+            <Button
+              variant="secondary"
+              icon={<TrendingUp size={15} />}
+              disabled={!characters.length}
+              loading={levelingId === "party"}
+              onClick={onLevelUpParty}
+            >
+              Grant level to party
+            </Button>
+          ) : null}
           {isGm ? (
             <Button
               variant="gold"
@@ -134,6 +158,15 @@ export function CorePartyPanel({
           />
         ) : null}
       </div>
+
+      <SessionLog
+        sessions={sessions}
+        isGm={isGm}
+        activeSession={activeSession}
+        onStart={onStartSession}
+        onEnd={onEndSession}
+        busy={sessionBusy}
+      />
     </div>
   );
 }

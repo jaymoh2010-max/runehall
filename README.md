@@ -13,8 +13,8 @@ The app is deliberately **manual-first**. It keeps the math, content, and bookke
 Four campaign sections:
 
 - **Table** — the shared map and everything used during a session.
-- **Party** — every hero in the campaign and a link to their sheet.
-- **Journal** — shared notes, handouts, and quests.
+- **Party** - every hero in the campaign, GM level grants, and the session log.
+- **Journal** - shared notes, handouts, and quests.
 - **Settings** — campaign setup, invites, members, and danger-zone controls.
 
 ### Table
@@ -34,12 +34,18 @@ Four campaign sections:
 - A **Pathbuilder-style character sheet** that opens over the table from **My sheet**, a party avatar, or a linked token. It uses a compact three-column layout: build summary and a level-by-level character plan on the left, stats and skills in the center, and tabbed Weapons / Defense / Gear / Spells / Feats / Details / Status panels on the right.
 - The plan rail shows the current level by default and expands to all 20 levels, including feats, skill increases, ability boosts, and class features.
 - Click a skill, attack, spell, feat, or item **name** to open its compendium page. Click the **dice icon** to roll it into table chat.
-- Spellcasting tracks ordinary slots, divine font, focus points, prepared cantrips, and daily preparations by hand. **Cast** spends the selected slot and posts the spell to table chat. If the spell has an area, the sheet closes and the map switches to placement mode with the spell's burst/cone/line/emanation/square size and colour; placing it lists affected tokens in chat and the active-area panel, and round-based durations expire as initiative advances. A long rest restores slots and focus, then prompts prepared casters to choose today's spells. The GM can also long rest the whole party from the **Party** tab, which advances the campaign date by one day.
+- Spellcasting tracks ordinary slots, divine font, focus points, prepared cantrips, and daily preparations by hand. **Cast** spends the selected slot and posts the spell to table chat. If the spell has an area, the sheet closes and the map switches to placement mode with the spell's burst/cone/line/emanation/square size and colour; placing it lists affected tokens in chat and the active-area panel, and round-based durations expire as initiative advances. A long rest restores slots and focus, then prompts prepared casters to choose today's spells. The GM can also long rest the whole party from the **Party** tab.
 - **Minimize** returns to the map without losing table state. Rolls from the sheet post to the same chat as the manual dice tray.
 - The bestiary palette for searching and inspecting full statblocks, then dragging monsters onto the map. Monster tokens keep the same statblock, traits, attacks, and abilities in their quick panel.
 - A shared soundtrack player with GM uploads and a bundled music library.
 - Global compendium search (`Ctrl+K`) for feats, spells, items, creatures, ancestries, backgrounds, deities, domains, conditions, and actions.
 - The **Library** browses the full compendium by category: ancestries, heritages, backgrounds, classes, class features, feats, spells, items, creatures, deities, domains, conditions, and actions.
+
+### Party, advancement, and sessions
+
+- **Advancement is manual.** The GM grants one level to the whole party or to one character from the Party tab. Linked-token HP/AC sync automatically, and the player finishes the new choices in the builder.
+- **Session log.** The GM starts a session when the table sits down and ends it with a title and recap. Starting a session restores each character to 1 Hero Point. Past sessions keep their date, duration, and summary.
+- **Planning stays open.** The builder still supports levels 1-20, and the sheet's character plan expands to all 20 levels so players can see the full build path.
 
 ### Character builder and sheet
 
@@ -205,6 +211,7 @@ See [docs/DEPLOY.md](docs/DEPLOY.md), [docs/BACKUP.md](docs/BACKUP.md), and [doc
 
 - **Combat decisions are manual.** Runehall does not enforce movement, action economy, or forced movement. Use the initiative order as a reference and track those at the table. **End turn** resolves only the numeric turn effects described above.
 - **HP is shared, not automated.** Editing HP on a linked token updates the character sheet, and sheet HP updates the token. No damage is applied from chat automatically.
+- **Advancement is manual.** Runehall does not track XP, award encounter XP, or run an XP ledger. The GM grants levels directly. Campaign dates and downtime calendars are not part of the current UI; use the session log and table notes for that bookkeeping.
 - **Conditions stay visible and affect math.** Frightened, off-guard, and similar conditions adjust the character's derived numbers. Condition application, duration ticking, and unusual interactions are manual.
 - **Local accounts, not OAuth.** Fine for a private group; use HTTPS before exposing the site outside a trusted network.
 - **Search is keyword-based.** The compendium search covers every supported entry type, but there is no natural-language rules assistant.

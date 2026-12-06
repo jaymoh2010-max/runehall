@@ -3,7 +3,6 @@ import { Link, useNavigate } from "react-router-dom";
 import {
   ArrowRight,
   BookUser,
-  CalendarDays,
   Copy,
   Crown,
   Plus,
@@ -15,19 +14,8 @@ import {
   UserPlus,
   Users,
 } from "lucide-react";
-import type {
-  AdvancementSpeed,
-  CampaignRuleset,
-  CampaignSummary,
-  CharacterRecord,
-  XpMode,
-} from "../../shared/types";
-import {
-  ADVANCEMENT_SPEED_OPTIONS,
-  CAMPAIGN_RULESET_OPTIONS,
-  XP_MODE_OPTIONS,
-  rulesetLabel,
-} from "../../shared/content";
+import type { CampaignRuleset, CampaignSummary, CharacterRecord } from "../../shared/types";
+import { CAMPAIGN_RULESET_OPTIONS, rulesetLabel } from "../../shared/content";
 import { api, copyText, formatDate } from "../api";
 import { errorMessage, useSession, useToasts } from "../stores";
 import {
@@ -92,9 +80,6 @@ export function DashboardPage() {
   const [campaignName, setCampaignName] = useState("");
   const [campaignDescription, setCampaignDescription] = useState("");
   const [campaignRuleset, setCampaignRuleset] = useState<CampaignRuleset>("core");
-  const [campaignXpMode, setCampaignXpMode] = useState<XpMode>("milestone");
-  const [campaignAdvancementSpeed, setCampaignAdvancementSpeed] =
-    useState<AdvancementSpeed>("medium");
   const [campaignFreeArchetype, setCampaignFreeArchetype] = useState(false);
   const [campaignAutomaticBonusProgression, setCampaignAutomaticBonusProgression] = useState(false);
   const [invite, setInvite] = useState("");
@@ -227,8 +212,6 @@ export function DashboardPage() {
           name: campaignName,
           description: campaignDescription,
           ruleset: campaignRuleset,
-          xpMode: campaignXpMode,
-          advancementSpeed: campaignAdvancementSpeed,
           freeArchetype: campaignFreeArchetype,
           automaticBonusProgression: campaignAutomaticBonusProgression,
         },
@@ -237,8 +220,6 @@ export function DashboardPage() {
       setCampaignName("");
       setCampaignDescription("");
       setCampaignRuleset("core");
-      setCampaignXpMode("milestone");
-      setCampaignAdvancementSpeed("medium");
       setCampaignFreeArchetype(false);
       setCampaignAutomaticBonusProgression(false);
       toast("Campaign created. Invite your players when you're ready.", "success");
@@ -728,41 +709,6 @@ export function DashboardPage() {
               onChange={(event) => setCampaignRuleset(event.target.value as CampaignRuleset)}
             >
               {CAMPAIGN_RULESET_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field
-            label="Advancement"
-            hint={XP_MODE_OPTIONS.find((option) => option.value === campaignXpMode)?.description}
-          >
-            <Select
-              value={campaignXpMode}
-              onChange={(event) => setCampaignXpMode(event.target.value as XpMode)}
-            >
-              {XP_MODE_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field
-            label="Advancement speed"
-            hint={
-              ADVANCEMENT_SPEED_OPTIONS.find((option) => option.value === campaignAdvancementSpeed)
-                ?.description
-            }
-          >
-            <Select
-              value={campaignAdvancementSpeed}
-              onChange={(event) =>
-                setCampaignAdvancementSpeed(event.target.value as AdvancementSpeed)
-              }
-            >
-              {ADVANCEMENT_SPEED_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>
                   {option.label}
                 </option>

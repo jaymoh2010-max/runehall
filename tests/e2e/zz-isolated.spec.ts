@@ -483,7 +483,8 @@ test("GM long rests the whole party from the party tab", async ({ page }) => {
   await expect(restButton).toBeVisible();
 
   page.once("dialog", (dialog) => {
-    expect(dialog.message()).toContain("advances the campaign date by one day");
+    expect(dialog.message()).toContain("long rest");
+    expect(dialog.message()).not.toContain("campaign date");
     void dialog.accept();
   });
   await restButton.click();

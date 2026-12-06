@@ -1,12 +1,4 @@
-import type {
-  AdvancementSpeed,
-  CampaignRuleset,
-  CharacterContext,
-  CharacterDraft,
-  ContentMode,
-  XpMode,
-} from "./types";
-import { XP_PER_LEVEL_BY_SPEED } from "./xp";
+import type { CampaignRuleset, CharacterContext, CharacterDraft, ContentMode } from "./types";
 
 /**
  * Tier 1 character options. These are the remastered core books most tables
@@ -167,51 +159,4 @@ export function rulesetDescription(ruleset: CampaignRuleset | null | undefined):
     CAMPAIGN_RULESET_OPTIONS.find((option) => option.value === ruleset)?.description ??
     CAMPAIGN_RULESET_OPTIONS[0].description
   );
-}
-
-export const XP_MODE_OPTIONS: { value: XpMode; label: string; description: string }[] = [
-  {
-    value: "milestone",
-    label: "Milestone (GM decides)",
-    description:
-      "Default. You decide when the party or an individual character levels up. XP bookkeeping stays hidden.",
-  },
-  {
-    value: "xp",
-    label: "XP tracking (GM levels up)",
-    description:
-      "Track character XP and quest rewards. Characters still level up only when the GM chooses.",
-  },
-];
-
-export const ADVANCEMENT_SPEED_OPTIONS: {
-  value: AdvancementSpeed;
-  label: string;
-  description: string;
-}[] = [
-  {
-    value: "fast",
-    label: `Fast (${XP_PER_LEVEL_BY_SPEED.fast.toLocaleString("en-US")} XP per level)`,
-    description:
-      "Quick, heroic pacing. Characters reach level 20 after about 16,000 XP of encounters and accomplishments.",
-  },
-  {
-    value: "medium",
-    label: `Medium (${XP_PER_LEVEL_BY_SPEED.medium.toLocaleString("en-US")} XP per level)`,
-    description: "The standard PF2e pace used by most Adventure Paths. One level per 1,000 XP.",
-  },
-  {
-    value: "slow",
-    label: `Slow (${XP_PER_LEVEL_BY_SPEED.slow.toLocaleString("en-US")} XP per level)`,
-    description:
-      "A longer campaign. Use this when you want more sessions at each level and slower power growth.",
-  },
-];
-
-export function isXpMode(value: unknown): value is XpMode {
-  return value === "milestone" || value === "xp";
-}
-
-export function normalizeXpMode(value: unknown): XpMode {
-  return value === "xp" ? "xp" : "milestone";
 }

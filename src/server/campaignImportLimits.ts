@@ -93,8 +93,8 @@ const IMPORT_ROW_LIMITS = [
   ["factions", 5_000, "factions"],
   ["knowledge", 20_000, "knowledge entries"],
   ["chapters", 1_000, "chapters"],
+  ["sessions", 20_000, "sessions"],
   ["npcs", 20_000, "NPCs"],
-  ["xpAwards", 50_000, "XP awards"],
 ] as const;
 
 export interface CampaignImportPreflight {

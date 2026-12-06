@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
-  Award,
   Copy,
   Crown,
   Download,
@@ -27,7 +26,7 @@ import type {
   CampaignMember,
   CampaignAsset,
   CampaignRuleset,
-  AdvancementSpeed,
+  CampaignSession,
   CampaignSummary,
   CampaignTable,
   CharacterRecord,
@@ -35,16 +34,9 @@ import type {
   JournalEntry,
   JournalKind,
   QuestStatus,
-  XpMode,
 } from "../../shared/types";
-import {
-  ADVANCEMENT_SPEED_OPTIONS,
-  CAMPAIGN_RULESET_OPTIONS,
-  XP_MODE_OPTIONS,
-  rulesetLabel,
-} from "../../shared/content";
-import { QUEST_STATUS_OPTIONS, normalizeQuestXp } from "../../shared/journal";
-import { xpPerLevel } from "../../shared/xp";
+import { CAMPAIGN_RULESET_OPTIONS, rulesetLabel } from "../../shared/content";
+import { QUEST_STATUS_OPTIONS } from "../../shared/journal";
 import { api, copyText, formatDate, uploadImage } from "../api";
 import { connectSocket, joinCampaign } from "../socket";
 import { errorMessage } from "../stores";
@@ -89,6 +81,7 @@ interface CampaignDetails {
   members: CampaignMember[];
   characters: CharacterRecord[];
   joinRequests?: CampaignJoinRequest[];
+  sessions?: CampaignSession[];
 }
 
 const TABS: { id: Tab; label: string; icon: React.ReactNode; gmOnly?: boolean }[] = [
@@ -112,6 +105,11 @@ export function CampaignPage() {
   const [members, setMembers] = useState<CampaignMember[]>([]);
   const [characters, setCharacters] = useState<CharacterRecord[]>([]);
   const [joinRequests, setJoinRequests] = useState<CampaignJoinRequest[]>([]);
+  const [sessions, setSessions] = useState<CampaignSession[]>([]);
+  const [sessionBusy, setSessionBusy] = useState(false);
+  const [endSessionOpen, setEndSessionOpen] = useState(false);
+  const [sessionTitle, setSessionTitle] = useState("");
+  const [sessionSummary, setSessionSummary] = useState("");
   const [joinRequestBusy, setJoinRequestBusy] = useState<string | null>(null);
   const [tableData, setTableData] = useState<CampaignTable | null>(null);
   const [loading, setLoading] = useState(true);
@@ -124,7 +122,6 @@ export function CampaignPage() {
   const [journalKind, setJournalKind] = useState<JournalKind>("note");
   const [journalAttachments, setJournalAttachments] = useState<JournalAttachment[]>([]);
   const [journalQuestStatus, setJournalQuestStatus] = useState<QuestStatus>("none");
-  const [journalQuestXp, setJournalQuestXp] = useState("0");
   const [journalBusy, setJournalBusy] = useState(false);
   const [journalUploadBusy, setJournalUploadBusy] = useState(false);
   const [journalFilter, setJournalFilter] = useState<"all" | JournalKind | "quest">("all");
@@ -144,9 +141,6 @@ export function CampaignPage() {
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [settingsDescription, setSettingsDescription] = useState("");
   const [settingsRuleset, setSettingsRuleset] = useState<CampaignRuleset>("core");
-  const [settingsXpMode, setSettingsXpMode] = useState<XpMode>("milestone");
-  const [settingsAdvancementSpeed, setSettingsAdvancementSpeed] =
-    useState<AdvancementSpeed>("medium");
   const [settingsFreeArchetype, setSettingsFreeArchetype] = useState(false);
   const [settingsAutomaticBonusProgression, setSettingsAutomaticBonusProgression] = useState(false);
   const [settingsPlayerItemGrant, setSettingsPlayerItemGrant] = useState(false);
@@ -156,6 +150,7 @@ export function CampaignPage() {
   const [restBusy, setRestBusy] = useState(false);
 
   const isGm = campaign?.role === "gm";
+  const activeSession = sessions.find((session) => session.status === "active") ?? null;
   const tab = requestedTab as Tab;
   const visibleTabs = isGm ? TABS : TABS.filter((entry) => !entry.gmOnly);
   const primaryTabs = visibleTabs.filter((entry) => entry.id !== "settings");
@@ -174,12 +169,11 @@ export function CampaignPage() {
       setMembers(details.members);
       setCharacters(details.characters);
       setJoinRequests(details.joinRequests ?? []);
+      setSessions(details.sessions ?? []);
       setTableData(table);
       setSettingsName(details.campaign.name);
       setSettingsDescription(details.campaign.description);
       setSettingsRuleset(details.campaign.ruleset);
-      setSettingsXpMode(details.campaign.xpMode);
-      setSettingsAdvancementSpeed(details.campaign.advancementSpeed);
       setSettingsFreeArchetype(details.campaign.freeArchetype);
       setSettingsAutomaticBonusProgression(details.campaign.automaticBonusProgression);
       setSettingsPlayerItemGrant(details.campaign.playerItemGrant);
@@ -231,6 +225,7 @@ export function CampaignPage() {
         setMembers(details.members);
         setCharacters(details.characters);
         setJoinRequests(details.joinRequests ?? []);
+        setSessions(details.sessions ?? []);
       })
       .catch(() => undefined);
     return () => {
@@ -238,8 +233,8 @@ export function CampaignPage() {
     };
   }, [id, tab]);
 
-  // Keep shared campaign metadata (the in-world date, name, ruleset, counts)
-  // live for the whole campaign view. The table hook references the same room,
+  // Keep shared campaign metadata (name, ruleset, counts) live for the whole
+  // campaign view. The table hook references the same room,
   // so the shared subscription keeps one socket joined until the page closes.
   useEffect(() => {
     if (!id) return;
@@ -258,6 +253,7 @@ export function CampaignPage() {
           setMembers(details.members);
           setCharacters(details.characters);
           setJoinRequests(details.joinRequests ?? []);
+          setSessions(details.sessions ?? []);
         })
         .catch(() => undefined);
     };
@@ -315,9 +311,11 @@ export function CampaignPage() {
     socket.on("character:updated", onCharacterUpdated);
     socket.on("character:created", onCharacterCreated);
     socket.on("character:removed", onCharacterRemoved);
+    const onSessionsUpdated = (next: CampaignSession[]) => setSessions(next);
     socket.on("journal:created", upsertJournal);
     socket.on("journal:updated", upsertJournal);
     socket.on("journal:deleted", onJournalDeleted);
+    socket.on("sessions:updated", onSessionsUpdated);
     socket.on("join-request:created", refreshDetails);
     socket.on("join-request:updated", refreshDetails);
     const leaveCampaignRoom = joinCampaign(id);
@@ -329,6 +327,7 @@ export function CampaignPage() {
       socket.off("journal:created", upsertJournal);
       socket.off("journal:updated", upsertJournal);
       socket.off("journal:deleted", onJournalDeleted);
+      socket.off("sessions:updated", onSessionsUpdated);
       socket.off("join-request:created", refreshDetails);
       socket.off("join-request:updated", refreshDetails);
       leaveCampaignRoom();
@@ -344,7 +343,6 @@ export function CampaignPage() {
         setJournalKind("note");
         setJournalAttachments([]);
         setJournalQuestStatus("none");
-        setJournalQuestXp("0");
       }
       return;
     }
@@ -354,7 +352,6 @@ export function CampaignPage() {
     setJournalKind(journalEditor.kind);
     setJournalAttachments(journalEditor.attachments);
     setJournalQuestStatus(journalEditor.questStatus ?? "none");
-    setJournalQuestXp(String(journalEditor.questXp ?? 0));
   }, [journalEditor]);
 
   const filteredJournal = useMemo(() => {
@@ -467,7 +464,6 @@ export function CampaignPage() {
             kind: journalKind,
             attachments: journalAttachments,
             questStatus: journalKind === "handout" ? journalQuestStatus : "none",
-            questXp: journalKind === "handout" ? normalizeQuestXp(Number(journalQuestXp)) : 0,
           },
         });
         setTableData((current) =>
@@ -486,7 +482,6 @@ export function CampaignPage() {
               kind: journalKind,
               attachments: journalAttachments,
               questStatus: journalKind === "handout" ? journalQuestStatus : "none",
-              questXp: journalKind === "handout" ? normalizeQuestXp(Number(journalQuestXp)) : 0,
             },
           }
         );
@@ -548,41 +543,6 @@ export function CampaignPage() {
     }
   };
 
-  const awardQuestXp = async (entry: JournalEntry) => {
-    if (!id || !isGm) return;
-    setJournalBusy(true);
-    try {
-      const result = await api<{
-        entry: JournalEntry;
-        amount: number;
-        recipients: number;
-        characters: CharacterRecord[];
-      }>(`/api/campaigns/${id}/journal/${entry.id}/award-quest-xp`, { method: "POST" });
-      setCharacters(result.characters);
-      setTableData((current) =>
-        current
-          ? {
-              ...current,
-              journal: current.journal.map((item) =>
-                item.id === result.entry.id ? result.entry : item
-              ),
-              characters: result.characters,
-            }
-          : current
-      );
-      toast(
-        `Awarded ${result.amount} quest XP to ${result.recipients} character${
-          result.recipients === 1 ? "" : "s"
-        }.`,
-        "success"
-      );
-    } catch (err) {
-      toast(errorMessage(err), "error");
-    } finally {
-      setJournalBusy(false);
-    }
-  };
-
   const saveSettings = async (event: FormEvent) => {
     event.preventDefault();
     if (!id || !campaign) return;
@@ -594,8 +554,6 @@ export function CampaignPage() {
           name: settingsName,
           description: settingsDescription,
           ruleset: settingsRuleset,
-          xpMode: settingsXpMode,
-          advancementSpeed: settingsAdvancementSpeed,
           freeArchetype: settingsFreeArchetype,
           automaticBonusProgression: settingsAutomaticBonusProgression,
           playerItemGrant: settingsPlayerItemGrant,
@@ -611,8 +569,6 @@ export function CampaignPage() {
                 name: result.campaign.name,
                 description: result.campaign.description,
                 ruleset: result.campaign.ruleset,
-                xpMode: result.campaign.xpMode,
-                advancementSpeed: result.campaign.advancementSpeed,
                 freeArchetype: result.campaign.freeArchetype,
                 automaticBonusProgression: result.campaign.automaticBonusProgression,
                 playerItemGrant: result.campaign.playerItemGrant,
@@ -758,15 +714,11 @@ export function CampaignPage() {
   const levelUpCharacters = async (characterId?: string) => {
     if (!id || !campaign) return;
     const target = characterId ? characters.find((entry) => entry.id === characterId) : null;
-    const cost =
-      campaign.xpMode === "xp"
-        ? `this consumes up to ${xpPerLevel(campaign.advancementSpeed).toLocaleString()} XP`
-        : "milestone advancement costs no XP";
     const message = target
-      ? `Advance ${target.name} by one level? The GM controls advancement, and ${cost}.`
-      : `Advance every character in this campaign by one level? The GM controls advancement, and each character advances with ${cost}.`;
+      ? `Grant ${target.name} one level? Their hit points and linked tokens update automatically.`
+      : "Grant every character in this campaign one level? Their hit points and linked tokens update automatically.";
     if (!window.confirm(message)) return;
-    if (target) setLevelingId(target.id);
+    setLevelingId(target ? target.id : "party");
     try {
       const result = await api<{
         leveled: number;
@@ -814,7 +766,7 @@ export function CampaignPage() {
     if (!id || !campaign || !characters.length) return;
     const message = `Apply a long rest to all ${characters.length} ${
       characters.length === 1 ? "character" : "characters"
-    } in this campaign? This heals, resets spell slots and focus, clears temporary HP, removes fatigued, reduces doomed and drained by 1, and advances the campaign date by one day.`;
+    } in this campaign? This heals, resets spell slots and focus, clears temporary HP, removes fatigued, and reduces doomed and drained by 1.`;
     if (!window.confirm(message)) return;
     setRestBusy(true);
     try {
@@ -858,6 +810,52 @@ export function CampaignPage() {
       toast(errorMessage(err), "error");
     } finally {
       setRestBusy(false);
+    }
+  };
+
+  const startSession = async () => {
+    if (!id) return;
+    setSessionBusy(true);
+    try {
+      const result = await api<{ sessions: CampaignSession[]; characters: CharacterRecord[] }>(
+        `/api/campaigns/${id}/sessions/start`,
+        { method: "POST" }
+      );
+      setSessions(result.sessions);
+      setCharacters(result.characters);
+      setTableData((current) =>
+        current ? { ...current, characters: result.characters } : current
+      );
+      toast("Session started. Hero Points reset to 1.", "success");
+    } catch (err) {
+      toast(errorMessage(err), "error");
+    } finally {
+      setSessionBusy(false);
+    }
+  };
+
+  const openEndSession = () => {
+    if (!activeSession) return;
+    setSessionTitle(activeSession.title);
+    setSessionSummary(activeSession.summary);
+    setEndSessionOpen(true);
+  };
+
+  const endSession = async () => {
+    if (!id || !activeSession) return;
+    setSessionBusy(true);
+    try {
+      const result = await api<{ session: CampaignSession; sessions: CampaignSession[] }>(
+        `/api/campaigns/${id}/sessions/end`,
+        { method: "POST", body: { title: sessionTitle, summary: sessionSummary } }
+      );
+      setSessions(result.sessions);
+      setEndSessionOpen(false);
+      toast(`Session ${result.session.number} ended.`, "success");
+    } catch (err) {
+      toast(errorMessage(err), "error");
+    } finally {
+      setSessionBusy(false);
     }
   };
 
@@ -974,7 +972,6 @@ export function CampaignPage() {
             user={user!}
             isGm={isGm}
             active={tab === "table"}
-            xpMode={campaign.xpMode}
           />
         ) : (
           <Spinner label="Lighting the table…" />
@@ -990,6 +987,12 @@ export function CampaignPage() {
             onLevelUp={(characterId) => void levelUpCharacters(characterId)}
             onAwardTreasure={() => setAwardOpen(true)}
             onLongRest={() => void longRestParty()}
+            onLevelUpParty={() => void levelUpCharacters()}
+            sessions={sessions}
+            activeSession={activeSession}
+            onStartSession={() => void startSession()}
+            onEndSession={openEndSession}
+            sessionBusy={sessionBusy}
             levelingId={levelingId}
             resting={restBusy}
           />
@@ -1079,7 +1082,7 @@ export function CampaignPage() {
                   {journalFilter === "handout"
                     ? "No handouts yet. Create one to share a map, letter, or clue."
                     : journalFilter === "quest"
-                      ? "No quests yet. Mark a handout as a quest to track its status and XP."
+                      ? "No quests yet. Mark a handout as a quest to track its status."
                       : journalFilter === "note"
                         ? "No journal entries yet."
                         : isGm
@@ -1147,41 +1150,6 @@ export function CampaignPage() {
                       </div>
                     ) : null}
                   </div>
-                  {selectedJournal.questStatus !== "none" ? (
-                    <div className="quest-reward-banner">
-                      <div>
-                        <span className="field-label">Quest reward</span>
-                        <p className="tiny muted">
-                          {campaign.xpMode === "xp"
-                            ? selectedJournal.questXp > 0
-                              ? `${selectedJournal.questXp} XP when completed.`
-                              : "No XP reward set."
-                            : "Milestone campaign: quest XP is not used for advancement."}
-                          {selectedJournal.questRewardedAt
-                            ? ` Awarded ${formatDate(selectedJournal.questRewardedAt)}.`
-                            : ""}
-                        </p>
-                      </div>
-                      <div className="row" style={{ gap: 6, alignItems: "center" }}>
-                        {selectedJournal.questRewardedAt ? <Tag tone="green">Rewarded</Tag> : null}
-                        {isGm &&
-                        campaign.xpMode === "xp" &&
-                        selectedJournal.questStatus === "completed" &&
-                        selectedJournal.questXp > 0 &&
-                        !selectedJournal.questRewardedAt ? (
-                          <Button
-                            size="sm"
-                            variant="primary"
-                            icon={<Award size={13} />}
-                            loading={journalBusy}
-                            onClick={() => void awardQuestXp(selectedJournal)}
-                          >
-                            Award XP
-                          </Button>
-                        ) : null}
-                      </div>
-                    </div>
-                  ) : null}
                   {selectedJournal.attachments.length ? (
                     <div className="handout-gallery">
                       {selectedJournal.attachments.map((attachment) => (
@@ -1251,54 +1219,6 @@ export function CampaignPage() {
                     ))}
                   </Select>
                 </Field>
-                <details className="settings-advanced">
-                  <summary>Advanced: XP and advancement</summary>
-                  <Field
-                    label="Advancement"
-                    hint={
-                      isGm
-                        ? XP_MODE_OPTIONS.find((option) => option.value === settingsXpMode)
-                            ?.description
-                        : "Set by the campaign GM. It controls whether level-ups spend XP and whether quest rewards can be granted."
-                    }
-                  >
-                    <Select
-                      value={settingsXpMode}
-                      onChange={(event) => setSettingsXpMode(event.target.value as XpMode)}
-                      disabled={!isGm}
-                    >
-                      {XP_MODE_OPTIONS.map((option) => (
-                        <option key={option.value} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </Select>
-                  </Field>
-                  <Field
-                    label="Advancement speed"
-                    hint={
-                      isGm
-                        ? ADVANCEMENT_SPEED_OPTIONS.find(
-                            (option) => option.value === settingsAdvancementSpeed
-                          )?.description
-                        : "Set by the campaign GM. It controls how much XP each level requires."
-                    }
-                  >
-                    <Select
-                      value={settingsAdvancementSpeed}
-                      onChange={(event) =>
-                        setSettingsAdvancementSpeed(event.target.value as AdvancementSpeed)
-                      }
-                      disabled={!isGm}
-                    >
-                      {ADVANCEMENT_SPEED_OPTIONS.map((option) => (
-                        <option key={option.value} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </Select>
-                  </Field>
-                </details>
                 <div>
                   <Checkbox
                     label="Free Archetype variant"
@@ -1376,11 +1296,9 @@ export function CampaignPage() {
                 <div className="settings-note">
                   <Sparkles size={15} />
                   <p>
-                    Switch to <strong>XP tracking</strong> to spend XP on level-ups and award quest
-                    rewards. <strong>Milestone</strong> skips XP bookkeeping. Advancement speed sets
-                    the XP threshold for each level (fast 800, medium 1,000, slow 1,200). Either
-                    way, no character levels up automatically; use <strong>Level up party</strong>{" "}
-                    or the <strong>Level up</strong> button on a party card when you decide.
+                    Advancement is manual. Use <strong>Grant level to party</strong> or the{" "}
+                    <strong>Level up</strong> button on a party card. Start and end sessions from
+                    the Party tab; starting a session also restores each character to 1 Hero Point.
                   </p>
                 </div>
               ) : null}
@@ -1660,6 +1578,37 @@ export function CampaignPage() {
       </div>
 
       <Modal
+        open={endSessionOpen}
+        onClose={() => setEndSessionOpen(false)}
+        title={`End session ${activeSession?.number ?? ""}`}
+        subtitle="Record what happened while it is fresh. This becomes the session log entry."
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setEndSessionOpen(false)}>
+              Cancel
+            </Button>
+            <Button variant="primary" loading={sessionBusy} onClick={() => void endSession()}>
+              End session
+            </Button>
+          </>
+        }
+      >
+        <div className="stack">
+          <Field label="Title">
+            <Input value={sessionTitle} onChange={(event) => setSessionTitle(event.target.value)} />
+          </Field>
+          <Field label="Session summary" hint="Optional. A short recap for the table.">
+            <Textarea
+              value={sessionSummary}
+              onChange={(event) => setSessionSummary(event.target.value)}
+              rows={8}
+              placeholder="What happened, who was met, what changed, and where the party stopped."
+            />
+          </Field>
+        </div>
+      </Modal>
+
+      <Modal
         open={deleteOpen}
         onClose={() => setDeleteOpen(false)}
         title="Delete this campaign permanently?"
@@ -1810,23 +1759,6 @@ export function CampaignPage() {
                     </option>
                   ))}
                 </Select>
-              </Field>
-              <Field
-                label="Quest XP"
-                hint={
-                  campaign?.xpMode === "xp"
-                    ? "Awarded to the party when completed. 0 disables the reward."
-                    : "Stored for reference only in milestone campaigns."
-                }
-              >
-                <Input
-                  type="number"
-                  min={0}
-                  max={1000}
-                  step={5}
-                  value={journalQuestXp}
-                  onChange={(event) => setJournalQuestXp(event.target.value)}
-                />
               </Field>
             </div>
           ) : null}

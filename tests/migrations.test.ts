@@ -37,6 +37,84 @@ describe("migrations", () => {
     expect(versions).toEqual(Array.from({ length: versions.length }, (_, index) => index + 1));
   });
 
+  it("upgrades v61 without deleting legacy campaign data", () => {
+    const { db } = temporaryDatabase();
+    for (const migration of migrations.filter((entry) => entry.version <= 61)) {
+      db.exec(migration.sql);
+    }
+
+    db.prepare(
+      "INSERT INTO users (id, username, display_name, password_hash, created_at) VALUES (?, ?, ?, ?, ?)"
+    ).run("usr_legacy", "legacy", "Legacy GM", "hash", 1);
+    db.prepare(
+      `INSERT INTO campaigns
+       (id, name, description, gm_id, invite_code, ruleset, xp_mode, advancement_speed,
+        world_year, world_month, world_day, created_at, updated_at, last_played_at)
+       VALUES (?, ?, '', ?, ?, 'core', 'xp', 'fast', 4726, 6, 15, 1, 1, 1)`
+    ).run("camp_legacy", "Legacy Campaign", "usr_legacy", "LEGACY1");
+    db.prepare(
+      `INSERT INTO xp_awards (id, campaign_id, actor_id, kind, amount, reason, recipient_count, created_at)
+       VALUES (?, ?, ?, 'quest', 40, 'Old reward', 4, 1)`
+    ).run("xpa_legacy", "camp_legacy", "usr_legacy");
+    db.prepare(
+      `INSERT INTO journal_entries
+       (id, campaign_id, title, content, visible, kind, attachments, quest_status, quest_xp,
+        quest_rewarded_at, created_by, created_at, updated_at)
+       VALUES (?, ?, 'Old quest', '', 1, 'handout', '[]', 'completed', 40, 1, ?, 1, 1)`
+    ).run("journal_legacy", "camp_legacy", "usr_legacy");
+    db.prepare(
+      `INSERT INTO campaign_requests
+       (id, campaign_id, character_id, kind, title, detail, note, payload, status, player_id,
+        gm_note, resolved_by, created_at, resolved_at)
+       VALUES (?, ?, NULL, 'journal', 'Old request', '', '', '{}', 'pending', ?, '', NULL, 1, NULL)`
+    ).run("request_legacy", "camp_legacy", "usr_legacy");
+
+    for (const migration of migrations.filter((entry) => entry.version >= 62)) {
+      db.exec(migration.sql);
+    }
+
+    const campaign = db
+      .prepare(
+        "SELECT xp_mode, advancement_speed, world_year, world_month, world_day FROM campaigns WHERE id = ?"
+      )
+      .get("camp_legacy") as {
+      xp_mode: string;
+      advancement_speed: string;
+      world_year: number;
+      world_month: number;
+      world_day: number;
+    };
+    expect(campaign).toEqual({
+      xp_mode: "xp",
+      advancement_speed: "fast",
+      world_year: 4726,
+      world_month: 6,
+      world_day: 15,
+    });
+    expect(
+      (db.prepare("SELECT COUNT(*) AS count FROM xp_awards").get() as { count: number }).count
+    ).toBe(1);
+    expect(
+      (db.prepare("SELECT COUNT(*) AS count FROM campaign_requests").get() as { count: number })
+        .count
+    ).toBe(1);
+    expect(
+      (
+        db
+          .prepare("SELECT quest_xp, quest_rewarded_at FROM journal_entries WHERE id = ?")
+          .get("journal_legacy") as { quest_xp: number; quest_rewarded_at: number | null }
+      ).quest_xp
+    ).toBe(40);
+    expect(
+      db
+        .prepare(
+          "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'campaign_sessions'"
+        )
+        .get()
+    ).toBeTruthy();
+    db.close();
+  });
+
   it("backfills a unique pointer color for every existing campaign member", () => {
     const { db } = temporaryDatabase();
     for (const migration of migrations.filter((entry) => entry.version <= 60)) {
@@ -123,6 +201,8 @@ describe("migrations", () => {
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
       .all() as { name: string }[];
     expect(tablesAfterAssets.map((table) => table.name)).toContain("uploaded_assets");
+    expect(tablesAfterAssets.map((table) => table.name)).toContain("campaign_sessions");
+    // Retired tables stay in place; upgrades must not destroy archive rows.
     expect(tablesAfterAssets.map((table) => table.name)).toContain("campaign_requests");
     const tokenColumns = db.prepare("PRAGMA table_info(tokens)").all() as {
       name: string;
@@ -145,6 +225,8 @@ describe("migrations", () => {
       name: string;
     }[];
     expect(campaignColumns.map((column) => column.name)).toContain("advancement_speed");
+    expect(campaignColumns.map((column) => column.name)).toContain("xp_mode");
+    expect(campaignColumns.map((column) => column.name)).toContain("world_year");
     expect(campaignColumns.map((column) => column.name)).toContain("free_archetype");
     expect(campaignColumns.map((column) => column.name)).toContain("automatic_bonus_progression");
     expect(campaignColumns.map((column) => column.name)).not.toContain("settlement_level");
@@ -181,14 +263,16 @@ describe("migrations", () => {
         "audit_log",
         "campaign_join_requests",
         "audio_library_tracks",
-        "xp_awards",
         "campaign_turn_marks",
         "campaign_session_zero",
-        "campaign_safety_preferences",
         "campaign_factions",
-        "campaign_player_notes",
         "campaign_knowledge",
         "campaign_chapters",
+        "campaign_sessions",
+        "xp_awards",
+        "campaign_requests",
+        "campaign_safety_preferences",
+        "campaign_player_notes",
       ])
     );
     expect(names).not.toEqual(
@@ -199,7 +283,6 @@ describe("migrations", () => {
         "loot_parcels",
         "campaign_clocks",
         "campaign_dashboard",
-        "campaign_sessions",
         "session_attendance",
         "session_checkins",
       ])
