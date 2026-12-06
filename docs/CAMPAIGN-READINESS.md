@@ -13,7 +13,7 @@
 Runehall is a complete **campaign table**, with a few deliberate boundaries:
 
 - **Ready:** accounts and invites, campaign membership, 1-20 character building, live sheets, server-rolled combat, HP/dying/wounded, conditions, afflictions, turn automation, item activation, prepared/spontaneous/focus/innate casting, journal/handouts, export/import, backup/restore, and administrator moderation. **End turn** resolves persistent damage, round-based affliction timers, dying recovery, fast healing, and regeneration.
-- **Campaign surface:** Table, Party, Journal, and Settings only. Retired XP, request, calendar, safety, and player-note data is inert legacy archive data; migrations retain it instead of deleting rows. Legacy session-zero, faction, lore, and chapter data is export/import-only archive data with no live UI or mutation endpoint.
+- **Campaign surface:** Table, Party, Journal, and Settings only. Retired XP, request, calendar, safety, and player-note tables remain in existing databases as inert legacy data; migrations retain them instead of deleting rows, and new archives do not import them. Legacy session-zero, faction, lore, and chapter data still round-trips through campaign export/import with no live UI or mutation endpoint.
 - **GM-facing preparation:** encounters, waves, hazards, scenes, the session log, and the campaign journal.
 - **Manual by design:** movement, action economy, condition application and duration ticking, optional variant rules, unusual feat/item effects, published-adventure conversion, hex-grid mapping, and long-running project bookkeeping. The sheet applies the numeric modifiers for tracked conditions, and **End turn** resolves the numeric turn effects above.
 
@@ -83,7 +83,7 @@ The campaign simulation exercises two complete 1-20 campaigns per run with manua
 
 ### Campaign play
 
-- **Archive-only:** session-zero, faction, lore, chapter, legacy XP-award, and legacy request data may still round-trip through old archives, with no live tab or mutation endpoint. New exports include the live session log. Session-zero safety tools and private safety preferences are retired; existing local rows are inert.
+- **Archive-only:** session-zero, faction, lore, and chapter data still round-trips through campaign export/import, with no live tab or mutation endpoint. New exports include the live session log. Retired XP-award, request, calendar, safety, and player-note data stays in old databases but is not imported into new archives. Session-zero safety tools and private safety preferences are retired; existing local rows are inert.
 - Quests, handouts, and campaign export/import.
 - Accessibility: visible controls across the dashboard, table, party, journal, settings, sheet tabs, builder steps, library, rules, account, and admin expose accessible names. The in-table character sheet traps focus, restores it on close, and toasts use status/alert roles.
 
