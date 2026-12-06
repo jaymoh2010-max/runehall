@@ -75,6 +75,7 @@ function stateDraft(state: HpState): CharacterDraft {
       focusPoints: 0,
       afflictions: [],
       persistentDamage: [],
+      xp: 0,
       shieldRaised: false,
     },
   } as unknown as CharacterDraft;

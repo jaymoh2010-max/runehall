@@ -138,7 +138,7 @@ These are optional campaign variants; the base Remastered rules do not require t
 - Unusual feat, item, heritage, and class effects may remain prose-only. Automation badges are conservative. Common situational feats such as Shield Block, Ride, Assurance, Trick Magic Item, and Quick Identification now record their table rules as partial automation notes; Skill Training applies its first chosen skill.
 - Hazard statblocks are available in the library. GMs can also save custom hazards in the NPC & hazard library with trigger, disable, and routine text; hazard rules stay manual.
 - Encounter budgets still show PF2e XP and difficulty for encounter design, but XP is not awarded or tracked; the GM grants levels directly.
-- Retired XP, request, calendar, safety, and player-note tables may remain in an existing database as inert archive data. They are not read or written by the live app, and migrations do not drop them.
+- Retired XP, request, calendar, safety, and player-note tables may remain in an existing database as inert archive data. They are not read or written by the live app, and migrations do not drop them. Character-level legacy XP values are preserved in saved drafts but are not shown or awarded.
 - Compendium affliction statblocks are available in the library and can prefill the recovery tracker from the sheet; stage effects, unusual removal conditions, and non-round intervals remain manual.
 - Some action-count spell variants, fixed-rank heightening, and data conflicts stay manual.
 - Difficult terrain, elevation/flying, squeezing, forced movement, flanking automation, and token-to-token collision are not automated.

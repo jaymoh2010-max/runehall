@@ -16,6 +16,7 @@ function hero(level = 5): CharacterDraft {
   draft.play.tempHp = 6;
   draft.play.heroPoints = 2;
   draft.play.focusPoints = 0;
+  draft.play.xp = 450;
   draft.play.shieldRaised = true;
   draft.play.afflictions = [
     {
@@ -230,10 +231,11 @@ describe("PF2e long rest", () => {
     expect(result.summary.removedConditions).toEqual(["Dying", "Unconscious"]);
   });
 
-  it("leaves prepared spells and hero points untouched", () => {
+  it("leaves prepared spells, hero points, and legacy XP untouched", () => {
     const result = applyLongRest(hero(5), derived);
     expect(result.draft.spells.prepared).toEqual(["spell:magic-missile"]);
     expect(result.draft.play.heroPoints).toBe(2);
+    expect(result.draft.play.xp).toBe(450);
   });
 
   it("resets innate spell uses during daily preparations", () => {

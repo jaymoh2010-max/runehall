@@ -1866,6 +1866,7 @@ export function emptyCharacterDraft(name = "New Hero"): CharacterDraft {
       sustainedSpells: [],
       treatWoundsImmune: false,
       battleMedicineImmuneBy: [],
+      xp: 0,
       shieldRaised: false,
     },
   };
@@ -2358,6 +2359,7 @@ export function normalizeCharacterDraft(input: unknown, fallbackName = "New Hero
           )
         ),
       ].slice(0, 40),
+      xp: Math.max(0, num(play.xp, 0)),
       shieldRaised: Boolean(play.shieldRaised),
     },
   };

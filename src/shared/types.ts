@@ -916,6 +916,8 @@ export interface CharacterPlay {
   treatWoundsImmune: boolean;
   /** Character IDs of healers whose Battle Medicine this target is immune to. */
   battleMedicineImmuneBy: string[];
+  /** Legacy XP value retained in saved drafts; not shown or awarded. */
+  xp: number;
   shieldRaised: boolean;
 }
 
