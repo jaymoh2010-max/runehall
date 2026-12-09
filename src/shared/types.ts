@@ -1824,6 +1824,14 @@ export interface Token {
   sortOrder: number;
 }
 
+export interface PendingStartChoice {
+  kind: "dying";
+  characterId: string;
+  tokenId: string;
+  heroPoints: number;
+  recoveryDc: number;
+}
+
 export interface InitiativeEntry {
   id: string;
   tokenId: string | null;
@@ -1852,6 +1860,8 @@ export interface InitiativeEntry {
   reactionsUsed?: number;
   /** True while the player still needs to roll initiative during combat setup. */
   pending?: boolean;
+  /** A start-of-turn choice the active combatant must resolve first. */
+  pendingStart?: PendingStartChoice | null;
 }
 
 export type JournalKind = "note" | "handout";
@@ -2160,6 +2170,18 @@ export interface ClientToServerEvents {
   ) => void;
   "initiative:end-turn": (
     payload: { campaignId: string },
+    ack?: (result: { ok: boolean; error?: string }) => void
+  ) => void;
+  "initiative:end-round": (
+    payload: { campaignId: string },
+    ack?: (result: { ok: boolean; error?: string }) => void
+  ) => void;
+  "initiative:resolve-start": (
+    payload: {
+      campaignId: string;
+      entryId: string;
+      choice: "heroic-recovery" | "recovery-check";
+    },
     ack?: (result: { ok: boolean; error?: string }) => void
   ) => void;
   "initiative:end": (

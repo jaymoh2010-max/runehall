@@ -158,7 +158,7 @@ No critical, high, medium, or low-severity findings remain from this audit. The 
 
 ## Deliberate boundaries
 
-The manual-first model is coherent and should be preserved: the table does not move tokens for players, resolve non-basic area effects, tick condition durations automatically, or automate unusual feat/item prose. The GM's area resolve panel rolls and applies basic-save damage, and **End turn** resolves the modeled numeric turn effects. These are deliberate product boundaries, not requests to turn Runehall into a rules engine.
+The manual-first model is coherent and should be preserved: the table does not move tokens for players, resolve non-basic area effects, tick hour/day condition durations automatically, or automate unusual feat/item prose. The GM's area resolve panel rolls and applies basic-save damage, and **End turn** resolves the modeled numeric turn effects. These are deliberate product boundaries, not requests to turn Runehall into a rules engine.
 
 ## Reproduce
 

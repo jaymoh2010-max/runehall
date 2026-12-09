@@ -25,11 +25,19 @@ import {
 import { characterSummary, computeCharacter, normalizeCharacterDraft } from "../shared/rules";
 import { rollFormula, upgradeDegreeOfSuccess, validateFormula } from "../shared/dice";
 import {
+  conditionsFromSheet,
   normalizeTokenConditions,
   sheetConditionsFromToken,
   syncLifeConditions,
+  tickConditionsWithNotes,
 } from "../shared/tokens";
-import { applyHpEditToDraft, applyHpEditToState } from "../shared/damage";
+import {
+  applyDyingRecovery,
+  applyHeroicRecovery,
+  applyHpEditToDraft,
+  applyHpEditToState,
+  recoveryDcForDraft,
+} from "../shared/damage";
 import { applyDamageDefenses } from "../shared/damageDefenses";
 import { conditionModifiers } from "../shared/conditions";
 import { effectivePointerColor, pointerInitials } from "../shared/pointer";
@@ -55,9 +63,13 @@ import {
 } from "../shared/drawings";
 import { normalizeLightColor, normalizeTokenVisionMode } from "../shared/lighting";
 import { mountBlockReason, type MountToken } from "../shared/mounting";
-import { normalizeTokenTurnEffects } from "../shared/tokenTurnEffects";
-import { characterTokenTurnEffects } from "../shared/characterTurnEffects";
+import { normalizeTokenTurnEffects, suppressTokenRegeneration } from "../shared/tokenTurnEffects";
 import {
+  characterRegenerationActive,
+  characterTokenTurnEffects,
+} from "../shared/characterTurnEffects";
+import {
+  dyingValue,
   resolveEndOfTurn,
   resolveStartOfTurn,
   resolveTokenEndOfTurn,
@@ -68,6 +80,7 @@ import type {
   CharacterSummary,
   ClientToServerEvents,
   InitiativeEntry,
+  PendingStartChoice,
   PresenceUser,
   PublicUser,
   RollResult,
@@ -745,7 +758,10 @@ function rollInitiative(
     "UPDATE campaign_state SET initiative = ?, round = 1, turn_index = 0, active_scene_id = ?, updated_at = ? WHERE campaign_id = ?"
   ).run(JSON.stringify(entries), sceneId, now(), campaignId);
   broadcastInitiative(io, campaignId, ensureState(campaignId));
-  if (entries.length) resolveCombatantStartOfTurn(io, campaignId, entries[0]);
+  if (entries.length) {
+    const pendingStart = resolveCombatantStartOfTurn(io, campaignId, entries[0]);
+    if (pendingStart) setPendingStart(io, campaignId, entries[0].id, pendingStart);
+  }
 }
 
 /**
@@ -778,7 +794,8 @@ function startCombat(
   ).run(JSON.stringify(entries), pending ? 0 : 1, sceneId, now(), campaignId);
   broadcastInitiative(io, campaignId, ensureState(campaignId));
   if (!pending && entries.length) {
-    resolveCombatantStartOfTurn(io, campaignId, entries[0]);
+    const pendingStart = resolveCombatantStartOfTurn(io, campaignId, entries[0]);
+    if (pendingStart) setPendingStart(io, campaignId, entries[0].id, pendingStart);
   }
   return pending;
 }
@@ -800,7 +817,10 @@ function beginCombat(io: TypedServer, campaignId: string): void {
     "UPDATE campaign_state SET initiative = ?, round = 1, turn_index = 0, updated_at = ? WHERE campaign_id = ?"
   ).run(JSON.stringify(sorted), now(), campaignId);
   broadcastInitiative(io, campaignId, ensureState(campaignId));
-  if (sorted.length) resolveCombatantStartOfTurn(io, campaignId, sorted[0]);
+  if (sorted.length) {
+    const pendingStart = resolveCombatantStartOfTurn(io, campaignId, sorted[0]);
+    if (pendingStart) setPendingStart(io, campaignId, sorted[0].id, pendingStart);
+  }
 }
 
 function submitInitiativeRoll(
@@ -836,7 +856,8 @@ function submitInitiativeRoll(
   // The last player roll starts combat automatically. Mirror beginCombat so
   // the first combatant still gets its start-of-turn automation.
   if (!stillPending && sorted.length) {
-    resolveCombatantStartOfTurn(io, campaignId, sorted[0]);
+    const pendingStart = resolveCombatantStartOfTurn(io, campaignId, sorted[0]);
+    if (pendingStart) setPendingStart(io, campaignId, sorted[0].id, pendingStart);
   }
   return { ok: true, initiative: entry.initiative };
 }
@@ -894,10 +915,9 @@ function applyCharacterTurnDraft(
   ).run(JSON.stringify(nextDraft), JSON.stringify(summary), now(), characterId);
   const token = tokenRow(tokenId);
   if (token && token.character_id === characterId) {
-    const conditions = syncLifeConditions(
-      normalizeTokenConditions(parseJson(token.conditions, [])),
-      nextDraft.play.conditions
-    );
+    // The sheet is authoritative for linked characters. Mirror every
+    // condition so ticks and removals are visible on the table immediately.
+    const conditions = conditionsFromSheet(nextDraft.play.conditions);
     db.prepare(
       "UPDATE tokens SET hp_max = ?, hp_current = ?, ac = ?, conditions = ?, turn_effects = ?, updated_at = ? WHERE id = ?"
     ).run(
@@ -935,8 +955,16 @@ function resolveCharacterEndOfTurn(io: TypedServer, campaignId: string, token: T
       labelPrefix: character.name,
       saveUpgrades: derived.saveUpgrades,
     });
-    const nextDraft = affliction.draft;
-    const changed = end.changed || affliction.changed;
+    // Frightened and explicit round durations tick after the turn's damage
+    // and affliction saves have resolved.
+    const ticked = tickConditionsWithNotes(affliction.draft.play.conditions);
+    const nextDraft = ticked.notes.length
+      ? {
+          ...affliction.draft,
+          play: { ...affliction.draft.play, conditions: ticked.conditions },
+        }
+      : affliction.draft;
+    const changed = end.changed || affliction.changed || ticked.notes.length > 0;
     if (changed) {
       applyCharacterTurnDraft(io, campaignId, character.id, token.id, nextDraft);
     }
@@ -944,6 +972,7 @@ function resolveCharacterEndOfTurn(io: TypedServer, campaignId: string, token: T
       `${character.name} - end of turn`,
       ...end.notes,
       ...affliction.notes,
+      ...ticked.notes,
       ...automationRollLines([
         ...end.rolls.map((roll) => roll.damage),
         ...end.rolls.flatMap((roll) => (roll.flatCheck ? [roll.flatCheck] : [])),
@@ -958,16 +987,23 @@ function resolveCharacterEndOfTurn(io: TypedServer, campaignId: string, token: T
   }
 }
 
-function resolveCharacterStartOfTurn(io: TypedServer, campaignId: string, token: TokenRow): void {
-  if (!token.character_id) return;
+function resolveCharacterStartOfTurn(
+  io: TypedServer,
+  campaignId: string,
+  token: TokenRow
+): PendingStartChoice | null {
+  if (!token.character_id) return null;
   const character = getCharacter(token.character_id);
-  if (!character) return;
-  if (character.campaign_id && character.campaign_id !== campaignId) return;
+  if (!character) return null;
+  if (character.campaign_id && character.campaign_id !== campaignId) return null;
   try {
     const draft = normalizeCharacterDraft(JSON.parse(character.data), character.name);
     const context = contextForCharacter(character, draft);
     const derived = computeCharacter(draft, context);
-    const start = resolveStartOfTurn(draft, derived.maxHp, { labelPrefix: character.name });
+    const start = resolveStartOfTurn(draft, derived.maxHp, {
+      labelPrefix: character.name,
+      deferRecoveryChoice: true,
+    });
     if (start.changed) {
       applyCharacterTurnDraft(io, campaignId, character.id, token.id, start.draft);
     }
@@ -979,9 +1015,19 @@ function resolveCharacterStartOfTurn(io: TypedServer, campaignId: string, token:
     if (start.changed || lines.length > 1) {
       postCombatAutomation(io, campaignId, lines, tokenIsGmOnly(token));
     }
+    if (start.pendingRecovery) {
+      return {
+        kind: "dying",
+        characterId: character.id,
+        tokenId: token.id,
+        heroPoints: start.pendingRecovery.heroPoints,
+        recoveryDc: start.pendingRecovery.recoveryDc,
+      };
+    }
   } catch {
     // A malformed draft must not block the turn advance.
   }
+  return null;
 }
 
 function resolveUnlinkedTokenEndOfTurn(io: TypedServer, campaignId: string, token: TokenRow): void {
@@ -1056,6 +1102,23 @@ function resolveUnlinkedTokenEndOfTurn(io: TypedServer, campaignId: string, toke
       nextHp = state.draft.play.hp ?? token.hp_max;
       nextConditions = state.draft.play.conditions;
     }
+  }
+  const suppression = suppressTokenRegeneration(
+    effects,
+    nextConditions,
+    result.rolls.filter((roll) => roll.appliedDamage > 0).map((roll) => roll.instance.type)
+  );
+  if (suppression.applied) {
+    nextConditions = suppression.conditions;
+    lines.push(`Regeneration suppressed by ${suppression.types.join(", ")}.`);
+  }
+  const ticked = tickConditionsWithNotes(nextConditions);
+  const conditionChanged = suppression.applied || ticked.notes.length > 0;
+  if (ticked.notes.length) {
+    nextConditions = ticked.conditions;
+    lines.push(...ticked.notes);
+  }
+  if (result.changed || conditionChanged) {
     db.prepare(
       "UPDATE tokens SET hp_current = ?, conditions = ?, turn_effects = ?, updated_at = ? WHERE id = ?"
     ).run(
@@ -1158,22 +1221,115 @@ function resolveCombatantStartOfTurn(
   io: TypedServer,
   campaignId: string,
   entry: InitiativeEntry
-): void {
-  if (!entry.tokenId || entry.pending) return;
+): PendingStartChoice | null {
+  if (!entry.tokenId || entry.pending) return null;
   if (entry.groupId) {
     const anchor = tokenRow(entry.tokenId);
     const sceneId = entry.sceneId ?? anchor?.scene_id ?? "";
-    if (!sceneId) return;
+    if (!sceneId) return null;
+    let pending: PendingStartChoice | null = null;
     for (const token of groupTokens(sceneId, entry.groupId)) {
-      if (token.character_id) resolveCharacterStartOfTurn(io, campaignId, token);
-      else resolveUnlinkedTokenStartOfTurn(io, campaignId, token);
+      if (token.character_id) {
+        const choice = resolveCharacterStartOfTurn(io, campaignId, token);
+        if (!pending && choice) pending = choice;
+      } else {
+        resolveUnlinkedTokenStartOfTurn(io, campaignId, token);
+      }
     }
-    return;
+    return pending;
   }
   const token = tokenRow(entry.tokenId);
-  if (!token) return;
-  if (token.character_id) resolveCharacterStartOfTurn(io, campaignId, token);
-  else resolveUnlinkedTokenStartOfTurn(io, campaignId, token);
+  if (!token) return null;
+  if (token.character_id) return resolveCharacterStartOfTurn(io, campaignId, token);
+  resolveUnlinkedTokenStartOfTurn(io, campaignId, token);
+  return null;
+}
+
+/** Persist a pending start-of-turn choice and refresh the initiative bar. */
+function setPendingStart(
+  io: TypedServer,
+  campaignId: string,
+  entryId: string,
+  pending: PendingStartChoice | null
+): void {
+  const state = ensureState(campaignId);
+  const entries = serializeInitiative(JSON.parse(state.initiative || "[]"));
+  const entry = entries.find((candidate) => candidate.id === entryId);
+  if (!entry) return;
+  entry.pendingStart = pending;
+  db.prepare("UPDATE campaign_state SET initiative = ?, updated_at = ? WHERE campaign_id = ?").run(
+    JSON.stringify(entries),
+    now(),
+    campaignId
+  );
+  broadcastInitiative(io, campaignId, ensureState(campaignId));
+}
+
+function resolvePendingStartChoice(
+  io: TypedServer,
+  campaignId: string,
+  entry: InitiativeEntry,
+  choice: "heroic-recovery" | "recovery-check",
+  userId: string
+): { ok: boolean; error?: string } {
+  const pending = entry.pendingStart;
+  if (!pending || pending.kind !== "dying") {
+    return { ok: false, error: "No start-of-turn choice is pending." };
+  }
+  const role = getCampaignRole(campaignId, userId);
+  if (!role) return { ok: false, error: "You're not a member of that campaign." };
+  if (role !== "gm" && entry.ownerId !== userId) {
+    return { ok: false, error: "You can't resolve that combatant's turn." };
+  }
+  const character = getCharacter(pending.characterId);
+  if (!character) return { ok: false, error: "That character no longer exists." };
+  if (character.campaign_id && character.campaign_id !== campaignId) {
+    return { ok: false, error: "That character is not part of this campaign." };
+  }
+  if (role !== "gm" && !canEditCharacter(character, userId)) {
+    return { ok: false, error: "You can't resolve that character's turn." };
+  }
+  const token = tokenRow(pending.tokenId);
+  if (!token || token.character_id !== character.id) {
+    return { ok: false, error: "That combatant is no longer on the table." };
+  }
+  try {
+    const draft = normalizeCharacterDraft(JSON.parse(character.data), character.name);
+    if (dyingValue(draft) <= 0) {
+      setPendingStart(io, campaignId, entry.id, null);
+      return { ok: true };
+    }
+    const lines = [`${character.name} - start of turn`];
+    let nextDraft: CharacterDraft;
+    if (choice === "heroic-recovery") {
+      const result = applyHeroicRecovery(draft);
+      if (!result.applied) {
+        if (result.reason === "no-hero-points") {
+          return { ok: false, error: "No Hero Points remain." };
+        }
+        setPendingStart(io, campaignId, entry.id, null);
+        return { ok: true };
+      }
+      nextDraft = result.draft;
+      lines.push(...result.notes);
+    } else {
+      const recovery = rollFormula("1d20", {
+        dc: recoveryDcForDraft(draft, dyingValue(draft)),
+        label: `${character.name} · Dying recovery check`,
+      });
+      const result = applyDyingRecovery(draft, recovery.degree ?? "failure", {
+        regenerationActive: characterRegenerationActive(draft.play),
+      });
+      nextDraft = result.draft;
+      lines.push(...result.notes, ...automationRollLines([recovery]));
+    }
+    applyCharacterTurnDraft(io, campaignId, character.id, pending.tokenId, nextDraft);
+    setPendingStart(io, campaignId, entry.id, null);
+    postCombatAutomation(io, campaignId, lines, tokenIsGmOnly(token));
+    return { ok: true };
+  } catch {
+    return { ok: false, error: "That character's start of turn could not be resolved." };
+  }
 }
 
 /** Advance the active marker, wrapping into the next round. */
@@ -1203,7 +1359,32 @@ function advanceInitiativeTurn(io: TypedServer, campaignId: string, direction: 1
   if (direction === 1 && round > 0) {
     const nextEntries = serializeInitiative(JSON.parse(ensureState(campaignId).initiative || "[]"));
     const active = nextEntries[turn] ?? null;
-    if (active) resolveCombatantStartOfTurn(io, campaignId, active);
+    if (active) {
+      const pendingStart = resolveCombatantStartOfTurn(io, campaignId, active);
+      if (pendingStart) setPendingStart(io, campaignId, active.id, pendingStart);
+    }
+  }
+  return true;
+}
+
+/** End the current round and begin the next one with full turn automation. */
+function endInitiativeRound(io: TypedServer, campaignId: string): boolean {
+  const state = ensureState(campaignId);
+  if (state.round === 0) return false;
+  const entries = serializeInitiative(JSON.parse(state.initiative || "[]"));
+  if (!entries.length) return false;
+  const current = entries[state.turn_index] ?? null;
+  if (current) resolveCombatantEndOfTurn(io, campaignId, current);
+  const nextRound = state.round + 1;
+  db.prepare(
+    "UPDATE campaign_state SET round = ?, turn_index = 0, updated_at = ? WHERE campaign_id = ?"
+  ).run(nextRound, now(), campaignId);
+  broadcastInitiative(io, campaignId, ensureState(campaignId));
+  expireCampaignTemplates(io, campaignId, nextRound);
+  const nextEntries = serializeInitiative(JSON.parse(ensureState(campaignId).initiative || "[]"));
+  if (nextEntries.length) {
+    const pendingStart = resolveCombatantStartOfTurn(io, campaignId, nextEntries[0]);
+    if (pendingStart) setPendingStart(io, campaignId, nextEntries[0].id, pendingStart);
   }
   return true;
 }
@@ -1764,10 +1945,22 @@ export function registerSocketServer(io: TypedServer): void {
         ack?.({ applied: 0, notes: defenses.notes });
         return;
       }
+      const effects = normalizeTokenTurnEffects(parseJson(row.turn_effects, {}));
+      const suppression = suppressTokenRegeneration(
+        effects,
+        normalizeTokenConditions(parseJson(row.conditions, [])),
+        damageType ? [String(damageType)] : []
+      );
+      const notes = [
+        ...defenses.notes,
+        ...(suppression.applied
+          ? [`Regeneration suppressed by ${suppression.types.join(", ")}.`]
+          : []),
+      ];
       const result = applyHpEditToState(
         {
           hp: row.hp_current ?? maxHp,
-          conditions: normalizeTokenConditions(parseJson(row.conditions, [])),
+          conditions: suppression.conditions,
         },
         maxHp,
         {
@@ -1784,7 +1977,7 @@ export function registerSocketServer(io: TypedServer): void {
       if (updated) {
         socketTokenEvents(io, campaignId).updated(tokenWithOwner(updated), Boolean(updated.hidden));
       }
-      ack?.({ applied: defenses.amount, notes: defenses.notes });
+      ack?.({ applied: defenses.amount, notes });
       touchCampaign(campaignId);
     });
 
@@ -2591,7 +2784,47 @@ export function registerSocketServer(io: TypedServer): void {
         sendError(socket, "It is not your turn.");
         return;
       }
+      if (active.pendingStart) {
+        ack?.({ ok: false, error: "Resolve the dying recovery choice first." });
+        return;
+      }
       if (!advanceInitiativeTurn(io, campaignId, 1)) {
+        ack?.({ ok: false, error: "Combat is not active." });
+        return;
+      }
+      touchCampaign(campaignId);
+      ack?.({ ok: true });
+    });
+
+    on("initiative:resolve-start", ({ campaignId, entryId, choice }, ack) => {
+      const state = ensureState(campaignId);
+      const entries = serializeInitiative(JSON.parse(state.initiative || "[]"));
+      const entry = entries.find((candidate) => candidate.id === entryId);
+      if (!entry || state.round === 0 || entries[state.turn_index]?.id !== entry.id) {
+        ack?.({ ok: false, error: "That is not the active turn." });
+        return;
+      }
+      if (choice !== "heroic-recovery" && choice !== "recovery-check") {
+        ack?.({ ok: false, error: "Choose Heroic Recovery or a recovery check." });
+        return;
+      }
+      const result = resolvePendingStartChoice(io, campaignId, entry, choice, socket.data.user.id);
+      if (result.ok) touchCampaign(campaignId);
+      ack?.(result);
+    });
+
+    on("initiative:end-round", ({ campaignId }, ack) => {
+      if (!requireGm(socket, campaignId)) {
+        ack?.({ ok: false, error: "Only the GM can end the round." });
+        return;
+      }
+      const state = ensureState(campaignId);
+      const entries = serializeInitiative(JSON.parse(state.initiative || "[]"));
+      if (entries[state.turn_index]?.pendingStart) {
+        ack?.({ ok: false, error: "Resolve the dying recovery choice first." });
+        return;
+      }
+      if (!endInitiativeRound(io, campaignId)) {
         ack?.({ ok: false, error: "Combat is not active." });
         return;
       }
@@ -2646,13 +2879,23 @@ export function registerSocketServer(io: TypedServer): void {
             }))
         : [];
       const current = ensureState(campaignId);
-      const nextTurn = safeInt(turnIndex, 0, 0, Math.max(0, clean.length - 1));
+      const previousById = new Map(
+        serializeInitiative(JSON.parse(current.initiative || "[]")).map((entry) => [
+          entry.id,
+          entry,
+        ])
+      );
+      const nextEntries = clean.map((entry) => ({
+        ...entry,
+        pendingStart: previousById.get(entry.id)?.pendingStart ?? null,
+      }));
+      const nextTurn = safeInt(turnIndex, 0, 0, Math.max(0, nextEntries.length - 1));
       const nextRound = safeInt(round, current.round, 0, 999);
       // The order is a reference, not a rules engine. Changing it (including
       // the active marker) never applies damage, conditions, or turn effects.
       db.prepare(
         "UPDATE campaign_state SET initiative = ?, round = ?, turn_index = ?, updated_at = ? WHERE campaign_id = ?"
-      ).run(JSON.stringify(clean), nextRound, nextTurn, now(), campaignId);
+      ).run(JSON.stringify(nextEntries), nextRound, nextTurn, now(), campaignId);
       broadcastInitiative(io, campaignId, ensureState(campaignId));
       if (nextRound > current.round) expireCampaignTemplates(io, campaignId, nextRound);
       touchCampaign(campaignId);
@@ -2660,6 +2903,12 @@ export function registerSocketServer(io: TypedServer): void {
 
     on("initiative:next", ({ campaignId, direction }) => {
       if (!requireGm(socket, campaignId)) return;
+      const state = ensureState(campaignId);
+      const entries = serializeInitiative(JSON.parse(state.initiative || "[]"));
+      if (entries[state.turn_index]?.pendingStart) {
+        sendError(socket, "Resolve the dying recovery choice first.");
+        return;
+      }
       if (!advanceInitiativeTurn(io, campaignId, direction === -1 ? -1 : 1)) return;
       touchCampaign(campaignId);
     });

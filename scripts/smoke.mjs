@@ -1635,8 +1635,43 @@ async function main() {
   if (resistedRow?.hpCurrent !== 12) {
     throw new Error("Resistant monster token did not lose the reduced damage");
   }
+  gmSocket.emit("token:update", {
+    campaignId: campaign.id,
+    token: {
+      id: resistantToken.id,
+      turnEffects: {
+        regeneration: 5,
+        regenerationActive: true,
+        regenerationDeactivatedBy: ["poison"],
+      },
+    },
+  });
+  await delay(150);
+  const suppressedDamage = await emitAck(gmSocket, "token:damage", {
+    campaignId: campaign.id,
+    tokenId: resistantToken.id,
+    amount: 3,
+    damageType: "poison",
+  });
+  if (
+    suppressedDamage?.applied !== 1 ||
+    !suppressedDamage.notes?.some((note) => /Regeneration suppressed by poison/.test(note))
+  ) {
+    throw new Error("Matching damage did not suppress monster regeneration");
+  }
+  const suppressedTable = await api(`/api/campaigns/${campaign.id}/table`, { cookie: gmCookie });
+  const suppressedRow = suppressedTable.payload.tokens.find(
+    (entry) => entry.id === resistantToken.id
+  );
+  if (
+    !suppressedRow?.conditions?.some(
+      (condition) => condition.name.toLowerCase() === "regeneration suppressed"
+    )
+  ) {
+    throw new Error("Regeneration Suppressed condition was not stored on the token");
+  }
   gmSocket.emit("token:delete", { campaignId: campaign.id, tokenId: resistantToken.id });
-  log("typed damage applies monster resistances and weaknesses");
+  log("typed damage applies monster resistances and weaknesses, and suppresses regeneration");
 
   const hpTable = await api(`/api/campaigns/${campaign.id}/table`, { cookie: gmCookie });
   const linkedToken = hpTable.payload.tokens.find((entry) => entry.id === token.id);
@@ -2488,6 +2523,39 @@ async function main() {
   await endedTurnPromise;
   if (!endedTurn?.ok) throw new Error("The active player could not end their turn");
 
+  const endRoundSheet = await api(`/api/characters/${character.id}`, {
+    cookie: playerCookie,
+  });
+  const endRoundDraft = JSON.parse(JSON.stringify(endRoundSheet.payload.character.data));
+  endRoundDraft.play.hp = endRoundSheet.payload.character.summary.hp;
+  endRoundDraft.play.persistentDamage = [
+    { id: "pd_end_round", formula: "1d6", type: "fire", dc: 15 },
+  ];
+  await api(`/api/characters/${character.id}`, {
+    method: "PUT",
+    cookie: playerCookie,
+    body: { data: endRoundDraft, force: true },
+  });
+  const endRoundHpPromise = waitForEvent(
+    playerSocket,
+    "character:updated",
+    (payload) =>
+      payload.characterId === character.id &&
+      payload.summary.currentHp < endRoundSheet.payload.character.summary.hp
+  );
+  const endedRoundPromise = waitForEvent(
+    playerSocket,
+    "initiative:updated",
+    (payload) => payload.round === 3
+  );
+  const endedRound = await emitAck(gmSocket, "initiative:end-round", {
+    campaignId: campaign.id,
+  });
+  await endedRoundPromise;
+  await endRoundHpPromise;
+  if (!endedRound?.ok) throw new Error("The GM could not end the round");
+  log("GM end round advances the round through the turn pipeline");
+
   const endedCombatPromise = waitForEvent(
     playerSocket,
     "initiative:updated",
@@ -2506,7 +2574,10 @@ async function main() {
   const automationDraft = JSON.parse(JSON.stringify(automationSheet.payload.character.data));
   automationDraft.play.hp = automationSheet.payload.character.summary.hp;
   automationDraft.play.tempHp = 0;
-  automationDraft.play.conditions = [];
+  automationDraft.play.conditions = [
+    { name: "Frightened", value: 2, duration: null },
+    { name: "Clumsy", value: 1, duration: 2 },
+  ];
   automationDraft.play.persistentDamage = [
     { id: "pd_smoke", formula: "1d6", type: "fire", dc: 15 },
   ];
@@ -2572,9 +2643,125 @@ async function main() {
   ) {
     throw new Error("End turn did not apply persistent damage to the linked character");
   }
+  const automationConditions = automationAfter.payload.character.data.play.conditions ?? [];
+  const frightened = automationConditions.find(
+    (condition) => String(condition.name).toLowerCase() === "frightened"
+  );
+  const clumsy = automationConditions.find(
+    (condition) => String(condition.name).toLowerCase() === "clumsy"
+  );
+  if (frightened?.value !== 1 || clumsy?.duration !== 1) {
+    throw new Error("End turn did not tick Frightened and round-based condition durations");
+  }
   gmSocket.emit("initiative:end", { campaignId: campaign.id });
   await delay(150);
   log("end turn applies persistent damage and posts combat automation");
+
+  const dyingSheet = await api(`/api/characters/${character.id}`, {
+    cookie: playerCookie,
+  });
+  const dyingDraft = JSON.parse(JSON.stringify(dyingSheet.payload.character.data));
+  dyingDraft.play.hp = 0;
+  dyingDraft.play.tempHp = 0;
+  dyingDraft.play.conditions = [{ name: "Dying", value: 1, duration: null }];
+  dyingDraft.play.heroPoints = 1;
+  dyingDraft.play.fastHealing = 0;
+  dyingDraft.play.fastHealingActive = true;
+  dyingDraft.play.regeneration = 0;
+  dyingDraft.play.persistentDamage = [];
+  dyingDraft.play.afflictions = [];
+  await api(`/api/characters/${character.id}`, {
+    method: "PUT",
+    cookie: playerCookie,
+    body: { data: dyingDraft, force: true },
+  });
+
+  const dyingSetupPromise = waitForEvent(
+    playerSocket,
+    "initiative:updated",
+    (payload) =>
+      payload.round === 0 &&
+      payload.entries.some((entry) => entry.tokenId === token.id && entry.pending)
+  );
+  const dyingSetup = await emitAck(gmSocket, "initiative:start", {
+    campaignId: campaign.id,
+    sceneId: scene.id,
+  });
+  const dyingOrder = await dyingSetupPromise;
+  const dyingEntry = dyingOrder.entries.find((entry) => entry.tokenId === token.id);
+  if (!dyingSetup?.ok || !dyingEntry?.pending) {
+    throw new Error("Dying combat setup did not create a pending player roll");
+  }
+  const dyingSubmitPromise = waitForEvent(
+    playerSocket,
+    "initiative:updated",
+    (payload) =>
+      payload.round === 1 &&
+      payload.entries.some((entry) => entry.id === dyingEntry.id && !entry.pending)
+  );
+  const dyingPromptPromise = waitForEvent(playerSocket, "initiative:updated", (payload) =>
+    payload.entries.some(
+      (entry) =>
+        entry.id === dyingEntry.id &&
+        entry.pendingStart?.kind === "dying" &&
+        entry.pendingStart?.recoveryDc === 11
+    )
+  );
+  await emitAck(playerSocket, "initiative:submit", {
+    campaignId: campaign.id,
+    entryId: dyingEntry.id,
+  });
+  await dyingSubmitPromise;
+  const dyingPrompt = await dyingPromptPromise;
+  const dyingPromptEntry = dyingPrompt.entries.find((entry) => entry.id === dyingEntry.id);
+  if (dyingPromptEntry?.pendingStart?.heroPoints !== 1) {
+    throw new Error("Dying start-of-turn prompt did not carry the Hero Point count");
+  }
+
+  const blockedEndTurn = await emitAck(playerSocket, "initiative:end-turn", {
+    campaignId: campaign.id,
+  });
+  if (blockedEndTurn?.ok) {
+    throw new Error("End turn was not blocked by the pending Heroic Recovery choice");
+  }
+
+  const dyingResolvedPromise = waitForEvent(playerSocket, "initiative:updated", (payload) =>
+    payload.entries.some((entry) => entry.id === dyingEntry.id && !entry.pendingStart)
+  );
+  const dyingResolved = await emitAck(playerSocket, "initiative:resolve-start", {
+    campaignId: campaign.id,
+    entryId: dyingEntry.id,
+    choice: "heroic-recovery",
+  });
+  await dyingResolvedPromise;
+  if (!dyingResolved?.ok) throw new Error("The player could not use Heroic Recovery");
+  const stabilized = await api(`/api/characters/${character.id}`, {
+    cookie: playerCookie,
+  });
+  const stabilizedConditions = stabilized.payload.character.data.play.conditions ?? [];
+  if (
+    stabilized.payload.character.data.play.heroPoints !== 0 ||
+    stabilizedConditions.some((condition) => String(condition.name).toLowerCase() === "dying") ||
+    !stabilizedConditions.some(
+      (condition) => String(condition.name).toLowerCase() === "unconscious"
+    )
+  ) {
+    throw new Error("Heroic Recovery did not spend the point and leave the hero unconscious");
+  }
+  gmSocket.emit("initiative:end", { campaignId: campaign.id });
+  await delay(150);
+  log("dying start-of-turn pauses for Heroic Recovery and blocks End turn");
+
+  const restoredDraft = JSON.parse(JSON.stringify(stabilized.payload.character.data));
+  restoredDraft.play.hp = stabilized.payload.character.summary.hp;
+  restoredDraft.play.tempHp = 0;
+  restoredDraft.play.conditions = [];
+  restoredDraft.play.heroPoints = 0;
+  await api(`/api/characters/${character.id}`, {
+    method: "PUT",
+    cookie: playerCookie,
+    body: { data: restoredDraft, force: true },
+  });
 
   const smokeGroup = "grp_smoke";
   const goblinOne = await emitAck(gmSocket, "token:create", {

@@ -86,10 +86,12 @@ This is the short checklist for the friend hosting Runehall and for the GM runni
 2. Open **Table**, pick or create a scene, and upload a map if needed.
 3. Add character tokens from **Add token**, then place monsters from the bestiary.
 4. Roll initiative when combat starts. The tracker keeps rounds and the current combatant.
-   **End turn** resolves the outgoing combatant's persistent damage (plus a character's round-based
-   affliction timers), then the incoming combatant's fast healing, regeneration, and dying recovery;
-   rolls post to chat, and hidden-token results stay GM-only. Movement, action economy, condition durations,
-   and affliction stage effects remain manual. A condition applied to a PC token updates that
+   **End turn** resolves the outgoing combatant's persistent damage, round-based affliction timers,
+   Frightened, and explicit round-duration conditions, then the incoming combatant's fast healing,
+   regeneration, and dying recovery. A dying character with Hero Points pauses for a Heroic Recovery or
+   recovery-check choice before the roll. **End round** uses the same pipeline. Rolls post to chat, and
+   hidden-token results stay GM-only. Movement, action economy, hour/day condition durations, Stunned
+   timing, and affliction stage effects remain manual. A condition applied to a PC token updates that
    player's sheet automatically.
 5. Use **Table talk** for shared chat, **GM only** for whispered messages, and the dice tray's
    **Secret GM roll** toggle for private rolls. The two toggles are independent. On a character
@@ -117,12 +119,13 @@ This is the short checklist for the friend hosting Runehall and for the GM runni
   the current build. Use the session log and table notes for campaign bookkeeping.
 - Spell heightening/cast-time spending and the common Heal/Harm/Force Barrage action variants are
   automated. On **End turn**, Runehall rolls persistent damage, advances round-based affliction
-  onset/interval/maximum durations, and applies fast healing/regeneration and dying recovery for
-  linked characters and unlinked tokens. A dying character with a Hero Point gets a Heroic Recovery
-  reminder instead of an automatic spend. Other action variants, condition-duration ticking,
-  affliction stage effects, non-round affliction intervals, arbitrary turn prose, and forced
-  movement remain manual. The sheet can still roll affliction saves by hand. The builder review
-  shows validation errors it can detect, but not every missing situational bonus.
+  onset/interval/maximum durations, ticks Frightened and explicit round durations, and applies
+  fast healing/regeneration and dying recovery for linked characters and unlinked tokens. A dying
+  character with Hero Points gets an in-table Heroic Recovery or recovery-check prompt before the
+  roll. Other action variants, hour/day condition durations, Stunned timing, affliction stage
+  effects, non-round affliction intervals, arbitrary turn prose, and forced movement remain manual.
+  The sheet can still roll affliction saves by hand. The builder review shows validation errors it
+  can detect, but not every missing situational bonus.
 - Only Pathbuilder imports go through the GM approval queue. A player who joins without a character
   can create one directly in the campaign; the GM should check the Party tab before play.
 - The character sheet autosaves after a short delay. Wait for the saved indicator before immediately

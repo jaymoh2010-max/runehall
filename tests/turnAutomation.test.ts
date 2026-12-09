@@ -64,14 +64,47 @@ describe("start-of-turn automation", () => {
     expect(result.dead).toBe(false);
   });
 
-  it("still rolls the recovery check when Heroic Recovery is available", () => {
+  it("still rolls the recovery check when Heroic Recovery is available and deferral is off", () => {
     const draft = hero([{ name: "Dying", value: 1 }], 0, 1);
     const result = resolveStartOfTurn(draft, 20, { rng: () => 0.99 });
     expect(result.recovery?.d20).toBe(20);
     expect(result.heroicRecoveryAvailable).toBe(true);
+    expect(result.pendingRecovery).toBeNull();
     expect(result.changed).toBe(true);
     expect(result.dyingBefore).toBe(1);
     expect(result.notes).toContain("Heroic Recovery is available.");
+  });
+
+  it("defers the recovery check when Heroic Recovery is available", () => {
+    const draft = hero([{ name: "Dying", value: 2 }], 0, 2);
+    const result = resolveStartOfTurn(draft, 20, {
+      deferRecoveryChoice: true,
+      rng: () => 0,
+    });
+    expect(result.recovery).toBeNull();
+    expect(result.pendingRecovery).toEqual({ recoveryDc: 12, heroPoints: 2 });
+    expect(result.heroicRecoveryAvailable).toBe(true);
+    expect(result.notes).toContain("Choose Heroic Recovery or roll a recovery check.");
+    expect(result.dyingBefore).toBe(2);
+    expect(dyingValue(result.draft)).toBe(2);
+  });
+
+  it("auto-rolls when there are no Hero Points to spend", () => {
+    const draft = hero([{ name: "Dying", value: 1 }], 0, 0);
+    const result = resolveStartOfTurn(draft, 20, {
+      deferRecoveryChoice: true,
+      rng: () => 0.99,
+    });
+    expect(result.recovery?.d20).toBe(20);
+    expect(result.pendingRecovery).toBeNull();
+  });
+
+  it("does not defer when healing has already ended the dying condition", () => {
+    const draft = hero([{ name: "Dying", value: 1 }], 0, 1, { fastHealing: 5 });
+    const result = resolveStartOfTurn(draft, 20, { deferRecoveryChoice: true });
+    expect(result.pendingRecovery).toBeNull();
+    expect(result.healing).toBe(5);
+    expect(dyingValue(result.draft)).toBe(0);
   });
 
   it("critically fails a recovery check and dies at the threshold", () => {

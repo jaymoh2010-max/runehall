@@ -92,7 +92,7 @@ The target table size is one GM plus 4-10 players. That means the product should
 ### Phase 5 — Table depth
 - Walls/doors and dynamic light.
 - Area templates (burst, emanation, cone, line, square) persist per scene, are shared across clients, and can be started directly from an area spell; affected tokens and round durations are tracked, and the GM resolve panel rolls damage and character saves and applies basic-save damage. Rotation handles and non-basic save effects remain manual.
-- Token conditions with values and round durations, stored and displayed; duration ticking is manual. Linked character-sheet conditions share the same list.
+- Token conditions with values and round durations, stored and displayed; **End turn** ticks Frightened and explicit round durations, while hour/day durations and Stunned timing remain manual. Linked character-sheet conditions share the same list.
 - Auras, multi-select, and a proper token context menu. Multi-select, marquee selection, group drag, bulk HP/condition actions, bulk visibility/lock toggles, and bulk delete are built.
 - Scene playlists with reorder controls, drag-and-drop reordering, previous/next navigation, activate-on-create, GM player-safe preview, and generated WebP thumbnails with lazy loading.
 - Combat-log filters (built), with roll responses linked back to the request card. Group-check request creation was later retired with the GM screen.
@@ -211,7 +211,7 @@ The character draft is a versioned JSON document (`CharacterDraft.version = 1`).
 - Alchemical formula books and daily consumable preparation.
 - Automatic language/sense grants from every feat, and paired background skill/Lore/feat choices that must be selected together.
 - Spells with unusual action costs and fixed-rank heightening; the common Heal/Harm/Force Barrage variants are automated.
-- Condition application, condition-duration ticking, arbitrary turn prose, non-round affliction intervals, and clearing persistent damage on a long rest. The modeled numeric turn effects (persistent damage, round-based afflictions, dying recovery, fast healing, regeneration) are automated on **End turn**.
+- Condition application, hour/day condition durations, Stunned timing, arbitrary turn prose, non-round affliction intervals, and clearing persistent damage on a long rest. The modeled numeric turn effects (persistent damage, round-based afflictions, dying recovery, fast healing, regeneration, Frightened, and explicit round durations) are automated on **End turn**, and a dying character with Hero Points gets a start-of-turn choice prompt.
 - Movement, action economy, forced movement, and token-to-token collision.
 
 These gaps are surfaced in the interface rather than hidden so the table knows what to verify.
