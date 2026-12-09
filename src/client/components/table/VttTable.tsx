@@ -864,7 +864,9 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
   };
 
   const endTurn = () => {
-    getSocket().emit("initiative:end-turn", { campaignId });
+    getSocket().emit("initiative:end-turn", { campaignId }, (result) => {
+      if (!result?.ok) toast(result?.error ?? "Could not end turn.", "error");
+    });
   };
 
   const endCombat = () => {

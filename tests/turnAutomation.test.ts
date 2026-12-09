@@ -4,8 +4,10 @@ import {
   dyingValue,
   resolveEndOfTurn,
   resolveStartOfTurn,
+  resolveTokenEndOfTurn,
   type TurnAutomationRng,
 } from "../src/shared/turnAutomation";
+import { emptyTokenTurnEffects } from "../src/shared/tokenTurnEffects";
 import type { CharacterCondition, CharacterDraft, CharacterPlay } from "../src/shared/types";
 
 function sequence(values: number[]): TurnAutomationRng {
@@ -262,5 +264,44 @@ describe("end-of-turn persistent damage", () => {
     expect(result.draft.play.hp).toBe(0);
     expect(conditionValue(result.draft, "dying")).toBe(3);
     expect(conditionValue(result.draft, "dead")).toBe(0);
+  });
+});
+
+describe("unlinked token persistent damage", () => {
+  it("applies damage adjustments per type and keeps the raw roll", () => {
+    const effects = emptyTokenTurnEffects();
+    effects.persistentDamage = [
+      { id: "pd-fire", formula: "1d6", type: "fire", dc: 15, notes: "" },
+      { id: "pd-acid", formula: "1d6", type: "acid", dc: 15, notes: "" },
+    ];
+    const result = resolveTokenEndOfTurn(effects, {
+      // 4 fire + 4 acid damage, then two successful flat checks.
+      rng: sequence([0.5, 0.5, 0.99, 0.99]),
+      adjustDamage: (amount, type) =>
+        type === "fire"
+          ? { amount: Math.max(0, amount - 5), notes: ["Resistance 5 to fire."] }
+          : { amount, notes: [] },
+    });
+    expect(result.totalDamage).toBe(4);
+    expect(result.notes).toContain("Resistance 5 to fire.");
+    expect(result.rolls[0].damage.total).toBe(4);
+    expect(result.rolls[0].appliedDamage).toBe(0);
+    expect(result.rolls[1].appliedDamage).toBe(4);
+    expect(result.remaining).toHaveLength(0);
+    expect(result.changed).toBe(true);
+  });
+
+  it("treats immunity as zero damage but still attempts the flat check", () => {
+    const effects = emptyTokenTurnEffects();
+    effects.persistentDamage = [{ id: "pd-fire", formula: "1d6", type: "fire", dc: 15, notes: "" }];
+    const result = resolveTokenEndOfTurn(effects, {
+      rng: sequence([0.99, 0]),
+      adjustDamage: () => ({ amount: 0, notes: ["Immune to fire."] }),
+    });
+    expect(result.totalDamage).toBe(0);
+    expect(result.changed).toBe(false);
+    expect(result.notes).toContain("Immune to fire.");
+    expect(result.remaining).toHaveLength(1);
+    expect(result.rolls[0].appliedDamage).toBe(0);
   });
 });

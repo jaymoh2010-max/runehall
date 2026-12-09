@@ -745,6 +745,7 @@ function rollInitiative(
     "UPDATE campaign_state SET initiative = ?, round = 1, turn_index = 0, active_scene_id = ?, updated_at = ? WHERE campaign_id = ?"
   ).run(JSON.stringify(entries), sceneId, now(), campaignId);
   broadcastInitiative(io, campaignId, ensureState(campaignId));
+  if (entries.length) resolveCombatantStartOfTurn(io, campaignId, entries[0]);
 }
 
 /**
@@ -832,6 +833,11 @@ function submitInitiativeRoll(
     "UPDATE campaign_state SET initiative = ?, round = ?, turn_index = 0, updated_at = ? WHERE campaign_id = ?"
   ).run(JSON.stringify(sorted), stillPending ? 0 : 1, now(), campaignId);
   broadcastInitiative(io, campaignId, ensureState(campaignId));
+  // The last player roll starts combat automatically. Mirror beginCombat so
+  // the first combatant still gets its start-of-turn automation.
+  if (!stillPending && sorted.length) {
+    resolveCombatantStartOfTurn(io, campaignId, sorted[0]);
+  }
   return { ok: true, initiative: entry.initiative };
 }
 
@@ -992,9 +998,34 @@ function resolveUnlinkedTokenEndOfTurn(io: TypedServer, campaignId: string, toke
         .toLowerCase()
         .replace(/\s+\d+$/, "") === "dead"
   );
-  const result = resolveTokenEndOfTurn(effects, { labelPrefix: token.name }, dead);
+  const monster = token.monster_id
+    ? (monsters.find((entry) => entry.id === token.monster_id) ?? null)
+    : null;
+  const result = resolveTokenEndOfTurn(
+    effects,
+    {
+      labelPrefix: token.name,
+      adjustDamage: monster
+        ? (amount, damageType) => {
+            const defenses = applyDamageDefenses({
+              amount,
+              damageType,
+              immunities: monster.immunities,
+              weaknesses: monster.weaknesses,
+              resistances: monster.resistances,
+            });
+            return {
+              amount: defenses.amount,
+              notes: defenses.notes.map((note) => `${note} (persistent ${damageType}).`),
+            };
+          }
+        : undefined,
+    },
+    dead
+  );
   const lines = [`${token.name} - end of turn`];
   if (result.totalDamage) lines.push(`Persistent damage: ${result.totalDamage}.`);
+  lines.push(...result.notes);
   for (const roll of result.rolls) {
     if (roll.ended) lines.push(`Persistent ${roll.instance.type} ends.`);
   }
@@ -1013,7 +1044,13 @@ function resolveUnlinkedTokenEndOfTurn(io: TypedServer, campaignId: string, toke
         {
           type: "damage",
           amount: result.totalDamage,
-          damageTypes: [...new Set(result.rolls.map((roll) => roll.instance.type))],
+          damageTypes: [
+            ...new Set(
+              result.rolls
+                .filter((roll) => roll.appliedDamage > 0)
+                .map((roll) => roll.instance.type)
+            ),
+          ],
         }
       );
       nextHp = state.draft.play.hp ?? token.hp_max;

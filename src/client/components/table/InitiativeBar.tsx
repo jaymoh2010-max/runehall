@@ -90,6 +90,8 @@ export function InitiativeBar({
   const [menuOpen, setMenuOpen] = useState(false);
   const [manualName, setManualName] = useState("");
   const [manualValue, setManualValue] = useState("10");
+  const [endingTurn, setEndingTurn] = useState(false);
+  const endingTurnRef = useRef(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const setup = round === 0;
   const active = setup ? null : (entries[turnIndex] ?? null);
@@ -97,6 +99,29 @@ export function InitiativeBar({
   const pendingEntries = entries.filter((entry) => entry.pending);
   const myPendingEntries = pendingEntries.filter((entry) => entry.ownerId === myUserId);
   const canEndTurn = Boolean(active && (isGm || active.ownerId === myUserId));
+
+  // Re-enable the button when the authoritative turn changes. A short timeout
+  // also recovers the control if the socket update never arrives.
+  useEffect(() => {
+    endingTurnRef.current = false;
+    setEndingTurn(false);
+  }, [turnIndex, round, active?.id]);
+
+  useEffect(() => {
+    if (!endingTurn) return;
+    const timer = window.setTimeout(() => {
+      endingTurnRef.current = false;
+      setEndingTurn(false);
+    }, 3_000);
+    return () => window.clearTimeout(timer);
+  }, [endingTurn]);
+
+  const requestEndTurn = () => {
+    if (endingTurnRef.current) return;
+    endingTurnRef.current = true;
+    setEndingTurn(true);
+    onEndTurn();
+  };
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -146,7 +171,9 @@ export function InitiativeBar({
               size="sm"
               variant="primary"
               icon={<SkipForward size={14} />}
-              onClick={onEndTurn}
+              onClick={requestEndTurn}
+              disabled={endingTurn}
+              aria-busy={endingTurn}
             >
               End turn
             </Button>

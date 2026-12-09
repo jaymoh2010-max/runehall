@@ -2408,6 +2408,23 @@ async function main() {
   await rerollPromise;
   log("initiative roll and individual reroll reached the player");
 
+  // The last pending roll starts combat automatically; the first combatant
+  // must still get its start-of-turn fast healing.
+  const startHealSnapshot = await api(`/api/characters/${character.id}`, {
+    cookie: playerCookie,
+  });
+  const startHealMax = startHealSnapshot.payload.character.summary.hp;
+  const startHealAmount = Math.min(5, Math.max(1, startHealMax - 1));
+  const startHealDraft = JSON.parse(JSON.stringify(startHealSnapshot.payload.character.data));
+  startHealDraft.play.fastHealing = startHealAmount;
+  startHealDraft.play.fastHealingActive = true;
+  startHealDraft.play.hp = startHealMax - startHealAmount;
+  await api(`/api/characters/${character.id}`, {
+    method: "PUT",
+    cookie: playerCookie,
+    body: { data: startHealDraft, force: true },
+  });
+
   const setupPromise = waitForEvent(
     playerSocket,
     "initiative:updated",
@@ -2433,6 +2450,14 @@ async function main() {
       payload.round === 1 &&
       payload.entries.some((item) => item.id === pendingEntry.id && !item.pending)
   );
+  const startHealPromise = waitForEvent(
+    playerSocket,
+    "character:updated",
+    (payload) =>
+      payload.characterId === character.id &&
+      payload.summary.currentHp === startHealMax &&
+      payload.data?.play?.fastHealing === startHealAmount
+  );
   const submitted = await emitAck(playerSocket, "initiative:submit", {
     campaignId: campaign.id,
     entryId: pendingEntry.id,
@@ -2441,6 +2466,16 @@ async function main() {
   if (!submitted?.ok || typeof submitted.initiative !== "number") {
     throw new Error("Player initiative submission did not produce a roll");
   }
+  await startHealPromise;
+  const clearedStartHeal = JSON.parse(JSON.stringify(startHealDraft));
+  clearedStartHeal.play.fastHealing = 0;
+  clearedStartHeal.play.hp = startHealMax;
+  await api(`/api/characters/${character.id}`, {
+    method: "PUT",
+    cookie: playerCookie,
+    body: { data: clearedStartHeal, force: true },
+  });
+  log("the last initiative submission runs the first start-of-turn healing");
 
   const endedTurnPromise = waitForEvent(
     gmSocket,
