@@ -713,3 +713,99 @@ test("dashboard accepts a pasted Pathbuilder JSON export", async ({ page }) => {
     timeout: 15_000,
   });
 });
+
+test("a dying hero with a Hero Point gets an in-table Heroic Recovery prompt", async ({ page }) => {
+  const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const gm = {
+    username: `dying_gm_${runId}`,
+    displayName: "Dying GM",
+    password: "e2e-password-123",
+    bootstrapToken: "e2e-bootstrap-token",
+  };
+  const registered = await page.request.post("/api/auth/register", { data: gm });
+  expect(registered.ok(), await registered.text()).toBe(true);
+
+  const campaignResponse = await page.request.post("/api/campaigns", {
+    data: { name: `Dying Prompt ${runId}` },
+  });
+  expect(campaignResponse.ok(), await campaignResponse.text()).toBe(true);
+  const campaignId = (
+    (await campaignResponse.json()) as {
+      campaign: { id: string };
+    }
+  ).campaign.id;
+
+  const heroResponse = await page.request.post("/api/characters", {
+    data: { name: "Dying Hero", campaignId },
+  });
+  expect(heroResponse.ok(), await heroResponse.text()).toBe(true);
+  const heroId = ((await heroResponse.json()) as { character: { id: string } }).character.id;
+  const sheetResponse = await page.request.get(`/api/characters/${heroId}`);
+  expect(sheetResponse.ok()).toBe(true);
+  const sheet = (await sheetResponse.json()) as {
+    character: { data: Record<string, unknown> };
+  };
+  const draft = JSON.parse(JSON.stringify(sheet.character.data)) as {
+    play: Record<string, unknown>;
+  };
+  draft.play.hp = 0;
+  draft.play.conditions = [{ name: "Dying", value: 1, duration: null }];
+  draft.play.heroPoints = 1;
+  const saved = await page.request.put(`/api/characters/${heroId}`, {
+    data: { data: draft, force: true },
+  });
+  expect(saved.ok(), await saved.text()).toBe(true);
+
+  await page.goto(`/campaigns/${campaignId}?tab=table`);
+  await expect(page.locator(".scene-viewport")).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator(".core-connection")).toHaveClass(/is-online/, { timeout: 15_000 });
+
+  await page.getByRole("button", { name: "Add token", exact: true }).click();
+  const addToken = page.getByRole("dialog", { name: "Add a token" });
+  await expect(addToken).toBeVisible();
+  await addToken
+    .locator(".token-add-row")
+    .filter({ has: page.locator("strong", { hasText: /^Dying Hero$/ }) })
+    .getByRole("button", { name: "Place" })
+    .click();
+  await expect(page.getByRole("button", { name: /Dying Hero, character token/ })).toBeVisible({
+    timeout: 15_000,
+  });
+
+  const initiativeControls = page.locator(".initiative-gm-menu");
+  page.once("dialog", (dialog) => dialog.accept());
+  await initiativeControls.getByRole("button", { name: "GM", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Start combat" }).click();
+  const startCombat = page.getByRole("dialog", { name: "Start combat" });
+  await expect(startCombat).toBeVisible();
+  await startCombat.getByRole("button", { name: /Prompt whole party|Start combat/ }).click();
+  if (
+    await page
+      .locator(".combat-setup-bar")
+      .isVisible()
+      .catch(() => false)
+  ) {
+    await page.getByRole("button", { name: "Begin combat" }).click();
+  }
+
+  const prompt = page.locator(".initiative-start-choice");
+  await expect(prompt).toBeVisible({ timeout: 15_000 });
+  await expect(prompt).toContainText("Dying Hero is dying.");
+  await expect(prompt).toContainText("DC 11");
+  await expect(page.getByRole("button", { name: "End turn" })).toHaveCount(0);
+  await prompt.getByRole("button", { name: /Heroic Recovery/ }).click();
+  await expect(prompt).toBeHidden({ timeout: 15_000 });
+  await expect(page.getByRole("button", { name: "End turn" })).toBeVisible({ timeout: 15_000 });
+
+  const stabilized = await page.request.get(`/api/characters/${heroId}`);
+  expect(stabilized.ok()).toBe(true);
+  const stabilizedBody = (await stabilized.json()) as {
+    character: { data: { play: { heroPoints: number; conditions: { name: string }[] } } };
+  };
+  expect(stabilizedBody.character.data.play.heroPoints).toBe(0);
+  expect(
+    stabilizedBody.character.data.play.conditions.some(
+      (condition) => condition.name.toLowerCase() === "dying"
+    )
+  ).toBe(false);
+});

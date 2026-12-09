@@ -57,6 +57,7 @@ export function InitiativeBar({
   onSubmitInitiative,
   onBeginCombat,
   onEndTurn,
+  onResolveStart,
   onEndCombat,
   onRoll,
   onEndRound,
@@ -76,6 +77,7 @@ export function InitiativeBar({
   onSubmitInitiative: (entryId: string) => void;
   onBeginCombat: () => void;
   onEndTurn: () => void;
+  onResolveStart: (entryId: string, choice: "heroic-recovery" | "recovery-check") => void;
   onEndCombat: () => void;
   onRoll: () => void;
   onEndRound: () => void;
@@ -92,20 +94,36 @@ export function InitiativeBar({
   const [manualValue, setManualValue] = useState("10");
   const [endingTurn, setEndingTurn] = useState(false);
   const endingTurnRef = useRef(false);
+  const [resolvingStart, setResolvingStart] = useState(false);
+  const resolvingStartRef = useRef(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const setup = round === 0;
   const active = setup ? null : (entries[turnIndex] ?? null);
   const activeIndex = active ? entries.findIndex((entry) => entry.id === active.id) : -1;
   const pendingEntries = entries.filter((entry) => entry.pending);
   const myPendingEntries = pendingEntries.filter((entry) => entry.ownerId === myUserId);
-  const canEndTurn = Boolean(active && (isGm || active.ownerId === myUserId));
+  const canEndTurn = Boolean(
+    active && !active.pendingStart && (isGm || active.ownerId === myUserId)
+  );
+  const canResolveStart = Boolean(active?.pendingStart && (isGm || active.ownerId === myUserId));
 
-  // Re-enable the button when the authoritative turn changes. A short timeout
-  // also recovers the control if the socket update never arrives.
+  // Re-enable the controls when the authoritative turn changes. A short
+  // timeout also recovers them if the socket update never arrives.
   useEffect(() => {
     endingTurnRef.current = false;
     setEndingTurn(false);
-  }, [turnIndex, round, active?.id]);
+    resolvingStartRef.current = false;
+    setResolvingStart(false);
+  }, [turnIndex, round, active?.id, active?.pendingStart]);
+
+  useEffect(() => {
+    if (!resolvingStart) return;
+    const timer = window.setTimeout(() => {
+      resolvingStartRef.current = false;
+      setResolvingStart(false);
+    }, 3_000);
+    return () => window.clearTimeout(timer);
+  }, [resolvingStart]);
 
   useEffect(() => {
     if (!endingTurn) return;
@@ -121,6 +139,13 @@ export function InitiativeBar({
     endingTurnRef.current = true;
     setEndingTurn(true);
     onEndTurn();
+  };
+
+  const requestStartChoice = (choice: "heroic-recovery" | "recovery-check") => {
+    if (!active || resolvingStartRef.current) return;
+    resolvingStartRef.current = true;
+    setResolvingStart(true);
+    onResolveStart(active.id, choice);
   };
 
   useEffect(() => {
@@ -273,7 +298,7 @@ export function InitiativeBar({
                     <button
                       type="button"
                       role="menuitem"
-                      disabled={!entries.length}
+                      disabled={!entries.length || Boolean(active?.pendingStart)}
                       onClick={() => {
                         setMenuOpen(false);
                         onEndRound();
@@ -329,6 +354,42 @@ export function InitiativeBar({
           ) : null}
         </div>
       </div>
+
+      {active?.pendingStart && canResolveStart ? (
+        <div className="initiative-start-choice" role="alert">
+          <div className="initiative-start-copy">
+            <strong>{active.name} is dying.</strong>
+            <span>
+              Heroic Recovery is available, or roll a recovery check (DC{" "}
+              {active.pendingStart.recoveryDc}).
+            </span>
+          </div>
+          <div className="initiative-start-actions">
+            <Button
+              size="sm"
+              variant="primary"
+              disabled={resolvingStart}
+              onClick={() => requestStartChoice("heroic-recovery")}
+            >
+              Heroic Recovery ({active.pendingStart.heroPoints} Hero Point
+              {active.pendingStart.heroPoints === 1 ? "" : "s"})
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              icon={<Dices size={14} />}
+              disabled={resolvingStart}
+              onClick={() => requestStartChoice("recovery-check")}
+            >
+              Roll recovery check
+            </Button>
+          </div>
+        </div>
+      ) : active?.pendingStart ? (
+        <div className="initiative-start-wait tiny muted">
+          Waiting for {active.name}&apos;s start-of-turn choice.
+        </div>
+      ) : null}
 
       {setup ? (
         <div className="combat-setup-bar">

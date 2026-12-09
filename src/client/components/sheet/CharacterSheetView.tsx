@@ -5707,8 +5707,9 @@ export function CharacterSheetView({
                   </div>
                 ) : null}
                 <p className="pb-hint">
-                  Conditions affect the character math, but durations and recovery checks are
-                  manual.
+                  Conditions affect the character math. Frightened and round durations tick at the
+                  end of the turn; hour- and day-long durations remain manual. A dying character
+                  with Hero Points is prompted before the recovery roll.
                 </p>
                 <div className="pb-subsection">
                   <div className="pb-status-head">

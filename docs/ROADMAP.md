@@ -20,7 +20,7 @@
 ### What is still prototype-level
 - **Rules automation is partial.** Feat prerequisites are enforced for mechanical requirements, while complex/story prerequisites are flagged for review; some subclass/feature/item effects are manual, and companions plus unusual split-caster/archetype interactions are not automated. This can make a sheet look correct while missing situational bonuses.
 - **Realtime recovery is revision-aware.** Reconnects refetch the authoritative table, campaign revisions detect missed events, character saves reject stale writes, and the table socket/state layer now lives in a tested hook with pure event reducers.
-- **Table polish is deep.** AoE templates, condition values/durations, multi-select, group drag, bulk actions, player self-service token placement from the toolbar or party rail, scene playlists, generated thumbnails, combat-log filters, first-run setup, GM-drawn walls/doors, line-of-sight fog, a grid or circular fog-reveal brush with size presets, drag-to-reveal rectangles, Reveal All, per-token vision radii, light sources, normal/low-light/darkvision senses, shared/per-player vision, explored-area memory, 37 categorized built-in battle maps, layered scene props, wall/closed-door movement collision, per-token light colors, cover/concealment readouts, shared freehand drawing tools with GM erase/clear controls, a GM-run session log, quest handouts with status tracking, and a campaign soundtrack are built. Condition duration ticking, movement budgets, and delay/ready/ties remain manual or future work; group-check request creation is retired, and full dynamic shadow-casting remains future work.
+- **Table polish is deep.** AoE templates, condition values/durations, multi-select, group drag, bulk actions, player self-service token placement from the toolbar or party rail, scene playlists, generated thumbnails, combat-log filters, first-run setup, GM-drawn walls/doors, line-of-sight fog, a grid or circular fog-reveal brush with size presets, drag-to-reveal rectangles, Reveal All, per-token vision radii, light sources, normal/low-light/darkvision senses, shared/per-player vision, explored-area memory, 37 categorized built-in battle maps, layered scene props, wall/closed-door movement collision, per-token light colors, cover/concealment readouts, shared freehand drawing tools with GM erase/clear controls, a GM-run session log, quest handouts with status tracking, and a campaign soundtrack are built. Hour/day condition durations, Stunned timing, movement budgets, and delay/ready/ties remain manual or future work; group-check request creation is retired, and full dynamic shadow-casting remains future work.
 - **Content volume needs curation.** The builder exposes 540 backgrounds and 29 classes by default. That is impressive, but overwhelming; not every option has the same automation quality.
 - **Test coverage is unit + smoke + browser E2E + simulation.** Dice, rules math, compendium integrity, content tiers, security, and migrations are unit-tested; the GM/player campaign flow and registration/admin flows have an automated smoke test; Playwright covers registration, admin audit controls, campaign creation, the character builder and sheet, compendium routes, player-safe campaign access, and table interactions (token placement, chat, dice rolls, and the scenes manager). Upload edge cases (bad signatures, mismatched/unsupported types, empty files, oversized files and dimensions, foreign campaigns, and cleanup after rejection) are covered by the smoke test.
 - **Code health has guardrails.** Route-level splitting keeps the entry bundle near 107–122 KB gzip, and `npm run check` now covers types, lint (ESLint), formatting (Prettier), tests, build, and bundle budgets. The table state layer is tested; some large components remain.
@@ -429,11 +429,11 @@ Acceptance: a GM can prepare a full session in Runehall and start it with one �
   - Token conditions store name, optional value, and optional duration in rounds.
   - Legacy string conditions are normalized automatically on load.
   - The token editor, token panel, and initiative tooltip show labels such as “Frightened 2 (3r)”.
-  - Condition values and durations are stored and displayed, but duration ticking is manual; **End turn** does not decrement timed conditions.
+  - **End turn** reduces Frightened by 1 and decrements explicit round durations, removing conditions that expire. Hour/day durations and start-of-turn Stunned timing remain manual.
   - Character-sheet conditions also track value and round duration.
-  - A linked character sheet and token share one condition list: GM token edits update the sheet’s AC/saves/attacks/DCs, and sheet edits update the token.
-  - Legacy names such as “Drained 2” are normalized on load and rest reduction.
-  - Remaining: automatic condition-duration ticking.
+  - A linked character sheet and token share one condition list: GM token edits update the sheet's AC/saves/attacks/DCs, and sheet edits update the token.
+  - Legacy names such as "Drained 2" are normalized on load and rest reduction.
+  - Automated ticks post their changes to **Combat automation** chat.
 - [x] **Multi-select, marquee, and group drag**
   - Shift/Ctrl/Cmd-click toggles tokens in the selection; a plain click selects one token.
   - Shift-drag on empty map space draws a marquee and selects every token inside it.
@@ -627,7 +627,8 @@ Acceptance: a GM can prepare a full session in Runehall and start it with one �
 - [x] **Turn-start and turn-end automation**
   - **End turn** resolves the outgoing combatant's end-of-turn persistent damage and round-based affliction timers, then the incoming combatant's start-of-turn fast healing, regeneration, and dying recovery.
   - Persistent damage rolls all types, applies the total once, updates dying once, then attempts one DC 15 flat check per type. Afflictions advance onset, interval, and maximum-duration timers, and roll the stage save when an interval expires.
-  - A dying character with a Hero Point gets a Heroic Recovery reminder instead of an automatic recovery check or Hero Point spend.
+  - A dying character with Hero Points pauses at the start of the turn for an in-table **Heroic Recovery** or **Roll recovery check** choice. End turn and End round stay blocked until the choice is resolved.
+  - **End round** runs the outgoing end-of-turn effects and the incoming start-of-turn effects through the same pipeline as **End turn**.
   - Hidden-token automation rolls stay in the GM room; visible rolls appear as **Combat automation** cards in chat.
   - Out-of-combat effects are resolved with manual HP/condition edits; there is no separate sheet end-turn button. Recovery-frame templates cover common poison, disease, and curse shapes; stage effects remain manual.
 - [x] **Monster turn effects**
@@ -635,7 +636,7 @@ Acceptance: a GM can prepare a full session in Runehall and start it with one �
   - Encounter launch seeds numeric fast healing/regeneration from monster ability names; conditional fast healing starts inactive.
   - Bestiary placement seeds the same effects on each grouped token.
   - Start of turn applies fast healing/regeneration; end of turn rolls persistent damage once and then one flat check per type.
-  - Damage-type suppression and conditional effects remain manual. Numeric fields already present on a token or imported character are used by the automation.
+  - Typed damage that matches a regeneration entry adds **Regeneration Suppressed** automatically; the next start of turn skips regeneration and clears it. Conditional fast-healing activation remains manual. Numeric fields already present on a token or imported character are used by the automation.
 - [x] **Browser E2E**
   - Playwright covers first-user registration, Hall controls (retention, CSV export, filtering), campaign creation, the invite code, the character builder and sheet, lazy library/compendium/rules/account routes, a second player joining with the invite code, and table interactions (token placement, chat, dice rolls, and the scenes manager).
   - Player-safe campaign navigation is checked: GM-only tabs are absent for the player, and the GM sees the new member in Settings.

@@ -869,6 +869,14 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
     });
   };
 
+  const resolveStartChoice = (entryId: string, choice: "heroic-recovery" | "recovery-check") => {
+    getSocket().emit("initiative:resolve-start", { campaignId, entryId, choice }, (result) => {
+      if (!result?.ok) {
+        toast(result?.error ?? "Could not resolve the start of turn.", "error");
+      }
+    });
+  };
+
   const endCombat = () => {
     if (!window.confirm("End combat and clear the initiative order?")) return;
     getSocket().emit("initiative:end", { campaignId }, (result) => {
@@ -1274,9 +1282,14 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
             onSubmitInitiative={submitInitiative}
             onBeginCombat={beginCombat}
             onEndTurn={endTurn}
+            onResolveStart={resolveStartChoice}
             onEndCombat={endCombat}
             onRoll={rollInitiative}
-            onEndRound={() => emitInitiative(initiative, round + 1, 0)}
+            onEndRound={() =>
+              getSocket().emit("initiative:end-round", { campaignId }, (result) => {
+                if (!result?.ok) toast(result?.error ?? "Could not end the round.", "error");
+              })
+            }
             onRemove={(entryId) => getSocket().emit("initiative:remove", { campaignId, entryId })}
             onReroll={(entryId) => getSocket().emit("initiative:reroll", { campaignId, entryId })}
             onMove={moveInitiativeEntry}

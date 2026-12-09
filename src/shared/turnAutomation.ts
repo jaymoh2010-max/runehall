@@ -17,6 +17,8 @@ export type TurnAutomationRng = () => number;
 export interface TurnAutomationOptions {
   rng?: TurnAutomationRng;
   labelPrefix?: string;
+  /** Pause before a recovery check when the character can use Heroic Recovery. */
+  deferRecoveryChoice?: boolean;
 }
 
 export interface StartOfTurnResult {
@@ -25,6 +27,8 @@ export interface StartOfTurnResult {
   dyingBefore: number;
   recovery: RollResult | null;
   heroicRecoveryAvailable: boolean;
+  /** Set when the caller must ask the player to choose before rolling. */
+  pendingRecovery: { recoveryDc: number; heroPoints: number } | null;
   /** HP regained from fast healing and regeneration at the start of the turn. */
   healing: number;
   notes: string[];
@@ -139,6 +143,7 @@ export function resolveStartOfTurn(
       dyingBefore,
       recovery: null,
       heroicRecoveryAvailable: false,
+      pendingRecovery: null,
       healing,
       notes,
       ended: dyingBefore <= 0,
@@ -146,12 +151,28 @@ export function resolveStartOfTurn(
     };
   }
   // Having a Hero Point does not replace the mandatory recovery check. The
-  // player chooses whether to spend one on Heroic Recovery.
+  // player chooses whether to spend them on Heroic Recovery.
   const heroicRecoveryAvailable = current.play.heroPoints > 0;
+  const recoveryDc = recoveryDcForDraft(current, dyingBefore);
   if (heroicRecoveryAvailable) notes.push("Heroic Recovery is available.");
+  if (options.deferRecoveryChoice && heroicRecoveryAvailable) {
+    notes.push("Choose Heroic Recovery or roll a recovery check.");
+    return {
+      draft: current,
+      changed: current !== draft,
+      dyingBefore,
+      recovery: null,
+      heroicRecoveryAvailable,
+      pendingRecovery: { recoveryDc, heroPoints: current.play.heroPoints },
+      healing,
+      notes,
+      ended: false,
+      dead: false,
+    };
+  }
 
   const recovery = rollFormula("1d20", {
-    dc: recoveryDcForDraft(current, dyingBefore),
+    dc: recoveryDc,
     label: label(options.labelPrefix, "Dying recovery check"),
     rng: options.rng,
   });
@@ -164,6 +185,7 @@ export function resolveStartOfTurn(
     dyingBefore,
     recovery,
     heroicRecoveryAvailable,
+    pendingRecovery: null,
     healing,
     notes: [...notes, ...applied.notes],
     ended: applied.ended,

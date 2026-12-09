@@ -12,10 +12,10 @@
 
 Runehall is a complete **campaign table**, with a few deliberate boundaries:
 
-- **Ready:** accounts and invites, campaign membership, 1-20 character building, live sheets, server-rolled combat, HP/dying/wounded, conditions, afflictions, turn automation, item activation, prepared/spontaneous/focus/innate casting, journal/handouts, export/import, backup/restore, and administrator moderation. **End turn** resolves persistent damage, round-based affliction timers, dying recovery, fast healing, and regeneration.
+- **Ready:** accounts and invites, campaign membership, 1-20 character building, live sheets, server-rolled combat, HP/dying/wounded, conditions, afflictions, turn automation, item activation, prepared/spontaneous/focus/innate casting, journal/handouts, export/import, backup/restore, and administrator moderation. **End turn** resolves persistent damage, round-based affliction timers, dying recovery, fast healing, regeneration, Frightened, and explicit round-duration conditions. A dying character with Hero Points pauses for a Heroic Recovery or recovery-check choice before the roll.
 - **Campaign surface:** Table, Party, Journal, and Settings only. Retired XP, request, calendar, safety, and player-note tables remain in existing databases as inert legacy data; migrations retain them instead of deleting rows, and new archives do not import them. Legacy session-zero, faction, lore, and chapter data still round-trips through campaign export/import with no live UI or mutation endpoint.
 - **GM-facing preparation:** encounters, waves, hazards, scenes, the session log, and the campaign journal.
-- **Manual by design:** movement, action economy, condition application and duration ticking, optional variant rules, unusual feat/item effects, published-adventure conversion, hex-grid mapping, and long-running project bookkeeping. The sheet applies the numeric modifiers for tracked conditions, and **End turn** resolves the numeric turn effects above.
+- **Manual by design:** movement, action economy, condition application, hour/day condition durations, start-of-turn Stunned timing, optional variant rules, unusual feat/item effects, published-adventure conversion, hex-grid mapping, and long-running project bookkeeping. The sheet applies the numeric modifiers for tracked conditions, and **End turn** resolves the numeric turn effects above.
 
 The rest of this document records what is verified and what remains manual, so a GM can decide before campaign setup.
 
@@ -72,9 +72,9 @@ The campaign simulation exercises two complete 1-20 campaigns per run with manua
 - Scene maps, grid calibration, fog, walls/doors, lights, vision, props, templates, measurement, and player-safe filtering.
 - Players can place their own character token on a visible scene once per scene by using the toolbar or dragging their portrait from the party rail; the server enforces character ownership and limits custom token creation to the GM.
 - Encounter budgets, waves, reinforcements, grouped monsters, hidden combatants, and cleanup.
-- Initiative, grouped and hidden combatants, and start/end-of-turn automation: persistent damage, round-based affliction timers, dying recovery, fast healing, and regeneration for linked characters and unlinked tokens.
+- Initiative, grouped and hidden combatants, and start/end-of-turn automation: persistent damage, round-based affliction timers, dying recovery, fast healing, regeneration, Frightened, and explicit round durations for linked characters and unlinked tokens. **End round** runs the same outgoing end-of-turn and incoming start-of-turn pipeline.
 - Typed and nonlethal damage, monster resistances/weaknesses/immunities, temporary HP, dying/wounded/unconscious, doomed, regeneration, fast healing, and persistent damage.
-- Conditions with values/durations and shared sheet/token math. Condition application, duration ticking, and ambiguous interactions remain manual.
+- Conditions with values/durations and shared sheet/token math. Frightened and explicit round durations tick at the end of the turn; condition application, hour/day durations, Stunned timing, and ambiguous interactions remain manual.
 - Staged poisons, diseases, and curses with onset, intervals, virulent successes, and **maximum durations**. Round durations advance at end of turn; an eight-hour long rest advances longer durations.
 - Treat Wounds, Battle Medicine, Stabilize, immunities, Robust Health, Continual Recovery, and Evasion/Juggernaut save upgrades.
 - Item activation, consumable healing, wands, per-day uses, invested items, and daily resets.

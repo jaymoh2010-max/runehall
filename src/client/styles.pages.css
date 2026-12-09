@@ -11262,6 +11262,43 @@ body.table-fullscreen-active {
   font-size: 0.6rem;
   letter-spacing: 0.04em;
 }
+.initiative-start-choice {
+  flex: 1 1 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 9px 11px;
+  border: 1px solid rgba(232, 93, 22, 0.35);
+  border-radius: 7px;
+  background: rgba(232, 93, 22, 0.06);
+}
+.initiative-start-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.initiative-start-copy span {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+.initiative-start-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.initiative-start-wait {
+  flex: 1 1 100%;
+  padding: 4px 2px;
+}
+@media (max-width: 720px) {
+  .initiative-start-choice {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
 .combat-setup-bar {
   position: relative;
   z-index: 12;

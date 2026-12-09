@@ -1,3 +1,4 @@
+import { normalizeDamageTypeList, REGENERATION_SUPPRESSED_CONDITION } from "./characterTurnEffects";
 import { normalizePersistentDamageList } from "./persistentDamage";
 import type { Monster, TokenCondition, TokenTurnEffects } from "./types";
 
@@ -105,6 +106,37 @@ export function tokenHasRegenerationSuppressed(conditions: TokenCondition[]): bo
   return conditions.some(
     (condition) => conditionBaseName(condition.name) === "regeneration suppressed"
   );
+}
+
+/**
+ * Deactivate an unlinked monster's regeneration when it takes damage of a
+ * listed type. The condition is cleared by the next start-of-turn tick.
+ */
+export function suppressTokenRegeneration(
+  effects: Pick<
+    TokenTurnEffects,
+    "regeneration" | "regenerationActive" | "regenerationDeactivatedBy"
+  >,
+  conditions: TokenCondition[],
+  damageTypes: unknown
+): { conditions: TokenCondition[]; applied: boolean; types: string[] } {
+  if (!(Number(effects.regeneration) > 0) || effects.regenerationActive === false) {
+    return { conditions, applied: false, types: [] };
+  }
+  if (tokenHasRegenerationSuppressed(conditions)) {
+    return { conditions, applied: false, types: [] };
+  }
+  const deactivatedBy = normalizeDamageTypeList(effects.regenerationDeactivatedBy);
+  const types = normalizeDamageTypeList(damageTypes).filter((type) => deactivatedBy.includes(type));
+  if (!types.length) return { conditions, applied: false, types: [] };
+  return {
+    conditions: [
+      ...conditions,
+      { name: REGENERATION_SUPPRESSED_CONDITION, value: null, duration: null },
+    ],
+    applied: true,
+    types,
+  };
 }
 
 /** Fixed start-of-turn healing from token effects. */
