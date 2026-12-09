@@ -158,11 +158,19 @@ describe("action economy", () => {
 });
 
 describe("player-facing initiative", () => {
-  it("removes entries for hidden tokens and moves the active index", () => {
+  it("removes hidden entries and clears the active index when the active combatant is hidden", () => {
     const visible = { ...entry("Visible", 20), tokenId: "tok_visible" };
     const hidden = { ...entry("Lurker", 15), tokenId: "tok_hidden" };
     const result = filterInitiativeForPlayers([visible, hidden], new Set(["tok_hidden"]), 1);
     expect(result.entries.map((item) => item.name)).toEqual(["Visible"]);
+    expect(result.turnIndex).toBe(-1);
+  });
+
+  it("keeps the active index when the active combatant is visible", () => {
+    const active = { ...entry("Active", 20), tokenId: "tok_active" };
+    const hidden = { ...entry("Lurker", 15), tokenId: "tok_hidden" };
+    const result = filterInitiativeForPlayers([active, hidden], new Set(["tok_hidden"]), 0);
+    expect(result.entries.map((item) => item.name)).toEqual(["Active"]);
     expect(result.turnIndex).toBe(0);
   });
 

@@ -37,6 +37,13 @@ export interface EndOfTurnRoll {
   damage: RollResult;
   flatCheck: RollResult | null;
   ended: boolean;
+  /** Damage after immunities, weaknesses, and resistances have been applied. */
+  appliedDamage: number;
+}
+
+export interface TokenTurnAutomationOptions extends TurnAutomationOptions {
+  /** Apply monster IWR to each persistent damage roll. */
+  adjustDamage?: (amount: number, damageType: string) => { amount: number; notes: string[] };
 }
 
 export interface EndOfTurnResult {
@@ -232,7 +239,13 @@ export function resolveEndOfTurn(
   for (const instance of instances) {
     const damage = damageRolls.get(instance.id)!;
     if (dead) {
-      rolls.push({ instance, damage, flatCheck: null, ended: false });
+      rolls.push({
+        instance,
+        damage,
+        flatCheck: null,
+        ended: false,
+        appliedDamage: Math.max(0, Math.round(damage.total)),
+      });
       continue;
     }
     const flatCheck = rollFormula("1d20", {
@@ -246,7 +259,13 @@ export function resolveEndOfTurn(
     else if (instance.dc >= 21) flatCheck.degree = "failure";
     const ended = flatCheck.degree === "success" || flatCheck.degree === "critical-success";
     if (ended) endedIds.add(instance.id);
-    rolls.push({ instance, damage, flatCheck, ended });
+    rolls.push({
+      instance,
+      damage,
+      flatCheck,
+      ended,
+      appliedDamage: Math.max(0, Math.round(damage.total)),
+    });
   }
 
   if (endedIds.size) {
@@ -283,7 +302,7 @@ export function resolveEndOfTurn(
  */
 export function resolveTokenEndOfTurn(
   effects: TokenTurnEffects,
-  options: TurnAutomationOptions = {},
+  options: TokenTurnAutomationOptions = {},
   dead = false
 ): TokenEndOfTurnResult {
   if (dead) {
@@ -309,14 +328,23 @@ export function resolveTokenEndOfTurn(
   }
 
   let totalDamage = 0;
+  const notes: string[] = [];
   const damageRolls = new Map<string, RollResult>();
+  const appliedDamage = new Map<string, number>();
   for (const instance of instances) {
     const damage = rollFormula(instance.formula, {
       label: label(options.labelPrefix, `Persistent ${instance.type} damage`),
       rng: options.rng,
     });
+    const raw = Math.max(0, Math.round(damage.total));
+    const adjusted = options.adjustDamage
+      ? options.adjustDamage(raw, instance.type)
+      : { amount: raw, notes: [] };
+    const applied = Math.max(0, Math.round(adjusted.amount));
     damageRolls.set(instance.id, damage);
-    totalDamage += Math.max(0, Math.round(damage.total));
+    appliedDamage.set(instance.id, applied);
+    totalDamage += applied;
+    notes.push(...adjusted.notes);
   }
 
   const rolls: EndOfTurnRoll[] = [];
@@ -332,7 +360,13 @@ export function resolveTokenEndOfTurn(
     else if (instance.dc >= 21) flatCheck.degree = "failure";
     const ended = flatCheck.degree === "success" || flatCheck.degree === "critical-success";
     if (ended) endedIds.add(instance.id);
-    rolls.push({ instance, damage, flatCheck, ended });
+    rolls.push({
+      instance,
+      damage,
+      flatCheck,
+      ended,
+      appliedDamage: appliedDamage.get(instance.id) ?? 0,
+    });
   }
 
   return {
@@ -340,6 +374,6 @@ export function resolveTokenEndOfTurn(
     totalDamage,
     rolls,
     remaining: effects.persistentDamage.filter((instance) => !endedIds.has(instance.id)),
-    notes: [],
+    notes,
   };
 }
