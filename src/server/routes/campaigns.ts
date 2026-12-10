@@ -76,6 +76,7 @@ import {
   normalizeCharacterDraft,
 } from "../../shared/rules";
 import { levelUpCurrentHp } from "../../shared/levelup";
+import { normalizeMapLayers, SIMPLE_MAP_LAYERS } from "../../shared/mapLayers";
 import { applyLongRest, type LongRestResult } from "../../shared/rest";
 import {
   isJournalKind,
@@ -1028,11 +1029,21 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
       body.playerItemGrant === undefined
         ? Boolean(row.player_item_grant)
         : body.playerItemGrant === true;
+    const mapLayersEnabled =
+      body.mapLayersEnabled === undefined
+        ? row.map_layers_enabled === undefined
+          ? true
+          : Boolean(row.map_layers_enabled)
+        : body.mapLayersEnabled === true;
+    const mapLayers =
+      body.mapLayers === undefined
+        ? normalizeMapLayers(parseJson(row.map_layers, SIMPLE_MAP_LAYERS), SIMPLE_MAP_LAYERS)
+        : normalizeMapLayers(body.mapLayers, SIMPLE_MAP_LAYERS);
     const variantsChanged =
       freeArchetype !== Boolean(row.free_archetype) ||
       automaticBonusProgression !== Boolean(row.automatic_bonus_progression);
     db.prepare(
-      "UPDATE campaigns SET name = ?, description = ?, ruleset = ?, free_archetype = ?, automatic_bonus_progression = ?, player_item_grant = ?, updated_at = ? WHERE id = ?"
+      "UPDATE campaigns SET name = ?, description = ?, ruleset = ?, free_archetype = ?, automatic_bonus_progression = ?, player_item_grant = ?, map_layers_enabled = ?, map_layers = ?, updated_at = ? WHERE id = ?"
     ).run(
       name,
       description,
@@ -1040,6 +1051,8 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
       freeArchetype ? 1 : 0,
       automaticBonusProgression ? 1 : 0,
       playerItemGrant ? 1 : 0,
+      mapLayersEnabled ? 1 : 0,
+      JSON.stringify(mapLayers),
       now(),
       id
     );
@@ -1074,7 +1087,7 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
         freeArchetype ? "on" : "off"
       }; automatic bonus progression ${automaticBonusProgression ? "on" : "off"}; player gear grant ${
         playerItemGrant ? "on" : "off"
-      })`,
+      }; advanced map layers ${mapLayersEnabled ? "on" : "off"})`,
       request,
     });
     return reply.send({

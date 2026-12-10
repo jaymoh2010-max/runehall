@@ -1767,6 +1767,9 @@ export function SceneCanvas({
           const size = (resizingSize ?? token.size) * scene.gridSize;
           const position = dragPosition(token);
           const fogHidden = fogHiddenTokenIds.has(token.id);
+          // Never render a fog-hidden token to a player. The previous CSS only
+          // disabled pointer events, which still leaked the token art through fog.
+          if (fogHidden) return null;
           const defaultArt =
             !token.imageUrl && !token.characterId ? (token.defaultImageUrl ?? null) : null;
           const portrait =

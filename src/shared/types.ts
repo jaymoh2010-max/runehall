@@ -1492,6 +1492,14 @@ export interface CampaignJoinRequest extends PendingJoinRequest {
   validation: ValidationIssue[];
 }
 
+/** Advanced table layers that can be enabled per campaign and overridden per scene. */
+export interface MapLayerSettings {
+  walls: boolean;
+  props: boolean;
+  lighting: boolean;
+  collision: boolean;
+}
+
 export interface CampaignSummary {
   id: string;
   name: string;
@@ -1507,6 +1515,10 @@ export interface CampaignSummary {
   automaticBonusProgression: boolean;
   /** Players may add compendium gear without paying, when the GM allows it. */
   playerItemGrant: boolean;
+  /** Campaign master switch for walls/doors, props, token lighting/vision, and collision. */
+  mapLayersEnabled: boolean;
+  /** Defaults for scenes that do not override the campaign's advanced map layers. */
+  mapLayers: MapLayerSettings;
   memberCount: number;
   characterCount: number;
   /** Pending join requests, shown to the GM only. */
@@ -1710,6 +1722,8 @@ export interface Scene {
   drawings: SceneDrawing[];
   /** When enabled, every prop on the scene blocks token movement. */
   propCollision: boolean;
+  /** Per-scene override; null inherits the campaign defaults. */
+  mapLayers: MapLayerSettings | null;
   /** When false, only the GM receives this scene and its tokens. */
   visible: boolean;
   sortOrder: number;
@@ -1956,6 +1970,8 @@ export interface CampaignTable {
     inviteCode: string;
     role: "gm" | "player";
     ruleset: CampaignRuleset;
+    mapLayersEnabled: boolean;
+    mapLayers: MapLayerSettings;
   };
   members: CampaignMember[];
   characters: CharacterRecord[];

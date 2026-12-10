@@ -33,10 +33,12 @@ import type {
   JournalAttachment,
   JournalEntry,
   JournalKind,
+  MapLayerSettings,
   QuestStatus,
 } from "../../shared/types";
 import { CAMPAIGN_RULESET_OPTIONS, rulesetLabel } from "../../shared/content";
 import { QUEST_STATUS_OPTIONS } from "../../shared/journal";
+import { SIMPLE_MAP_LAYERS } from "../../shared/mapLayers";
 import { api, copyText, formatDate, uploadImage } from "../api";
 import { connectSocket, joinCampaign } from "../socket";
 import { errorMessage } from "../stores";
@@ -144,6 +146,8 @@ export function CampaignPage() {
   const [settingsFreeArchetype, setSettingsFreeArchetype] = useState(false);
   const [settingsAutomaticBonusProgression, setSettingsAutomaticBonusProgression] = useState(false);
   const [settingsPlayerItemGrant, setSettingsPlayerItemGrant] = useState(false);
+  const [settingsMapLayersEnabled, setSettingsMapLayersEnabled] = useState(true);
+  const [settingsMapLayers, setSettingsMapLayers] = useState<MapLayerSettings>(SIMPLE_MAP_LAYERS);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [awardOpen, setAwardOpen] = useState(false);
   const [levelingId, setLevelingId] = useState<string | null>(null);
@@ -177,6 +181,8 @@ export function CampaignPage() {
       setSettingsFreeArchetype(details.campaign.freeArchetype);
       setSettingsAutomaticBonusProgression(details.campaign.automaticBonusProgression);
       setSettingsPlayerItemGrant(details.campaign.playerItemGrant);
+      setSettingsMapLayersEnabled(details.campaign.mapLayersEnabled ?? true);
+      setSettingsMapLayers(details.campaign.mapLayers ?? SIMPLE_MAP_LAYERS);
       setSelectedJournalId((current) => current ?? table.journal[0]?.id ?? null);
     } catch (err) {
       setError(errorMessage(err));
@@ -557,6 +563,8 @@ export function CampaignPage() {
           freeArchetype: settingsFreeArchetype,
           automaticBonusProgression: settingsAutomaticBonusProgression,
           playerItemGrant: settingsPlayerItemGrant,
+          mapLayersEnabled: settingsMapLayersEnabled,
+          mapLayers: settingsMapLayers,
         },
       });
       setCampaign(result.campaign);
@@ -572,6 +580,8 @@ export function CampaignPage() {
                 freeArchetype: result.campaign.freeArchetype,
                 automaticBonusProgression: result.campaign.automaticBonusProgression,
                 playerItemGrant: result.campaign.playerItemGrant,
+                mapLayersEnabled: result.campaign.mapLayersEnabled,
+                mapLayers: result.campaign.mapLayers,
               },
             }
           : current
@@ -972,6 +982,10 @@ export function CampaignPage() {
             user={user!}
             isGm={isGm}
             active={tab === "table"}
+            campaignSettings={{
+              enabled: campaign.mapLayersEnabled ?? true,
+              layers: campaign.mapLayers ?? SIMPLE_MAP_LAYERS,
+            }}
           />
         ) : (
           <Spinner label="Lighting the table…" />
@@ -1255,6 +1269,60 @@ export function CampaignPage() {
                     The GM can always grant gear.
                   </p>
                 </div>
+                <div>
+                  <Checkbox
+                    label="Enable advanced map layers"
+                    checked={settingsMapLayersEnabled}
+                    onChange={setSettingsMapLayersEnabled}
+                    disabled={!isGm}
+                  />
+                  <p className="tiny muted">
+                    Master switch for walls/doors, props, token lighting/vision, and collision. When
+                    off, every scene uses the simple fog/token table. Custom map uploads start with
+                    layers off; built-in tactical maps can start with them on. Override individual
+                    scenes in the scene editor.
+                  </p>
+                </div>
+                {settingsMapLayersEnabled ? (
+                  <div>
+                    <strong className="tiny">Default advanced layers</strong>
+                    <p className="tiny muted">Used by scenes that inherit the campaign defaults.</p>
+                    <div className="stack" style={{ gap: 4, marginTop: 4 }}>
+                      <Checkbox
+                        label="Walls and doors"
+                        checked={settingsMapLayers.walls}
+                        onChange={(value) =>
+                          setSettingsMapLayers((current) => ({ ...current, walls: value }))
+                        }
+                        disabled={!isGm}
+                      />
+                      <Checkbox
+                        label="Props"
+                        checked={settingsMapLayers.props}
+                        onChange={(value) =>
+                          setSettingsMapLayers((current) => ({ ...current, props: value }))
+                        }
+                        disabled={!isGm}
+                      />
+                      <Checkbox
+                        label="Token lighting and vision"
+                        checked={settingsMapLayers.lighting}
+                        onChange={(value) =>
+                          setSettingsMapLayers((current) => ({ ...current, lighting: value }))
+                        }
+                        disabled={!isGm}
+                      />
+                      <Checkbox
+                        label="Wall and prop collision"
+                        checked={settingsMapLayers.collision}
+                        onChange={(value) =>
+                          setSettingsMapLayers((current) => ({ ...current, collision: value }))
+                        }
+                        disabled={!isGm}
+                      />
+                    </div>
+                  </div>
+                ) : null}
                 {isGm ? (
                   <Field
                     label="Transfer GM"

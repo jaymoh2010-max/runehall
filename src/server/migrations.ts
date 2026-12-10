@@ -1088,4 +1088,15 @@ export const migrations: Migration[] = [
       );
     `,
   },
+  {
+    version: 66,
+    name: "campaign_and_scene_map_layers",
+    sql: `
+      -- Advanced map layers are opt-in. The campaign master switch and defaults
+      -- are overridable per scene; NULL on a scene means "inherit".
+      ALTER TABLE campaigns ADD COLUMN map_layers_enabled INTEGER NOT NULL DEFAULT 1;
+      ALTER TABLE campaigns ADD COLUMN map_layers TEXT NOT NULL DEFAULT '{"walls":false,"props":false,"lighting":false,"collision":false}';
+      ALTER TABLE scenes ADD COLUMN map_layers TEXT;
+    `,
+  },
 ];

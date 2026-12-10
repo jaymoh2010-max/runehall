@@ -714,6 +714,94 @@ test("dashboard accepts a pasted Pathbuilder JSON export", async ({ page }) => {
   });
 });
 
+test("advanced map layers do not leak fog-hidden tokens to players", async ({ page, browser }) => {
+  const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const registered = await page.request.post("/api/auth/register", {
+    data: {
+      username: `layers_gm_${runId}`,
+      displayName: "Layers GM",
+      password: "e2e-password-123",
+      bootstrapToken: "e2e-bootstrap-token",
+    },
+  });
+  expect(registered.ok(), await registered.text()).toBe(true);
+
+  const campaignResponse = await page.request.post("/api/campaigns", {
+    data: { name: `Map Layers ${runId}` },
+  });
+  expect(campaignResponse.ok(), await campaignResponse.text()).toBe(true);
+  const campaign = (await campaignResponse.json()) as {
+    campaign: { id: string; inviteCode: string };
+  };
+  const heroResponse = await page.request.post("/api/characters", {
+    data: { name: "Fog Hero", campaignId: campaign.campaign.id },
+  });
+  expect(heroResponse.ok(), await heroResponse.text()).toBe(true);
+
+  const playerContext = await browser.newContext();
+  const playerPage = await playerContext.newPage();
+  const playerRegistered = await playerContext.request.post("/api/auth/register", {
+    data: {
+      username: `layers_p_${runId}`,
+      displayName: "Layers Player",
+      password: "e2e-password-123",
+    },
+  });
+  expect(playerRegistered.ok(), await playerRegistered.text()).toBe(true);
+  const joined = await playerContext.request.post("/api/campaigns/join", {
+    data: { code: campaign.campaign.inviteCode },
+  });
+  expect(joined.ok(), await joined.text()).toBe(true);
+
+  await page.goto(`/campaigns/${campaign.campaign.id}?tab=table`);
+  await expect(page.locator(".core-connection")).toHaveClass(/is-online/, { timeout: 15_000 });
+  await page.getByRole("button", { name: "Add token", exact: true }).click();
+  const addToken = page.getByRole("dialog", { name: "Add a token" });
+  await expect(addToken).toBeVisible();
+  await addToken
+    .locator(".token-add-row")
+    .filter({ has: page.locator("strong", { hasText: /^Fog Hero$/ }) })
+    .getByRole("button", { name: "Place" })
+    .click();
+  await expect(page.locator(".scene-token").filter({ hasText: "Fog Hero" })).toHaveCount(1, {
+    timeout: 15_000,
+  });
+
+  await playerPage.goto(`/campaigns/${campaign.campaign.id}?tab=table`);
+  await expect(playerPage.locator(".core-connection")).toHaveClass(/is-online/, {
+    timeout: 15_000,
+  });
+  await expect(playerPage.locator(".scene-token").filter({ hasText: "Fog Hero" })).toHaveCount(0);
+
+  const tableResponse = await page.request.get(`/api/campaigns/${campaign.campaign.id}/table`);
+  expect(tableResponse.ok(), await tableResponse.text()).toBe(true);
+  const table = (await tableResponse.json()) as { scenes: { id: string }[] };
+  const sceneId = table.scenes[0]?.id;
+  expect(sceneId).toBeTruthy();
+
+  const campaignPatch = await page.request.patch(`/api/campaigns/${campaign.campaign.id}`, {
+    data: {
+      mapLayersEnabled: true,
+      mapLayers: { walls: false, props: false, lighting: true, collision: false },
+    },
+  });
+  expect(campaignPatch.ok(), await campaignPatch.text()).toBe(true);
+  const scenePatch = await page.request.patch(`/api/scenes/${sceneId}`, {
+    data: {
+      losEnabled: true,
+      visionScope: "per-player",
+      mapLayers: { walls: false, props: false, lighting: true, collision: false },
+    },
+  });
+  expect(scenePatch.ok(), await scenePatch.text()).toBe(true);
+
+  // The player already has the scene open. The scene update must not reveal the
+  // GM-owned token through fog, even though dynamic LOS is now enabled.
+  await playerPage.waitForTimeout(300);
+  await expect(playerPage.locator(".scene-token").filter({ hasText: "Fog Hero" })).toHaveCount(0);
+  await playerContext.close();
+});
+
 test("a dying hero with a Hero Point gets an in-table Heroic Recovery prompt", async ({ page }) => {
   const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   const gm = {

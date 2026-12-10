@@ -1,6 +1,6 @@
 # Runehall status
 
-**Snapshot:** 10 December 2026, `dev` at `5d45a4c` (one-step turn undo).
+**Snapshot:** 10 December 2026, Sprint 1 branch (table layer safety).
 **Production:** <https://runehall.cavillis.com>, deployed from GitLab `master`.
 **Purpose:** one current source of truth for what is live, partial, retired, or planned. If another document disagrees with this page, this page wins until it is updated.
 
@@ -12,6 +12,16 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 - **Partial** — backend, data model, or renderer exists, but the normal user has no complete entry point, or the UI is misleading.
 - **Retired / archive-only** — removed from the live UI. Some data still round-trips through campaign export/import or remains inert in old databases.
 - **Planned** — approved product scope. The sprint plan is in [SPRINT-PLAN.md](SPRINT-PLAN.md).
+
+## Sprint 1 delivered (awaiting acceptance)
+
+- Migration 66 adds campaign master/default map-layer settings and per-scene overrides.
+- Campaign Settings has a master “Enable advanced map layers” switch and defaults for walls/doors, props, token lighting/vision, and collision.
+- Scene Edit inherits campaign defaults or overrides them per scene. Custom uploads and blank scenes start simple; built-in tactical maps can start with layers on.
+- The LOS token leak is fixed: fog-hidden tokens are no longer rendered to players, and token filtering uses the effective lighting layer.
+- Scene Edit hides/disables dead controls when the master switch or the relevant layer is off.
+- `tests/mapLayers.test.ts` covers normalization, inheritance, overrides, and master-off. The smoke test covers persistence/player snapshots. The browser suite has a regression test for the LOS leak.
+- **Decision needed:** accept Sprint 1 and proceed to Sprint 2 (make existing recovery/play-state automation usable).
 
 ## Live
 
@@ -32,7 +42,7 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 
 | Area | What exists | What is missing or misleading | Planned sprint |
 | --- | --- | --- | --- |
-| **Advanced map layers** | Wall/door/prop data model, renderers, collision/pathfinding, per-token light/vision fields, LOS/vision code, cover readout, scene toggles. | Wall/door/prop authoring is hardcoded off (`VttTable.tsx:1429-1439`); the token panel only edits name/image/size (`TokenQuickPanel.tsx:683-716`); player preview and bulk token actions are not wired. Scene Edit exposes LOS/wall/prop toggles that the live table strips or ignores. **LOS currently leaks tokens to players** when enabled (`VttTable.tsx:186-199,257-263`). | 1 (safe defaults + leak), 8 (authoring) |
+| **Advanced map layers** | Campaign master + per-scene override settings, safe defaults, effective-layer resolution, wall/prop/collision rendering gates, per-token light/vision fields, LOS/vision code, cover readout, scene toggles, and the fog-hidden token rendering guard. | Wall/door/prop authoring is not wired (`VttTable.tsx` authoring props are still disabled); per-token light/vision controls, player preview, and bulk token actions are missing. Stored/imported data renders only when the scene enables the relevant layer. | 8 (authoring) |
 | **Recovery actions** | Server route for Treat Wounds, Battle Medicine, Stabilize, DCs, immunity, Robust Health, Continual Recovery; smoke coverage. | No client calls `/api/characters/:id/recovery`; the table cannot use the common healing loop from the UI. | 2 |
 | **Play-state effects** | Temp HP, persistent damage, fast healing, regeneration are modeled and consumed by the turn pipeline. | No sheet/token editor creates or displays most of them; they are only reachable through imported/seeded data. | 2 |
 | **Rules automation visibility** | Conservative automation badges; computed `reflexAlternates` and `twoHandDamageFormula`; deadly/fatal critical helpers. | Default badge can say “Automated” when prose is merely unrecognized (`automation.ts`); two-hand and Reflex alternates are not shown; Encumbered is applied but not visible as a condition. | 6, 9 |
@@ -64,9 +74,7 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 
 | Severity | Issue | Evidence | Planned |
 | --- | --- | --- | --- |
-| **P0** | Enabling LOS can show non-hidden tokens through fog to players. | `VttTable.tsx:186-199,257-263` | Sprint 1 |
-| **P0** | Public licensing notice conflates Foundry’s Apache-2.0 code with Paizo/OGL content; the landing page still repeats the old wording. | `README.md` licensing section, `THIRD_PARTY_NOTICES.md:5-11`, `LandingPage.tsx:154-156`; upstream Foundry README | Sprint 0/counsel + copy fix before promotion |
-| **P1** | Dead/misleading Scene Edit toggles (LOS, wall/prop collision, ambient light/vision scope). | `TableModals.tsx:1372-1428`; `VttTable.tsx:257-263,1429-1439` | Sprint 1 |
+| **P0** | Public licensing notice needs counsel review; the wording is corrected in-repo, but the final public notice is not legal sign-off. | `README.md` licensing section, `THIRD_PARTY_NOTICES.md`, `LandingPage.tsx`; upstream Foundry README; [LICENSING-REVIEW.md](LICENSING-REVIEW.md) | Counsel review before promotion |
 | **P1** | Recovery and play-state effects have no normal UI entry point. | `characters.ts:526`; no client `/recovery` call; no temp HP/persistent/fast-healing editors | Sprint 2 |
 | **P1** | Only the last turn advance is undoable; offline writes are optimistic. | `InitiativeBar.tsx:320-342`; `useCampaignTable.ts:199-206` | Sprint 3 |
 | **P1** | Migration 58 drops retired tables while readiness docs say migrations retain them. | `migrations.ts:958-974`; `CAMPAIGN-READINESS.md:141` | Sprint 4 |
@@ -86,14 +94,15 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 
 | Check | Snapshot |
 | --- | --- |
-| Unit tests | 1,066 passing in 112 files |
-| Browser E2E | 67 passing |
-| Smoke | Passes, including GM/player sockets, recovery, turn automation, undo, imports, backups |
+| Unit tests | 1,070 passing in 113 files |
+| Browser E2E | 68 passing |
+| Smoke | Passes, including GM/player sockets, recovery, turn automation, undo, map-layer settings, imports, backups |
 | Campaign simulation | 20 passed, 0 failed |
 | Party simulation | 23 passed, 0 failed (7 campaigns, 29 characters, levels 1–20) |
 | Feat audit | 103,008 class/feat combinations classified; 4,511 tested, 0 failures |
 | Restore drill | Pass end-to-end |
-| Bundle | 80.9 KB entry JS gzip; 40.8 KB entry CSS gzip (budgets 180/50) |
+| Bundle | 81.1 KB entry JS gzip; 40.8 KB entry CSS gzip (budgets 180/50) |
+| Schema | Migration 66 (`campaign_and_scene_map_layers`) |
 | Source size | ~56k client, ~16k server, ~29k shared, ~15k scripts, ~23k test lines |
 | Surface | 121 API routes, 82 socket handlers |
 | Compendium | 29 classes, 547 backgrounds, 6,486 feats, 2,036 spells, 6,005 equipment, 2,384 monsters, 215 afflictions, 571 traits, 53 hazards, 100 vehicles, 240 boons/curses, 44 runes |

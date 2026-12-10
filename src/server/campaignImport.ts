@@ -19,6 +19,7 @@ import {
 } from "../shared/people";
 import { normalizeChapterLevel, normalizeChapterStatus } from "../shared/chapters";
 import { normalizeTokenTurnEffects } from "../shared/tokenTurnEffects";
+import { normalizeMapLayers, SIMPLE_MAP_LAYERS } from "../shared/mapLayers";
 import {
   normalizeAmbientLight,
   normalizeLightColor,
@@ -189,6 +190,8 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
   const freeArchetype = campaignData.freeArchetype === true;
   const automaticBonusProgression = campaignData.automaticBonusProgression === true;
   const playerItemGrant = campaignData.playerItemGrant === true;
+  const mapLayersEnabled = campaignData.mapLayersEnabled !== false;
+  const mapLayers = normalizeMapLayers(campaignData.mapLayers, SIMPLE_MAP_LAYERS);
 
   const stats: CampaignImportStats = {
     characters: 0,
@@ -216,11 +219,13 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
         "INSERT INTO campaigns (id, name, description, gm_id, invite_code, ruleset, created_at, updated_at, last_played_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
       ).run(campaignId, name, description, userId, uniqueInviteCode(), ruleset, ts, ts, ts);
       db.prepare(
-        "UPDATE campaigns SET free_archetype = ?, automatic_bonus_progression = ?, player_item_grant = ? WHERE id = ?"
+        "UPDATE campaigns SET free_archetype = ?, automatic_bonus_progression = ?, player_item_grant = ?, map_layers_enabled = ?, map_layers = ? WHERE id = ?"
       ).run(
         freeArchetype ? 1 : 0,
         automaticBonusProgression ? 1 : 0,
         playerItemGrant ? 1 : 0,
+        mapLayersEnabled ? 1 : 0,
+        JSON.stringify(mapLayers),
         campaignId
       );
       db.prepare(
@@ -408,10 +413,14 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
         const sceneId = newId("scene");
         const sceneWidth = clamp(numberValue(scene.width, 1600, 100, 10_000), 100, 10_000);
         const sceneHeight = clamp(numberValue(scene.height, 1000, 100, 10_000), 100, 10_000);
+        const sceneMapLayers =
+          scene.mapLayers === undefined || scene.mapLayers === null
+            ? null
+            : JSON.stringify(normalizeMapLayers(scene.mapLayers, SIMPLE_MAP_LAYERS));
         db.prepare(
           `INSERT INTO scenes
-          (id, campaign_id, name, image_url, thumbnail_url, width, height, grid_size, grid_offset_x, grid_offset_y, fog_enabled, fog_revealed, templates, walls, los_enabled, wall_collision, ambient_light, vision_scope, props, drawings, prop_collision, visible, sort_order, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          (id, campaign_id, name, image_url, thumbnail_url, width, height, grid_size, grid_offset_x, grid_offset_y, fog_enabled, fog_revealed, templates, walls, los_enabled, wall_collision, ambient_light, vision_scope, props, drawings, prop_collision, map_layers, visible, sort_order, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         ).run(
           sceneId,
           campaignId,
@@ -440,6 +449,7 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
           JSON.stringify(normalizeSceneProps(scene.props)),
           JSON.stringify(normalizeSceneDrawings(scene.drawings, sceneWidth, sceneHeight)),
           scene.propCollision === true ? 1 : 0,
+          sceneMapLayers,
           scene.visible === false ? 0 : 1,
           numberValue(scene.sortOrder, sceneMap.size),
           ts,

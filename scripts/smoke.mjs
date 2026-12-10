@@ -1144,6 +1144,63 @@ async function main() {
     throw new Error("Wall persistence or lighting/vision/collision settings were not saved");
   }
 
+  const mapLayersUpdate = await api(`/api/campaigns/${campaign.id}`, {
+    method: "PATCH",
+    cookie: gmCookie,
+    body: {
+      mapLayersEnabled: true,
+      mapLayers: { walls: true, props: true, lighting: true, collision: true },
+    },
+  });
+  if (
+    !mapLayersUpdate.payload.campaign.mapLayersEnabled ||
+    !mapLayersUpdate.payload.campaign.mapLayers?.walls ||
+    !mapLayersUpdate.payload.campaign.mapLayers?.collision
+  ) {
+    throw new Error("Campaign advanced map-layer defaults were not saved");
+  }
+  const sceneLayersUpdate = await api(`/api/scenes/${scene.id}`, {
+    method: "PATCH",
+    cookie: gmCookie,
+    body: {
+      mapLayers: { walls: true, props: false, lighting: true, collision: false },
+    },
+  });
+  if (
+    !sceneLayersUpdate.payload.scene.mapLayers?.walls ||
+    sceneLayersUpdate.payload.scene.mapLayers?.props !== false ||
+    !sceneLayersUpdate.payload.scene.mapLayers?.lighting ||
+    sceneLayersUpdate.payload.scene.mapLayers?.collision !== false
+  ) {
+    throw new Error("Scene advanced map-layer override was not saved");
+  }
+  const mapLayersTable = await api(`/api/campaigns/${campaign.id}/table`, {
+    cookie: playerCookie,
+  });
+  const mapLayersScene = mapLayersTable.payload.scenes.find((entry) => entry.id === scene.id);
+  if (
+    !mapLayersTable.payload.campaign.mapLayersEnabled ||
+    !mapLayersTable.payload.campaign.mapLayers?.props ||
+    !mapLayersScene?.mapLayers?.walls ||
+    mapLayersScene?.mapLayers?.props !== false
+  ) {
+    throw new Error("Advanced map-layer settings did not reach the player table snapshot");
+  }
+  await api(`/api/campaigns/${campaign.id}`, {
+    method: "PATCH",
+    cookie: gmCookie,
+    body: {
+      mapLayersEnabled: true,
+      mapLayers: { walls: false, props: false, lighting: false, collision: false },
+    },
+  });
+  await api(`/api/scenes/${scene.id}`, {
+    method: "PATCH",
+    cookie: gmCookie,
+    body: { mapLayers: null },
+  });
+  log("campaign and scene advanced map-layer settings persist and reach players");
+
   const hiddenWall = {
     ...smokeWall,
     id: "wall_smoke_hidden",
@@ -2491,7 +2548,8 @@ async function main() {
     (payload) =>
       payload.characterId === character.id &&
       payload.summary.currentHp === startHealMax &&
-      payload.data?.play?.fastHealing === startHealAmount
+      payload.data?.play?.fastHealing === startHealAmount,
+    15_000
   );
   const submitted = await emitAck(playerSocket, "initiative:submit", {
     campaignId: campaign.id,

@@ -62,6 +62,7 @@ import {
 } from "../shared/templates";
 import { normalizeWalls } from "../shared/walls";
 import { normalizeSceneProps } from "../shared/props";
+import { normalizeMapLayers, SIMPLE_MAP_LAYERS } from "../shared/mapLayers";
 import {
   canEraseDrawing,
   DRAWING_LIMIT,
@@ -2360,9 +2361,15 @@ export function registerSocketServer(io: TypedServer): void {
         scene.gridSize === undefined
           ? row.grid_size
           : clamp(safeInt(scene.gridSize, row.grid_size, 20, 300), 20, 300);
+      const mapLayers =
+        scene.mapLayers === undefined
+          ? row.map_layers
+          : scene.mapLayers === null
+            ? null
+            : JSON.stringify(normalizeMapLayers(scene.mapLayers, SIMPLE_MAP_LAYERS));
       db.prepare(
-        "UPDATE scenes SET name = ?, fog_enabled = ?, grid_size = ?, updated_at = ? WHERE id = ?"
-      ).run(name, fogEnabled, gridSize, now(), scene.id);
+        "UPDATE scenes SET name = ?, fog_enabled = ?, grid_size = ?, map_layers = ?, updated_at = ? WHERE id = ?"
+      ).run(name, fogEnabled, gridSize, mapLayers, now(), scene.id);
       const updated = db.prepare("SELECT * FROM scenes WHERE id = ?").get(scene.id) as SceneRow;
       if (updated.visible !== 0) {
         io.to(room(campaignId))
@@ -2384,14 +2391,18 @@ export function registerSocketServer(io: TypedServer): void {
       const height = clamp(safeInt(scene.height, 1000, 100, 10_000), 100, 10_000);
       const grid = clamp(safeInt(scene.gridSize, 70, 20, 300), 20, 300);
       const visible = scene.visible !== false;
+      const mapLayers =
+        scene.mapLayers === undefined || scene.mapLayers === null
+          ? null
+          : JSON.stringify(normalizeMapLayers(scene.mapLayers, SIMPLE_MAP_LAYERS));
       const order = db
         .prepare(
           "SELECT COALESCE(MAX(sort_order), 0) + 1 AS next FROM scenes WHERE campaign_id = ?"
         )
         .get(campaignId) as { next: number };
       db.prepare(
-        `INSERT INTO scenes (id, campaign_id, name, image_url, width, height, grid_size, grid_offset_x, grid_offset_y, fog_enabled, fog_revealed, visible, sort_order, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, 1, '[]', ?, ?, ?, ?)`
+        `INSERT INTO scenes (id, campaign_id, name, image_url, width, height, grid_size, grid_offset_x, grid_offset_y, fog_enabled, fog_revealed, map_layers, visible, sort_order, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, 1, '[]', ?, ?, ?, ?, ?)`
       ).run(
         id,
         campaignId,
@@ -2400,6 +2411,7 @@ export function registerSocketServer(io: TypedServer): void {
         width,
         height,
         grid,
+        mapLayers,
         visible ? 1 : 0,
         order.next,
         ts,

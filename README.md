@@ -24,6 +24,7 @@ Four campaign sections:
 - Scene maps with grid calibration, pan/zoom, token drag, snap, and a live movement-distance readout while dragging.
 - Built-in maps plus custom uploads. The library has 37 grid-aligned colour and line-art maps from Dyson Logos, Free Fantasy Maps, and mbround18, with terrain and Pathfinder adventure-theme filters; see `public/maps/ATTRIBUTION.md`.
 - Fog of war, distance measuring, named pointer markers, and player presence.
+- GM-controlled advanced map layers: a campaign master switch and per-scene overrides for walls/doors, props, token lighting/vision, and collision. Custom maps start simple; built-in tactical maps can start with layers on. Wall/prop authoring is tracked in [STATUS.md](docs/STATUS.md).
 - A shared freehand drawing layer with a compact sidebar, six colors, three brush widths, eraser support, and GM controls to erase or clear any player's annotations.
 - Tokens for party characters, monsters, and custom markers. Players can upload art for their own token; the GM can upload art for any token.
 - Bestiary creatures get CC BY 3.0 archetype icons from Game-icons.net when no custom art is uploaded; see `public/tokens/creature/ATTRIBUTION.md`.

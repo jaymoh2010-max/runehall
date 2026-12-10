@@ -151,9 +151,18 @@ export function LandingPage() {
       <footer className="landing-footer">
         <span>Runehall · A local-first Pathfinder 2e table</span>
         <span className="legal-note">
-          Independent, unofficial tool compatible with Pathfinder Second Edition. Rules data is
-          derived from the Apache-2.0 Foundry VTT PF2e system. Pathfinder and all related marks are
-          trademarks of Paizo Inc. Not affiliated with or endorsed by Paizo.
+          Independent, unofficial tool compatible with Pathfinder Second Edition. Runehall&apos;s
+          source code is MIT-licensed. The generated compendium preserves upstream source/license
+          metadata and is not blanket-licensed as Apache-2.0; see{" "}
+          <a
+            href="https://github.com/jaymoh2010-max/runehall/blob/master/THIRD_PARTY_NOTICES.md"
+            target="_blank"
+            rel="noreferrer"
+          >
+            third-party notices
+          </a>
+          . Pathfinder and all related marks are trademarks of Paizo Inc. Not affiliated with or
+          endorsed by Paizo.
         </span>
       </footer>
     </div>

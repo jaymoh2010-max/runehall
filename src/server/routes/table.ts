@@ -36,6 +36,7 @@ import { tokenEventsFor } from "../tokenEvents";
 import { clamp, now, safeInt, safeString } from "../util";
 import { normalizeAmbientLight, normalizePartyVisionScope } from "../../shared/lighting";
 import { filterInitiativeForPlayers } from "../../shared/initiative";
+import { normalizeMapLayers, SIMPLE_MAP_LAYERS } from "../../shared/mapLayers";
 import { loadTurnUndo } from "../turnUndo";
 
 function ensureState(campaignId: string) {
@@ -79,6 +80,12 @@ function campaignSummaryFor(row: CampaignRow, userId: string) {
     },
     gm?.display_name ?? ""
   );
+}
+
+/** Persist a scene override; null means inherit the campaign defaults. */
+function storedSceneMapLayers(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  return JSON.stringify(normalizeMapLayers(value, SIMPLE_MAP_LAYERS));
 }
 
 function broadcastScene(
@@ -228,14 +235,15 @@ export async function registerTableRoutes(app: FastifyInstance): Promise<void> {
     const gridOffsetX = clamp(Number(body.gridOffsetX) || 0, -gridSize, gridSize);
     const gridOffsetY = clamp(Number(body.gridOffsetY) || 0, -gridSize, gridSize);
     const visible = body.visible === undefined ? true : body.visible !== false;
+    const mapLayers = storedSceneMapLayers(body.mapLayers);
     const order = db
       .prepare("SELECT COALESCE(MAX(sort_order), 0) + 1 AS next FROM scenes WHERE campaign_id = ?")
       .get(id) as { next: number };
     const sceneId = `scene_${Math.random().toString(16).slice(2, 14)}${Date.now().toString(16)}`;
     const ts = now();
     db.prepare(
-      `INSERT INTO scenes (id, campaign_id, name, image_url, thumbnail_url, width, height, grid_size, grid_offset_x, grid_offset_y, fog_enabled, fog_revealed, visible, sort_order, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, '[]', ?, ?, ?, ?)`
+      `INSERT INTO scenes (id, campaign_id, name, image_url, thumbnail_url, width, height, grid_size, grid_offset_x, grid_offset_y, fog_enabled, fog_revealed, map_layers, visible, sort_order, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, '[]', ?, ?, ?, ?, ?)`
     ).run(
       sceneId,
       id,
@@ -247,6 +255,7 @@ export async function registerTableRoutes(app: FastifyInstance): Promise<void> {
       gridSize,
       gridOffsetX,
       gridOffsetY,
+      mapLayers,
       visible ? 1 : 0,
       order.next,
       ts,
@@ -281,8 +290,8 @@ export async function registerTableRoutes(app: FastifyInstance): Promise<void> {
     const ts = now();
     const name = `${source.name} (copy)`.slice(0, 80);
     db.prepare(
-      `INSERT INTO scenes (id, campaign_id, name, image_url, thumbnail_url, width, height, grid_size, grid_offset_x, grid_offset_y, fog_enabled, fog_revealed, templates, walls, los_enabled, wall_collision, ambient_light, vision_scope, props, drawings, prop_collision, visible, sort_order, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO scenes (id, campaign_id, name, image_url, thumbnail_url, width, height, grid_size, grid_offset_x, grid_offset_y, fog_enabled, fog_revealed, templates, walls, los_enabled, wall_collision, ambient_light, vision_scope, props, drawings, prop_collision, map_layers, visible, sort_order, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       sceneId,
       source.campaign_id,
@@ -305,6 +314,7 @@ export async function registerTableRoutes(app: FastifyInstance): Promise<void> {
       source.props,
       source.drawings,
       source.prop_collision,
+      source.map_layers,
       source.visible,
       order.next,
       ts,
@@ -426,9 +436,11 @@ export async function registerTableRoutes(app: FastifyInstance): Promise<void> {
         : normalizePartyVisionScope(body.visionScope);
     const propCollision =
       body.propCollision === undefined ? row.prop_collision : body.propCollision ? 1 : 0;
+    const mapLayers =
+      body.mapLayers === undefined ? row.map_layers : storedSceneMapLayers(body.mapLayers);
     const visible = body.visible === undefined ? row.visible : body.visible ? 1 : 0;
     db.prepare(
-      `UPDATE scenes SET name = ?, image_url = ?, thumbnail_url = ?, width = ?, height = ?, grid_size = ?, grid_offset_x = ?, grid_offset_y = ?, fog_enabled = ?, los_enabled = ?, wall_collision = ?, ambient_light = ?, vision_scope = ?, prop_collision = ?, visible = ?, updated_at = ? WHERE id = ?`
+      `UPDATE scenes SET name = ?, image_url = ?, thumbnail_url = ?, width = ?, height = ?, grid_size = ?, grid_offset_x = ?, grid_offset_y = ?, fog_enabled = ?, los_enabled = ?, wall_collision = ?, ambient_light = ?, vision_scope = ?, prop_collision = ?, map_layers = ?, visible = ?, updated_at = ? WHERE id = ?`
     ).run(
       name,
       imageUrl,
@@ -444,6 +456,7 @@ export async function registerTableRoutes(app: FastifyInstance): Promise<void> {
       ambientLight,
       visionScope,
       propCollision,
+      mapLayers,
       visible,
       now(),
       id

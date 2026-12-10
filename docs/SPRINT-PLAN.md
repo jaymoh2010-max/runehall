@@ -1,6 +1,6 @@
 # Runehall sprint plan
 
-**Status:** approved Sprint 0, 10 December 2026.
+**Status:** Sprint 0 complete; Sprint 1 delivered, awaiting acceptance (10 December 2026).
 **Production:** <https://runehall.cavillis.com>, deployed from GitLab `master`.
 **Current truth:** [STATUS.md](STATUS.md). If this plan conflicts with STATUS, STATUS wins until both are updated.
 
@@ -32,7 +32,7 @@
 | Sprint | Focus | Primary scope | Done when |
 | --- | --- | --- | --- |
 | **0** | Truth & decisions | STATUS, decision log, licensing/privacy drafts, baseline, GitLab checklist, Sprint 1 scope. | This plan and STATUS are approved. |
-| **1** | P0 table truth & safe defaults | Fix LOS leak; campaign master + scene override map-layer settings; safe custom/built-in defaults; hide dead controls; docs. | No token leak; toggles persist; players never see authoring controls; docs match. |
+| **1** | P0 table truth & safe defaults (delivered) | Fix LOS leak; campaign master + scene override map-layer settings; safe custom/built-in defaults; hide dead controls; docs. | No token leak; toggles persist; players never see authoring controls; docs match. |
 | **2** | Make existing automation usable | Recovery buttons; Temp HP, persistent damage, fast healing, regeneration editors. | Normal play can create effects; End turn resolves them; tests. |
 | **3** | General undo & error recovery | Undo common GM mistakes; honest offline; player no-character CTA; retry states. | GM can undo common mistakes; offline cannot silently mutate. |
 | **4** | Production & ops hardening | GitLab CI/deploy gate; safe env defaults; single-instance lock; restore detection; migration-58 warning; cleanup-assets; health. | Production deploy is gated; upgrade/restore are safe and documented. |
@@ -49,6 +49,9 @@
 | **15** | Interop & portability | Pathbuilder/Foundry character export; move-campaign wizard. | Round-trip tests pass. |
 | **16** | Accessibility, PWA & performance | Keyboard map, screen-reader summary, 200% zoom, high contrast, PWA cache, map tiling. | Axe/E2E/benchmark checks pass. |
 | **17** | Host UX/security (optional) | Launcher, tunnel/QR guide, optional OAuth/passkeys/2FA. | Deferred unless a non-technical host target is approved. |
+| **Post-queue** | Rules page explainer | Add a **How Runehall Works** section (manual vs automated, hotkeys, feature map, semi-automated combat/initiative, what stays manual) and a **GM Tools & Powers** section (campaign permissions, table/scene/encounter/invite/session/export powers, visibility, limits). | **Remind the user after the final sprint.** Do not implement during the current queue. |
+
+After the final sprint, remind the user about the Rules page explainer and schedule it as its own focused sprint. Keep it aligned with STATUS so it does not become another stale claim.
 
 ## Sprint 1 — P0 table truth & safe defaults
 
@@ -103,6 +106,16 @@
 
 - Are the custom-map/built-in defaults correct?
 - Do we proceed to Sprint 2 (hidden automation) or move Sprint 8 (authoring) earlier?
+
+### Sprint 1 delivery note
+
+- Migration 66 and shared `MapLayerSettings` helpers are in.
+- Campaign Settings master switch + defaults; Scene Edit inherit/override.
+- Custom uploads/blank scenes default simple; built-in tactical maps default on; existing scenes inherit safe campaign defaults.
+- LOS leak fixed; fog-hidden tokens are no longer rendered, and token filtering uses the effective lighting layer.
+- Scene Edit disables/hides controls when the master or layer is off.
+- Coverage: unit tests, smoke persistence/player snapshot, and an E2E LOS-leak regression test.
+- **Acceptance needed:** approve the defaults and proceed to Sprint 2, or adjust before continuing.
 
 ## Sprint 2 — Make existing automation usable
 
@@ -244,6 +257,23 @@ These are not blocking Sprint 0/1; decide at the relevant gate:
 - Multi-system support.
 - Per-seat monetization.
 - Action-economy, movement, flanking, or forced-movement enforcement.
+
+## Post-sprint reminder — Rules page explainer
+
+Requested 10 December 2026. **Do not implement during the current sprint queue.** After the final sprint, remind the user and schedule a focused Rules-page content sprint:
+
+- **How Runehall Works**
+  - What is automated, what is partial, and what is deliberately manual.
+  - Hotkeys and table controls.
+  - Feature map: Table, Party, Journal, Settings, builder, sheet, library.
+  - Semi-automated flows: start combat, initiative, Begin/End turn, End round, one-step undo.
+  - The manual-first contract in plain language.
+- **GM Tools & Powers**
+  - Campaign permissions and roles.
+  - Table/scene/map/encounter/session/invite/export controls.
+  - Visibility, hidden tokens/scenes, secret rolls, and player-safe behavior.
+  - What the GM can and cannot do, and which actions are table-trusted.
+- **Acceptance:** discoverable from the Rules page, consistent with STATUS, and updated whenever a major table flow changes.
 
 ## Decision log
 

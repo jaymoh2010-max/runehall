@@ -4,6 +4,7 @@ import type {
   CampaignTable,
   CharacterRecord,
   InitiativeEntry,
+  MapLayerSettings,
   Monster,
   PublicUser,
   RollResult,
@@ -13,6 +14,7 @@ import type {
 import { SAVE_LABELS } from "../../../shared/types";
 import { DEGREE_LABELS, rollFormula, signed } from "../../../shared/dice";
 import { suggestedTokenPosition } from "../../../shared/tokens";
+import { effectiveMapLayers } from "../../../shared/mapLayers";
 import { GM_POINTER_COLOR, PLAYER_POINTER_COLORS, pointerInitials } from "../../../shared/pointer";
 import { DRAWING_COLORS, DRAWING_WIDTHS } from "../../../shared/drawings";
 import { tokenTurnEffectsFromMonster } from "../../../shared/tokenTurnEffects";
@@ -59,6 +61,10 @@ interface VttTableProps {
   user: PublicUser;
   isGm: boolean;
   active: boolean;
+  campaignSettings: {
+    enabled: boolean;
+    layers: MapLayerSettings;
+  };
 }
 
 interface RollReveal {
@@ -67,7 +73,14 @@ interface RollReveal {
   roller: string;
 }
 
-export function VttTable({ initial, campaignId, user, isGm, active }: VttTableProps) {
+export function VttTable({
+  initial,
+  campaignId,
+  user,
+  isGm,
+  active,
+  campaignSettings,
+}: VttTableProps) {
   const toast = useToasts((state) => state.push);
   const [rollReveals, setRollReveals] = useState<RollReveal[]>([]);
   const queueRollReveal = useCallback(({ messageId, result, roller }: LiveRollReveal) => {
@@ -175,6 +188,15 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
   }, []);
 
   const activeScene = scenes.find((scene) => scene.id === activeSceneId) ?? null;
+  const activeLayers = useMemo(
+    () =>
+      effectiveMapLayers(
+        campaignSettings.enabled,
+        campaignSettings.layers,
+        activeScene?.mapLayers ?? null
+      ),
+    [campaignSettings.enabled, campaignSettings.layers, activeScene?.mapLayers]
+  );
   const resolveArea = activeScene?.templates.find((entry) => entry.id === resolveAreaId) ?? null;
   const activeEntry = initiative[turnIndex] ?? null;
   const activeToken = activeEntry?.tokenId
@@ -190,13 +212,18 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
         if (isGm) return true;
         if (token.hidden) return false;
         // Players always see their own token, even when it stands in fog. Other
-        // tokens still need a revealed cell before they are shown.
-        if (token.ownerId !== user.id && activeScene?.fogEnabled && !activeScene.losEnabled) {
+        // tokens still need a revealed cell before they are shown. Dynamic LOS
+        // only replaces the manual fog check when the lighting layer is enabled.
+        if (
+          token.ownerId !== user.id &&
+          activeScene?.fogEnabled &&
+          !(activeScene.losEnabled && activeLayers.lighting)
+        ) {
           return tokenVisibleInFog(activeScene, token);
         }
         return true;
       }),
-    [tokens, activeSceneId, isGm, activeScene, user.id]
+    [tokens, activeSceneId, isGm, activeScene, user.id, activeLayers.lighting]
   );
   const placedCharacterIds = useMemo(
     () =>
@@ -254,12 +281,25 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
       ? myCharacterChoice
       : null;
   const myCharacterId = chosenCharacter ?? tokenCharacter?.id ?? myCharacters[0]?.id ?? null;
-  const canvasScene = useMemo(
+  const canvasScene = useMemo(() => {
+    if (!activeScene) return null;
+    return {
+      ...activeScene,
+      walls: activeLayers.walls ? activeScene.walls : [],
+      props: activeLayers.props ? activeScene.props : [],
+      wallCollision:
+        activeLayers.collision && activeLayers.walls ? activeScene.wallCollision : false,
+      propCollision:
+        activeLayers.collision && activeLayers.props ? activeScene.propCollision : false,
+      losEnabled: activeLayers.lighting ? activeScene.losEnabled : false,
+    };
+  }, [activeScene, activeLayers]);
+  const canvasTokens = useMemo(
     () =>
-      activeScene
-        ? { ...activeScene, wallCollision: false, propCollision: false, losEnabled: false }
-        : null,
-    [activeScene]
+      activeLayers.lighting
+        ? sceneTokens
+        : sceneTokens.map((token) => ({ ...token, lightRadius: 0, visionRadius: 0 })),
+    [sceneTokens, activeLayers.lighting]
   );
 
   const activateScene = (sceneId: string) => {
@@ -1407,7 +1447,7 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
 
           <SceneCanvas
             scene={canvasScene}
-            tokens={sceneTokens}
+            tokens={canvasTokens}
             characters={characters}
             isGm={isGm}
             userId={user.id}
@@ -1657,6 +1697,8 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
           open={Boolean(editingScene)}
           onClose={() => setEditingScene(null)}
           scene={editingScene}
+          campaignMapLayersEnabled={campaignSettings.enabled}
+          campaignMapLayers={campaignSettings.layers}
           onSave={updateScene}
           onDelete={deleteScene}
         />
