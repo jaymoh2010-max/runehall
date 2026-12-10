@@ -1,6 +1,6 @@
 # Runehall sprint plan
 
-**Status:** Sprint 0 complete; Sprint 1 delivered, awaiting acceptance (10 December 2026).
+**Status:** Sprints 0–2 accepted and merged; Sprint 3 (general undo/error recovery) next (10 December 2026).
 **Production:** <https://runehall.cavillis.com>, deployed from GitLab `master`.
 **Current truth:** [STATUS.md](STATUS.md). If this plan conflicts with STATUS, STATUS wins until both are updated.
 
@@ -13,6 +13,26 @@
 - No sprint starts without approval.
 - Keep the four campaign tabs: Table, Party, Journal, Settings.
 - Keep the manual-first boundary: no movement, action-economy, flanking, forced-movement, cover, or condition-duration enforcement.
+
+## Production data safety
+
+- **Never run tests, migrations, imports, simulations, or manual DB commands against the live `runehall.cavillis.com` database.**
+- Use isolated local/test databases (`test-results/e2e-data-*`, temporary simulation directories) or a staging copy.
+- Sprint verification never points at the production URL or data directory.
+- Production only receives an approved `master` deploy with a pre-deploy backup, restore drill, health check, and rollback plan.
+- Do not edit production rows directly to “fix” a sprint issue. Stop, take a backup, and use the documented restore/repair path.
+- UI-only sprints still follow the same promotion gate; merging to `dev` does not deploy production.
+
+### Existing-campaign compatibility gate
+
+Ongoing campaigns must stay playable across every release. A sprint is not accepted until:
+
+- Existing-campaign compatibility is checked against a restored production backup, not just a fresh test database. See `docs/DEPLOY.md`.
+- Migrations are additive and nullable; no release drops, renames, or rewrites live campaign fields. Use expand/contract across releases.
+- The pre-migration snapshot and previous image/commit stay available until post-deploy checks pass.
+- Deploys happen between sessions, never during active play.
+
+Sprint 3 is planned as session-local undo with no schema change. If server support is needed, use an in-memory, campaign-scoped snapshot and existing APIs; add a migration only if unavoidable, and then only additive.
 
 ## Locked decisions
 
@@ -32,8 +52,8 @@
 | Sprint | Focus | Primary scope | Done when |
 | --- | --- | --- | --- |
 | **0** | Truth & decisions | STATUS, decision log, licensing/privacy drafts, baseline, GitLab checklist, Sprint 1 scope. | This plan and STATUS are approved. |
-| **1** | P0 table truth & safe defaults (delivered) | Fix LOS leak; campaign master + scene override map-layer settings; safe custom/built-in defaults; hide dead controls; docs. | No token leak; toggles persist; players never see authoring controls; docs match. |
-| **2** | Make existing automation usable | Recovery buttons; Temp HP, persistent damage, fast healing, regeneration editors. | Normal play can create effects; End turn resolves them; tests. |
+| **1** | P0 table truth & safe defaults (shipped) | Fix LOS leak; campaign master + scene override map-layer settings; safe custom/built-in defaults; hide dead controls; docs. | No token leak; toggles persist; players never see authoring controls; docs match. |
+| **2** | Make existing automation usable (shipped) | Recovery buttons; Temp HP, persistent damage, fast healing, regeneration editors. | Normal play can create effects; End turn resolves them; tests. |
 | **3** | General undo & error recovery | Undo common GM mistakes; honest offline; player no-character CTA; retry states. | GM can undo common mistakes; offline cannot silently mutate. |
 | **4** | Production & ops hardening | GitLab CI/deploy gate; safe env defaults; single-instance lock; restore detection; migration-58 warning; cleanup-assets; health. | Production deploy is gated; upgrade/restore are safe and documented. |
 | **5** | Account-first onboarding | Invite/registration polish, QR to invite, live approval, first-run checklist, demo campaign, landing screenshots. | New group reaches a table quickly; demo works. |
@@ -129,6 +149,15 @@ After the final sprint, remind the user about the Rules page explainer and sched
 - Tests: recovery route UI, immunity, temp HP absorption, persistent damage ticking, fast healing/regeneration.
 
 **Decision:** primary surface (Status tab vs token panel) and how much to expose for monsters vs characters.
+
+### Sprint 2 delivery note
+
+- Status tab now has a Recovery panel: Treat Wounds, Battle Medicine, Stabilize; self/campaign target; Medicine DC ladder; server-rolled result and chat summary.
+- Status tab now has Temp HP, persistent damage (formula/type/DC/notes), fast healing, and regeneration controls.
+- The unlinked-token panel has the same turn-effect editor; linked tokens point back to the sheet.
+- Existing server recovery and turn-automation pipelines are reused; no new rules logic.
+- Coverage: full unit suite, `npm run check`, full browser suite (69 tests), and a dedicated play-state test that sets temp HP/fast healing/persistent damage and runs a real Treat Wounds.
+- **Accepted:** Sprint 2 is merged to `dev`; proceeding to Sprint 3 (general undo/error recovery).
 
 ## Sprint 3 — General undo & error recovery
 

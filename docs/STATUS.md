@@ -1,6 +1,6 @@
 # Runehall status
 
-**Snapshot:** 10 December 2026, Sprint 1 branch (table layer safety).
+**Snapshot:** 10 December 2026, Sprint 2 merged to `dev` (play-state controls).
 **Production:** <https://runehall.cavillis.com>, deployed from GitLab `master`.
 **Purpose:** one current source of truth for what is live, partial, retired, or planned. If another document disagrees with this page, this page wins until it is updated.
 
@@ -13,7 +13,7 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 - **Retired / archive-only** — removed from the live UI. Some data still round-trips through campaign export/import or remains inert in old databases.
 - **Planned** — approved product scope. The sprint plan is in [SPRINT-PLAN.md](SPRINT-PLAN.md).
 
-## Sprint 1 delivered (awaiting acceptance)
+## Sprint 1 delivered (accepted and merged)
 
 - Migration 66 adds campaign master/default map-layer settings and per-scene overrides.
 - Campaign Settings has a master “Enable advanced map layers” switch and defaults for walls/doors, props, token lighting/vision, and collision.
@@ -21,7 +21,15 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 - The LOS token leak is fixed: fog-hidden tokens are no longer rendered to players, and token filtering uses the effective lighting layer.
 - Scene Edit hides/disables dead controls when the master switch or the relevant layer is off.
 - `tests/mapLayers.test.ts` covers normalization, inheritance, overrides, and master-off. The smoke test covers persistence/player snapshots. The browser suite has a regression test for the LOS leak.
-- **Decision needed:** accept Sprint 1 and proceed to Sprint 2 (make existing recovery/play-state automation usable).
+
+## Sprint 2 delivered (accepted and merged)
+
+- **Sheet → Status → Recovery** exposes server-rolled Treat Wounds, Battle Medicine, and Stabilize with a self/campaign target selector, Medicine DC ladder, result notes, and a chat summary. The existing `/api/characters/:id/recovery` route and immunity rules are reused.
+- **Sheet → Status → Turn effects** exposes Temp HP, persistent damage (formula/type/DC/notes), fast healing, and regeneration, including active toggles and notes.
+- **Unlinked token panel → Turn effects** exposes the same fast healing, regeneration, and persistent damage controls; linked-character tokens point back to the sheet.
+- The sheet reloads after self-recovery and posts the result to table chat. Target recovery updates the target through the existing server broadcast.
+- Coverage: unit suite, full browser suite, and a dedicated browser test that sets temp HP/fast healing/persistent damage and runs a real Treat Wounds action.
+- **Accepted:** Sprint 2 is merged to `dev`; Sprint 3 (general undo/error recovery) is next.
 
 ## Live
 
@@ -33,6 +41,7 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 | **Combat flow** | Encounter builder, saved encounters, waves, launch preview, reinforcement into the current order, grouped monsters, hidden combatants, manual initiative, Begin/End turn and End round, end/start-of-turn automation for persistent damage, afflictions, Frightened/round durations, fast healing/regeneration/dying recovery, and one-step GM undo. |
 | **Character builder** | Level 1–20 builder across 11 chapters: ancestry, heritage, background, class, abilities, skills, feats, spells, gear, details, review. Free Archetype and Automatic Bonus Progression, prerequisite checks, automation badges, autosave/revision conflicts, Pathbuilder import, character JSON export, portrait upload/crop. |
 | **Character sheet** | Eight tabs (Weapons, Defense, Gear, Spells, Feats, Actions, Details, Status), live PF2e math, attacks/MAP/crit rolls, saves, skills, spellcasting (prepared/spontaneous/focus/innate/ritual/multiclass), inventory/purse, runes, item activation, afflictions/recovery frame, companions, Commander tactics, Runesmith runes, print, in-table overlay. |
+| **Character play state** | Status tab server-rolled Treat Wounds/Battle Medicine/Stabilize with self/campaign target and DC ladder; Temp HP, persistent damage, fast healing, and regeneration controls; unlinked token turn-effect editor. |
 | **Rules & content** | Local compendium/library across 19 categories, global `Ctrl+K` search, Rules reference, full bestiary statblocks, hazards/vehicles/familiars/boons/curses/afflictions/traits, encounter budgets, source/license metadata. |
 | **Party & sessions** | Party rail, individual/party level grants, party long rest, treasure awards, session log (start/end, title, recap, Hero Point reset), live presence. |
 | **Journal** | GM-authored notes, handouts with attachments, quests with status, visibility control, duplication, export/import. Player writes are not supported. |
@@ -43,8 +52,6 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 | Area | What exists | What is missing or misleading | Planned sprint |
 | --- | --- | --- | --- |
 | **Advanced map layers** | Campaign master + per-scene override settings, safe defaults, effective-layer resolution, wall/prop/collision rendering gates, per-token light/vision fields, LOS/vision code, cover readout, scene toggles, and the fog-hidden token rendering guard. | Wall/door/prop authoring is not wired (`VttTable.tsx` authoring props are still disabled); per-token light/vision controls, player preview, and bulk token actions are missing. Stored/imported data renders only when the scene enables the relevant layer. | 8 (authoring) |
-| **Recovery actions** | Server route for Treat Wounds, Battle Medicine, Stabilize, DCs, immunity, Robust Health, Continual Recovery; smoke coverage. | No client calls `/api/characters/:id/recovery`; the table cannot use the common healing loop from the UI. | 2 |
-| **Play-state effects** | Temp HP, persistent damage, fast healing, regeneration are modeled and consumed by the turn pipeline. | No sheet/token editor creates or displays most of them; they are only reachable through imported/seeded data. | 2 |
 | **Rules automation visibility** | Conservative automation badges; computed `reflexAlternates` and `twoHandDamageFormula`; deadly/fatal critical helpers. | Default badge can say “Automated” when prose is merely unrecognized (`automation.ts`); two-hand and Reflex alternates are not shown; Encumbered is applied but not visible as a condition. | 6, 9 |
 | **Multiclass spellcasting** | Dedication slots, DC/attack, 12 hardcoded dedications, aggregate rank counters. | Prepared dedications have every ranked spell available in every slot; spontaneous dedications only use printed rank; no daily preparation-by-rank model. | 10 (candidate) |
 | **Journal “shared” notes** | GM notes, handouts, quests, visibility, attachments. | Players cannot write notes; closing an editor discards drafts without warning. | 13 (candidate) |
@@ -75,7 +82,6 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 | Severity | Issue | Evidence | Planned |
 | --- | --- | --- | --- |
 | **P0** | Public licensing notice needs counsel review; the wording is corrected in-repo, but the final public notice is not legal sign-off. | `README.md` licensing section, `THIRD_PARTY_NOTICES.md`, `LandingPage.tsx`; upstream Foundry README; [LICENSING-REVIEW.md](LICENSING-REVIEW.md) | Counsel review before promotion |
-| **P1** | Recovery and play-state effects have no normal UI entry point. | `characters.ts:526`; no client `/recovery` call; no temp HP/persistent/fast-healing editors | Sprint 2 |
 | **P1** | Only the last turn advance is undoable; offline writes are optimistic. | `InitiativeBar.tsx:320-342`; `useCampaignTable.ts:199-206` | Sprint 3 |
 | **P1** | Migration 58 drops retired tables while readiness docs say migrations retain them. | `migrations.ts:958-974`; `CAMPAIGN-READINESS.md:141` | Sprint 4 |
 | **P1** | Production deployment defaults: native `HOST=0.0.0.0`, Compose `TRUST_PROXY_HOPS=1`; no single-instance lock or reliable live-server restore check. | `.env.example`, `docker-compose.yml`, `restore.mjs`, `db.ts`/`migrate.ts` | Sprint 4 |
@@ -95,13 +101,13 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 | Check | Snapshot |
 | --- | --- |
 | Unit tests | 1,070 passing in 113 files |
-| Browser E2E | 68 passing |
+| Browser E2E | 69 passing |
 | Smoke | Passes, including GM/player sockets, recovery, turn automation, undo, map-layer settings, imports, backups |
 | Campaign simulation | 20 passed, 0 failed |
 | Party simulation | 23 passed, 0 failed (7 campaigns, 29 characters, levels 1–20) |
 | Feat audit | 103,008 class/feat combinations classified; 4,511 tested, 0 failures |
 | Restore drill | Pass end-to-end |
-| Bundle | 81.1 KB entry JS gzip; 40.8 KB entry CSS gzip (budgets 180/50) |
+| Bundle | 81.1 KB entry JS gzip; 41.1 KB entry CSS gzip (budgets 180/50) |
 | Schema | Migration 66 (`campaign_and_scene_map_layers`) |
 | Source size | ~56k client, ~16k server, ~29k shared, ~15k scripts, ~23k test lines |
 | Surface | 121 API routes, 82 socket handlers |

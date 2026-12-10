@@ -110,6 +110,22 @@ one upload is visible.
 - Confirm the backup schedule and off-machine shipping are still running.
 - Record the deployed commit and verification result in the release notes or session log.
 
+### Existing-campaign compatibility gate
+
+Runehall hosts ongoing campaigns. A release is not promotable unless it preserves every existing campaign, character, scene, token, chat entry, journal handout, and upload.
+
+Before promotion:
+
+1. **No destructive schema change.** Migrations in a release must be additive and nullable. Never drop, rename, or rewrite a column or table that existing campaign data uses. Use expand/contract: ship the new shape, backfill, verify, then remove the old shape in a later release.
+2. **Restore a production copy.** Restore the newest production backup into an isolated directory on the host — never the live data directory. Run the candidate build against that copy.
+3. **Exercise real data.** Sign in, open at least two existing campaigns, activate a scene with an uploaded map, open a player character sheet, send a chat message, open a journal handout, and confirm token art loads.
+4. **Check migrations.** Confirm the pre-migration snapshot was created and passed `PRAGMA integrity_check`, and that the schema version is the expected one.
+5. **Keep the rollback path.** Retain the previous image/commit and the pre-migration snapshot until the post-deploy checks pass.
+
+Deploy between sessions, not during active play. Announce the window, take a backup, deploy, and verify before players return.
+
+After deploy, repeat step 3 against production. If an existing campaign fails to load, roll back immediately instead of editing live rows.
+
 ## Option 1 — local production process
 
 ```bash

@@ -90,7 +90,15 @@ import {
 import { activateItemOnDraft, itemUseInfo } from "../../../shared/itemActivation";
 import { SpellPicker } from "../builder/pickers";
 import { applyHpEditToDraft } from "../../../shared/damage";
-import { clearRecoveryImmunities } from "../../../shared/recovery";
+import {
+  clearRecoveryImmunities,
+  hasRecoveryFeat,
+  medicineRank,
+  RECOVERY_ACTIVITIES,
+  recoveryActivityLabel,
+  recoveryDcsForRank,
+  type RecoveryActivity,
+} from "../../../shared/recovery";
 import { applyAttackPenalty, rollFormula, upgradeDegreeOfSuccess } from "../../../shared/dice";
 import type { LongRestResult } from "../../../shared/rest";
 import {
@@ -153,6 +161,7 @@ import { DailyPreparationsModal } from "../DailyPreparationsModal";
 import { DiceRollOverlay } from "../DiceRollOverlay";
 import { LongRestModal } from "../LongRestModal";
 import { AfflictionPicker } from "./AfflictionPicker";
+import { TurnEffectsEditor } from "../table/TurnEffectsEditor";
 
 const CharacterBuilderPage = lazy(() =>
   import("../../pages/CharacterBuilderPage").then((module) => ({
@@ -418,6 +427,20 @@ interface LastRoll {
   breakdown: string;
 }
 
+interface RecoveryResult {
+  targetId: string;
+  targetName: string;
+  activity: RecoveryActivity;
+  dc: number;
+  degree: DegreeOfSuccess;
+  roll: RollResult;
+  healingRoll: RollResult | null;
+  damageRoll: RollResult | null;
+  healed: number;
+  damage: number;
+  notes: string[];
+}
+
 export function CharacterSheetView({
   characterId,
   mode = "page",
@@ -469,6 +492,14 @@ export function CharacterSheetView({
   const rollRevealId = useRef(0);
   const [hpInput, setHpInput] = useState("");
   const hpInputRef = useRef<HTMLInputElement>(null);
+  const [tempHpInput, setTempHpInput] = useState("0");
+  const [recoveryActivity, setRecoveryActivity] = useState<RecoveryActivity>("treat-wounds");
+  const [recoveryDc, setRecoveryDc] = useState("");
+  const [recoveryTargetId, setRecoveryTargetId] = useState("");
+  const [recoveryTargets, setRecoveryTargets] = useState<CharacterRecord[]>([]);
+  const recoveryTargetsLoaded = useRef(false);
+  const [recoveryBusy, setRecoveryBusy] = useState(false);
+  const [recoveryResult, setRecoveryResult] = useState<RecoveryResult | null>(null);
   const [trayOpen, setTrayOpen] = useState(false);
   const [trayFormula, setTrayFormula] = useState("1d20");
   const [conditionName, setConditionName] = useState("");
@@ -796,7 +827,40 @@ export function CharacterSheetView({
     setConflict(null);
     setSaveError("");
     setDetailsDirty(false);
+    recoveryTargetsLoaded.current = false;
+    setRecoveryTargets([]);
+    setRecoveryTargetId("");
+    setRecoveryResult(null);
+    setRecoveryDc("");
+    setRecoveryActivity("treat-wounds");
   }, [characterId, defaultHiddenRolls]);
+
+  useEffect(() => {
+    if (!draft) return;
+    setTempHpInput(String(draft.play.tempHp ?? 0));
+  }, [draft]);
+
+  useEffect(() => {
+    if (tab !== "status" || !character?.campaignId || recoveryTargetsLoaded.current) return;
+    recoveryTargetsLoaded.current = true;
+    const campaignId = character.campaignId;
+    const selfId = character.id;
+    let cancelled = false;
+    api<{ characters: CharacterRecord[] }>(`/api/campaigns/${campaignId}`)
+      .then((result) => {
+        if (cancelled) return;
+        const others = result.characters.filter((entry) => entry.id !== selfId);
+        setRecoveryTargets(others);
+        setRecoveryTargetId((current) => current || selfId);
+      })
+      .catch(() => {
+        // Keep self-treatment available even if the campaign roster cannot load.
+        if (!cancelled) recoveryTargetsLoaded.current = false;
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [tab, character?.campaignId, character?.id]);
 
   useEffect(() => {
     if (secretInitialized.current || !character) return;
@@ -1194,6 +1258,61 @@ export function CharacterSheetView({
       const hp = Math.max(0, Math.min(derived.maxHp, Math.round(value)));
       return applyHpEditToDraft(currentDraft, derived.maxHp, { type: "set", hp }).draft;
     });
+  };
+
+  const setTempHp = (value: number) => {
+    if (!canEdit) return;
+    void persist((currentDraft) => ({
+      ...currentDraft,
+      play: { ...currentDraft.play, tempHp: Math.max(0, Math.round(value)) },
+    }));
+  };
+
+  const runRecovery = async () => {
+    if (!canEdit || !character || !derived || recoveryBusy || saving) return;
+    const activity = recoveryActivity;
+    const targetId = recoveryTargetId || character.id;
+    const dcs = recoveryDcsForRank(medicineRank(derived), activity);
+    const dc = activity === "stabilize" ? null : Number(recoveryDc || dcs[0] || 0);
+    if (activity !== "stabilize" && (!dc || !dcs.includes(dc))) {
+      toast("Choose a valid recovery DC.", "error");
+      return;
+    }
+    setRecoveryBusy(true);
+    try {
+      const result = await api<RecoveryResult>(`/api/characters/${character.id}/recovery`, {
+        method: "POST",
+        body: {
+          activity,
+          targetId,
+          ...(dc ? { dc } : {}),
+        },
+      });
+      setRecoveryResult(result);
+      if (result.targetId === character.id) {
+        await load({ silent: true });
+      }
+      const campaignId = characterRef.current?.campaignId;
+      if (campaignId) {
+        const pieces = [
+          `${character.name} uses ${recoveryActivityLabel(activity)} on ${result.targetName} (DC ${result.dc})`,
+          result.degree.replace("-", " "),
+          `Medicine ${result.roll.total}`,
+          result.healed ? `healed ${result.healed} HP` : "",
+          result.damage ? `damage ${result.damage}` : "",
+          ...result.notes,
+        ].filter(Boolean);
+        getSocket().emit("chat:send", {
+          campaignId,
+          content: pieces.join(" · "),
+          visibility: sheetSecret ? "gm" : "all",
+        });
+      }
+    } catch (err) {
+      toast(errorMessage(err), "error");
+    } finally {
+      setRecoveryBusy(false);
+    }
   };
 
   const updateDetails = (key: keyof typeof detailsForm, value: string) => {
@@ -2921,6 +3040,9 @@ export function CharacterSheetView({
     return { attack: derived.spellAttack, dc: derived.spellDc };
   };
   const hpPercent = derived.maxHp > 0 ? (derived.currentHp / derived.maxHp) * 100 : 0;
+  const recoveryMedicineRank = medicineRank(derived);
+  const recoveryDcs = recoveryDcsForRank(recoveryMedicineRank, recoveryActivity);
+  const recoveryHasBattleMedicine = hasRecoveryFeat(derived, "Battle Medicine");
   const selectedFeatIds = new Set(derived.selectedFeats.map((feat) => feat.id));
   const activeItemCategory =
     ITEM_CATEGORIES.find((entry) => entry.id === itemCategory) ?? ITEM_CATEGORIES[0];
@@ -5711,6 +5833,182 @@ export function CharacterSheetView({
                   end of the turn; hour- and day-long durations remain manual. A dying character
                   with Hero Points is prompted before the recovery roll.
                 </p>
+                <div className="pb-subsection">
+                  <div className="pb-status-head">
+                    <h3>Recovery</h3>
+                    <span>Server-rolled Medicine</span>
+                  </div>
+                  <div className="pb-recovery-activities">
+                    {RECOVERY_ACTIVITIES.map((activity) => (
+                      <button
+                        key={activity}
+                        type="button"
+                        className={`pb-small-button ${
+                          recoveryActivity === activity ? "is-primary" : ""
+                        }`}
+                        disabled={
+                          !canEdit ||
+                          saving ||
+                          (activity !== "stabilize" && recoveryMedicineRank < 1) ||
+                          (activity === "battle-medicine" && !recoveryHasBattleMedicine)
+                        }
+                        onClick={() => {
+                          setRecoveryActivity(activity);
+                          setRecoveryDc("");
+                          setRecoveryResult(null);
+                        }}
+                      >
+                        {recoveryActivityLabel(activity)}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="pb-recovery-form">
+                    <label className="pb-inline-field">
+                      <span>Target</span>
+                      <select
+                        value={recoveryTargetId || character.id}
+                        disabled={!canEdit || recoveryBusy || saving}
+                        onChange={(event) => {
+                          setRecoveryTargetId(event.target.value);
+                          setRecoveryResult(null);
+                        }}
+                      >
+                        <option value={character.id}>{character.name} (self)</option>
+                        {recoveryTargets.map((entry) => (
+                          <option key={entry.id} value={entry.id}>
+                            {entry.name}
+                            {entry.summary
+                              ? ` (HP ${entry.summary.currentHp}/${entry.summary.hp})`
+                              : ""}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    {recoveryActivity !== "stabilize" ? (
+                      <label className="pb-inline-field">
+                        <span>DC</span>
+                        <select
+                          value={recoveryDc || String(recoveryDcs[0] ?? "")}
+                          disabled={!canEdit || recoveryBusy || saving || !recoveryDcs.length}
+                          onChange={(event) => setRecoveryDc(event.target.value)}
+                        >
+                          {recoveryDcs.map((entry) => (
+                            <option key={entry} value={entry}>
+                              DC {entry}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    ) : (
+                      <span className="pb-hint">
+                        The server verifies the target is dying and computes the DC.
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      className="pb-small-button is-primary"
+                      disabled={
+                        !canEdit ||
+                        saving ||
+                        recoveryBusy ||
+                        (recoveryActivity !== "stabilize" && !recoveryDcs.length) ||
+                        (recoveryActivity === "battle-medicine" && !recoveryHasBattleMedicine)
+                      }
+                      onClick={() => void runRecovery()}
+                    >
+                      {recoveryBusy
+                        ? "Rolling…"
+                        : `Roll ${recoveryActivityLabel(recoveryActivity)}`}
+                    </button>
+                  </div>
+                  <p className="pb-hint">
+                    Treat Wounds and Battle Medicine use this character&apos;s Medicine modifier.
+                    Stabilize is untrained and requires a dying target. Immunity and Battle Medicine
+                    cooldowns are enforced by the server.
+                  </p>
+                  {recoveryResult ? (
+                    <div className="pb-recovery-result">
+                      <strong>
+                        {recoveryActivityLabel(recoveryResult.activity)} on{" "}
+                        {recoveryResult.targetName}
+                      </strong>
+                      <span>
+                        DC {recoveryResult.dc} · {recoveryResult.degree.replace("-", " ")} ·
+                        Medicine {recoveryResult.roll.total}
+                      </span>
+                      {recoveryResult.healed ? (
+                        <span>Healed {recoveryResult.healed} HP.</span>
+                      ) : null}
+                      {recoveryResult.damage ? (
+                        <span>Dealt {recoveryResult.damage} damage.</span>
+                      ) : null}
+                      {recoveryResult.notes.map((note) => (
+                        <span key={note}>{note}</span>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+                <div className="pb-subsection">
+                  <div className="pb-status-head">
+                    <h3>Turn effects</h3>
+                    <span>Start / end of turn</span>
+                  </div>
+                  <div className="pb-temp-hp">
+                    <label className="pb-inline-field">
+                      <span>Temp HP</span>
+                      <input
+                        type="number"
+                        min={0}
+                        max={1_000}
+                        value={tempHpInput}
+                        aria-label="Temporary hit points"
+                        onChange={(event) => setTempHpInput(event.target.value)}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className="pb-small-button is-primary"
+                      disabled={!canEdit}
+                      onClick={() => setTempHp(Number(tempHpInput) || 0)}
+                    >
+                      Set
+                    </button>
+                    <button
+                      type="button"
+                      className="pb-small-button"
+                      disabled={!canEdit}
+                      onClick={() => {
+                        setTempHpInput("0");
+                        setTempHp(0);
+                      }}
+                    >
+                      Clear
+                    </button>
+                  </div>
+                  <TurnEffectsEditor
+                    value={{
+                      fastHealing: draft.play.fastHealing,
+                      fastHealingActive: draft.play.fastHealingActive,
+                      fastHealingNote: draft.play.fastHealingNote,
+                      regeneration: draft.play.regeneration,
+                      regenerationActive: draft.play.regenerationActive,
+                      regenerationNote: draft.play.regenerationNote,
+                      regenerationDeactivatedBy: draft.play.regenerationDeactivatedBy,
+                      persistentDamage: draft.play.persistentDamage,
+                    }}
+                    disabled={!canEdit || saving}
+                    onChange={(next) =>
+                      void persist((currentDraft) => ({
+                        ...currentDraft,
+                        play: { ...currentDraft.play, ...next },
+                      }))
+                    }
+                  />
+                  <p className="pb-hint">
+                    Fast healing and regeneration apply at the start of the turn; persistent damage
+                    rolls at the end. <strong>End turn</strong> uses these values.
+                  </p>
+                </div>
                 <div className="pb-subsection">
                   <div className="pb-status-head">
                     <h3>Afflictions</h3>

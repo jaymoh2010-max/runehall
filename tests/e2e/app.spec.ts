@@ -2018,7 +2018,7 @@ test("GM adds an elite monster token from the bestiary", async ({ page }) => {
   const hpField = quickPanel.getByLabel("Current hit points");
   const beforeHp = Number(await hpField.inputValue());
   await quickPanel.getByLabel("Damage amount").fill("4");
-  await quickPanel.getByLabel("Damage type").selectOption("fire");
+  await quickPanel.getByLabel("Damage type", { exact: true }).selectOption("fire");
   await quickPanel.getByRole("button", { name: "Apply", exact: true }).click();
   await expect(hpField).toHaveValue(String(beforeHp - 4), { timeout: 15_000 });
 });
