@@ -779,16 +779,13 @@ test("a dying hero with a Hero Point gets an in-table Heroic Recovery prompt", a
   const startCombat = page.getByRole("dialog", { name: "Start combat" });
   await expect(startCombat).toBeVisible();
   await startCombat.getByRole("button", { name: /Prompt whole party|Start combat/ }).click();
-  if (
-    await page
-      .locator(".combat-setup-bar")
-      .isVisible()
-      .catch(() => false)
-  ) {
+  const prompt = page.locator(".initiative-start-choice");
+  const setupBar = page.locator(".combat-setup-bar");
+  await expect(prompt.or(setupBar)).toBeVisible({ timeout: 15_000 });
+  if (await setupBar.isVisible()) {
     await page.getByRole("button", { name: "Begin combat" }).click();
   }
 
-  const prompt = page.locator(".initiative-start-choice");
   await expect(prompt).toBeVisible({ timeout: 15_000 });
   await expect(prompt).toContainText("Dying Hero is dying.");
   await expect(prompt).toContainText("DC 11");

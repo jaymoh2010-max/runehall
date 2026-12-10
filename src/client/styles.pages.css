@@ -11176,6 +11176,7 @@ body.table-fullscreen-active {
   flex-direction: column;
   gap: 1px;
   min-width: 230px;
+  max-width: min(320px, calc(100vw - 32px));
   padding: 5px;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -11196,6 +11197,18 @@ body.table-fullscreen-active {
   font-size: 0.76rem;
   text-align: left;
   cursor: pointer;
+}
+.initiative-gm-menu-popover > button > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.initiative-gm-menu-popover > button.initiative-undo-turn {
+  margin-top: 3px;
+  padding-top: 9px;
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 5px 5px;
 }
 .initiative-gm-menu-popover > button:hover {
   background: rgba(232, 93, 22, 0.09);

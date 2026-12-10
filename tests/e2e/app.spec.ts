@@ -1605,6 +1605,13 @@ test("GM places a token, chats, rolls, and opens the scenes manager", async ({ p
   await page.getByRole("button", { name: "End turn" }).click();
   await expect(page.locator(".initiative-round strong")).toHaveText("2");
 
+  await initiativeControls.getByRole("button", { name: "GM", exact: true }).click();
+  const undoEndTurn = page.getByRole("menuitem", { name: /Undo end turn · E2E Hero/ });
+  await expect(undoEndTurn).toBeEnabled();
+  page.once("dialog", (dialog) => dialog.accept());
+  await undoEndTurn.click();
+  await expect(page.locator(".initiative-round strong")).toHaveText("1");
+
   page.once("dialog", (dialog) => dialog.accept());
   await initiativeControls.getByRole("button", { name: "GM", exact: true }).click();
   await page.getByRole("menuitem", { name: "End combat" }).click();

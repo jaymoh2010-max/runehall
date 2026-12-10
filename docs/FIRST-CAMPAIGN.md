@@ -89,10 +89,12 @@ This is the short checklist for the friend hosting Runehall and for the GM runni
    **End turn** resolves the outgoing combatant's persistent damage, round-based affliction timers,
    Frightened, and explicit round-duration conditions, then the incoming combatant's fast healing,
    regeneration, and dying recovery. A dying character with Hero Points pauses for a Heroic Recovery or
-   recovery-check choice before the roll. **End round** uses the same pipeline. Rolls post to chat, and
-   hidden-token results stay GM-only. Movement, action economy, hour/day condition durations, Stunned
-   timing, and affliction stage effects remain manual. A condition applied to a PC token updates that
-   player's sheet automatically.
+   recovery-check choice before the roll. **End round** uses the same pipeline. If the last advance was
+   a mistake, the GM's initiative menu has **Undo end turn** (or **Undo end round**), which restores
+   the affected HP, conditions, persistent damage, expired areas, and turn marker in one step. Rolls
+   post to chat, and hidden-token results stay GM-only. Movement, action economy, hour/day condition
+   durations, Stunned timing, and affliction stage effects remain manual. A condition applied to a PC
+   token updates that player's sheet automatically.
 5. Use **Table talk** for shared chat, **GM only** for whispered messages, and the dice tray's
    **Secret GM roll** toggle for private rolls. The two toggles are independent. On a character
    sheet, set a target DC/AC to see degrees of success, tick **Secret roll** for private checks, and

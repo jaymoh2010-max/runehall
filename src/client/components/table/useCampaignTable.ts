@@ -66,6 +66,11 @@ export function useCampaignTable({
   const [initiative, setInitiative] = useState<InitiativeEntry[]>(initial.initiative);
   const [round, setRound] = useState(initial.round);
   const [turnIndex, setTurnIndex] = useState(initial.turnIndex);
+  const [canUndoTurn, setCanUndoTurn] = useState(Boolean(initial.canUndoTurn));
+  const [undoTurnLabel, setUndoTurnLabel] = useState<string | null>(initial.undoTurnLabel ?? null);
+  const [undoTurnKind, setUndoTurnKind] = useState<"turn" | "round" | null>(
+    initial.undoTurnKind ?? null
+  );
   const [audioTracks, setAudioTracks] = useState<CampaignAudioTrack[]>(initial.audioTracks ?? []);
   const [audioState, setAudioState] = useState<CampaignAudioState>(
     initial.audioState ?? {
@@ -145,6 +150,9 @@ export function useCampaignTable({
       setInitiative(snapshot.initiative);
       setRound(snapshot.round);
       setTurnIndex(snapshot.turnIndex);
+      setCanUndoTurn(Boolean(snapshot.canUndoTurn));
+      setUndoTurnLabel(snapshot.undoTurnLabel ?? null);
+      setUndoTurnKind(snapshot.undoTurnKind ?? null);
       setAudioTracks(snapshot.audioTracks ?? []);
       setAudioState(
         snapshot.audioState ?? {
@@ -294,10 +302,16 @@ export function useCampaignTable({
       entries: InitiativeEntry[];
       round: number;
       turnIndex: number;
+      canUndoTurn?: boolean;
+      undoTurnLabel?: string | null;
+      undoTurnKind?: "turn" | "round" | null;
     }) => {
       setInitiative(payload.entries);
       setRound(payload.round);
       setTurnIndex(payload.turnIndex);
+      setCanUndoTurn(Boolean(payload.canUndoTurn));
+      setUndoTurnLabel(payload.undoTurnLabel ?? null);
+      setUndoTurnKind(payload.undoTurnKind ?? null);
     };
     const onAudioState = (payload: { campaignId: string; state: CampaignAudioState }) => {
       if (payload.campaignId === campaignId) setAudioState(payload.state);
@@ -435,6 +449,9 @@ export function useCampaignTable({
     initiative,
     round,
     turnIndex,
+    canUndoTurn,
+    undoTurnLabel,
+    undoTurnKind,
     audioTracks,
     setAudioTracks,
     audioState,

@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { contextForDraft } from "./compendium";
 import { db, transaction } from "./db";
+import { clearTurnUndo } from "./turnUndo";
 import { characterSummary, normalizeCharacterDraft } from "../shared/rules";
 import {
   normalizeCampaignRuleset,
@@ -583,6 +584,8 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
         numberValue(stateData.turnIndex, 0, 0, 200),
         ts
       );
+      // Imported turn state has no matching undo snapshot.
+      clearTurnUndo(campaignId);
 
       const importedMessages = records(payload.messages, 200_000, "messages").map((message) => ({
         message,

@@ -629,6 +629,7 @@ Acceptance: a GM can prepare a full session in Runehall and start it with one â€
   - Persistent damage rolls all types, applies the total once, updates dying once, then attempts one DC 15 flat check per type. Afflictions advance onset, interval, and maximum-duration timers, and roll the stage save when an interval expires.
   - A dying character with Hero Points pauses at the start of the turn for an in-table **Heroic Recovery** or **Roll recovery check** choice. End turn and End round stay blocked until the choice is resolved.
   - **End round** runs the outgoing end-of-turn effects and the incoming start-of-turn effects through the same pipeline as **End turn**.
+  - The GM can undo the most recent **End turn** or **End round** once from the initiative menu. The snapshot restores affected token and sheet HP, conditions, persistent damage, pending start choices, expired areas, and the round/turn marker; the next advance replaces it.
   - Hidden-token automation rolls stay in the GM room; visible rolls appear as **Combat automation** cards in chat.
   - Out-of-combat effects are resolved with manual HP/condition edits; there is no separate sheet end-turn button. Recovery-frame templates cover common poison, disease, and curse shapes; stage effects remain manual.
 - [x] **Monster turn effects**

@@ -36,6 +36,7 @@ import { tokenEventsFor } from "../tokenEvents";
 import { clamp, now, safeInt, safeString } from "../util";
 import { normalizeAmbientLight, normalizePartyVisionScope } from "../../shared/lighting";
 import { filterInitiativeForPlayers } from "../../shared/initiative";
+import { loadTurnUndo } from "../turnUndo";
 
 function ensureState(campaignId: string) {
   const state = db.prepare("SELECT * FROM campaign_state WHERE campaign_id = ?").get(campaignId) as
@@ -177,6 +178,7 @@ export async function registerTableRoutes(app: FastifyInstance): Promise<void> {
     );
     const visibleInitiative = role === "player" ? playerInitiative.entries : fullInitiative;
     const visibleTurnIndex = role === "player" ? playerInitiative.turnIndex : state.turn_index;
+    const undo = role === "gm" ? loadTurnUndo(id) : null;
 
     return reply.send({
       campaign: {
@@ -199,6 +201,9 @@ export async function registerTableRoutes(app: FastifyInstance): Promise<void> {
       initiative: visibleInitiative,
       round: state.round,
       turnIndex: visibleTurnIndex,
+      canUndoTurn: Boolean(undo),
+      undoTurnLabel: undo?.label ?? null,
+      undoTurnKind: undo?.kind ?? null,
       messages: messageRows.reverse().map(serializeMessage),
       journal: journalRows.map(serializeJournal),
       audioTracks: audioRows.map(serializeAudioTrack),

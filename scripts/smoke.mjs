@@ -2621,6 +2621,11 @@ async function main() {
     "chat:message",
     (message) => message.authorName === "Combat automation" && /end of turn/i.test(message.content)
   );
+  const undoAvailablePromise = waitForEvent(
+    gmSocket,
+    "initiative:updated",
+    (payload) => payload.canUndoTurn === true && payload.undoTurnKind === "turn"
+  );
   const automationHpPromise = waitForEvent(
     playerSocket,
     "character:updated",
@@ -2633,6 +2638,7 @@ async function main() {
   });
   await automationHpPromise;
   await automationChatPromise;
+  await undoAvailablePromise;
   if (!automationTurn?.ok) throw new Error("The active player could not end their turn");
   const automationAfter = await api(`/api/characters/${character.id}`, {
     cookie: playerCookie,
@@ -2653,6 +2659,54 @@ async function main() {
   if (frightened?.value !== 1 || clumsy?.duration !== 1) {
     throw new Error("End turn did not tick Frightened and round-based condition durations");
   }
+
+  const deniedUndo = await emitAck(playerSocket, "initiative:undo-turn", {
+    campaignId: campaign.id,
+  });
+  if (deniedUndo?.ok) throw new Error("A player could undo the last turn");
+  const undoStatePromise = waitForEvent(
+    gmSocket,
+    "initiative:updated",
+    (payload) => payload.round === 1 && payload.canUndoTurn === false
+  );
+  const undoSheetPromise = waitForEvent(
+    playerSocket,
+    "character:updated",
+    (payload) =>
+      payload.characterId === character.id &&
+      payload.summary.currentHp === automationSheet.payload.character.summary.hp
+  );
+  const undoResult = await emitAck(gmSocket, "initiative:undo-turn", {
+    campaignId: campaign.id,
+  });
+  await undoStatePromise;
+  await undoSheetPromise;
+  if (!undoResult?.ok) throw new Error("The GM could not undo the last end of turn");
+  const undoneSheet = await api(`/api/characters/${character.id}`, {
+    cookie: playerCookie,
+  });
+  const undoneConditions = undoneSheet.payload.character.data.play.conditions ?? [];
+  const restoredFrightened = undoneConditions.find(
+    (condition) => String(condition.name).toLowerCase() === "frightened"
+  );
+  const restoredClumsy = undoneConditions.find(
+    (condition) => String(condition.name).toLowerCase() === "clumsy"
+  );
+  if (
+    undoneSheet.payload.character.summary.currentHp !==
+      automationSheet.payload.character.summary.hp ||
+    restoredFrightened?.value !== 2 ||
+    restoredClumsy?.duration !== 2 ||
+    (undoneSheet.payload.character.data.play.persistentDamage ?? []).length !== 1
+  ) {
+    throw new Error("GM undo did not restore HP, conditions, and persistent damage");
+  }
+  const secondUndo = await emitAck(gmSocket, "initiative:undo-turn", {
+    campaignId: campaign.id,
+  });
+  if (secondUndo?.ok) throw new Error("The undo snapshot was reusable");
+  log("GM undo restores end-of-turn HP, conditions, and the turn marker once");
+
   gmSocket.emit("initiative:end", { campaignId: campaign.id });
   await delay(150);
   log("end turn applies persistent damage and posts combat automation");

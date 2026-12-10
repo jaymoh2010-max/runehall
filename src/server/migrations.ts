@@ -1075,4 +1075,17 @@ export const migrations: Migration[] = [
       SELECT 1;
     `,
   },
+  {
+    version: 65,
+    name: "turn_undo_snapshots",
+    sql: `
+      -- One-step GM undo for the last turn/round automation. The snapshot is
+      -- transient table state, so it deliberately stays out of campaign export.
+      CREATE TABLE IF NOT EXISTS turn_undo (
+        campaign_id TEXT PRIMARY KEY REFERENCES campaigns(id) ON DELETE CASCADE,
+        snapshot TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+    `,
+  },
 ];

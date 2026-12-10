@@ -8,6 +8,7 @@ import {
   SkipForward,
   Swords,
   Trash2,
+  Undo2,
   X,
 } from "lucide-react";
 import type { InitiativeEntry } from "../../../shared/types";
@@ -57,6 +58,10 @@ export function InitiativeBar({
   onSubmitInitiative,
   onBeginCombat,
   onEndTurn,
+  onUndoTurn,
+  canUndoTurn,
+  undoTurnLabel,
+  undoTurnKind,
   onResolveStart,
   onEndCombat,
   onRoll,
@@ -77,6 +82,10 @@ export function InitiativeBar({
   onSubmitInitiative: (entryId: string) => void;
   onBeginCombat: () => void;
   onEndTurn: () => void;
+  onUndoTurn: () => void;
+  canUndoTurn: boolean;
+  undoTurnLabel: string | null;
+  undoTurnKind: "turn" | "round" | null;
   onResolveStart: (entryId: string, choice: "heroic-recovery" | "recovery-check") => void;
   onEndCombat: () => void;
   onRoll: () => void;
@@ -306,6 +315,29 @@ export function InitiativeBar({
                     >
                       <SkipForward size={14} />
                       <span>End round (start round {round + 1})</span>
+                    </button>
+                  ) : null}
+                  {!setup ? (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="initiative-undo-turn"
+                      disabled={!canUndoTurn}
+                      title={
+                        canUndoTurn
+                          ? "Restore HP, conditions, and the turn marker from before the last advance"
+                          : "No turn is available to undo"
+                      }
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onUndoTurn();
+                      }}
+                    >
+                      <Undo2 size={14} />
+                      <span>
+                        Undo {undoTurnKind === "round" ? "end round" : "end turn"}
+                        {undoTurnLabel ? ` · ${undoTurnLabel}` : ""}
+                      </span>
                     </button>
                   ) : null}
                   {active ? (

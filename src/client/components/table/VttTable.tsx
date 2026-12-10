@@ -89,6 +89,9 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
     initiative,
     round,
     turnIndex,
+    canUndoTurn,
+    undoTurnLabel,
+    undoTurnKind,
     audioTracks,
     setAudioTracks,
     audioState,
@@ -869,6 +872,26 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
     });
   };
 
+  const undoTurn = () => {
+    if (!canUndoTurn) return;
+    const subject = undoTurnKind === "round" ? "end of round" : "end of turn";
+    const detail = undoTurnLabel ? ` (${undoTurnLabel})` : "";
+    if (
+      !window.confirm(
+        `Undo the last ${subject}${detail}? This restores HP, conditions, and the turn marker from before it.`
+      )
+    ) {
+      return;
+    }
+    getSocket().emit("initiative:undo-turn", { campaignId }, (result) => {
+      if (!result?.ok) {
+        toast(result?.error ?? "Could not undo the last turn.", "error");
+        return;
+      }
+      toast(`Undid the last ${subject}.`, "success");
+    });
+  };
+
   const resolveStartChoice = (entryId: string, choice: "heroic-recovery" | "recovery-check") => {
     getSocket().emit("initiative:resolve-start", { campaignId, entryId, choice }, (result) => {
       if (!result?.ok) {
@@ -1282,6 +1305,10 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
             onSubmitInitiative={submitInitiative}
             onBeginCombat={beginCombat}
             onEndTurn={endTurn}
+            onUndoTurn={undoTurn}
+            canUndoTurn={canUndoTurn}
+            undoTurnLabel={undoTurnLabel}
+            undoTurnKind={undoTurnKind}
             onResolveStart={resolveStartChoice}
             onEndCombat={endCombat}
             onRoll={rollInitiative}

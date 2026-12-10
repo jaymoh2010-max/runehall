@@ -9,7 +9,14 @@ import {
 } from "./access";
 import { monsters } from "./compendium";
 import { contextForCharacter } from "./campaignContext";
-import { db, type CampaignRow, type MessageRow, type SceneRow, type TokenRow } from "./db";
+import {
+  db,
+  transaction,
+  type CampaignRow,
+  type MessageRow,
+  type SceneRow,
+  type TokenRow,
+} from "./db";
 import { SESSION_COOKIE, userFromCookieHeader } from "./auth";
 import {
   now,
@@ -97,6 +104,15 @@ import {
   touchCampaign,
 } from "./serialize";
 import { sceneVisible, tokenBroadcaster } from "./tokenEvents";
+import {
+  clearTurnUndo,
+  loadTurnUndo,
+  saveTurnUndo,
+  type TurnUndoCharacterSnapshot,
+  type TurnUndoKind,
+  type TurnUndoSnapshot,
+  type TurnUndoTokenSnapshot,
+} from "./turnUndo";
 
 interface SocketData {
   user: PublicUser;
@@ -310,6 +326,7 @@ function broadcastInitiative(
   state: ReturnType<typeof ensureState>
 ): void {
   const fullEntries = serializeInitiative(JSON.parse(state.initiative || "[]"));
+  const undo = loadTurnUndo(campaignId);
   const hiddenTokenIds = new Set(
     (
       db
@@ -339,11 +356,17 @@ function broadcastInitiative(
     entries: playerOrder.entries,
     round: state.round,
     turnIndex: playerOrder.turnIndex,
+    canUndoTurn: false,
+    undoTurnLabel: null,
+    undoTurnKind: null,
   });
   io.to(gmRoom(campaignId)).emit("initiative:updated", {
     entries: fullEntries,
     round: state.round,
     turnIndex: state.turn_index,
+    canUndoTurn: Boolean(undo),
+    undoTurnLabel: undo?.label ?? null,
+    undoTurnKind: undo?.kind ?? null,
   });
 }
 
@@ -754,6 +777,7 @@ function rollInitiative(
   const chosen = tokenIds?.length ? tokens.filter((token) => tokenIds.includes(token.id)) : tokens;
   const entries = sortInitiative(initiativeEntriesForTokens(chosen));
   ensureState(campaignId);
+  clearTurnUndo(campaignId);
   db.prepare(
     "UPDATE campaign_state SET initiative = ?, round = 1, turn_index = 0, active_scene_id = ?, updated_at = ? WHERE campaign_id = ?"
   ).run(JSON.stringify(entries), sceneId, now(), campaignId);
@@ -789,6 +813,7 @@ function startCombat(
   const entries = sortInitiative(initiativeEntriesForTokens(tokens, campaignId, pendingSet));
   const pending = entries.filter((entry) => entry.pending).length;
   ensureState(campaignId);
+  clearTurnUndo(campaignId);
   db.prepare(
     "UPDATE campaign_state SET initiative = ?, round = ?, turn_index = 0, active_scene_id = ?, updated_at = ? WHERE campaign_id = ?"
   ).run(JSON.stringify(entries), pending ? 0 : 1, sceneId, now(), campaignId);
@@ -1332,6 +1357,217 @@ function resolvePendingStartChoice(
   }
 }
 
+/** Collect the combatants whose turn automation may change persistent state. */
+function turnUndoTokenIds(entries: InitiativeEntry[], indexes: number[]): Set<string> {
+  const ids = new Set<string>();
+  for (const index of indexes) {
+    const entry = entries[index];
+    if (!entry) continue;
+    if (entry.tokenId) ids.add(entry.tokenId);
+    if (!entry.groupId) continue;
+    const anchor = entry.tokenId ? tokenRow(entry.tokenId) : null;
+    const sceneId = entry.sceneId ?? anchor?.scene_id ?? "";
+    if (!sceneId) continue;
+    for (const token of groupTokens(sceneId, entry.groupId)) ids.add(token.id);
+  }
+  return ids;
+}
+
+/** Capture one step of turn automation so the GM can restore it exactly once. */
+function buildTurnUndoSnapshot(
+  campaignId: string,
+  entries: InitiativeEntry[],
+  state: { round: number; turn_index: number },
+  outgoingIndex: number,
+  incomingIndex: number,
+  nextRound: number,
+  kind: TurnUndoKind
+): TurnUndoSnapshot {
+  const outgoing = entries[outgoingIndex] ?? null;
+  const tokens: TurnUndoTokenSnapshot[] = [];
+  const characters: TurnUndoCharacterSnapshot[] = [];
+  const seenCharacters = new Set<string>();
+  for (const tokenId of turnUndoTokenIds(entries, [outgoingIndex, incomingIndex])) {
+    const token = tokenRow(tokenId);
+    if (!token) continue;
+    tokens.push({
+      id: token.id,
+      hpMax: token.hp_max,
+      hpCurrent: token.hp_current,
+      ac: token.ac,
+      conditions: token.conditions,
+      turnEffects: token.turn_effects,
+    });
+    if (!token.character_id || seenCharacters.has(token.character_id)) continue;
+    seenCharacters.add(token.character_id);
+    const character = getCharacter(token.character_id);
+    if (!character) continue;
+    if (character.campaign_id && character.campaign_id !== campaignId) continue;
+    characters.push({ id: character.id, tokenId: token.id, data: character.data });
+  }
+
+  const templates: TurnUndoSnapshot["templates"] = [];
+  if (nextRound > state.round) {
+    const scenes = db
+      .prepare("SELECT * FROM scenes WHERE campaign_id = ?")
+      .all(campaignId) as SceneRow[];
+    for (const scene of scenes) {
+      const current = normalizeAoeTemplates(parseJson(scene.templates, []));
+      // Mirror unexpiredAoeTemplates so only templates actually removed by the
+      // round advance are re-added on undo.
+      const expiring = current.filter(
+        (entry) =>
+          entry.expiresRound !== null &&
+          entry.expiresRound !== undefined &&
+          entry.expiresRound < nextRound
+      );
+      if (expiring.length) templates.push({ sceneId: scene.id, templates: expiring });
+    }
+  }
+
+  return {
+    createdAt: now(),
+    kind,
+    label: kind === "round" ? `round ${state.round}` : (outgoing?.name ?? "turn"),
+    round: state.round,
+    turnIndex: state.turn_index,
+    pendingStart: Object.fromEntries(
+      entries.map((entry) => [entry.id, entry.pendingStart ?? null])
+    ),
+    tokens,
+    characters,
+    templates,
+  };
+}
+
+/** Restore the last turn snapshot and broadcast every changed table row. */
+function restoreTurnUndo(io: TypedServer, campaignId: string): { ok: boolean; error?: string } {
+  const snapshot = loadTurnUndo(campaignId);
+  if (!snapshot) return { ok: false, error: "There is no turn to undo." };
+
+  const updatedTokens: TokenRow[] = [];
+  const characterUpdates: {
+    characterId: string;
+    draft: CharacterDraft;
+    summary: CharacterSummary;
+    tokenId: string;
+  }[] = [];
+  const restoredSceneIds = new Set<string>();
+
+  transaction(() => {
+    for (const saved of snapshot.tokens) {
+      const token = tokenRow(saved.id);
+      if (!token || !sceneBelongs(token.scene_id, campaignId)) continue;
+      db.prepare(
+        "UPDATE tokens SET hp_max = ?, hp_current = ?, ac = ?, conditions = ?, turn_effects = ?, updated_at = ? WHERE id = ?"
+      ).run(
+        saved.hpMax,
+        saved.hpCurrent,
+        saved.ac,
+        saved.conditions,
+        saved.turnEffects,
+        now(),
+        token.id
+      );
+      const refreshed = tokenRow(token.id);
+      if (refreshed) updatedTokens.push(refreshed);
+    }
+
+    for (const saved of snapshot.characters) {
+      const character = getCharacter(saved.id);
+      if (!character) continue;
+      if (character.campaign_id && character.campaign_id !== campaignId) continue;
+      try {
+        const draft = normalizeCharacterDraft(JSON.parse(saved.data), character.name);
+        const summary = characterSummary(draft, contextForCharacter(character, draft));
+        db.prepare(
+          "UPDATE characters SET data = ?, summary = ?, updated_at = ?, revision = revision + 1 WHERE id = ?"
+        ).run(JSON.stringify(draft), JSON.stringify(summary), now(), character.id);
+        characterUpdates.push({
+          characterId: character.id,
+          draft,
+          summary,
+          tokenId: saved.tokenId,
+        });
+      } catch {
+        // A malformed saved draft must not make the rest of the undo fail.
+      }
+    }
+
+    const current = ensureState(campaignId);
+    const entries = serializeInitiative(JSON.parse(current.initiative || "[]"));
+    for (const entry of entries) {
+      if (!Object.prototype.hasOwnProperty.call(snapshot.pendingStart, entry.id)) continue;
+      entry.pendingStart = snapshot.pendingStart[entry.id] ?? null;
+    }
+    const turnIndex = Math.min(
+      Math.max(0, Math.trunc(snapshot.turnIndex) || 0),
+      Math.max(0, entries.length - 1)
+    );
+    const round = Math.max(0, Math.trunc(snapshot.round) || 0);
+    db.prepare(
+      "UPDATE campaign_state SET initiative = ?, round = ?, turn_index = ?, updated_at = ? WHERE campaign_id = ?"
+    ).run(JSON.stringify(entries), round, turnIndex, now(), campaignId);
+
+    for (const saved of snapshot.templates) {
+      const scene = sceneBelongs(saved.sceneId, campaignId);
+      if (!scene || !Array.isArray(saved.templates) || !saved.templates.length) continue;
+      const currentTemplates = normalizeAoeTemplates(parseJson(scene.templates, []));
+      const existingIds = new Set(
+        currentTemplates
+          .map((entry) => entry.id)
+          .filter((entryId): entryId is string => Boolean(entryId))
+      );
+      const restored = saved.templates.filter((entry) => !entry.id || !existingIds.has(entry.id));
+      if (!restored.length) continue;
+      const next = normalizeAoeTemplates([...currentTemplates, ...restored]);
+      db.prepare("UPDATE scenes SET templates = ?, updated_at = ? WHERE id = ?").run(
+        JSON.stringify(next),
+        now(),
+        scene.id
+      );
+      restoredSceneIds.add(scene.id);
+    }
+
+    clearTurnUndo(campaignId);
+  });
+
+  for (const token of updatedTokens) {
+    socketTokenEvents(io, campaignId).updated(tokenWithOwner(token), Boolean(token.hidden));
+  }
+  for (const update of characterUpdates) {
+    const token = update.tokenId ? tokenRow(update.tokenId) : null;
+    const target = !token || tokenIsGmOnly(token) ? gmRoom(campaignId) : room(campaignId);
+    io.to(target).emit(
+      "character:updated",
+      characterUpdatedPayload(update.characterId, update.draft, update.summary)
+    );
+  }
+  for (const sceneId of restoredSceneIds) {
+    const scene = sceneBelongs(sceneId, campaignId);
+    if (!scene) continue;
+    broadcastSceneTemplates(
+      io,
+      campaignId,
+      sceneId,
+      normalizeAoeTemplates(parseJson(scene.templates, []))
+    );
+  }
+  broadcastInitiative(io, campaignId, ensureState(campaignId));
+  touchCampaign(campaignId);
+  postCombatAutomation(
+    io,
+    campaignId,
+    [
+      snapshot.kind === "round"
+        ? "The GM undid the previous end of round."
+        : `The GM undid the previous end of turn${snapshot.label ? ` (${snapshot.label})` : ""}.`,
+    ],
+    false
+  );
+  return { ok: true };
+}
+
 /** Advance the active marker, wrapping into the next round. */
 function advanceInitiativeTurn(io: TypedServer, campaignId: string, direction: 1 | -1): boolean {
   const state = ensureState(campaignId);
@@ -1339,9 +1575,6 @@ function advanceInitiativeTurn(io: TypedServer, campaignId: string, direction: 1
   const entries = serializeInitiative(JSON.parse(state.initiative || "[]"));
   if (!entries.length) return false;
   const previous = entries[state.turn_index] ?? null;
-  if (direction === 1 && previous) {
-    resolveCombatantEndOfTurn(io, campaignId, previous);
-  }
   let turn = state.turn_index + direction;
   let round = state.round;
   if (turn >= entries.length) {
@@ -1350,6 +1583,13 @@ function advanceInitiativeTurn(io: TypedServer, campaignId: string, direction: 1
   } else if (turn < 0) {
     turn = entries.length - 1;
     round = Math.max(1, round - 1);
+  }
+  if (direction === 1 && previous) {
+    saveTurnUndo(
+      campaignId,
+      buildTurnUndoSnapshot(campaignId, entries, state, state.turn_index, turn, round, "turn")
+    );
+    resolveCombatantEndOfTurn(io, campaignId, previous);
   }
   db.prepare(
     "UPDATE campaign_state SET turn_index = ?, round = ?, updated_at = ? WHERE campaign_id = ?"
@@ -1374,8 +1614,12 @@ function endInitiativeRound(io: TypedServer, campaignId: string): boolean {
   const entries = serializeInitiative(JSON.parse(state.initiative || "[]"));
   if (!entries.length) return false;
   const current = entries[state.turn_index] ?? null;
-  if (current) resolveCombatantEndOfTurn(io, campaignId, current);
   const nextRound = state.round + 1;
+  saveTurnUndo(
+    campaignId,
+    buildTurnUndoSnapshot(campaignId, entries, state, state.turn_index, 0, nextRound, "round")
+  );
+  if (current) resolveCombatantEndOfTurn(io, campaignId, current);
   db.prepare(
     "UPDATE campaign_state SET round = ?, turn_index = 0, updated_at = ? WHERE campaign_id = ?"
   ).run(nextRound, now(), campaignId);
@@ -2796,6 +3040,16 @@ export function registerSocketServer(io: TypedServer): void {
       ack?.({ ok: true });
     });
 
+    on("initiative:undo-turn", ({ campaignId }, ack) => {
+      if (getCampaignRole(campaignId, socket.data.user.id) !== "gm") {
+        ack?.({ ok: false, error: "Only the GM can undo a turn." });
+        return;
+      }
+      const result = restoreTurnUndo(io, campaignId);
+      if (!result.ok) sendError(socket, result.error ?? "There is no turn to undo.");
+      ack?.(result);
+    });
+
     on("initiative:resolve-start", ({ campaignId, entryId, choice }, ack) => {
       const state = ensureState(campaignId);
       const entries = serializeInitiative(JSON.parse(state.initiative || "[]"));
@@ -2837,6 +3091,7 @@ export function registerSocketServer(io: TypedServer): void {
         ack?.({ ok: false, error: "Only the GM can end combat." });
         return;
       }
+      clearTurnUndo(campaignId);
       db.prepare(
         "UPDATE campaign_state SET initiative = '[]', round = 1, turn_index = 0, updated_at = ? WHERE campaign_id = ?"
       ).run(now(), campaignId);
@@ -2891,6 +3146,9 @@ export function registerSocketServer(io: TypedServer): void {
       }));
       const nextTurn = safeInt(turnIndex, 0, 0, Math.max(0, nextEntries.length - 1));
       const nextRound = safeInt(round, current.round, 0, 999);
+      // A manual round jump bypasses the normal turn pipeline, so any saved
+      // one-step snapshot no longer describes the automation that can be undone.
+      if (nextRound !== current.round) clearTurnUndo(campaignId);
       // The order is a reference, not a rules engine. Changing it (including
       // the active marker) never applies damage, conditions, or turn effects.
       db.prepare(

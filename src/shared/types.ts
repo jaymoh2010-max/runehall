@@ -1965,6 +1965,10 @@ export interface CampaignTable {
   initiative: InitiativeEntry[];
   round: number;
   turnIndex: number;
+  /** GM-only one-step undo metadata for the last turn/round advance. */
+  canUndoTurn?: boolean;
+  undoTurnLabel?: string | null;
+  undoTurnKind?: "turn" | "round" | null;
   messages: ChatMessage[];
   journal: JournalEntry[];
   audioTracks: CampaignAudioTrack[];
@@ -2172,6 +2176,10 @@ export interface ClientToServerEvents {
     payload: { campaignId: string },
     ack?: (result: { ok: boolean; error?: string }) => void
   ) => void;
+  "initiative:undo-turn": (
+    payload: { campaignId: string },
+    ack?: (result: { ok: boolean; error?: string }) => void
+  ) => void;
   "initiative:end-round": (
     payload: { campaignId: string },
     ack?: (result: { ok: boolean; error?: string }) => void
@@ -2229,6 +2237,10 @@ export interface ServerToClientEvents {
     entries: InitiativeEntry[];
     round: number;
     turnIndex: number;
+    /** GM-only one-step undo metadata; omitted for players. */
+    canUndoTurn?: boolean;
+    undoTurnLabel?: string | null;
+    undoTurnKind?: "turn" | "round" | null;
   }) => void;
   "pointer:show": (payload: PointerMarker) => void;
   "pointer:hide": (payload: { userId: string; sceneId: string }) => void;
