@@ -1,0 +1,112 @@
+# Runehall status
+
+**Snapshot:** 10 December 2026, `dev` at `5d45a4c` (one-step turn undo).
+**Production:** <https://runehall.cavillis.com>, deployed from GitLab `master`.
+**Purpose:** one current source of truth for what is live, partial, retired, or planned. If another document disagrees with this page, this page wins until it is updated.
+
+Historical plans, audits, and readiness reviews are indexed in [docs/README.md](README.md). They are useful evidence, not current specifications.
+
+## How to read this
+
+- **Live** — reachable and usable end-to-end in the current client.
+- **Partial** — backend, data model, or renderer exists, but the normal user has no complete entry point, or the UI is misleading.
+- **Retired / archive-only** — removed from the live UI. Some data still round-trips through campaign export/import or remains inert in old databases.
+- **Planned** — approved product scope. The sprint plan is in [SPRINT-PLAN.md](SPRINT-PLAN.md).
+
+## Live
+
+| Area | What works today |
+| --- | --- |
+| **Accounts & access** | Local accounts, scrypt password hashes, HTTP-only sessions, invite codes/links, join requests, GM/player roles, campaign membership, password change, device/session controls, admin suspend/restore, audit log with retention/CSV export. |
+| **Campaign lifecycle** | Create/join campaigns, four tabs (Table, Party, Journal, Settings), ruleset choice, invite links/codes, members, join approval, campaign settings, export/import, leave/delete, GM transfer. |
+| **Table core** | Scenes and playlists, built-in maps and uploads, grid calibration, pan/zoom/fit, fog-of-war brush and reveal tools, explored-area memory, tokens (drag/snap, hidden/locked, ownership, player self-service placement), token quick panel (HP/AC, damage, conditions, visibility, lock, delete, monster rolls), bestiary palette, multi-select/group drag, mounted riders, shared drawings, pointers/presence, soundtrack, area templates, inline sheet. |
+| **Combat flow** | Encounter builder, saved encounters, waves, launch preview, reinforcement into the current order, grouped monsters, hidden combatants, manual initiative, Begin/End turn and End round, end/start-of-turn automation for persistent damage, afflictions, Frightened/round durations, fast healing/regeneration/dying recovery, and one-step GM undo. |
+| **Character builder** | Level 1–20 builder across 11 chapters: ancestry, heritage, background, class, abilities, skills, feats, spells, gear, details, review. Free Archetype and Automatic Bonus Progression, prerequisite checks, automation badges, autosave/revision conflicts, Pathbuilder import, character JSON export, portrait upload/crop. |
+| **Character sheet** | Eight tabs (Weapons, Defense, Gear, Spells, Feats, Actions, Details, Status), live PF2e math, attacks/MAP/crit rolls, saves, skills, spellcasting (prepared/spontaneous/focus/innate/ritual/multiclass), inventory/purse, runes, item activation, afflictions/recovery frame, companions, Commander tactics, Runesmith runes, print, in-table overlay. |
+| **Rules & content** | Local compendium/library across 19 categories, global `Ctrl+K` search, Rules reference, full bestiary statblocks, hazards/vehicles/familiars/boons/curses/afflictions/traits, encounter budgets, source/license metadata. |
+| **Party & sessions** | Party rail, individual/party level grants, party long rest, treasure awards, session log (start/end, title, recap, Hero Point reset), live presence. |
+| **Journal** | GM-authored notes, handouts with attachments, quests with status, visibility control, duplication, export/import. Player writes are not supported. |
+| **Portability & operations** | Campaign JSON export, self-contained archive with embedded assets, campaign import/ID remapping, SQLite backups with manifests, off-machine shipping, restore and restore drill, migration history/checksums, Docker/Compose, CI (GitHub), upload validation/quotas. |
+
+## Partial
+
+| Area | What exists | What is missing or misleading | Planned sprint |
+| --- | --- | --- | --- |
+| **Advanced map layers** | Wall/door/prop data model, renderers, collision/pathfinding, per-token light/vision fields, LOS/vision code, cover readout, scene toggles. | Wall/door/prop authoring is hardcoded off (`VttTable.tsx:1429-1439`); the token panel only edits name/image/size (`TokenQuickPanel.tsx:683-716`); player preview and bulk token actions are not wired. Scene Edit exposes LOS/wall/prop toggles that the live table strips or ignores. **LOS currently leaks tokens to players** when enabled (`VttTable.tsx:186-199,257-263`). | 1 (safe defaults + leak), 8 (authoring) |
+| **Recovery actions** | Server route for Treat Wounds, Battle Medicine, Stabilize, DCs, immunity, Robust Health, Continual Recovery; smoke coverage. | No client calls `/api/characters/:id/recovery`; the table cannot use the common healing loop from the UI. | 2 |
+| **Play-state effects** | Temp HP, persistent damage, fast healing, regeneration are modeled and consumed by the turn pipeline. | No sheet/token editor creates or displays most of them; they are only reachable through imported/seeded data. | 2 |
+| **Rules automation visibility** | Conservative automation badges; computed `reflexAlternates` and `twoHandDamageFormula`; deadly/fatal critical helpers. | Default badge can say “Automated” when prose is merely unrecognized (`automation.ts`); two-hand and Reflex alternates are not shown; Encumbered is applied but not visible as a condition. | 6, 9 |
+| **Multiclass spellcasting** | Dedication slots, DC/attack, 12 hardcoded dedications, aggregate rank counters. | Prepared dedications have every ranked spell available in every slot; spontaneous dedications only use printed rank; no daily preparation-by-rank model. | 10 (candidate) |
+| **Journal “shared” notes** | GM notes, handouts, quests, visibility, attachments. | Players cannot write notes; closing an editor discards drafts without warning. | 13 (candidate) |
+| **Offline behavior** | Toolbar shows an “Offline” state; socket reconnect and revision refetch. | Writes remain optimistic while offline and may replay later; failures are not rolled back. | 3 |
+| **First-run checklist** | Four-step checklist implementation existed before the manual-first reset; orphan CSS remains. | No live component; new campaigns do not get the promised setup card. | 5 |
+| **Player mobile/tablet** | Desktop table is responsive at some widths. | 390px viewport overflows; token panel goes off-screen; touch targets/pinch zoom are missing. | 7 |
+| **Privacy/no-AI page** | No telemetry or AI integration in code. | No public statement or in-app explanation. | 6 |
+| **GitLab production gate** | GitHub CI covers check/smoke/E2E/Docker; production is deployed from GitLab `master`. | No GitLab pipeline or pre-deploy gate. | 4 |
+| **Scheduling/safety** | Session log; retired safety tables remain inert. | No next-session/RSVP/ICS, recap export, or live safety panel. | 13 (candidate) |
+
+## Retired / archive-only
+
+| Surface | Status |
+| --- | --- |
+| NPC/hazard library and one-click NPC token placement | Removed from live UI; `campaign_npcs` still exports/imports. |
+| Campaign Assets tab and in-app asset deletion UI | Removed; journal attachment picker still lists assets, and the server delete route exists without a management UI. |
+| Session zero/safety tools, private lines/veils | Retired; legacy tables may remain inert in old databases. |
+| Calendar, world time, clocks | Retired; legacy date/clock data may remain inert. |
+| Loot parcels, shop, downtime, travel, merchants | Retired; old tables/columns may remain in existing databases. |
+| Factions, chapters, knowledge, player notes, dashboard threads, GM screen | Retired/archive-only; some data still round-trips through campaign export/import. |
+| XP ledger, XP awards, XP-budget toggle | Retired; encounter budgets remain for planning. |
+| Group-check request creation | Retired; response cards remain for old messages. |
+| Guest players, `/display` second-screen mode | Not built. Decision: accounts only, no guest/display. |
+| Desktop launcher / managed hosting | Deferred. Current target is the hosted instance. |
+
+## Known P0/P1 issues
+
+| Severity | Issue | Evidence | Planned |
+| --- | --- | --- | --- |
+| **P0** | Enabling LOS can show non-hidden tokens through fog to players. | `VttTable.tsx:186-199,257-263` | Sprint 1 |
+| **P0** | Public licensing notice conflates Foundry’s Apache-2.0 code with Paizo/OGL content; the landing page still repeats the old wording. | `README.md` licensing section, `THIRD_PARTY_NOTICES.md:5-11`, `LandingPage.tsx:154-156`; upstream Foundry README | Sprint 0/counsel + copy fix before promotion |
+| **P1** | Dead/misleading Scene Edit toggles (LOS, wall/prop collision, ambient light/vision scope). | `TableModals.tsx:1372-1428`; `VttTable.tsx:257-263,1429-1439` | Sprint 1 |
+| **P1** | Recovery and play-state effects have no normal UI entry point. | `characters.ts:526`; no client `/recovery` call; no temp HP/persistent/fast-healing editors | Sprint 2 |
+| **P1** | Only the last turn advance is undoable; offline writes are optimistic. | `InitiativeBar.tsx:320-342`; `useCampaignTable.ts:199-206` | Sprint 3 |
+| **P1** | Migration 58 drops retired tables while readiness docs say migrations retain them. | `migrations.ts:958-974`; `CAMPAIGN-READINESS.md:141` | Sprint 4 |
+| **P1** | Production deployment defaults: native `HOST=0.0.0.0`, Compose `TRUST_PROXY_HOPS=1`; no single-instance lock or reliable live-server restore check. | `.env.example`, `docker-compose.yml`, `restore.mjs`, `db.ts`/`migrate.ts` | Sprint 4 |
+| **P1** | Builder can accept duplicate non-repeatable feats and cross-ancestry feats; unmet prerequisites have no GM override. | `rules.ts`/`pickers.tsx` validation paths | Sprint 10 |
+| **P1** | “Reset spell uses” misses studious/multiclass/innate/cast-log state; builder pips and sheet ledger can disagree. | `SpellsStep.tsx:757-768,847-857`; `CharacterSheetView` | Sprint 10 |
+| **P1** | Life-state gaps: drained current HP, Battle Medicine expiry, Stabilize death cleanup, invisible Encumbered. | `rules.ts`, `recovery.ts`, `CharacterSheetView.tsx` | Sprint 9 |
+| **P1** | Automation badge can overstate coverage when prose is unrecognized. | `automation.ts:111-120` | Sprint 6 |
+| **P2** | Roll reveal steals focus for ~4.75s; inline sheet closes on every roll; no help/shortcut overlay. | `DiceRollOverlay.tsx`, `CharacterSheetView.tsx` | Sprint 3/6 |
+| **P2** | Players without a character hit a dead end at the table. | `CoreToolbar.tsx:287-296`; `TableModals.tsx:259-265` | Sprint 3 |
+| **P2** | Campaign page does not refetch journal/party/settings on reconnect. | `CampaignPage.tsx:321` | Sprint 4 |
+| **P2** | Socket buffer is 1 MB while HTTP accepts 3 MB drafts; large saves may not broadcast. | `index.ts:57,226` | Sprint 4 |
+| **P2** | `cleanup-assets` treats every `uploaded_assets` row as referenced, so app-uploaded orphans are never cleaned. | `cleanup-assets.mjs:64-66` | Sprint 4 |
+| **P2** | Large files and single-author concentration increase regression/bus-factor risk. | `CharacterSheetView.tsx` ~6.8k lines; `rules.ts` ~6k; `socket.ts` ~3.2k; 525/527 commits one author | Ongoing refactors |
+
+## Verification baseline
+
+| Check | Snapshot |
+| --- | --- |
+| Unit tests | 1,066 passing in 112 files |
+| Browser E2E | 67 passing |
+| Smoke | Passes, including GM/player sockets, recovery, turn automation, undo, imports, backups |
+| Campaign simulation | 20 passed, 0 failed |
+| Party simulation | 23 passed, 0 failed (7 campaigns, 29 characters, levels 1–20) |
+| Feat audit | 103,008 class/feat combinations classified; 4,511 tested, 0 failures |
+| Restore drill | Pass end-to-end |
+| Bundle | 80.9 KB entry JS gzip; 40.8 KB entry CSS gzip (budgets 180/50) |
+| Source size | ~56k client, ~16k server, ~29k shared, ~15k scripts, ~23k test lines |
+| Surface | 121 API routes, 82 socket handlers |
+| Compendium | 29 classes, 547 backgrounds, 6,486 feats, 2,036 spells, 6,005 equipment, 2,384 monsters, 215 afflictions, 571 traits, 53 hazards, 100 vehicles, 240 boons/curses, 44 runes |
+| Compendium pin | `fd0fd918a6b49c0812430db7c5a4662942709c4b` |
+| Repository | 527 commits; 525 by the primary author |
+| Production | <https://runehall.cavillis.com>, GitLab `master` |
+
+Counts are a snapshot, not a promise. Update this table at each release instead of hard-coding counts across multiple docs.
+
+## Documentation rules
+
+1. **STATUS.md is the current product truth.**
+2. **README.md is the current feature overview.** Fix it when behavior changes.
+3. **PLAN.md, ROADMAP.md, CAMPAIGN-READINESS.md, and AUDIT*.md are historical snapshots.** They may describe removed or partially wired surfaces; keep them as evidence, but banner them as historical.
+4. **Sprint work is governed by [SPRINT-PLAN.md](SPRINT-PLAN.md).**
+5. **Legal/privacy statements are drafts until reviewed.** See [LICENSING-REVIEW.md](LICENSING-REVIEW.md) and [PRIVACY.md](PRIVACY.md).

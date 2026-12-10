@@ -1,0 +1,259 @@
+# Runehall sprint plan
+
+**Status:** approved Sprint 0, 10 December 2026.
+**Production:** <https://runehall.cavillis.com>, deployed from GitLab `master`.
+**Current truth:** [STATUS.md](STATUS.md). If this plan conflicts with STATUS, STATUS wins until both are updated.
+
+## Operating rules
+
+- One sprint = one focused outcome, roughly 3–7 working days.
+- Every sprint ships to `dev` behind green `check`, `smoke`, and relevant E2E.
+- Production promotion is `dev → user approval → master → deploy`; never push to `master` automatically.
+- At the end of each sprint: demo, acceptance checklist, files changed, and one decision — approve next, extend, cut, or reorder.
+- No sprint starts without approval.
+- Keep the four campaign tabs: Table, Party, Journal, Settings.
+- Keep the manual-first boundary: no movement, action-economy, flanking, forced-movement, cover, or condition-duration enforcement.
+
+## Locked decisions
+
+| Decision | Answer | Consequence |
+| --- | --- | --- |
+| **Table scope** | Restore table-core depth: walls/doors/props, token light/vision, player preview, bulk actions. | Sprint 1 makes the controls safe; Sprint 8 finishes authoring. NPC/assets/session-zero/calendar/loot/shop/travel stay retired. |
+| **Join model** | Accounts only. | No guest links, no `/display` route. Access work becomes account-first onboarding. |
+| **Mobile** | Dedicated logged-in player shell. | `/play` route in Sprint 7; GM table stays desktop-first. |
+| **Host** | Hosted instance at runehall.cavillis.com; GitLab `master` production. | Production hardening and GitLab CI/deploy gate in Sprint 4. Desktop launcher/managed hosting deferred. |
+| **Licensing** | Free public, no monetization. | Separate code/data/art notices; ORC/OGL/CUP language; no Paizo art/AP text; privacy/no-AI page; counsel review. |
+| **Map layers** | Campaign master switch + per-scene override; custom maps off, built-in tactical maps on; individual toggles. | Sprint 1 adds the settings and safe defaults; Sprint 8 adds authoring. |
+| **Automation boundary** | Keep manual-first; no tactical enforcement. | Assistive tools only: rulers, reminders, show-the-math, GM-confirmed apply buttons, undo. |
+| **AI** | No AI by default, no telemetry. | Publish a privacy/no-AI page; no AI feature work. |
+
+## Sprint sequence
+
+| Sprint | Focus | Primary scope | Done when |
+| --- | --- | --- | --- |
+| **0** | Truth & decisions | STATUS, decision log, licensing/privacy drafts, baseline, GitLab checklist, Sprint 1 scope. | This plan and STATUS are approved. |
+| **1** | P0 table truth & safe defaults | Fix LOS leak; campaign master + scene override map-layer settings; safe custom/built-in defaults; hide dead controls; docs. | No token leak; toggles persist; players never see authoring controls; docs match. |
+| **2** | Make existing automation usable | Recovery buttons; Temp HP, persistent damage, fast healing, regeneration editors. | Normal play can create effects; End turn resolves them; tests. |
+| **3** | General undo & error recovery | Undo common GM mistakes; honest offline; player no-character CTA; retry states. | GM can undo common mistakes; offline cannot silently mutate. |
+| **4** | Production & ops hardening | GitLab CI/deploy gate; safe env defaults; single-instance lock; restore detection; migration-58 warning; cleanup-assets; health. | Production deploy is gated; upgrade/restore are safe and documented. |
+| **5** | Account-first onboarding | Invite/registration polish, QR to invite, live approval, first-run checklist, demo campaign, landing screenshots. | New group reaches a table quickly; demo works. |
+| **6** | Trust layer | Show-the-math, manual-effects rail, honest automation badges, coverage page, backup/health status, privacy/no-AI. | Derived stats explain themselves; manual effects visible; backup age visible. |
+| **7** | Dedicated player shell | `/play` with Map/Sheet/Chat/Handouts; bottom sheets; touch; pinch; 390/768 E2E. | A logged-in player can use a phone/tablet at the table. |
+| **8** | Map authoring finish | Walls/doors/props, token light/vision, player preview, bulk actions, behind the Sprint 1 toggles. | Restored table claims are true and safe. |
+| **9** | Rules correctness I | Drained HP, Battle Medicine expiry, Stabilize cleanup, Encumbered visibility, two-hand/Reflex-cover UI, docs. | Tests cover each; sheet shows the reason. |
+| **10** | Builder legality & spell state | Duplicate feats, cross-ancestry validation, GM override, reset spell uses, builder/sheet ledger. | Invalid builds blocked/flagged; reset clears every resource. |
+| **11** | UVTT import | `.dd2vtt`/`.uvtt` import with grid, walls, doors, lights, preview. | Sample files import and calibrate correctly. |
+| **12** | Assistive combat | Apply damage/heal/condition from roll cards with GM confirm/undo; target-aware rolls. | GM can apply and undo; no auto-application. |
+| **13** | Session continuity & safety | Next-session/RSVP/ICS, recap export, minimal local-only safety panel. | Session card and recap export work; safety panel is local. |
+| **14** | Companion workspace | Animal companion/familiar/eidolon statblock, token link, commands, manual advancement. | Companion can be added and used at the table. |
+| **15** | Interop & portability | Pathbuilder/Foundry character export; move-campaign wizard. | Round-trip tests pass. |
+| **16** | Accessibility, PWA & performance | Keyboard map, screen-reader summary, 200% zoom, high contrast, PWA cache, map tiling. | Axe/E2E/benchmark checks pass. |
+| **17** | Host UX/security (optional) | Launcher, tunnel/QR guide, optional OAuth/passkeys/2FA. | Deferred unless a non-technical host target is approved. |
+
+## Sprint 1 — P0 table truth & safe defaults
+
+**Goal:** make advanced map layers safe and honest before anyone new uses the table.
+
+### Scope
+
+1. **Fix the LOS leak.**
+   - Token filtering must use the effective LOS state, not the raw scene flag.
+   - `canvasScene` must not force `losEnabled: false` while token filtering assumes LOS is on.
+   - When LOS is off, manual fog token filtering applies. When LOS is on, the renderer owns visibility.
+2. **Add campaign master + scene override settings.**
+   - Campaign setting: `advancedMapLayers` master switch, plus defaults for walls, props, lighting/vision, and collision.
+   - Scene setting: inherit campaign defaults or override individual layers.
+   - Effective state = master off ? all off : scene override ?? campaign default.
+   - New custom-map uploads default to advanced layers off. Built-in tactical maps may default on. Blank scenes default off until enabled.
+   - Stored wall/prop/light data is preserved but inactive when a layer is off.
+3. **Make Scene Edit honest.**
+   - Do not show a switch that the live table ignores.
+   - When the master is off, show an explanatory state and a GM link to campaign settings.
+   - When a scene override is off, hide the related authoring controls.
+4. **Player safety.**
+   - Players never receive or see authoring controls.
+   - When layers are off, players see a simple fog/token table with no LOS/wall/prop behavior.
+5. **Docs and tests.**
+   - Update STATUS, README, and the historical-doc banners.
+   - Unit tests: effective layer resolution, inheritance, master-off, custom/built-in defaults.
+   - Smoke: campaign/scene settings persist and broadcast safely.
+   - E2E: GM enables LOS on a custom scene; a token in unrevealed fog is not visible to a player; disabling layers hides controls and disables LOS.
+
+### Likely files
+
+- `src/server/migrations.ts` — campaign/scene layer settings.
+- `src/server/db.ts`, `src/server/serialize.ts`, `src/shared/types.ts` — rows, serializers, types.
+- `src/server/routes/campaigns.ts`, `src/server/routes/table.ts`, `src/server/socket.ts` — settings persistence and broadcasts.
+- `src/client/pages/CampaignPage.tsx` — GM campaign settings.
+- `src/client/components/table/TableModals.tsx` — scene override UI.
+- `src/client/components/table/VttTable.tsx`, `SceneCanvas.tsx` — effective flags, token filtering, authoring visibility.
+- `tests/`, `scripts/smoke.mjs`, `tests/e2e/` — coverage.
+- `docs/STATUS.md`, `docs/SPRINT-PLAN.md`, `README.md`.
+
+### Acceptance
+
+- No player-visible token leak through fog, with LOS on or off.
+- No dead switches in Scene Edit.
+- Campaign master and scene override persist and broadcast.
+- Custom maps start simple; built-in tactical maps can start with layers on.
+- Players never see authoring controls.
+- `npm run check`, relevant E2E, and smoke pass.
+
+### Decision at the end
+
+- Are the custom-map/built-in defaults correct?
+- Do we proceed to Sprint 2 (hidden automation) or move Sprint 8 (authoring) earlier?
+
+## Sprint 2 — Make existing automation usable
+
+**Goal:** turn already-tested backend features into normal UI.
+
+- Add Treat Wounds, Battle Medicine, and Stabilize actions to the Status tab and/or token panel, using the existing `/api/characters/:id/recovery` route.
+- Add Temp HP, persistent damage (formula/type/DC), fast healing, and regeneration editors.
+- Use existing normalizers and the existing end-turn pipeline.
+- Show the resulting rolls/notes in chat and the sheet.
+- Reuse existing immunity/robust-health handling.
+- Tests: recovery route UI, immunity, temp HP absorption, persistent damage ticking, fast healing/regeneration.
+
+**Decision:** primary surface (Status tab vs token panel) and how much to expose for monsters vs characters.
+
+## Sprint 3 — General undo & error recovery
+
+**Goal:** recover from ordinary GM mistakes without reloading or editing the database.
+
+- Session-local undo for token move/delete, drawing/area clear, scene switch, level grant, award, long rest (start with the highest-value five).
+- Honest offline: disable mutations or show a queued state with rollback; no silent replay.
+- Add a “Create/claim a character” CTA where a player has none.
+- Add retry actions to campaign/table/builder failure states.
+- Tests: undo restores before/after state; offline does not mutate invisibly.
+
+**Decision:** undo depth and whether it is one-step or a short stack.
+
+## Sprint 4 — Production & ops hardening
+
+**Goal:** make the hosted production path safe and repeatable.
+
+- GitLab CI or a pre-deploy gate for `dev`; production deploy only from `master` after approval.
+- Native `HOST=127.0.0.1`; Compose `TRUST_PROXY_HOPS=0` unless a proxy is configured.
+- Single-instance startup lock.
+- Reliable live-server restore detection.
+- Migration-58 warning and archive path for pre-58 data.
+- Fix `cleanup-assets` or ship the asset-manager UI.
+- Extend `/api/health` with upload writability, free disk, schema version, WAL size, active sockets, last backup age.
+- Add reconnect refetch for campaign journal/party/settings.
+- Tests: migration from previous release, restore refusal, health checks, reconnect.
+
+**Decision:** backup retention and off-machine policy.
+
+## Sprint 5 — Account-first onboarding
+
+**Goal:** make the existing account/invite flow feel fast, even without guest links.
+
+- Faster invite/registration copy and validation.
+- QR code to the invite/registration page (accounts still required).
+- Live pending-approval updates instead of manual “Check status.”
+- Restore the four-step first-run checklist: invite players, create a character, create a scene, write a handout/session note.
+- Demo campaign with pregens and a sample encounter.
+- Landing page screenshots/GIF and a clear self-host link.
+
+**Decision:** is the demo account-gated, or a public read-only showcase/video?
+
+## Sprint 6 — Trust layer
+
+**Goal:** make manual-first trustworthy and understandable.
+
+- “Show the math” for AC, saves, skills, attacks, spell DCs, and HP.
+- Manual-effects “Remember” rail generated from selected feats/items/spells.
+- Change the default automation badge from “Automated” to “No structured automation known” when prose is unrecognized.
+- Automation-coverage page and per-entry report link.
+- In-app backup/health/update status.
+- Privacy/no-AI page and corrected licensing notices.
+
+**Decision:** how much math detail to show and where the manual-effects rail lives.
+
+## Sprint 7 — Dedicated player shell
+
+**Goal:** logged-in players can use a phone/tablet without the GM desktop UI.
+
+- `/play` route with Map / Sheet / Chat / Handouts.
+- Bottom-sheet token/card details; large touch targets; pinch zoom.
+- Keep GM authoring desktop-only.
+- 390px and 768px E2E; touch/gesture checks.
+
+**Decision:** v1 tabs and whether the sheet is read-only or editable in the shell.
+
+## Sprint 8 — Map authoring finish
+
+**Goal:** make the restored table-core depth real.
+
+- Wall/door drawing, door open/close, wall delete/clear.
+- Prop placement, drag/resize/rotate/lock/hide/delete.
+- Per-token light/vision controls.
+- Player-safe preview.
+- Bulk token actions: HP, conditions, visibility, lock, delete.
+- All behind the Sprint 1 campaign/scene toggles.
+
+**Decision:** prop library scope and whether to include a built-in prop palette.
+
+## Parallel tracks
+
+### Legal & privacy
+
+- Separate code/data/art licenses.
+- Add exact ORC/OGL/CUP notices and preserve per-entry metadata.
+- No Paizo art or AP text shipped.
+- User-upload terms and takedown contact.
+- Publish privacy/no-AI/no-telemetry.
+- Get counsel review before public promotion or any monetization.
+
+### Production
+
+- GitLab CI or a pre-deploy gate.
+- `dev → approval → master` promotion.
+- Backup before deploy; restore drill; health verification.
+- Keep the pre-migration snapshot and a rollback path.
+
+### Documentation
+
+- STATUS is current.
+- Banner PLAN/ROADMAP/CAMPAIGN-READINESS/AUDIT* as historical.
+- Fix README sheet tabs, condition ticking, builder chapters, licensing wording, and test-count snapshots.
+- Add a docs index at `docs/README.md`.
+
+## Deferred questions
+
+These are not blocking Sprint 0/1; decide at the relevant gate:
+
+- Demo visibility: account-gated vs public showcase.
+- Backup retention and off-machine policy.
+- Undo depth: one-step vs short stack.
+- Player shell v1 tabs and editability.
+- Safety panel contents.
+- Companion types first.
+- Whether to archive migration-58 data for old databases.
+- GitLab CI required checks vs a pre-deploy script.
+
+## What not to build
+
+- A full Foundry-style rule-element interpreter or automation arms race.
+- 3D/VR scenes.
+- A paid content marketplace or creator economy.
+- Native mobile apps before the player shell/PWA.
+- Built-in voice/video.
+- AI GM/generated content.
+- Multi-system support.
+- Per-seat monetization.
+- Action-economy, movement, flanking, or forced-movement enforcement.
+
+## Decision log
+
+| Date | Decision | Rationale |
+| --- | --- | --- |
+| 2026-12-10 | Restore table-core depth; keep NPC/assets/session-zero/calendar/loot/shop/travel retired. | The table backend already exists; reopening the full campaign-management surface would dilute the manual-first four-tab product. |
+| 2026-12-10 | Accounts only; no guest/display. | Simpler permissions, accountability, and security. Accept lower zero-friction onboarding. |
+| 2026-12-10 | Dedicated logged-in player shell. | Players need phone/tablet access; a separate shell avoids making the GM desktop UI responsive. |
+| 2026-12-10 | Hosted instance first; GitLab `master` production. | Current deployment reality; desktop launcher/managed hosting deferred. |
+| 2026-12-10 | Free public, no monetization. | Avoids content-marketplace and paid-hosting licensing complexity. |
+| 2026-12-10 | Campaign master + scene override map layers; custom maps off, built-in tactical maps on. | Custom maps often lack matching geometry; toggles are the safety valve. |
+| 2026-12-10 | Keep the manual-first boundary; no tactical enforcement. | Preserves the product identity; assistive tools are still allowed. |
+| 2026-12-10 | No AI by default, no telemetry. | Strongest trust position for this audience; avoids hallucination and privacy risk. |

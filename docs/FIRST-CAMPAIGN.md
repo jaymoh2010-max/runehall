@@ -134,8 +134,7 @@ This is the short checklist for the friend hosting Runehall and for the GM runni
   leaving the sheet.
 - The soundtrack is one shared track list, not per-player playlists. Sync is on play/pause/track
   change and is not sample-accurate.
-- Campaign JSON exports carry metadata; uploaded audio/image files are restored from
-  `data/uploads`, so use the backup archive to move a campaign between machines.
+- Campaign exports are portable. Use **Export with files** for a self-contained archive that embeds uploaded images and audio; a plain JSON export references assets in `data/uploads` instead. For a full machine move including the database, use the backup archive.
 - Password recovery is local-shell only. Use `docker compose exec runehall npm run reset-password --
   --username <name>` if the admin loses access.
 

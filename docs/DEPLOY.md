@@ -55,6 +55,61 @@ backed up is `./data` (SQLite, uploads) and, if you want off-machine copies, `./
 For the table-facing handoff — campaign creation, player onboarding, and the session-1 checklist —
 see [FIRST-CAMPAIGN.md](FIRST-CAMPAIGN.md).
 
+## GitLab production gate (runehall.cavillis.com)
+
+Production is deployed from GitLab `master`. Treat `dev` as the integration branch and `master` as
+the promotion branch:
+
+1. Work lands on `dev` (or a short-lived branch merged into `dev`).
+2. `npm run check`, `npm run smoke`, `npm run e2e`, and the restore drill pass on the candidate.
+3. The promotion to `master` is explicitly approved.
+4. `master` is deployed, then health, login, uploads, and a table round-trip are checked.
+
+The current GitHub workflow (`.github/workflows/ci.yml`) runs on GitHub `master`/`main` and pull
+requests. It does not cover GitLab `dev`. Add a GitLab pipeline or a pre-deploy script that runs the
+same checks before the host pulls `master`.
+
+### Pre-deploy
+
+```bash
+# On the host, before switching the running build:
+docker compose exec -T runehall npm run backup -- --keep 14
+docker compose exec -T runehall npm run restore-drill
+git fetch --all --tags
+git log --oneline -1
+```
+
+Confirm the candidate is the reviewed `master` commit, not a local change. Check free disk space for
+the database, uploads, backups, and migration snapshot.
+
+### Deploy
+
+```bash
+git checkout master
+git pull --ff-only
+docker compose up -d --build
+curl -fsS http://127.0.0.1:3001/api/health
+```
+
+`/api/health` should report the database and compendium ready, plus the expected compendium version.
+Open the site through the public URL, sign in, and verify one campaign loads, one scene activates, and
+one upload is visible.
+
+### Rollback
+
+- Keep the previous commit/image tag and the pre-migration snapshot until the new build is verified.
+- If the app fails to boot, stop it and restore the pre-migration snapshot with the documented
+  restore command. Do not run restore while the app is running.
+- If only the client is broken, redeploy the previous commit/image; the database may still be on the
+  new schema, so prefer the snapshot path when migrations ran.
+
+### After deploy
+
+- Take a fresh backup.
+- Check the audit log for failed sign-ins or unexpected moderation actions.
+- Confirm the backup schedule and off-machine shipping are still running.
+- Record the deployed commit and verification result in the release notes or session log.
+
 ## Option 1 — local production process
 
 ```bash

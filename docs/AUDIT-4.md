@@ -1,5 +1,7 @@
 # Runehall audit 4 - gaps after the P2 hardening pass
 
+> **Historical snapshot.** See [STATUS.md](STATUS.md) for the current live/partial/retired matrix and [SPRINT-PLAN.md](SPRINT-PLAN.md) for scheduled work.
+
 Audit date: 2026-11-27
 
 Reviewed commits: `3065879` (initial audit), `a1c5dac` (sixth pass, after background grants, Runesmith, inventory lifecycle, the affliction picker, live runes, and operational hardening), `5d3427b` (seventh pass, trust-model decisions), `16f88e9` (eighth pass, large imports), and the low-severity cleanup batch (ninth pass)

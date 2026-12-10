@@ -1,5 +1,7 @@
 # Runehall - product and architecture plan
 
+> **Historical snapshot.** This plan is kept for context. Some surfaces described here were removed or partially wired during the manual-first reset. See [STATUS.md](STATUS.md) for the current live/partial/retired matrix and [SPRINT-PLAN.md](SPRINT-PLAN.md) for the active plan.
+
 > **Current direction (back to basics).** Runehall is now a manual-first table:
 > shared map, tokens, fog, dice/chat, soundtrack, a manual initiative order, the
 > compendium/bestiary, and a character builder/sheet that opens inside the table.

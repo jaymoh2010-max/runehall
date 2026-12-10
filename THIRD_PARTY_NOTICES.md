@@ -6,9 +6,14 @@ Rules data in `data/compendium/` is primarily generated from:
 
 - https://github.com/foundryvtt/pf2e
 - Copyright the PF2e for Foundry VTT contributors
-- Licensed under the Apache License, Version 2.0: https://www.apache.org/licenses/LICENSE-2.0
 
-The generated compendium preserves `source`, `license`, and `remaster` metadata from the upstream items.
+The upstream project's **code** is licensed under the Apache License, Version 2.0:
+https://www.apache.org/licenses/LICENSE-2.0
+
+The upstream project's **Pathfinder content** is used by Foundry under a separate agreement with
+Paizo Inc. and OGL 1.0a. Runehall's generated compendium is therefore **not blanket-licensed as
+Apache-2.0**; it preserves each entry's source/license metadata and includes OGL/ORC material. This
+notice is under review. See [docs/LICENSING-REVIEW.md](docs/LICENSING-REVIEW.md).
 
 ## Archives of Nethys
 

@@ -1,5 +1,7 @@
 # PF2e campaign readiness
 
+> **Historical snapshot (5 December 2026).** Some claims here overstate what the live client exposes, especially advanced map layers, NPC/assets prep, recovery actions, and turn-effect controls. See [STATUS.md](STATUS.md) for the current matrix and [SPRINT-PLAN.md](SPRINT-PLAN.md) for the active plan.
+
 **Reviewed:** 5 December 2026
 **Scope:** PF2e Remastered play from campaign setup through level 20, compared with GM Core, Player Core, and the practical needs of a long-running table.  
 **Verification:** 1,053 unit tests and 66 Playwright scenarios recorded on the manual-advancement branch; see [Current verification](#current-verification).
