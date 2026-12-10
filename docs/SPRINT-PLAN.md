@@ -1,6 +1,6 @@
 # Runehall sprint plan
 
-**Status:** Sprints 0–2 accepted and merged; Sprint 3 (general undo/error recovery) next (10 December 2026).
+**Status:** Sprints 0–2 accepted and merged; Sprint 3 delivered, awaiting acceptance (10 December 2026).
 **Production:** <https://runehall.cavillis.com>, deployed from GitLab `master`.
 **Current truth:** [STATUS.md](STATUS.md). If this plan conflicts with STATUS, STATUS wins until both are updated.
 
@@ -32,7 +32,7 @@ Ongoing campaigns must stay playable across every release. A sprint is not accep
 - The pre-migration snapshot and previous image/commit stay available until post-deploy checks pass.
 - Deploys happen between sessions, never during active play.
 
-Sprint 3 is planned as session-local undo with no schema change. If server support is needed, use an in-memory, campaign-scoped snapshot and existing APIs; add a migration only if unavoidable, and then only additive.
+Sprint 3 shipped as session-local undo with no schema change. If future server support is needed, use an in-memory, campaign-scoped snapshot and existing APIs; add a migration only if unavoidable, and then only additive.
 
 ## Locked decisions
 
@@ -54,7 +54,7 @@ Sprint 3 is planned as session-local undo with no schema change. If server suppo
 | **0** | Truth & decisions | STATUS, decision log, licensing/privacy drafts, baseline, GitLab checklist, Sprint 1 scope. | This plan and STATUS are approved. |
 | **1** | P0 table truth & safe defaults (shipped) | Fix LOS leak; campaign master + scene override map-layer settings; safe custom/built-in defaults; hide dead controls; docs. | No token leak; toggles persist; players never see authoring controls; docs match. |
 | **2** | Make existing automation usable (shipped) | Recovery buttons; Temp HP, persistent damage, fast healing, regeneration editors. | Normal play can create effects; End turn resolves them; tests. |
-| **3** | General undo & error recovery | Undo common GM mistakes; honest offline; player no-character CTA; retry states. | GM can undo common mistakes; offline cannot silently mutate. |
+| **3** | General undo & error recovery (delivered) | One-step GM undo for token move/delete, scene switch, drawing/area clear, level grant, award, long rest; offline write guard; retry states; player character CTA. | GM can undo common mistakes; offline cannot silently mutate. |
 | **4** | Production & ops hardening | GitLab CI/deploy gate; safe env defaults; single-instance lock; restore detection; migration-58 warning; cleanup-assets; health. | Production deploy is gated; upgrade/restore are safe and documented. |
 | **5** | Account-first onboarding | Invite/registration polish, QR to invite, live approval, first-run checklist, demo campaign, landing screenshots. | New group reaches a table quickly; demo works. |
 | **6** | Trust layer | Show-the-math, manual-effects rail, honest automation badges, coverage page, backup/health status, privacy/no-AI. | Derived stats explain themselves; manual effects visible; backup age visible. |
@@ -170,6 +170,17 @@ After the final sprint, remind the user about the Rules page explainer and sched
 - Tests: undo restores before/after state; offline does not mutate invisibly.
 
 **Decision:** undo depth and whether it is one-step or a short stack.
+
+### Sprint 3 delivery note
+
+- Implemented **one-step**, session-local, GM-only undo. No migration or persistent schema change.
+- Covered: token move, token delete (initiative entry restored only when combat has not changed), scene switch, drawing erase/clear, area remove/clear, level grant, gold/item award, and party long rest.
+- Group token drags coalesce into one undo step. Character restores check revisions first, so later sheet edits block the undo instead of being overwritten.
+- The campaign header shows the pending action with **Undo** and dismiss. The server audits successful undos as `campaign.undo`.
+- Offline table writes are blocked behind a banner; the client clears buffered socket writes, and reconnect refetches the authoritative snapshot.
+- A player with no character gets a create-character CTA. Campaign and builder load failures offer **Try again**.
+- Coverage: `tests/undo.test.ts`; smoke checks for token delete/move, scene switch, drawing clear, area clear, level grant, gold award, party long rest, and player denial; browser tests for the undo bar, player CTA, and campaign retry.
+- **Accepted:** pending. Recommendation: keep one-step undo; schedule a short stack only if playtesting asks for it.
 
 ## Sprint 4 — Production & ops hardening
 

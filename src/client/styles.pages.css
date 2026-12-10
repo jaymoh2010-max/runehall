@@ -3866,6 +3866,76 @@
   font-size: 0.68rem;
   color: var(--muted);
 }
+.undo-bar {
+  position: fixed;
+  left: 20px;
+  bottom: 20px;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  max-width: min(520px, calc(100vw - 40px));
+  padding: 8px 12px;
+  border: 1px solid rgba(200, 169, 107, 0.45);
+  border-radius: 10px;
+  background: rgba(18, 24, 34, 0.97);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  color: var(--ink-1);
+  pointer-events: none;
+}
+.undo-bar .btn,
+.undo-bar .icon-button {
+  pointer-events: auto;
+}
+.undo-bar-label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.undo-bar-label strong {
+  color: var(--gold-1);
+  text-transform: capitalize;
+}
+.undo-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.campaign-callout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 16px 0;
+  padding: 14px 16px;
+  border: 1px solid rgba(200, 169, 107, 0.35);
+  border-radius: 12px;
+  background: rgba(200, 169, 107, 0.08);
+}
+.campaign-callout.is-bar {
+  margin: 10px 28px 0;
+}
+.campaign-callout p {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+@media (max-width: 720px) {
+  .undo-bar,
+  .campaign-callout {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .undo-bar {
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    max-width: none;
+  }
+}
 .campaign-tabs {
   position: sticky;
   top: var(--topbar-h);
@@ -6195,6 +6265,20 @@ body.table-fullscreen-active {
   height: 100vh;
   height: 100dvh;
   overscroll-behavior: contain;
+}
+.vtt-offline-banner {
+  flex: none;
+  padding: 6px 12px;
+  border-bottom: 1px solid rgba(224, 122, 95, 0.45);
+  background: rgba(224, 122, 95, 0.12);
+  color: #f0b7a5;
+  font-size: 0.78rem;
+  text-align: center;
+}
+.vtt.is-offline .scene-viewport,
+.vtt.is-offline .aoe-placement-bar {
+  pointer-events: none;
+  opacity: 0.82;
 }
 .core-fullscreen-toggle {
   white-space: nowrap;

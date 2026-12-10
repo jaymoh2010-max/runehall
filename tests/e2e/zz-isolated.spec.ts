@@ -978,3 +978,121 @@ test("a dying hero with a Hero Point gets an in-table Heroic Recovery prompt", a
     )
   ).toBe(false);
 });
+
+test("GM undo restores a deleted token from the table", async ({ page }) => {
+  const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  await page.request.post("/api/auth/register", {
+    data: {
+      username: `undo_gm_${runId}`,
+      displayName: "Undo GM",
+      password: "e2e-password-123",
+      bootstrapToken: "e2e-bootstrap-token",
+    },
+  });
+  const campaignResponse = await page.request.post("/api/campaigns", {
+    data: { name: `Undo Table ${runId}` },
+  });
+  const campaignId = ((await campaignResponse.json()) as { campaign: { id: string } }).campaign.id;
+  const heroName = `Undo Hero ${runId}`;
+  await page.request.post("/api/characters", {
+    data: { name: heroName, campaignId },
+  });
+
+  await page.goto(`/campaigns/${campaignId}?tab=table`);
+  await expect(page.locator(".core-connection")).toHaveClass(/is-online/, { timeout: 15_000 });
+  await page.getByRole("button", { name: "Add token", exact: true }).click();
+  const addToken = page.getByRole("dialog", { name: "Add a token" });
+  await expect(addToken).toBeVisible();
+  await addToken
+    .locator(".token-add-row")
+    .filter({ has: page.locator("strong", { hasText: new RegExp(`^${heroName}$`) }) })
+    .getByRole("button", { name: "Place" })
+    .click();
+  await page.locator(".scene-token").filter({ hasText: heroName }).click();
+  const panel = page.locator(".core-token-panel");
+  await expect(panel).toBeVisible();
+  await panel.getByRole("button", { name: "Delete token" }).click();
+  await panel.getByRole("button", { name: "Confirm delete" }).click();
+  await expect(page.locator(".undo-bar")).toContainText("token delete", { timeout: 15_000 });
+  await page.locator(".undo-bar").getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(page.locator(".scene-token").filter({ hasText: heroName })).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(page.locator(".undo-bar")).toHaveCount(0);
+});
+
+test("a player without a character gets a create CTA", async ({ page, browser }) => {
+  const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  await page.request.post("/api/auth/register", {
+    data: {
+      username: `cta_gm_${runId}`,
+      displayName: "CTA GM",
+      password: "e2e-password-123",
+      bootstrapToken: "e2e-bootstrap-token",
+    },
+  });
+  const campaignResponse = await page.request.post("/api/campaigns", {
+    data: { name: `CTA Campaign ${runId}` },
+  });
+  const campaign = (await campaignResponse.json()) as {
+    campaign: { id: string; inviteCode: string };
+  };
+
+  const playerContext = await browser.newContext();
+  const playerPage = await playerContext.newPage();
+  await playerContext.request.post("/api/auth/register", {
+    data: {
+      username: `cta_p_${runId}`,
+      displayName: "CTA Player",
+      password: "e2e-password-123",
+    },
+  });
+  const joined = await playerContext.request.post("/api/campaigns/join", {
+    data: { code: campaign.campaign.inviteCode },
+  });
+  expect(joined.ok(), await joined.text()).toBe(true);
+
+  await playerPage.goto(`/campaigns/${campaign.campaign.id}?tab=party`);
+  await expect(playerPage.locator(".campaign-callout")).toContainText("You don't have a character");
+  await playerPage
+    .locator(".campaign-callout")
+    .getByRole("button", { name: "Create a character" })
+    .click();
+  await expect(playerPage).toHaveURL(/\/characters\/.+\/edit/);
+  await expect(playerPage.locator(".builder-page")).toBeVisible({ timeout: 15_000 });
+  await playerContext.close();
+});
+
+test("campaign load failure offers a retry", async ({ page }) => {
+  const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  await page.request.post("/api/auth/register", {
+    data: {
+      username: `retry_gm_${runId}`,
+      displayName: "Retry GM",
+      password: "e2e-password-123",
+      bootstrapToken: "e2e-bootstrap-token",
+    },
+  });
+  const campaignResponse = await page.request.post("/api/campaigns", {
+    data: { name: `Retry Campaign ${runId}` },
+  });
+  const campaignId = ((await campaignResponse.json()) as { campaign: { id: string } }).campaign.id;
+  let failedOnce = false;
+  await page.route(`**/api/campaigns/${campaignId}`, async (route) => {
+    if (!failedOnce) {
+      failedOnce = true;
+      await route.fulfill({
+        status: 500,
+        contentType: "application/json",
+        body: JSON.stringify({ error: "Temporary failure" }),
+      });
+      return;
+    }
+    await route.continue();
+  });
+
+  await page.goto(`/campaigns/${campaignId}`);
+  await expect(page.getByText("Could not open that campaign")).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.locator(".campaign-page")).toBeVisible({ timeout: 15_000 });
+});

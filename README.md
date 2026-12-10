@@ -31,6 +31,8 @@ Four campaign sections:
 - A compact token panel for HP, AC, conditions, visibility, locks, and sheet access. Creature HP/AC is GM-only; linked party characters keep their shared stats.
 - Condition fields autocomplete from the PF2e condition database.
 - **Manual initiative order**: a top-of-table bar shows the round, order, and current combatant. The GM rolls, adds combatants, ends the round, reorders the active combatant, clears from a compact dropdown under the round marker, and can undo the last turn/round advance. **End turn** resolves the outgoing combatant's end-of-turn effects and the incoming combatant's start-of-turn effects; movement and action economy stay manual.
+- **One-step GM undo** for token move/delete, scene switch, drawing/area clear, level grant, treasure award, and party long rest. It is session-local, confirms character revisions before restoring, and is recorded in the audit log.
+- **Offline guard**: table changes pause behind an offline banner, buffered socket writes are dropped instead of replayed, and reconnect refetches the authoritative snapshot. Campaign and builder load failures offer **Try again**, and a player with no character gets a create-character CTA.
 - **End turn** automation for linked characters and unlinked monster tokens: persistent damage at end of turn, round-based affliction timers for characters, and fast healing, regeneration, and dying recovery at start of turn. Rolls post as a **Combat automation** chat card; hidden-token results stay in GM-only chat.
 - Shared dice roller and persistent chat. Secret GM rolls and roll requests remain available.
 - Compact Pathbuilder-inspired dark/orange interface: slim top bar, dense panels, and orange action accents.

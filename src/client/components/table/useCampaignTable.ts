@@ -196,8 +196,16 @@ export function useCampaignTable({
       // scene or moved tokens. Always reconcile once the room is joined.
       void refreshTable();
     });
-    const onDisconnect = () => setConnectionStatus("offline");
-    const onConnectError = () => setConnectionStatus("offline");
+    const onDisconnect = () => {
+      // Never replay table writes made while the socket was down. A reconnect
+      // reconciles from the authoritative snapshot instead.
+      socket.sendBuffer = [];
+      setConnectionStatus("offline");
+    };
+    const onConnectError = () => {
+      socket.sendBuffer = [];
+      setConnectionStatus("offline");
+    };
     const onVisibility = () => {
       if (document.visibilityState === "visible" && socket.connected) void refreshTable();
     };

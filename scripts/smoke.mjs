@@ -2961,6 +2961,227 @@ async function main() {
   reconnectedPlayer.close();
   log("disconnected client caught up from the authoritative snapshot");
 
+  // One-step GM undo for common table and party mistakes.
+  const undoToken = await emitAck(gmSocket, "token:create", {
+    campaignId: campaign.id,
+    sceneId: scene.id,
+    token: { name: "Undo Test Token", x: 120, y: 120 },
+  });
+  if (!undoToken?.id) throw new Error("Could not create the undo test token");
+  const deleteUndoOffer = waitForEvent(
+    gmSocket,
+    "campaign:undo-available",
+    (event) => event.label === "token delete"
+  );
+  gmSocket.emit("token:delete", { campaignId: campaign.id, tokenId: undoToken.id });
+  await deleteUndoOffer;
+  const undoPlayerSocket = await connectSocket(playerCookie);
+  await emitAck(undoPlayerSocket, "campaign:join", { campaignId: campaign.id });
+  const playerUndo = await emitAck(undoPlayerSocket, "campaign:undo", {
+    campaignId: campaign.id,
+  });
+  undoPlayerSocket.close();
+  if (playerUndo?.ok) throw new Error("A player could use the general undo");
+  const restoredTokenEvent = waitForEvent(
+    gmSocket,
+    "token:created",
+    (event) => event.id === undoToken.id
+  );
+  const deleteUndo = await emitAck(gmSocket, "campaign:undo", { campaignId: campaign.id });
+  await restoredTokenEvent;
+  if (!deleteUndo?.ok) throw new Error("The GM could not undo the token delete");
+  const afterDeleteUndo = await api(`/api/campaigns/${campaign.id}/table`, { cookie: gmCookie });
+  if (!afterDeleteUndo.payload.tokens.some((entry) => entry.id === undoToken.id)) {
+    throw new Error("Token delete undo did not restore the token");
+  }
+  log("GM undo restores a deleted token");
+
+  const moveUndoOffer = waitForEvent(
+    gmSocket,
+    "campaign:undo-available",
+    (event) => event.label === "token move"
+  );
+  gmSocket.emit("token:move", {
+    campaignId: campaign.id,
+    sceneId: scene.id,
+    tokenId: undoToken.id,
+    x: 220,
+    y: 220,
+  });
+  await moveUndoOffer;
+  const moveUndo = await emitAck(gmSocket, "campaign:undo", { campaignId: campaign.id });
+  if (!moveUndo?.ok) throw new Error("The GM could not undo the token move");
+  const afterMoveUndo = await api(`/api/campaigns/${campaign.id}/table`, { cookie: gmCookie });
+  const movedBack = afterMoveUndo.payload.tokens.find((entry) => entry.id === undoToken.id);
+  if (!movedBack || movedBack.x !== 120 || movedBack.y !== 120) {
+    throw new Error("Token move undo did not restore the previous position");
+  }
+  log("GM undo restores a token move");
+
+  const undoScene = await emitAck(gmSocket, "scene:create", {
+    campaignId: campaign.id,
+    scene: { name: "Undo Scene", width: 800, height: 600, gridSize: 70, visible: true },
+  });
+  if (!undoScene?.id) throw new Error("Could not create the undo test scene");
+  const sceneUndoOffer = waitForEvent(
+    gmSocket,
+    "campaign:undo-available",
+    (event) => event.label === "scene switch"
+  );
+  const activateAck = await emitAck(gmSocket, "scene:activate", {
+    campaignId: campaign.id,
+    sceneId: undoScene.id,
+  });
+  await sceneUndoOffer;
+  if (!activateAck?.ok) throw new Error("Could not activate the undo test scene");
+  const sceneUndo = await emitAck(gmSocket, "campaign:undo", { campaignId: campaign.id });
+  if (!sceneUndo?.ok) throw new Error("The GM could not undo the scene switch");
+  const afterSceneUndo = await api(`/api/campaigns/${campaign.id}/table`, { cookie: gmCookie });
+  if (afterSceneUndo.payload.activeSceneId !== scene.id) {
+    throw new Error("Scene switch undo did not restore the previous scene");
+  }
+  log("GM undo restores the previous scene");
+
+  const undoDrawing = await emitAck(gmSocket, "drawing:add", {
+    campaignId: campaign.id,
+    sceneId: scene.id,
+    drawing: {
+      points: [20, 20, 120, 120],
+      color: "#ff0000",
+      width: 4,
+    },
+  });
+  if (!undoDrawing?.id) throw new Error("Could not create the undo test drawing");
+  const drawingUndoOffer = waitForEvent(
+    gmSocket,
+    "campaign:undo-available",
+    (event) => event.label === "clear drawings"
+  );
+  gmSocket.emit("drawing:clear", {
+    campaignId: campaign.id,
+    sceneId: scene.id,
+    scope: "all",
+  });
+  await drawingUndoOffer;
+  const drawingRestored = waitForEvent(
+    gmSocket,
+    "scene:drawings",
+    (event) =>
+      event.sceneId === scene.id && event.drawings.some((entry) => entry.id === undoDrawing.id)
+  );
+  const drawingUndo = await emitAck(gmSocket, "campaign:undo", { campaignId: campaign.id });
+  await drawingRestored;
+  if (!drawingUndo?.ok) throw new Error("The GM could not undo the drawing clear");
+  log("GM undo restores cleared drawings");
+
+  const undoAreaLabel = `Undo Area ${Date.now()}`;
+  const areaAdded = waitForEvent(
+    gmSocket,
+    "scene:templates",
+    (event) =>
+      event.sceneId === scene.id && event.templates.some((entry) => entry.label === undoAreaLabel)
+  );
+  gmSocket.emit("template:add", {
+    campaignId: campaign.id,
+    sceneId: scene.id,
+    template: { kind: "burst", size: 20, x: 200, y: 200, label: undoAreaLabel },
+  });
+  const areaEvent = await areaAdded;
+  const areaId = areaEvent.templates.find((entry) => entry.label === undoAreaLabel)?.id;
+  if (!areaId) throw new Error("Could not create the undo test area");
+  const areaUndoOffer = waitForEvent(
+    gmSocket,
+    "campaign:undo-available",
+    (event) => event.label === "clear areas"
+  );
+  gmSocket.emit("template:clear", { campaignId: campaign.id, sceneId: scene.id });
+  await areaUndoOffer;
+  const areaRestored = waitForEvent(
+    gmSocket,
+    "scene:templates",
+    (event) => event.sceneId === scene.id && event.templates.some((entry) => entry.id === areaId)
+  );
+  const areaUndo = await emitAck(gmSocket, "campaign:undo", { campaignId: campaign.id });
+  await areaRestored;
+  if (!areaUndo?.ok) throw new Error("The GM could not undo the area clear");
+  log("GM undo restores cleared areas");
+
+  const beforeLevel = await api(`/api/characters/${character.id}`, { cookie: gmCookie });
+  const levelUndoOffer = waitForEvent(
+    gmSocket,
+    "campaign:undo-available",
+    (event) => event.label === "level grant"
+  );
+  const levelResult = await api(`/api/campaigns/${campaign.id}/level-up`, {
+    method: "POST",
+    cookie: gmCookie,
+    body: { characterId: character.id },
+  });
+  await levelUndoOffer;
+  if (levelResult.payload.leveled !== 1) throw new Error("The undo test level grant did not land");
+  const levelUndo = await emitAck(gmSocket, "campaign:undo", { campaignId: campaign.id });
+  if (!levelUndo?.ok) throw new Error("The GM could not undo the level grant");
+  const afterLevel = await api(`/api/characters/${character.id}`, { cookie: gmCookie });
+  if (
+    afterLevel.payload.character.summary.level !== beforeLevel.payload.character.summary.level ||
+    JSON.stringify(afterLevel.payload.character.data) !==
+      JSON.stringify(beforeLevel.payload.character.data)
+  ) {
+    throw new Error("Level grant undo did not restore the character");
+  }
+  log("GM undo restores a level grant");
+
+  const beforeAward = await api(`/api/characters/${character.id}`, { cookie: gmCookie });
+  const awardUndoOffer = waitForEvent(
+    gmSocket,
+    "campaign:undo-available",
+    (event) => event.label === "gold award"
+  );
+  await api(`/api/campaigns/${campaign.id}/awards`, {
+    method: "POST",
+    cookie: gmCookie,
+    body: {
+      target: "character",
+      characterId: character.id,
+      kind: "gold",
+      currency: { gp: 1, sp: 0, cp: 0 },
+    },
+  });
+  await awardUndoOffer;
+  const awardUndo = await emitAck(gmSocket, "campaign:undo", { campaignId: campaign.id });
+  if (!awardUndo?.ok) throw new Error("The GM could not undo the gold award");
+  const afterAward = await api(`/api/characters/${character.id}`, { cookie: gmCookie });
+  if (
+    JSON.stringify(afterAward.payload.character.data.currency) !==
+    JSON.stringify(beforeAward.payload.character.data.currency)
+  ) {
+    throw new Error("Gold award undo did not restore the purse");
+  }
+  log("GM undo restores a gold award");
+
+  const beforeRest = await api(`/api/characters/${character.id}`, { cookie: gmCookie });
+  const restUndoOffer = waitForEvent(
+    gmSocket,
+    "campaign:undo-available",
+    (event) => event.label === "party long rest"
+  );
+  const restResult = await api(`/api/campaigns/${campaign.id}/long-rest`, {
+    method: "POST",
+    cookie: gmCookie,
+  });
+  await restUndoOffer;
+  if (!restResult.payload.rested) throw new Error("The undo test long rest did not land");
+  const restUndo = await emitAck(gmSocket, "campaign:undo", { campaignId: campaign.id });
+  if (!restUndo?.ok) throw new Error("The GM could not undo the party long rest");
+  const afterRest = await api(`/api/characters/${character.id}`, { cookie: gmCookie });
+  if (
+    JSON.stringify(afterRest.payload.character.data) !==
+    JSON.stringify(beforeRest.payload.character.data)
+  ) {
+    throw new Error("Long rest undo did not restore the character");
+  }
+  log("GM undo restores a party long rest");
+
   // Movement, speed limits, and wall/prop collision are table judgement calls now.
 
   gmSocket.close();

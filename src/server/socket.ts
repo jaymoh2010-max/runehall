@@ -1,4 +1,5 @@
 import type { Server, Socket } from "socket.io";
+import type { FastifyInstance } from "fastify";
 import {
   canEditCharacter,
   getCampaignRole,
@@ -114,6 +115,9 @@ import {
   type TurnUndoSnapshot,
   type TurnUndoTokenSnapshot,
 } from "./turnUndo";
+import { applyUndo } from "./undoApply";
+import { clearUndo, clearUndoOffer, loadUndo, offerUndo, type TokenMoveRow } from "./undo";
+import { logAudit } from "./audit";
 
 interface SocketData {
   user: PublicUser;
@@ -166,6 +170,11 @@ function socketTokenEvents(io: TypedServer, campaignId: string) {
 
 function presenceList(campaignId: string): PresenceUser[] {
   return [...(presence.get(campaignId)?.values() ?? [])];
+}
+
+function clearGeneralUndo(io: TypedServer, campaignId: string): void {
+  clearUndo(campaignId);
+  io.to(gmRoom(campaignId)).emit("campaign:undo-available", { label: null });
 }
 
 function emitPresence(io: TypedServer, campaignId: string): void {
@@ -247,6 +256,16 @@ function tokenRow(tokenId: string): TokenRow | null {
 function tokenWithOwner(row: TokenRow): Token {
   const owner = row.owner_id ? getUser(row.owner_id) : null;
   return serializeToken(row, owner?.display_name ?? undefined);
+}
+
+function tokenMoveRow(row: TokenRow): TokenMoveRow {
+  return {
+    id: row.id,
+    x: row.x,
+    y: row.y,
+    mountedOnId: row.mounted_on_id,
+    hidden: Boolean(row.hidden),
+  };
 }
 
 function mountTokenFor(row: TokenRow): MountToken {
@@ -779,6 +798,7 @@ function rollInitiative(
   const entries = sortInitiative(initiativeEntriesForTokens(chosen));
   ensureState(campaignId);
   clearTurnUndo(campaignId);
+  clearGeneralUndo(io, campaignId);
   db.prepare(
     "UPDATE campaign_state SET initiative = ?, round = 1, turn_index = 0, active_scene_id = ?, updated_at = ? WHERE campaign_id = ?"
   ).run(JSON.stringify(entries), sceneId, now(), campaignId);
@@ -815,6 +835,7 @@ function startCombat(
   const pending = entries.filter((entry) => entry.pending).length;
   ensureState(campaignId);
   clearTurnUndo(campaignId);
+  clearGeneralUndo(io, campaignId);
   db.prepare(
     "UPDATE campaign_state SET initiative = ?, round = ?, turn_index = 0, active_scene_id = ?, updated_at = ? WHERE campaign_id = ?"
   ).run(JSON.stringify(entries), pending ? 0 : 1, sceneId, now(), campaignId);
@@ -1575,6 +1596,7 @@ function advanceInitiativeTurn(io: TypedServer, campaignId: string, direction: 1
   if (state.round === 0) return false;
   const entries = serializeInitiative(JSON.parse(state.initiative || "[]"));
   if (!entries.length) return false;
+  clearGeneralUndo(io, campaignId);
   const previous = entries[state.turn_index] ?? null;
   let turn = state.turn_index + direction;
   let round = state.round;
@@ -1614,6 +1636,7 @@ function endInitiativeRound(io: TypedServer, campaignId: string): boolean {
   if (state.round === 0) return false;
   const entries = serializeInitiative(JSON.parse(state.initiative || "[]"));
   if (!entries.length) return false;
+  clearGeneralUndo(io, campaignId);
   const current = entries[state.turn_index] ?? null;
   const nextRound = state.round + 1;
   saveTurnUndo(
@@ -1675,7 +1698,7 @@ function addTokenToSetup(io: TypedServer, campaignId: string, row: TokenRow): vo
   broadcastInitiative(io, campaignId, ensureState(campaignId));
 }
 
-export function registerSocketServer(io: TypedServer): void {
+export function registerSocketServer(io: TypedServer, app: FastifyInstance): void {
   io.use((socket, next) => {
     const user = userFromCookieHeader(socket.handshake.headers.cookie);
     if (!user) return next(new Error("unauthorized"));
@@ -1724,6 +1747,11 @@ export function registerSocketServer(io: TypedServer): void {
       socket.data.campaigns.add(campaignId);
       addPresence(socket, campaignId, role);
       emitPresence(io, campaignId);
+      if (role === "gm") {
+        socket.emit("campaign:undo-available", {
+          label: loadUndo(campaignId)?.label ?? null,
+        });
+      }
       ack?.({ ok: true, role, presence: presenceList(campaignId) });
     });
 
@@ -1733,6 +1761,37 @@ export function registerSocketServer(io: TypedServer): void {
       socket.data.campaigns.delete(campaignId);
       removePresence(socket, campaignId);
       emitPresence(io, campaignId);
+    });
+
+    on("campaign:undo", ({ campaignId }, ack) => {
+      if (!requireGm(socket, campaignId)) {
+        ack?.({ ok: false, error: "Only the GM can undo." });
+        return;
+      }
+      const snapshot = loadUndo(campaignId);
+      if (!snapshot) {
+        clearUndoOffer(app, campaignId);
+        ack?.({ ok: false, error: "There is nothing to undo." });
+        return;
+      }
+      let result;
+      try {
+        result = applyUndo(app, campaignId, snapshot);
+      } catch {
+        result = { ok: false as const, error: "Could not undo that action." };
+      }
+      clearUndoOffer(app, campaignId);
+      if (result.ok) {
+        logAudit({
+          action: "campaign.undo",
+          actor: socket.data.user,
+          targetType: "campaign",
+          targetId: campaignId,
+          detail: result.label,
+          request: { ip: socket.handshake.address },
+        });
+      }
+      ack?.(result);
     });
 
     on("token:move", ({ campaignId, sceneId, tokenId, x, y }) => {
@@ -1753,6 +1812,8 @@ export function registerSocketServer(io: TypedServer): void {
       const targetY = clamp(Number(y) || 0, 0, scene.height);
       const riders = mountedRiders(tokenId);
       const wasMounted = Boolean(row.mounted_on_id);
+      const beforeRows = [row, ...riders.filter((rider) => rider.id !== row.id)];
+      const before = beforeRows.map(tokenMoveRow);
       db.prepare(
         "UPDATE tokens SET x = ?, y = ?, mounted_on_id = NULL, updated_at = ? WHERE id = ?"
       ).run(targetX, targetY, now(), tokenId);
@@ -1765,6 +1826,51 @@ export function registerSocketServer(io: TypedServer): void {
           now(),
           rider.id
         );
+      }
+      const after = beforeRows
+        .map((entry) => tokenRow(entry.id))
+        .filter((entry): entry is TokenRow => Boolean(entry))
+        .map(tokenMoveRow);
+      if (
+        role === "gm" &&
+        before.length === after.length &&
+        before.some(
+          (entry, index) =>
+            entry.x !== after[index].x ||
+            entry.y !== after[index].y ||
+            entry.mountedOnId !== after[index].mountedOnId
+        )
+      ) {
+        const nowMs = Date.now();
+        const existing = loadUndo(campaignId);
+        if (
+          existing?.kind === "token-move" &&
+          existing.sceneId === sceneId &&
+          nowMs - existing.createdAt < 500
+        ) {
+          // A group drag sends one token:move per selected token. Coalesce the
+          // burst into one undo step instead of keeping only the last token.
+          const beforeById = new Map(existing.before.map((entry) => [entry.id, entry]));
+          for (const entry of before) {
+            if (!beforeById.has(entry.id)) beforeById.set(entry.id, entry);
+          }
+          const afterById = new Map(existing.after.map((entry) => [entry.id, entry]));
+          for (const entry of after) afterById.set(entry.id, entry);
+          offerUndo(app, campaignId, {
+            ...existing,
+            before: [...beforeById.values()],
+            after: [...afterById.values()],
+          });
+        } else {
+          offerUndo(app, campaignId, {
+            kind: "token-move",
+            label: "token move",
+            sceneId,
+            before,
+            after,
+            createdAt: nowMs,
+          });
+        }
       }
       const events = socketTokenEvents(io, campaignId);
       if (wasMounted) {
@@ -2238,6 +2344,10 @@ export function registerSocketServer(io: TypedServer): void {
             .get(row.group_id, tokenId)
         : null;
       const releasedRiders = mountedRiders(tokenId);
+      const riders = releasedRiders.map((rider) => ({
+        id: rider.id,
+        mountedOnId: rider.mounted_on_id,
+      }));
       if (releasedRiders.length) {
         db.prepare(
           "UPDATE tokens SET mounted_on_id = NULL, updated_at = ? WHERE mounted_on_id = ?"
@@ -2260,6 +2370,12 @@ export function registerSocketServer(io: TypedServer): void {
         if (entry.tokenId !== tokenId) return true;
         return Boolean(entry.groupId && remainingGroupMember);
       });
+      let initiativeUndo: {
+        before: string;
+        beforeTurnIndex: number;
+        after: string;
+        afterTurnIndex: number;
+      } | null = null;
       if (entries.length !== allEntries.length) {
         const nextTurn = activeId
           ? Math.max(
@@ -2267,11 +2383,25 @@ export function registerSocketServer(io: TypedServer): void {
               entries.findIndex((entry) => entry.id === activeId)
             )
           : 0;
+        initiativeUndo = {
+          before: state.initiative,
+          beforeTurnIndex: state.turn_index,
+          after: JSON.stringify(entries),
+          afterTurnIndex: nextTurn,
+        };
         db.prepare(
           "UPDATE campaign_state SET initiative = ?, turn_index = ?, updated_at = ? WHERE campaign_id = ?"
         ).run(JSON.stringify(entries), nextTurn, now(), campaignId);
         broadcastInitiative(io, campaignId, ensureState(campaignId));
       }
+      offerUndo(app, campaignId, {
+        kind: "token-delete",
+        label: "token delete",
+        sceneId: row.scene_id,
+        token: row,
+        riders,
+        initiative: initiativeUndo,
+      });
       socketTokenEvents(io, campaignId).deleted(
         { tokenId, sceneId: row.scene_id },
         Boolean(row.hidden)
@@ -2339,10 +2469,19 @@ export function registerSocketServer(io: TypedServer): void {
         });
         return;
       }
-      ensureState(campaignId);
+      const state = ensureState(campaignId);
+      const previousSceneId = state.active_scene_id;
       db.prepare(
         "UPDATE campaign_state SET active_scene_id = ?, updated_at = ? WHERE campaign_id = ?"
       ).run(sceneId, now(), campaignId);
+      if (previousSceneId && previousSceneId !== sceneId) {
+        offerUndo(app, campaignId, {
+          kind: "scene-activate",
+          label: "scene switch",
+          fromSceneId: previousSceneId,
+          toSceneId: sceneId,
+        });
+      }
       io.to(room(campaignId)).emit("scene:activated", { sceneId });
       touchCampaign(campaignId);
       ack?.({ ok: true });
@@ -2472,6 +2611,7 @@ export function registerSocketServer(io: TypedServer): void {
         io.to(gmRoom(campaignId)).emit("scene:deleted", { sceneId });
       }
       broadcastInitiative(io, campaignId, ensureState(campaignId));
+      clearUndoOffer(app, campaignId);
       touchCampaign(campaignId);
     });
 
@@ -2600,6 +2740,14 @@ export function registerSocketServer(io: TypedServer): void {
       if (!target) return;
       if (role !== "gm" && target.casterUserId !== socket.data.user.id) return;
       const kept = templates.filter((entry) => entry.id !== templateId);
+      if (role === "gm") {
+        offerUndo(app, campaignId, {
+          kind: "templates",
+          label: "remove area",
+          sceneId,
+          templates: [target],
+        });
+      }
       db.prepare("UPDATE scenes SET templates = ?, updated_at = ? WHERE id = ?").run(
         JSON.stringify(kept),
         now(),
@@ -2613,6 +2761,15 @@ export function registerSocketServer(io: TypedServer): void {
       if (!requireGm(socket, campaignId)) return;
       const scene = sceneBelongs(sceneId, campaignId);
       if (!scene) return;
+      const templates = normalizeAoeTemplates(parseJson(scene.templates, []));
+      if (templates.length) {
+        offerUndo(app, campaignId, {
+          kind: "templates",
+          label: "clear areas",
+          sceneId,
+          templates,
+        });
+      }
       db.prepare("UPDATE scenes SET templates = '[]', updated_at = ? WHERE id = ?").run(
         now(),
         sceneId
@@ -2759,6 +2916,14 @@ export function registerSocketServer(io: TypedServer): void {
         return;
       }
       const next = drawings.filter((drawing) => drawing.id !== drawingId);
+      if (role === "gm") {
+        offerUndo(app, campaignId, {
+          kind: "drawings",
+          label: "erase drawing",
+          sceneId,
+          drawings: [target],
+        });
+      }
       db.prepare("UPDATE scenes SET drawings = ?, updated_at = ? WHERE id = ?").run(
         JSON.stringify(next),
         now(),
@@ -2790,10 +2955,22 @@ export function registerSocketServer(io: TypedServer): void {
         scene.width,
         scene.height
       );
+      const removed =
+        scope === "all"
+          ? drawings
+          : drawings.filter((drawing) => drawing.ownerId === socket.data.user.id);
       const next =
         scope === "all"
           ? []
           : drawings.filter((drawing) => drawing.ownerId !== socket.data.user.id);
+      if (isGm && removed.length) {
+        offerUndo(app, campaignId, {
+          kind: "drawings",
+          label: scope === "all" ? "clear drawings" : "clear my drawings",
+          sceneId,
+          drawings: removed,
+        });
+      }
       db.prepare("UPDATE scenes SET drawings = ?, updated_at = ? WHERE id = ?").run(
         JSON.stringify(next),
         now(),
@@ -3057,6 +3234,7 @@ export function registerSocketServer(io: TypedServer): void {
         ack?.({ ok: false, error: "Only the GM can undo a turn." });
         return;
       }
+      clearGeneralUndo(io, campaignId);
       const result = restoreTurnUndo(io, campaignId);
       if (!result.ok) sendError(socket, result.error ?? "There is no turn to undo.");
       ack?.(result);
@@ -3104,6 +3282,7 @@ export function registerSocketServer(io: TypedServer): void {
         return;
       }
       clearTurnUndo(campaignId);
+      clearGeneralUndo(io, campaignId);
       db.prepare(
         "UPDATE campaign_state SET initiative = '[]', round = 1, turn_index = 0, updated_at = ? WHERE campaign_id = ?"
       ).run(now(), campaignId);
@@ -3160,7 +3339,10 @@ export function registerSocketServer(io: TypedServer): void {
       const nextRound = safeInt(round, current.round, 0, 999);
       // A manual round jump bypasses the normal turn pipeline, so any saved
       // one-step snapshot no longer describes the automation that can be undone.
-      if (nextRound !== current.round) clearTurnUndo(campaignId);
+      if (nextRound !== current.round) {
+        clearTurnUndo(campaignId);
+        clearGeneralUndo(io, campaignId);
+      }
       // The order is a reference, not a rules engine. Changing it (including
       // the active marker) never applies damage, conditions, or turn effects.
       db.prepare(
