@@ -802,6 +802,90 @@ test("advanced map layers do not leak fog-hidden tokens to players", async ({ pa
   await playerContext.close();
 });
 
+test("sheet exposes recovery and turn-effect controls", async ({ page }) => {
+  const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const registered = await page.request.post("/api/auth/register", {
+    data: {
+      username: `play_state_${runId}`,
+      displayName: "Play State GM",
+      password: "e2e-password-123",
+      bootstrapToken: "e2e-bootstrap-token",
+    },
+  });
+  expect(registered.ok(), await registered.text()).toBe(true);
+  const campaignResponse = await page.request.post("/api/campaigns", {
+    data: { name: `Play State ${runId}` },
+  });
+  expect(campaignResponse.ok(), await campaignResponse.text()).toBe(true);
+  const campaignId = ((await campaignResponse.json()) as { campaign: { id: string } }).campaign.id;
+  const heroResponse = await page.request.post("/api/characters", {
+    data: { name: "Play State Hero", campaignId },
+  });
+  expect(heroResponse.ok(), await heroResponse.text()).toBe(true);
+  const heroId = ((await heroResponse.json()) as { character: { id: string } }).character.id;
+
+  const readCharacter = async () => {
+    const response = await page.request.get(`/api/characters/${heroId}`);
+    expect(response.ok(), await response.text()).toBe(true);
+    return (await response.json()) as {
+      character: { data: { play: Record<string, unknown> } };
+    };
+  };
+
+  await page.goto(`/characters/${heroId}`);
+  await expect(page.locator(".pb-sheet-page")).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("button", { name: "Status", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Recovery" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Turn effects" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Treat Wounds", exact: true })).toBeDisabled();
+
+  await page.getByLabel("Temporary hit points").fill("5");
+  await page.getByRole("button", { name: "Set", exact: true }).click();
+  await expect.poll(async () => (await readCharacter()).character.data.play.tempHp).toBe(5);
+
+  const fastHealing = page.getByRole("spinbutton", { name: "Fast healing", exact: true });
+  await fastHealing.fill("2");
+  await fastHealing.press("Tab");
+  await expect.poll(async () => (await readCharacter()).character.data.play.fastHealing).toBe(2);
+
+  await page.getByLabel("Persistent damage formula").fill("1d6");
+  await page.getByLabel("Persistent damage type").selectOption("fire");
+  await page.getByLabel("Persistent damage flat-check DC").fill("15");
+  await page.locator(".turn-effects-add").getByRole("button", { name: "Add" }).click();
+  await expect
+    .poll(async () => {
+      const character = await readCharacter();
+      const instances = character.character.data.play.persistentDamage as
+        { formula: string; type: string }[] | undefined;
+      return instances?.[0]?.formula === "1d6" && instances?.[0]?.type === "fire";
+    })
+    .toBe(true);
+
+  const recoverySheet = await readCharacter();
+  const recoveryDraft = JSON.parse(JSON.stringify(recoverySheet.character.data)) as {
+    skills: { trained: string[] };
+    play: Record<string, unknown>;
+  };
+  recoveryDraft.skills.trained = ["medicine"];
+  recoveryDraft.play.hp = 1;
+  await page.request.put(`/api/characters/${heroId}`, {
+    data: { data: recoveryDraft, force: true },
+  });
+  await page.reload();
+  await expect(page.locator(".pb-sheet-page")).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("button", { name: "Status", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Treat Wounds", exact: true })).toBeEnabled();
+  await page.getByRole("button", { name: "Treat Wounds", exact: true }).click();
+  await page.getByRole("button", { name: "Roll Treat Wounds", exact: true }).click();
+  await expect(page.locator(".pb-recovery-result")).toContainText(
+    "Treat Wounds on Play State Hero",
+    { timeout: 15_000 }
+  );
+  await expect
+    .poll(async () => (await readCharacter()).character.data.play.treatWoundsImmune)
+    .toBe(true);
+});
+
 test("a dying hero with a Hero Point gets an in-table Heroic Recovery prompt", async ({ page }) => {
   const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   const gm = {

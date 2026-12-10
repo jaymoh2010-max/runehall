@@ -26,6 +26,7 @@ import { Avatar, Button, IconButton, Tag } from "../ui";
 import { MonsterActions } from "./MonsterActions";
 import { TOKEN_SIZE_MAX } from "./tokenResize";
 import { defaultSecretRolls } from "./tokenPanelDefaults";
+import { TurnEffectsEditor } from "./TurnEffectsEditor";
 
 /**
  * Token fields commit on blur or Enter. Sending an update per keystroke makes
@@ -713,6 +714,23 @@ export function TokenQuickPanel({
             </select>
           </label>
         </details>
+      ) : null}
+
+      {isGm && !token.characterId ? (
+        <details className="core-token-edit">
+          <summary>Turn effects</summary>
+          <p className="tiny muted">
+            Fast healing, regeneration, and persistent damage resolve when this token&apos;s turn
+            starts or ends.
+          </p>
+          <TurnEffectsEditor
+            value={token.turnEffects}
+            onChange={(turnEffects) => onUpdate({ turnEffects })}
+            compact
+          />
+        </details>
+      ) : isGm && token.characterId ? (
+        <p className="tiny muted">Turn effects for linked characters are edited on the sheet.</p>
       ) : null}
 
       <div className="core-token-actions">

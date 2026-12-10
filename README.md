@@ -62,6 +62,7 @@ Four campaign sections:
 - Prepared spells and cantrips, spontaneous, focus, innate, and ritual spell tracking.
 - Printable character sheet.
 - Pathbuilder 2e JSON import.
+- The **Status** tab has server-rolled Treat Wounds, Battle Medicine, and Stabilize with self/campaign targets, plus Temp HP, persistent damage, fast healing, and regeneration controls. Unlinked GM tokens expose the same turn-effect controls in their quick panel.
 - Sheet rolls post to chat. Conditions are tracked as labels and still feed the character math; condition application, hour/day durations, and stage effects stay manual, while Frightened and explicit round durations tick on **End turn**. Persistent damage, round-based affliction onset/interval/maximum duration, dying recovery, fast healing, and regeneration resolve on **End turn** in initiative, and a dying character with a Hero Point gets a Heroic Recovery reminder rather than an automatic spend.
 
 ### Campaign
