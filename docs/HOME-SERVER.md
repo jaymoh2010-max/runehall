@@ -42,6 +42,9 @@ The OAuth token Git Credential Manager uses for `git push` usually has repositor
 scope only, not `api`. Create a separate project access token with the `api`
 scope for this one-time configuration. Do not store that token in the repo.
 
+Google SSO may be rejected inside embedded in-app browsers. Create the token in
+a normal browser or run `npm run gitlab:configure` from a terminal.
+
 Manual fallback: **Settings → Repository → Protected branches**:
 
 | Branch | Allowed to push | Allowed to merge |
