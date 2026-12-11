@@ -1845,7 +1845,8 @@ export function SceneCanvas({
             (token.characterId
               ? portraitMap.get(token.characterId)
               : (defaultArt ?? creatureAvatarDataUrl(token.name, token.monsterId ?? token.name)));
-          const canDrag = !fogHidden && (isGm || (token.ownerId === userId && !token.locked));
+          const canDrag =
+            !fogHidden && !previewMode && (isGm || (token.ownerId === userId && !token.locked));
           const isSelected = selectedTokenIds.includes(token.id) || selectedTokenId === token.id;
           const canResize =
             Boolean(onResizeToken) &&

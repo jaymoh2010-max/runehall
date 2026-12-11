@@ -286,7 +286,10 @@ actions; authoring stays on the desktop sheet.
 - Bulk token actions: HP, conditions, visibility, lock, delete.
 - All behind the Sprint 1 campaign/scene toggles.
 
-**Decision:** prop library scope and whether to include a built-in prop palette.
+**Decision:** include the built-in prop palette (14 props across furniture, nature, dungeon, and camp).
+Uploaded prop art and a larger asset library are deferred.
+
+**Status:** implemented on `feat/map-authoring`; pending acceptance before merging to `dev`.
 
 ## Parallel tracks
 

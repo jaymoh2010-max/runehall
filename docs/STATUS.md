@@ -1,6 +1,6 @@
 # Runehall status
 
-**Snapshot:** 11 December 2026, Sprint 7 player shell implemented (pending acceptance).
+**Snapshot:** 11 December 2026, Sprint 8 map authoring finish implemented (pending acceptance).
 **Production:** <https://runehall.cavillis.com>, deployed from GitLab `master`.
 **Purpose:** one current source of truth for what is live, partial, retired, or planned. If another document disagrees with this page, this page wins until it is updated.
 
@@ -89,6 +89,18 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 - **Touch and layout:** 390px and 768px browser coverage, 44px tab targets, safe-area padding, and pinch-zoom pointer handling in `SceneCanvas`.
 - **Decision:** v1 tabs are Map/Sheet/Chat/Handouts; the shell sheet is read-only with roll actions, and all authoring stays desktop-only.
 - Coverage: a browser test drives a 390×844 phone, checks the token bottom sheet, the read-only sheet, Chat, Handouts, a synthetic two-pointer pinch, and a 768×1024 tablet layout; the accessibility sweep now includes the player shell, automation page, and privacy page.
+- **Accepted:** merged to `dev` and pushed to both remotes.
+
+## Sprint 8 delivered (pending acceptance)
+
+- **Wall and door authoring:** GM map toolbar with wall/door stamp, hidden-wall toggle, and clear-all. Drag to draw; click a door to open/close; shift-click a door or click a wall to hide/reveal; right-click to delete. All wall writes persist through `scene:walls` and respect the walls layer.
+- **Prop authoring:** built-in prop palette (14 props across furniture, nature, dungeon, and camp). Place with a click, drag to move, rotate in 45° steps, grow/shrink, lock, hide/show, move between ground and overhead, and delete. Props persist through `scene:props` and respect the props layer.
+- **Token light and vision:** the GM token panel now exposes vision radius, light radius, light color, and vision mode, with values applied to player LOS/lighting. Controls are disabled with a clear note when the lighting layer is off.
+- **Player-safe preview:** a **Preview as player** mode hides hidden tokens, GM-only props and walls, secret chat, and GM authoring controls. A banner makes the mode obvious and exits back to the GM view.
+- **Bulk token actions:** multi-select two or more tokens to set current HP, apply damage, add or clear conditions, hide/reveal, lock/unlock, or delete in one panel.
+- **Layer gating:** wall, prop, lighting, and collision authoring stays behind the Sprint 1 campaign master switch and per-scene overrides. Stored data remains inert when a layer is off.
+- **Decision:** v1 includes the built-in prop palette; uploaded prop art and a larger asset library are deferred.
+- Coverage: a browser test enables the layers, places/rotates/hides a prop, previews as a player, draws and clears walls and doors, sets token vision, and applies bulk HP to two selected tokens.
 - **Pending:** present for acceptance before merging to `dev`.
 
 ## Home-server release path delivered (accepted)
@@ -111,6 +123,7 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 | **Trust & automation** | Sheet “Show the math” breakdowns for HP, AC, saves, Perception, skills, attacks, class DC, spell DC, focus DC, and innate DC; sidebar Remember rail; honest automation levels including “No structured automation known”; `/automation` coverage page with per-entry reports; `/privacy` no-AI/no-telemetry and licensing page. |
 | **Player shell** | `/play` phone/tablet shell with Map, read-only Sheet, Chat, and Handouts; two-finger pinch zoom; bottom-sheet token details; 44px touch targets; campaign picker and quick switching. GM authoring stays on the desktop table. |
 | **Table core** | Scenes and playlists, built-in maps and uploads, grid calibration, pan/zoom/fit, fog-of-war brush and reveal tools, explored-area memory, tokens (drag/snap, hidden/locked, ownership, player self-service placement), token quick panel (HP/AC, damage, conditions, visibility, lock, delete, monster rolls), bestiary palette, multi-select/group drag, mounted riders, shared drawings, pointers/presence, soundtrack, area templates, inline sheet. |
+| **Map authoring** | GM wall/door stamp with hidden-wall toggle and clear-all; click-to-open doors, click/shift-click hide, right-click delete; built-in prop palette with place/drag/rotate/resize/lock/hide/layer/delete; per-token light/vision controls; player-safe preview; bulk token HP, conditions, visibility, lock, and delete. All gated by campaign/scene layer settings. |
 | **Combat flow** | Encounter builder, saved encounters, waves, launch preview, reinforcement into the current order, grouped monsters, hidden combatants, manual initiative, Begin/End turn and End round, end/start-of-turn automation for persistent damage, afflictions, Frightened/round durations, fast healing/regeneration/dying recovery, and one-step GM undo. |
 | **Character builder** | Level 1–20 builder across 11 chapters: ancestry, heritage, background, class, abilities, skills, feats, spells, gear, details, review. Free Archetype and Automatic Bonus Progression, prerequisite checks, automation badges (automated / partly / manual / no structured automation known), autosave/revision conflicts, Pathbuilder import, character JSON export, portrait upload/crop. |
 | **Character sheet** | Eight tabs (Weapons, Defense, Gear, Spells, Feats, Actions, Details, Status), live PF2e math, Show the math breakdowns, Remember rail, attacks/MAP/crit rolls, saves, skills, spellcasting (prepared/spontaneous/focus/innate/ritual/multiclass), inventory/purse, runes, item activation, afflictions/recovery frame, companions, Commander tactics, Runesmith runes, print, in-table overlay. |
@@ -125,7 +138,6 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 
 | Area | What exists | What is missing or misleading | Planned sprint |
 | --- | --- | --- | --- |
-| **Advanced map layers** | Campaign master + per-scene override settings, safe defaults, effective-layer resolution, wall/prop/collision rendering gates, per-token light/vision fields, LOS/vision code, cover readout, scene toggles, and the fog-hidden token rendering guard. | Wall/door/prop authoring is not wired (`VttTable.tsx` authoring props are still disabled); per-token light/vision controls, player preview, and bulk token actions are missing. Stored/imported data renders only when the scene enables the relevant layer. | 8 (authoring) |
 | **Rules automation visibility** | Conservative automation badges, including “No structured automation known”; computed `reflexAlternates` and `twoHandDamageFormula`; deadly/fatal critical helpers. | Two-hand and Reflex alternates are not shown; Encumbered is applied but not visible as a condition. | 9 |
 | **Multiclass spellcasting** | Dedication slots, DC/attack, 12 hardcoded dedications, aggregate rank counters. | Prepared dedications have every ranked spell available in every slot; spontaneous dedications only use printed rank; no daily preparation-by-rank model. | 10 (candidate) |
 | **Journal “shared” notes** | GM notes, handouts, quests, visibility, attachments. | Players cannot write notes; closing an editor discards drafts without warning. | 13 (candidate) |
@@ -165,13 +177,13 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 | Check | Snapshot |
 | --- | --- |
 | Unit tests | 1,088 passing in 118 files |
-| Browser E2E | 75 passing |
+| Browser E2E | 76 passing |
 | Smoke | Passes, including GM/player sockets, recovery, turn automation, general undo, health/version, automation coverage, restore lock, map-layer settings, imports, backups |
 | Campaign simulation | 20 passed, 0 failed |
 | Party simulation | 23 passed, 0 failed (7 campaigns, 29 characters, levels 1–20) |
 | Feat audit | 103,008 class/feat combinations classified; 4,511 tested, 0 failures |
 | Restore drill | Pass end-to-end, including corrupted-archive and live-instance-lock refusal |
-| Bundle | 121.9 KB entry JS gzip; 44.6 KB entry CSS gzip (budgets 180/50) |
+| Bundle | 121.9 KB entry JS gzip; 45.2 KB entry CSS gzip (budgets 180/50) |
 | Schema | Migration 66 (`campaign_and_scene_map_layers`) |
 | Source size | ~56k client, ~16k server, ~29k shared, ~15k scripts, ~23k test lines |
 | Surface | 123 API routes, 83 socket handlers |

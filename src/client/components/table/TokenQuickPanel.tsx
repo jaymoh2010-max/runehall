@@ -12,9 +12,10 @@ import {
   UserRound,
   X,
 } from "lucide-react";
-import type { CharacterRecord, Monster, Token } from "../../../shared/types";
+import type { CharacterRecord, Monster, Token, TokenVisionMode } from "../../../shared/types";
 import { creatureAvatarDataUrl } from "../../../shared/creatureAvatar";
 import { DAMAGE_TYPE_GROUPS, DEFAULT_DAMAGE_TYPE } from "../../../shared/damageDefenses";
+import { DEFAULT_LIGHT_COLOR, TOKEN_VISION_OPTIONS } from "../../../shared/lighting";
 import { canSeeCreatureStats } from "../../../shared/tokenVisibility";
 import { applyMonsterTemplate, monsterTemplateFromName } from "../../../shared/monsterTemplates";
 import { api, uploadImage } from "../../api";
@@ -22,7 +23,7 @@ import { useConditionOptions } from "../../conditionOptions";
 import { errorMessage } from "../../stores";
 import { CompendiumDetail } from "../CompendiumDetail";
 import { PortraitPicker } from "../PortraitPicker";
-import { Avatar, Button, IconButton, Tag } from "../ui";
+import { Avatar, Button, IconButton, Select, Tag } from "../ui";
 import { MonsterActions } from "./MonsterActions";
 import { TOKEN_SIZE_MAX } from "./tokenResize";
 import { defaultSecretRolls } from "./tokenPanelDefaults";
@@ -244,6 +245,7 @@ export function TokenQuickPanel({
   isGm,
   sceneGmOnly,
   canManage,
+  lightingEnabled,
   mount,
   rider,
   onClose,
@@ -263,6 +265,8 @@ export function TokenQuickPanel({
   /** The active scene is GM-only, so monster rolls should default to whispers. */
   sceneGmOnly: boolean;
   canManage: boolean;
+  /** The active scene/campaign lighting layer is on. */
+  lightingEnabled: boolean;
   /** Token this token is riding, when set. */
   mount?: Token | null;
   /** Token currently riding this token, when set. */
@@ -290,6 +294,8 @@ export function TokenQuickPanel({
   const [imageBusy, setImageBusy] = useState(false);
   const [imageError, setImageError] = useState("");
   const [portraitOpen, setPortraitOpen] = useState(false);
+  const [lightColor, setLightColor] = useState(token.lightColor ?? DEFAULT_LIGHT_COLOR);
+  const [visionMode, setVisionMode] = useState<TokenVisionMode>(token.visionMode ?? "normal");
   const [monster, setMonster] = useState<Monster | null>(null);
   const [monsterError, setMonsterError] = useState("");
   const imageInputRef = useRef<HTMLInputElement>(null);
@@ -311,6 +317,11 @@ export function TokenQuickPanel({
   useEffect(() => {
     setSecretRolls(defaultSecretRolls(token.hidden, sceneGmOnly, isGm));
   }, [token.hidden, sceneGmOnly, isGm]);
+
+  useEffect(() => {
+    setLightColor(token.lightColor ?? DEFAULT_LIGHT_COLOR);
+    setVisionMode(token.visionMode ?? "normal");
+  }, [token.id, token.lightColor, token.visionMode]);
 
   useEffect(
     () => () => {
@@ -525,6 +536,79 @@ export function TokenQuickPanel({
               <strong>{token.ac ?? "-"}</strong>
             )}
           </div>
+        </div>
+      ) : null}
+
+      {isGm ? (
+        <div className="core-token-light">
+          <span className="tiny muted">Light and vision</span>
+          {lightingEnabled ? (
+            <div className="core-light-grid">
+              <label>
+                <span>Vision (ft)</span>
+                <TokenInput
+                  type="number"
+                  min={0}
+                  max={240}
+                  step={5}
+                  aria-label="Token vision radius"
+                  value={String(token.visionRadius ?? 60)}
+                  onCommit={(value) =>
+                    onUpdate({ visionRadius: Math.max(0, Math.min(240, Number(value) || 0)) })
+                  }
+                />
+              </label>
+              <label>
+                <span>Light (ft)</span>
+                <TokenInput
+                  type="number"
+                  min={0}
+                  max={240}
+                  step={5}
+                  aria-label="Token light radius"
+                  value={String(token.lightRadius ?? 0)}
+                  onCommit={(value) =>
+                    onUpdate({ lightRadius: Math.max(0, Math.min(240, Number(value) || 0)) })
+                  }
+                />
+              </label>
+              <label>
+                <span>Light color</span>
+                <input
+                  type="color"
+                  aria-label="Token light color"
+                  value={lightColor}
+                  onChange={(event) => {
+                    setLightColor(event.target.value);
+                    onUpdate({ lightColor: event.target.value });
+                  }}
+                />
+              </label>
+              <label>
+                <span>Vision</span>
+                <Select
+                  value={visionMode}
+                  aria-label="Token vision mode"
+                  onChange={(event) => {
+                    const next = event.target.value as TokenVisionMode;
+                    setVisionMode(next);
+                    onUpdate({ visionMode: next });
+                  }}
+                >
+                  {TOKEN_VISION_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </Select>
+              </label>
+            </div>
+          ) : (
+            <p className="tiny muted">
+              The lighting/vision layer is off for this campaign or scene. Turn it on in Scene Edit
+              before using token light and vision.
+            </p>
+          )}
         </div>
       ) : null}
 

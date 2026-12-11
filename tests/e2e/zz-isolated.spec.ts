@@ -1286,3 +1286,139 @@ test("player shell exposes map, sheet, chat, and handouts on phone and tablet", 
   await page.getByRole("button", { name: "Sheet" }).click();
   await expect(page.getByRole("heading", { name: "Shell Hero" })).toBeVisible();
 });
+
+test("GM authors walls, doors, props, token light, bulk actions, and player preview", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const gm = {
+    username: `author_gm_${runId}`,
+    displayName: "Author GM",
+    password: "e2e-password-123",
+    bootstrapToken: "e2e-bootstrap-token",
+  };
+  const registered = await page.request.post("/api/auth/register", { data: gm });
+  expect(registered.ok(), await registered.text()).toBe(true);
+  const campaignResponse = await page.request.post("/api/campaigns", {
+    data: { name: `Author Table ${runId}` },
+  });
+  expect(campaignResponse.ok(), await campaignResponse.text()).toBe(true);
+  const campaignId = ((await campaignResponse.json()) as { campaign: { id: string } }).campaign.id;
+  const layersResponse = await page.request.patch(`/api/campaigns/${campaignId}`, {
+    data: {
+      mapLayersEnabled: true,
+      mapLayers: { walls: true, props: true, lighting: true, collision: true },
+    },
+  });
+  expect(layersResponse.ok(), await layersResponse.text()).toBe(true);
+  for (const name of ["Author One", "Author Two"]) {
+    const character = await page.request.post("/api/characters", {
+      data: { name, campaignId },
+    });
+    expect(character.ok(), await character.text()).toBe(true);
+  }
+
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto(`/campaigns/${campaignId}`);
+  await expect(page.locator(".scene-viewport")).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator(".core-connection")).toHaveClass(/is-online/, { timeout: 15_000 });
+  await expect(page.locator(".scene-edit-tools")).toBeVisible();
+
+  const viewport = page.locator(".scene-viewport");
+  let box = await viewport.boundingBox();
+  expect(box).toBeTruthy();
+
+  await page.getByRole("button", { name: "Prop palette" }).click();
+  await expect(page.getByRole("dialog", { name: "Prop palette" })).toBeVisible();
+  await page.getByRole("button", { name: "Place Crate" }).click();
+  await page.mouse.click(box!.x + box!.width * 0.5, box!.y + box!.height * 0.55);
+  await expect(page.locator(".scene-prop")).toHaveCount(1);
+  await page.getByRole("button", { name: "Rotate prop" }).click();
+  await expect(page.locator(".scene-prop").first()).toHaveAttribute("style", /rotate\(45deg\)/);
+  await page.getByRole("button", { name: "Grow prop" }).click();
+  await page.getByRole("button", { name: "Hide prop" }).click();
+  await expect(page.locator(".scene-prop").first()).toHaveClass(/is-hidden/);
+
+  await page.getByRole("button", { name: "Preview as player" }).click();
+  await expect(page.getByText("Player preview", { exact: false })).toBeVisible();
+  await expect(page.locator(".scene-edit-tools")).toHaveCount(0);
+  await expect(page.locator(".scene-prop")).toHaveCount(0);
+  await page.getByRole("button", { name: "Exit preview" }).click();
+  await expect(page.locator(".scene-edit-tools")).toBeVisible();
+
+  box = await viewport.boundingBox();
+  expect(box).toBeTruthy();
+  await page.getByRole("button", { name: "Draw walls" }).click();
+  await page.mouse.move(box!.x + box!.width * 0.2, box!.y + box!.height * 0.2);
+  await page.mouse.down();
+  await page.mouse.move(box!.x + box!.width * 0.38, box!.y + box!.height * 0.2, { steps: 8 });
+  await page.mouse.up();
+  await expect(page.locator(".wall-layer .wall-line")).toHaveCount(1);
+  await page.getByRole("button", { name: "Draw doors" }).click();
+  await page.mouse.move(box!.x + box!.width * 0.2, box!.y + box!.height * 0.3);
+  await page.mouse.down();
+  await page.mouse.move(box!.x + box!.width * 0.38, box!.y + box!.height * 0.3, { steps: 8 });
+  await page.mouse.up();
+  await expect(page.locator(".wall-layer .wall-line.door")).toHaveCount(1);
+  await page.getByRole("button", { name: "Draw doors" }).click();
+
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.getByRole("button", { name: "Clear all walls" }).click();
+  await expect(page.locator(".wall-layer .wall-line")).toHaveCount(0);
+
+  const firstAvatar = page.locator(".vtt-party-rail").getByRole("button", { name: /Author One/ });
+  const secondAvatar = page.locator(".vtt-party-rail").getByRole("button", { name: /Author Two/ });
+  await firstAvatar.dragTo(viewport, {
+    targetPosition: { x: box!.width * 0.5, y: box!.height * 0.5 },
+  });
+  await expect(page.getByRole("button", { name: /Author One, character token/ })).toBeVisible({
+    timeout: 15_000,
+  });
+  await secondAvatar.dragTo(viewport, {
+    targetPosition: { x: box!.width * 0.62, y: box!.height * 0.5 },
+  });
+  await expect(page.getByRole("button", { name: /Author Two, character token/ })).toBeVisible({
+    timeout: 15_000,
+  });
+
+  await page.getByRole("button", { name: /Author One, character token/ }).click();
+  await expect(page.getByText("Light and vision", { exact: false })).toBeVisible();
+  await page.getByLabel("Token vision radius").fill("90");
+  await page.getByLabel("Token vision radius").press("Enter");
+  await expect
+    .poll(async () => {
+      const table = (await (
+        await page.request.get(`/api/campaigns/${campaignId}/table`)
+      ).json()) as {
+        tokens: { name: string; visionRadius: number }[];
+      };
+      return table.tokens.find((token) => token.name === "Author One")?.visionRadius;
+    })
+    .toBe(90);
+
+  await page.getByRole("button", { name: /Author One, character token/ }).click();
+  await page
+    .getByRole("button", { name: /Author Two, character token/ })
+    .click({ modifiers: ["Shift"] });
+  await expect(page.getByRole("button", { name: /Bulk actions \(2\)/ })).toBeVisible();
+  await page.getByRole("button", { name: /Bulk actions \(2\)/ }).click();
+  const bulk = page.getByRole("dialog", { name: "Bulk token actions" });
+  await expect(bulk).toBeVisible();
+  await bulk.locator('input[type="number"]').first().fill("0");
+  await bulk.getByRole("button", { name: "Set current HP" }).click();
+  await page.keyboard.press("Escape");
+  await expect
+    .poll(async () => {
+      const table = (await (
+        await page.request.get(`/api/campaigns/${campaignId}/table`)
+      ).json()) as {
+        tokens: { name: string; hpCurrent: number | null }[];
+      };
+      return table.tokens
+        .filter((token) => token.name.startsWith("Author "))
+        .map((token) => token.hpCurrent)
+        .join(",");
+    })
+    .toBe("0,0");
+});
