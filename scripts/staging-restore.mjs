@@ -103,7 +103,7 @@ while (Date.now() < deadline) {
   try {
     const response = await fetch(`http://127.0.0.1:${port}/api/health`);
     const body = await response.json();
-    if (response.ok && body.ok) {
+    if (response.ok && body.ok && body.degraded !== true && body.uploads?.status === "ok") {
       healthy = true;
       console.log(
         `Staging healthy: schema ${body.schemaVersion}, uploads ${body.uploads?.status ?? "unknown"}`

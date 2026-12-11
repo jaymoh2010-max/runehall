@@ -281,6 +281,31 @@ async function main() {
   fs.rmSync(lockedRestorePath, { force: true });
   log("restore refused while a live instance lock is held");
 
+  fs.writeFileSync(
+    lockedRestorePath,
+    JSON.stringify({
+      pid: process.pid,
+      processStartedAt: Date.now() - Math.round(process.uptime() * 1000),
+      startedAt: Date.now(),
+      host: "127.0.0.1",
+      hostname: "other-container-hostname",
+    })
+  );
+  const crossHostRestore = runScript(
+    "scripts/restore.mjs",
+    ["--from", shipped, "--yes"],
+    restoreEnv,
+    true
+  );
+  if (crossHostRestore.status === 0) {
+    throw new Error("Restore accepted a fresh cross-host instance lock.");
+  }
+  if (fs.existsSync(path.join(restoredData, "runehall.db"))) {
+    throw new Error("Cross-host locked restore changed the target data directory.");
+  }
+  fs.rmSync(lockedRestorePath, { force: true });
+  log("restore refused a fresh lock from another container host");
+
   runScript("scripts/restore.mjs", ["--from", shipped, "--yes"], restoreEnv);
   if (!fs.existsSync(path.join(restoredData, "runehall.db"))) {
     throw new Error("Restore did not create the target database.");

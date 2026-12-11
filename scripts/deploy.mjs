@@ -11,6 +11,7 @@
  * deploys master implicitly and never runs against a dirty checkout.
  */
 import { spawnSync } from "node:child_process";
+import fs from "node:fs";
 import path from "node:path";
 
 const args = process.argv.slice(2);
@@ -81,10 +82,39 @@ if (!output("git", ["rev-parse", "--verify", `${tag}^{commit}`])) {
   fail(`Release tag "${tag}" does not exist after git fetch --tags.`);
 }
 const targetCommit = output("git", ["rev-parse", `${tag}^{commit}`]);
-const previousCommit = output("git", ["rev-parse", "HEAD"]);
-const previousLabel = output("git", ["describe", "--tags", "--always", "HEAD"]) || previousCommit;
+if (!staging) {
+  const onMaster = spawnSync("git", ["merge-base", "--is-ancestor", targetCommit, "master"], {
+    cwd: projectRoot,
+    stdio: "ignore",
+  });
+  if (onMaster.status !== 0) {
+    fail(
+      `Refusing to deploy ${tag}: the tag is not an ancestor of master. Merge and verify it on master first, or use --staging for a release candidate.`
+    );
+  }
+}
+const deployedReleaseFile = path.join(
+  projectRoot,
+  staging ? ".deployed-release-staging" : ".deployed-release"
+);
+const previousReleaseFile = path.join(
+  projectRoot,
+  staging ? ".deployed-release-staging-previous" : ".deployed-release-previous"
+);
+let previousReleaseTag = "";
+try {
+  previousReleaseTag = fs.readFileSync(deployedReleaseFile, "utf8").trim();
+} catch {
+  // The first tagged deploy has no recorded predecessor.
+}
+const previousCommit = previousReleaseTag
+  ? output("git", ["rev-parse", "--verify", `${previousReleaseTag}^{commit}`])
+  : "";
+const previousLabel = previousReleaseTag || "no recorded previous release";
 console.log(`Deploying ${tag} (${targetCommit.slice(0, 12)})`);
-console.log(`Previous:  ${previousLabel} (${previousCommit.slice(0, 12)})`);
+console.log(
+  `Previous:  ${previousLabel}${previousCommit ? ` (${previousCommit.slice(0, 12)})` : ""}`
+);
 console.log(`Target:    ${staging ? "staging" : "production"} at ${healthUrl}`);
 
 if (!staging) {
@@ -118,7 +148,7 @@ while (Date.now() < deadline) {
     const response = await fetch(healthUrl);
     const body = await response.json();
     lastBody = body;
-    if (response.ok && body.ok) {
+    if (response.ok && body.ok && body.degraded !== true && body.uploads?.status === "ok") {
       healthy = true;
       break;
     }
@@ -132,9 +162,16 @@ if (!healthy) {
   console.error("\nHealth check failed. Current logs:");
   docker(["logs", "--tail", "100", service], { allowFailure: true });
   console.error("\nRollback:");
-  console.error(`  git checkout --detach ${previousCommit}`);
+  if (previousCommit) {
+    console.error(`  git checkout --detach ${previousCommit}`);
+  } else {
+    console.error("  git checkout --detach <previous-release-tag>");
+    console.error(
+      "  (No previous release was recorded; identify the running image or the last known-good tag before deploying.)"
+    );
+  }
   console.error(`  docker tag ${previousImage} ${image}`);
-  console.error(`  docker ${composeArgs.join(" ")} up -d --build`);
+  console.error(`  docker ${composeArgs.join(" ")} up -d --no-build`);
   if (!staging) {
     console.error(
       "If migrations ran, restore the pre-migration database snapshot instead of rolling back code only."
@@ -158,11 +195,17 @@ if (!staging) {
 
 console.log("\nDeploy complete.");
 console.log(`Release: ${tag}`);
+fs.writeFileSync(deployedReleaseFile, `${tag}\n`);
+if (previousReleaseTag) fs.writeFileSync(previousReleaseFile, `${previousReleaseTag}\n`);
 console.log("Verify two existing campaigns, a scene with an upload, a character sheet, and chat.");
 console.log("Rollback if needed:");
-console.log(`  git checkout --detach ${previousCommit}`);
+if (previousCommit) {
+  console.log(`  git checkout --detach ${previousCommit}`);
+} else {
+  console.log("  git checkout --detach <previous-release-tag>");
+}
 console.log(`  docker tag ${previousImage} ${image}`);
-console.log(`  docker ${composeArgs.join(" ")} up -d --build`);
+console.log(`  docker ${composeArgs.join(" ")} up -d --no-build`);
 if (!staging) {
   console.log(
     "If a migration ran, restore the pre-migration snapshot; do not roll back code alone."

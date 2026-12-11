@@ -122,6 +122,7 @@ export function InviteModal({ open, onClose, campaign }: InviteModalProps) {
           <div className="invite-field-row">
             <Input
               readOnly
+              aria-label="Campaign invite link"
               value={links.primary}
               onFocus={(event) => event.currentTarget.select()}
             />
@@ -253,6 +254,7 @@ export function InviteModal({ open, onClose, campaign }: InviteModalProps) {
           <div className="invite-field-row">
             <Input
               readOnly
+              aria-label="Campaign invite code"
               value={campaign.inviteCode}
               onFocus={(event) => event.currentTarget.select()}
               className="invite-code-input"

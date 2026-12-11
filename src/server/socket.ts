@@ -110,6 +110,7 @@ import {
   clearTurnUndo,
   loadTurnUndo,
   saveTurnUndo,
+  stampTurnUndo,
   type TurnUndoCharacterSnapshot,
   type TurnUndoKind,
   type TurnUndoSnapshot,
@@ -1428,7 +1429,12 @@ function buildTurnUndoSnapshot(
     const character = getCharacter(token.character_id);
     if (!character) continue;
     if (character.campaign_id && character.campaign_id !== campaignId) continue;
-    characters.push({ id: character.id, tokenId: token.id, data: character.data });
+    characters.push({
+      id: character.id,
+      tokenId: token.id,
+      data: character.data,
+      revision: character.revision,
+    });
   }
 
   const templates: TurnUndoSnapshot["templates"] = [];
@@ -1469,6 +1475,40 @@ function buildTurnUndoSnapshot(
 function restoreTurnUndo(io: TypedServer, campaignId: string): { ok: boolean; error?: string } {
   const snapshot = loadTurnUndo(campaignId);
   if (!snapshot) return { ok: false, error: "There is no turn to undo." };
+
+  // Refuse to overwrite anything that changed after the automation snapshot was
+  // stamped. Without this, a player edit made between End turn and Undo would
+  // be silently replaced by the older sheet data.
+  for (const saved of snapshot.tokens) {
+    const token = tokenRow(saved.id);
+    if (!token || !sceneBelongs(token.scene_id, campaignId)) {
+      return {
+        ok: false,
+        error: "A token was removed after that turn ended, so it cannot be undone safely.",
+      };
+    }
+    if (saved.updatedAt !== undefined && token.updated_at !== saved.updatedAt) {
+      return {
+        ok: false,
+        error: "A token changed after that turn ended, so it cannot be undone safely.",
+      };
+    }
+  }
+  for (const saved of snapshot.characters) {
+    const character = getCharacter(saved.id);
+    if (!character) {
+      return {
+        ok: false,
+        error: "A character was removed after that turn ended, so it cannot be undone safely.",
+      };
+    }
+    if (saved.revision !== undefined && character.revision !== saved.revision) {
+      return {
+        ok: false,
+        error: "A character sheet changed after that turn ended, so it cannot be undone safely.",
+      };
+    }
+  }
 
   const updatedTokens: TokenRow[] = [];
   const characterUpdates: {
@@ -1593,6 +1633,111 @@ function restoreTurnUndo(io: TypedServer, campaignId: string): { ok: boolean; er
   return { ok: true };
 }
 
+/**
+ * Delete one or more tokens as a single undoable action. Bulk delete used to
+ * emit one token:delete per row, but the one-step undo slot only kept the last
+ * snapshot, so every earlier token was lost.
+ */
+function deleteCampaignTokens(
+  io: TypedServer,
+  app: FastifyInstance,
+  campaignId: string,
+  tokenIds: string[]
+): void {
+  const unique = [
+    ...new Set(
+      tokenIds.filter((tokenId): tokenId is string => typeof tokenId === "string" && tokenId !== "")
+    ),
+  ].slice(0, 200);
+  if (!unique.length) return;
+  const rows = unique
+    .map((tokenId) => tokenRow(tokenId))
+    .filter((row): row is TokenRow => Boolean(row));
+  const tokens = rows.filter((row) => Boolean(sceneBelongs(row.scene_id, campaignId)));
+  if (!tokens.length) return;
+
+  const ids = new Set(tokens.map((row) => row.id));
+  const placeholders = tokens.map(() => "?").join(", ");
+  const groupRemaining = new Map<string, boolean>();
+  for (const row of tokens) {
+    if (!row.group_id || groupRemaining.has(row.group_id)) continue;
+    const remaining = db
+      .prepare(`SELECT id FROM tokens WHERE group_id = ? AND id NOT IN (${placeholders}) LIMIT 1`)
+      .get(row.group_id, ...ids) as { id: string } | undefined;
+    groupRemaining.set(row.group_id, Boolean(remaining));
+  }
+
+  const riders = new Map<string, { id: string; mountedOnId: string | null }>();
+  for (const row of tokens) {
+    for (const rider of mountedRiders(row.id)) {
+      if (ids.has(rider.id) || riders.has(rider.id)) continue;
+      riders.set(rider.id, { id: rider.id, mountedOnId: rider.mounted_on_id });
+    }
+  }
+
+  const ts = now();
+  transaction(() => {
+    for (const rider of riders.values()) {
+      db.prepare("UPDATE tokens SET mounted_on_id = NULL, updated_at = ? WHERE id = ?").run(
+        ts,
+        rider.id
+      );
+    }
+    db.prepare(`DELETE FROM tokens WHERE id IN (${placeholders})`).run(...ids);
+  });
+
+  const state = ensureState(campaignId);
+  const allEntries = serializeInitiative(JSON.parse(state.initiative || "[]"));
+  const activeId = allEntries[state.turn_index]?.id ?? null;
+  const entries = allEntries.filter((entry) => {
+    if (!entry.tokenId || !ids.has(entry.tokenId)) return true;
+    return Boolean(entry.groupId && groupRemaining.get(entry.groupId));
+  });
+  let initiativeUndo: {
+    before: string;
+    beforeTurnIndex: number;
+    after: string;
+    afterTurnIndex: number;
+  } | null = null;
+  if (entries.length !== allEntries.length) {
+    const nextTurn = activeId
+      ? Math.max(
+          0,
+          entries.findIndex((entry) => entry.id === activeId)
+        )
+      : 0;
+    initiativeUndo = {
+      before: state.initiative,
+      beforeTurnIndex: state.turn_index,
+      after: JSON.stringify(entries),
+      afterTurnIndex: nextTurn,
+    };
+    db.prepare(
+      "UPDATE campaign_state SET initiative = ?, turn_index = ?, updated_at = ? WHERE campaign_id = ?"
+    ).run(JSON.stringify(entries), nextTurn, now(), campaignId);
+    broadcastInitiative(io, campaignId, ensureState(campaignId));
+  }
+
+  offerUndo(app, campaignId, {
+    kind: "token-delete",
+    label: tokens.length > 1 ? "bulk token delete" : "token delete",
+    sceneId: tokens[0].scene_id,
+    tokens,
+    riders: [...riders.values()],
+    initiative: initiativeUndo,
+  });
+
+  const events = socketTokenEvents(io, campaignId);
+  for (const row of tokens) {
+    events.deleted({ tokenId: row.id, sceneId: row.scene_id }, Boolean(row.hidden));
+  }
+  for (const rider of riders.values()) {
+    const updated = tokenRow(rider.id);
+    if (updated) events.updated(tokenWithOwner(updated), Boolean(updated.hidden));
+  }
+  touchCampaign(campaignId);
+}
+
 /** Advance the active marker, wrapping into the next round. */
 function advanceInitiativeTurn(io: TypedServer, campaignId: string, direction: 1 | -1): boolean {
   const state = ensureState(campaignId);
@@ -1630,6 +1775,7 @@ function advanceInitiativeTurn(io: TypedServer, campaignId: string, direction: 1
       if (pendingStart) setPendingStart(io, campaignId, active.id, pendingStart);
     }
   }
+  if (direction === 1 && previous) stampTurnUndo(campaignId);
   return true;
 }
 
@@ -1657,6 +1803,7 @@ function endInitiativeRound(io: TypedServer, campaignId: string): boolean {
     const pendingStart = resolveCombatantStartOfTurn(io, campaignId, nextEntries[0]);
     if (pendingStart) setPendingStart(io, campaignId, nextEntries[0].id, pendingStart);
   }
+  stampTurnUndo(campaignId);
   return true;
 }
 
@@ -2189,7 +2336,9 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
           const state = applyHpEditToState(
             {
               hp: row.hp_current ?? maxHp,
-              conditions: normalizeTokenConditions(parseJson(row.conditions, [])),
+              conditions: normalizeTokenConditions(
+                parseJson(updated?.conditions ?? row.conditions, [])
+              ),
             },
             maxHp,
             { type: "set", hp: token.hpCurrent === null ? null : Number(token.hpCurrent) }
@@ -2342,79 +2491,13 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
 
     on("token:delete", ({ campaignId, tokenId }) => {
       if (!requireGm(socket, campaignId)) return;
-      const row = tokenRow(tokenId);
-      if (!row) return;
-      const scene = sceneBelongs(row.scene_id, campaignId);
-      if (!scene) return;
-      const remainingGroupMember = row.group_id
-        ? db
-            .prepare("SELECT id FROM tokens WHERE group_id = ? AND id != ? LIMIT 1")
-            .get(row.group_id, tokenId)
-        : null;
-      const releasedRiders = mountedRiders(tokenId);
-      const riders = releasedRiders.map((rider) => ({
-        id: rider.id,
-        mountedOnId: rider.mounted_on_id,
-      }));
-      if (releasedRiders.length) {
-        db.prepare(
-          "UPDATE tokens SET mounted_on_id = NULL, updated_at = ? WHERE mounted_on_id = ?"
-        ).run(now(), tokenId);
-      }
-      db.prepare("DELETE FROM tokens WHERE id = ?").run(tokenId);
-      for (const rider of releasedRiders) {
-        const updated = tokenRow(rider.id);
-        if (updated) {
-          socketTokenEvents(io, campaignId).updated(
-            tokenWithOwner(updated),
-            Boolean(updated.hidden)
-          );
-        }
-      }
-      const state = ensureState(campaignId);
-      const allEntries = serializeInitiative(JSON.parse(state.initiative || "[]"));
-      const activeId = allEntries[state.turn_index]?.id ?? null;
-      const entries = allEntries.filter((entry) => {
-        if (entry.tokenId !== tokenId) return true;
-        return Boolean(entry.groupId && remainingGroupMember);
-      });
-      let initiativeUndo: {
-        before: string;
-        beforeTurnIndex: number;
-        after: string;
-        afterTurnIndex: number;
-      } | null = null;
-      if (entries.length !== allEntries.length) {
-        const nextTurn = activeId
-          ? Math.max(
-              0,
-              entries.findIndex((entry) => entry.id === activeId)
-            )
-          : 0;
-        initiativeUndo = {
-          before: state.initiative,
-          beforeTurnIndex: state.turn_index,
-          after: JSON.stringify(entries),
-          afterTurnIndex: nextTurn,
-        };
-        db.prepare(
-          "UPDATE campaign_state SET initiative = ?, turn_index = ?, updated_at = ? WHERE campaign_id = ?"
-        ).run(JSON.stringify(entries), nextTurn, now(), campaignId);
-        broadcastInitiative(io, campaignId, ensureState(campaignId));
-      }
-      offerUndo(app, campaignId, {
-        kind: "token-delete",
-        label: "token delete",
-        sceneId: row.scene_id,
-        token: row,
-        riders,
-        initiative: initiativeUndo,
-      });
-      socketTokenEvents(io, campaignId).deleted(
-        { tokenId, sceneId: row.scene_id },
-        Boolean(row.hidden)
-      );
-      touchCampaign(campaignId);
+      deleteCampaignTokens(io, app, campaignId, [tokenId]);
+    });
+
+    on("tokens:delete", ({ campaignId, tokenIds }) => {
+      if (!requireGm(socket, campaignId)) return;
+      if (!Array.isArray(tokenIds) || tokenIds.length > 200) return;
+      deleteCampaignTokens(io, app, campaignId, tokenIds);
     });
 
     on("fog:update", ({ campaignId, sceneId, cells, mode }) => {

@@ -2125,6 +2125,7 @@ export interface ClientToServerEvents {
     ack?: (result: { applied: number; notes: string[] }) => void
   ) => void;
   "token:delete": (payload: { campaignId: string; tokenId: string }) => void;
+  "tokens:delete": (payload: { campaignId: string; tokenIds: string[] }) => void;
   "fog:update": (payload: {
     campaignId: string;
     sceneId: string;

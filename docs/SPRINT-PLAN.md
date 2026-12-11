@@ -1,6 +1,6 @@
 # Runehall sprint plan
 
-**Status:** Sprints 0–4 accepted and merged; home-server release path delivered and accepted (10 December 2026).
+**Status:** Sprints 0-8 and the Rules-page explainer are accepted and merged to `dev`; home-server release path delivered and accepted (10 December 2026).
 **Production:** <https://runehall.cavillis.com>, deployed from GitLab `master`.
 **Current truth:** [STATUS.md](STATUS.md). If this plan conflicts with STATUS, STATUS wins until both are updated.
 
@@ -69,9 +69,9 @@ Sprint 3 shipped as session-local undo with no schema change. If future server s
 | **15** | Interop & portability | Pathbuilder/Foundry character export; move-campaign wizard. | Round-trip tests pass. |
 | **16** | Accessibility, PWA & performance | Keyboard map, screen-reader summary, 200% zoom, high contrast, PWA cache, map tiling. | Axe/E2E/benchmark checks pass. |
 | **17** | Host UX/security (optional) | Launcher, tunnel/QR guide, optional OAuth/passkeys/2FA. | Deferred unless a non-technical host target is approved. |
-| **Post-queue** | Rules page explainer | Add a **How Runehall Works** section (manual vs automated, hotkeys, feature map, semi-automated combat/initiative, what stays manual) and a **GM Tools & Powers** section (campaign permissions, table/scene/encounter/invite/session/export powers, visibility, limits). | **Remind the user after the final sprint.** Do not implement during the current queue. |
+| **Post-queue** | Rules page explainer | Add a **How Runehall Works** section (manual vs automated, hotkeys, feature map, semi-automated combat/initiative, what stays manual) and a **GM Tools & Powers** section (campaign permissions, table/scene/encounter/invite/session/export powers, visibility, limits). | Delivered 11 December 2026; accepted and merged to `dev` (`384acaa`). |
 
-After the final sprint, remind the user about the Rules page explainer and schedule it as its own focused sprint. Keep it aligned with STATUS so it does not become another stale claim.
+The Rules page explainer was delivered after the final sprint and merged to `dev`; keep it aligned with STATUS so it does not become another stale claim.
 
 ## Sprint 1 — P0 table truth & safe defaults
 
@@ -135,7 +135,7 @@ After the final sprint, remind the user about the Rules page explainer and sched
 - LOS leak fixed; fog-hidden tokens are no longer rendered, and token filtering uses the effective lighting layer.
 - Scene Edit disables/hides controls when the master or layer is off.
 - Coverage: unit tests, smoke persistence/player snapshot, and an E2E LOS-leak regression test.
-- **Acceptance needed:** approve the defaults and proceed to Sprint 2, or adjust before continuing.
+- **Accepted:** defaults approved; Sprint 1 merged to `dev`.
 
 ## Sprint 2 — Make existing automation usable
 
@@ -205,7 +205,7 @@ After the final sprint, remind the user about the Rules page explainer and sched
 - Migration 58 now refuses to run from a pre-58 database without a verified pre-migration snapshot and logs the snapshot path.
 - `cleanup-assets --prune-assets` includes asset-library-only files; the default still keeps them.
 - Campaign details and journal refetch on socket reconnect.
-- Added GitLab CI (`.gitlab-ci.yml`) and `npm run release:gate` (clean `master` only; check, smoke, restore drill, E2E).
+- Added GitLab CI (`.gitlab-ci.yml`) and `npm run release:gate` (clean `master` only; check, verify:data, smoke, restore drill, E2E).
 - `.env.example` now binds native installs to `127.0.0.1`. Docker keeps `TRUST_PROXY_HOPS=1` because the documented host is behind Caddy/Nginx; direct exposure is documented as `0`.
 - **Accepted policy:** keep 14 local daily backup generations, ship a verified copy off-machine at least weekly, and run the restore drill before every production promotion.
 - **Accepted:** Sprint 4 is merged to `dev`. Next: staging compose + home-server release runbook.
@@ -226,8 +226,10 @@ succeed, unresolved threads block merges, and `v*` tags are protected. The lates
 `dev` pipeline passed. The API script remains available if the settings drift.
 
 **Acceptance:** accepted. Staging restored a real backup and the tagged staging
-deploy reached health at schema 66 with writable uploads. No production deploy
-has been performed.
+deploy reached health at schema 66 with writable uploads at the time of the
+drill; re-run the staging restore after the schema-67 review fixes. Production
+still runs the pre-tag GitLab `master` build, and no tagged production deploy
+through the new release path has been performed.
 
 ## Sprint 5 — Account-first onboarding
 
@@ -243,7 +245,7 @@ has been performed.
 **Decision:** the demo is a public static screenshot showcase plus an account-gated playable
 campaign import. Campaign invites never grant guest access.
 
-**Status:** implemented on `feat/account-onboarding`; pending acceptance before merging to `dev`.
+**Status:** accepted and merged to `dev` (`b8f190e`).
 
 ## Sprint 6 — Trust layer
 
@@ -259,7 +261,7 @@ campaign import. Campaign invites never grant guest access.
 **Decision:** math detail lives in a dedicated sheet dialog; the Remember rail lives in the sheet
 sidebar; automation coverage gets a dedicated page linked from Rules and entry pages.
 
-**Status:** implemented on `feat/trust-layer`; pending acceptance before merging to `dev`.
+**Status:** accepted and merged to `dev` (`7aa8d74`).
 
 ## Sprint 7 — Dedicated player shell
 
@@ -273,7 +275,7 @@ sidebar; automation coverage gets a dedicated page linked from Rules and entry p
 **Decision:** v1 tabs are Map, Sheet, Chat, and Handouts. The shell sheet is read-only with roll
 actions; authoring stays on the desktop sheet.
 
-**Status:** implemented on `feat/player-shell`; pending acceptance before merging to `dev`.
+**Status:** accepted and merged to `dev` (`2d6cd62`).
 
 ## Sprint 8 — Map authoring finish
 
@@ -289,7 +291,7 @@ actions; authoring stays on the desktop sheet.
 **Decision:** include the built-in prop palette (14 props across furniture, nature, dungeon, and camp).
 Uploaded prop art and a larger asset library are deferred.
 
-**Status:** implemented on `feat/map-authoring`; pending acceptance before merging to `dev`.
+**Status:** accepted and merged to `dev` (`fd73f45`).
 
 ## Parallel tracks
 
@@ -343,7 +345,7 @@ These are not blocking Sprint 0/1; decide at the relevant gate:
 
 ## Rules-page explainer (delivered 11 December 2026)
 
-Requested 10 December 2026. Delivered after the sprint queue on `feat/rules-explainer`; pending acceptance.
+Requested 10 December 2026. Delivered after the sprint queue; accepted and merged to `dev` (`384acaa`).
 
 - **How Runehall Works**
   - What is automated, what is partial, and what is deliberately manual.

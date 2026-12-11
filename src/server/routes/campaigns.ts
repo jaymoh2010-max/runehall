@@ -826,6 +826,14 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
     app.io
       .to(userRoom(request.user.id))
       .emit("join-request:updated", { requestId: pending.id, status: "withdrawn" });
+    logAudit({
+      action: "campaign.join_request.withdraw",
+      actor: request.user,
+      targetType: "campaign",
+      targetId: id,
+      detail: "join request withdrawn",
+      request,
+    });
     return reply.send({ ok: true });
   });
 
@@ -1343,6 +1351,14 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
     const updated = getCampaign(id)!;
     broadcastCampaignSummary(app, updated);
     touchCampaign(id);
+    logAudit({
+      action: "campaign.invite_regenerate",
+      actor: request.user,
+      targetType: "campaign",
+      targetId: id,
+      detail: "invite code regenerated",
+      request,
+    });
     return reply.send({
       inviteCode: code,
       campaign: serializeCampaignSummary(

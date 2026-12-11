@@ -1099,4 +1099,59 @@ export const migrations: Migration[] = [
       ALTER TABLE scenes ADD COLUMN map_layers TEXT;
     `,
   },
+  {
+    version: 67,
+    name: "backfill_scene_map_layers",
+    sql: `
+      -- Scenes authored before the map-layer switch kept walls, props, and
+      -- lighting in separate columns. Without an explicit override they would
+      -- inherit the new all-off defaults and silently lose line of sight.
+      -- Backfill only scenes that actually used one of those features.
+      UPDATE scenes
+      SET map_layers =
+        '{"walls":' ||
+        CASE WHEN los_enabled <> 0
+               OR (walls IS NOT NULL AND walls NOT IN ('', '[]'))
+             THEN 'true' ELSE 'false' END ||
+        ',"props":' ||
+        CASE WHEN props IS NOT NULL AND props NOT IN ('', '[]') THEN 'true' ELSE 'false' END ||
+        ',"lighting":' ||
+        CASE WHEN los_enabled <> 0
+               OR (walls IS NOT NULL AND walls NOT IN ('', '[]'))
+               OR (ambient_light IS NOT NULL AND ambient_light <> 'bright')
+               OR (vision_scope IS NOT NULL AND vision_scope <> 'shared')
+               OR EXISTS (
+                 SELECT 1 FROM tokens t
+                 WHERE t.scene_id = scenes.id
+                   AND (
+                     t.light_radius > 0
+                     OR t.vision_radius <> 60
+                     OR t.vision_mode <> 'normal'
+                   )
+               )
+             THEN 'true' ELSE 'false' END ||
+        ',"collision":' ||
+        CASE WHEN wall_collision <> 0 OR prop_collision <> 0 THEN 'true' ELSE 'false' END ||
+        '}'
+      WHERE map_layers IS NULL
+        AND (
+          los_enabled <> 0
+          OR wall_collision <> 0
+          OR prop_collision <> 0
+          OR (walls IS NOT NULL AND walls NOT IN ('', '[]'))
+          OR (props IS NOT NULL AND props NOT IN ('', '[]'))
+          OR (ambient_light IS NOT NULL AND ambient_light <> 'bright')
+          OR (vision_scope IS NOT NULL AND vision_scope <> 'shared')
+          OR EXISTS (
+            SELECT 1 FROM tokens t
+            WHERE t.scene_id = scenes.id
+              AND (
+                t.light_radius > 0
+                OR t.vision_radius <> 60
+                OR t.vision_mode <> 'normal'
+              )
+          )
+        );
+    `,
+  },
 ];

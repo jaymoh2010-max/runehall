@@ -66,7 +66,9 @@ The home server needs:
 
 - Docker Engine with Compose;
 - `git`;
-- Node 26 and npm for `release:gate`, `backup`, `staging:restore`, and `deploy`.
+- Node 26 and npm for `release:gate`, `backup`, `staging:restore`, and `deploy`;
+- Playwright Chromium and its system dependencies for the release gate:
+  `npm ci && npx playwright install --with-deps chromium`.
 
 If Node is not installed on the host, the manual shell fallbacks below perform
 the same deploy without the helper scripts. Run them from the repository
@@ -99,7 +101,9 @@ docker compose -f docker-compose.staging.yml up -d
 
 ## Normal release
 
-1. Work lands on `dev`; GitLab CI runs `.gitlab-ci.yml`.
+1. Work lands on `dev`; GitLab CI runs `.gitlab-ci.yml`. Push `dev` to both
+   remotes before tagging:
+   `git push origin dev && git push gitlab dev`.
 2. Tag the candidate on `dev` and push the tag:
 
 ```bash
@@ -117,7 +121,9 @@ npm run staging:restore -- --yes
 npm run deploy -- --tag v2026.12.10-1-rc.1 --yes --staging
 ```
 
-Open staging through an SSH tunnel or Tailscale, not the public internet:
+Open staging through an SSH tunnel, Tailscale SSH, or `tailscale serve` pointed
+at `127.0.0.1:3002`, not the public internet. A Tailscale IP cannot reach
+loopback directly.
 
 ```bash
 ssh -L 3002:127.0.0.1:3002 friend@home-server
@@ -128,13 +134,23 @@ Check at least two existing campaigns, a scene with an uploaded map, a player
 character sheet, a handout, and chat.
 
 4. Open a merge request from `dev` to `master` and review the diff.
-5. Merge only after the pipeline passes and the staging checks pass.
+5. Merge only after the pipeline passes and the staging checks pass. After the
+   GitLab merge, update local `master` from GitLab and push it to GitHub so the
+   two remotes do not diverge:
+
+```bash
+git checkout master
+git pull --ff-only gitlab master
+git push origin master
+```
+
 6. On a clean `master` checkout, run the full gate:
 
 ```bash
 git checkout master
 git pull --ff-only
 npm ci
+npx playwright install --with-deps chromium
 npm run release:gate
 ```
 
@@ -162,16 +178,24 @@ pre-migration snapshot until the next session is confirmed healthy.
 
 ## Rollback
 
+`deploy.mjs` records the deployed tag in `.deployed-release` and tags the
+previously running image as `runehall:previous`. Roll back the image with:
+
 ```bash
-git checkout --detach <previous-commit>
+git checkout --detach "$(cat .deployed-release-previous)"
 docker tag runehall:previous runehall:local
-docker compose up -d --build
+docker compose up -d --no-build
 curl -fsS http://127.0.0.1:3001/api/health
 ```
 
-If a schema migration ran, **do not roll back code alone**. Stop the server and
-restore the pre-migration snapshot documented in `docs/BACKUP.md` and
-`docs/DEPLOY.md`. Keep the failed database for inspection.
+Do not run `docker compose up -d --build` for a rollback; it rebuilds the failed
+release from its checkout. The first tagged deploy has no
+`.deployed-release-previous`; record the pre-tag running commit/image manually
+before promoting. If a schema migration ran, **do not roll back code
+alone**. Stop the server and restore the pre-migration snapshot documented in
+`docs/BACKUP.md` and `docs/DEPLOY.md`. To keep the failed database for
+inspection, set `MIGRATION_ROLLBACK=off` **before** restarting the failed
+upgrade, or copy `data/runehall.db` before the attempt.
 
 ## Staging
 
@@ -259,12 +283,15 @@ If startup reports another instance while nothing is running, check:
 
 ```bash
 cat data/runehall.lock
-ps -fp <pid>
+# The PID may live inside a container, so host `ps` cannot see it:
+docker compose exec runehall ps -fp <pid>
 ```
 
-A stale lock from a dead process or a replaced container is removed
-automatically. If a live process truly owns the data directory, stop it instead
-of deleting the lock. Restore refuses while a live lock is held.
+The lock is a heartbeat file. A same-host dead PID is replaced immediately; a
+lock from another container hostname is only treated as stale after 30 seconds
+without a heartbeat. Restore never ignores a fresh cross-host lock, even when
+the PID is not visible on the host. If a live process truly owns the data
+directory, stop it instead of deleting the lock.
 
 ## What not to do
 

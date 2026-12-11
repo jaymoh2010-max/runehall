@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -27,6 +27,7 @@ import { useCampaignTable } from "../components/table/useCampaignTable";
 import { ChatPanel } from "../components/table/ChatPanel";
 import { PlayerMap } from "../components/play/PlayerMap";
 import { PlayerSheetPanel } from "../components/play/PlayerSheetPanel";
+import { JournalBody } from "../components/JournalBody";
 import {
   Badge,
   Button,
@@ -34,7 +35,6 @@ import {
   ErrorState,
   LoadingScreen,
   PageEyebrow,
-  RichText,
   Spinner,
 } from "../components/ui";
 
@@ -79,10 +79,12 @@ export function PlayerShellPage() {
   }, []);
 
   useEffect(() => {
-    if (!id || !campaigns.some((campaign) => campaign.id === id)) return;
+    if (!id) return;
+    setInitial(null);
+    setError("");
+    if (!campaigns.some((campaign) => campaign.id === id)) return;
     let cancelled = false;
     setLoading(true);
-    setError("");
     api<CampaignTable>(`/api/campaigns/${id}/table`)
       .then((result) => {
         if (!cancelled) setInitial(result);
@@ -107,12 +109,23 @@ export function PlayerShellPage() {
       </div>
     );
   }
-
-  if (!id || !initial) {
+  if (!id) {
     return <CampaignPicker campaigns={campaigns} user={user} loading={loading} />;
   }
+  if (!initial) {
+    return (
+      <div className="page">
+        <ErrorState
+          message="That campaign is not available to your account."
+          onRetry={() => window.location.reload()}
+        />
+      </div>
+    );
+  }
 
-  return <PlayerShell initial={initial} campaigns={campaigns} user={user} />;
+  return (
+    <PlayerShell key={initial.campaign.id} initial={initial} campaigns={campaigns} user={user} />
+  );
 }
 
 function CampaignPicker({
@@ -313,6 +326,9 @@ function PlayerShell({
   };
 
   const openCharacter = (characterId: string) => {
+    // Players can see party sheets at the table, but rolls from the player
+    // shell always belong to one of their own characters.
+    if (!myCharacters.some((character) => character.id === characterId)) return;
     setSelectedCharacterId(characterId);
     setTab("sheet");
     setSelectedTokenId(null);
@@ -331,7 +347,11 @@ function PlayerShell({
         </Link>
         <div className="play-header-copy">
           <span className="play-eyebrow">
-            {round > 0 ? `Round ${round} · Turn ${turnIndex + 1}` : "Player table"}
+            {initiative.length
+              ? turnIndex >= 0
+                ? `Round ${round} · Turn ${turnIndex + 1}`
+                : `Round ${round} · Waiting for the GM`
+              : "Player table"}
           </span>
           <strong>{initial.campaign.name}</strong>
         </div>
@@ -452,7 +472,7 @@ function PlayerShell({
                         </span>
                       </div>
                     </header>
-                    <RichText html={entry.content} />
+                    <JournalBody content={entry.content} />
                   </article>
                 ))}
               </div>
@@ -490,7 +510,10 @@ function PlayerShell({
           token={selectedToken}
           onClose={() => setSelectedTokenId(null)}
           onOpenCharacter={
-            selectedToken.characterId ? () => openCharacter(selectedToken.characterId!) : undefined
+            selectedToken.characterId &&
+            myCharacters.some((character) => character.id === selectedToken.characterId)
+              ? () => openCharacter(selectedToken.characterId!)
+              : undefined
           }
         />
       ) : null}
@@ -507,12 +530,58 @@ function TokenSheet({
   onClose: () => void;
   onOpenCharacter?: () => void;
 }) {
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null;
+    const node = sheetRef.current;
+    const focusable = node
+      ? Array.from(
+          node.querySelectorAll<HTMLElement>(
+            'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+          )
+        )
+      : [];
+    focusable[0]?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeRef.current();
+        return;
+      }
+      if (event.key !== "Tab" || !focusable.length) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      previous?.focus?.();
+    };
+  }, []);
+
   const percent =
     token.hpCurrent !== null && token.hpMax && token.hpMax > 0
       ? Math.max(0, Math.min(100, Math.round((token.hpCurrent / token.hpMax) * 100)))
       : 100;
   return (
-    <div className="play-token-sheet" role="dialog" aria-label={`${token.name} details`}>
+    <div
+      ref={sheetRef}
+      className="play-token-sheet"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`${token.name} details`}
+      tabIndex={-1}
+    >
       <div className="play-token-grab" />
       <div className="play-token-head">
         <div>

@@ -1,7 +1,7 @@
 # Runehall status
 
-**Snapshot:** 11 December 2026, sprint queue complete; Rules-page explainer delivered (pending acceptance).
-**Production:** <https://runehall.cavillis.com>, deployed from GitLab `master`.
+**Snapshot:** 11 December 2026, sprint queue complete; all sprints and the Rules-page explainer accepted and merged to `dev`; release-readiness fixes applied and verified.
+**Production:** <https://runehall.cavillis.com>, currently running the pre-tag GitLab `master` build. Tagged production deploys are the release path.
 **Purpose:** one current source of truth for what is live, partial, retired, or planned. If another document disagrees with this page, this page wins until it is updated.
 
 Historical plans, audits, and readiness reviews are indexed in [docs/README.md](README.md). They are useful evidence, not current specifications.
@@ -15,7 +15,7 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 
 ## Sprint 1 delivered (accepted and merged)
 
-- Migration 66 adds campaign master/default map-layer settings and per-scene overrides.
+- Migration 66 adds campaign master/default map-layer settings and per-scene overrides. Migration 67 backfills explicit overrides for pre-66 scenes that used walls, props, lighting, collision, or non-default ambient light/vision, so upgrading does not silently disable them.
 - Campaign Settings has a master “Enable advanced map layers” switch and defaults for walls/doors, props, token lighting/vision, and collision.
 - Scene Edit inherits campaign defaults or overrides them per scene. Custom uploads and blank scenes start simple; built-in tactical maps can start with layers on.
 - The LOS token leak is fixed: fog-hidden tokens are no longer rendered to players, and token filtering uses the effective lighting layer.
@@ -53,7 +53,7 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 - **Safe native default:** `.env.example` now binds native installs to `127.0.0.1`; Docker keeps `0.0.0.0` inside the container and publishes loopback by default.
 - **Accepted policy:** 14 local daily backups, at least one verified off-machine copy weekly, and a restore drill before every production promotion.
 
-## Sprint 5 delivered (pending acceptance)
+## Sprint 5 delivered (accepted and merged)
 
 - **Account-first invites:** the campaign invite modal now shows a scannable QR code, distinguishes the campaign invite from a hall registration invite, and lets an administrator mint a single-use hall invite link for one new player. That link pre-fills the registration code and returns the player to the campaign after signup.
 - **Registration context:** the join page and auth page tell a new player when the hall is invite-only or closed, and the landing/demo calls to action follow the live registration policy instead of always promising an account.
@@ -65,7 +65,7 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 - Coverage: `tests/firstRun.test.ts`, `tests/demoCampaign.test.ts`, a browser demo test, a live-approval browser test in the isolated suite, and the QR check in the invite dialog test.
 - **Accepted:** merged to `dev` and pushed to both remotes.
 
-## Sprint 6 delivered (pending acceptance)
+## Sprint 6 delivered (accepted and merged)
 
 - **Show the math:** the sheet has a **Show the math** dialog for HP, AC, Perception, saves, every skill, attacks, class DC, spell DC, focus DC, and innate DC. Each total is built from labelled parts (base, ability, proficiency, item/ABP, shield, conditions, armor penalty, potency) and uses the same rules engine as the rolls.
 - **Remember rail:** the sheet sidebar lists manual and partly automated feats, equipped/invested items, focus/innate/ritual spells, and curated manual notes. Each reminder links to the compendium entry.
@@ -77,7 +77,7 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 - Coverage: `tests/remember.test.ts`, golden-sheet math assertions, the automation-label test, smoke coverage for `/api/health` version and `/api/compendium/automation-coverage`, and browser coverage for the math dialog, Hall health card, automation page, and privacy page.
 - **Accepted:** merged to `dev` and pushed to both remotes.
 
-## Sprint 7 delivered (pending acceptance)
+## Sprint 7 delivered (accepted and merged)
 
 - **Dedicated player shell:** `/play` and `/play/:id` are a phone/tablet-first layout outside the desktop app shell. Players pick a campaign or switch campaigns in the header.
 - **Four v1 tabs:** **Map**, **Sheet**, **Chat**, and **Handouts**.
@@ -91,7 +91,7 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 - Coverage: a browser test drives a 390×844 phone, checks the token bottom sheet, the read-only sheet, Chat, Handouts, a synthetic two-pointer pinch, and a 768×1024 tablet layout; the accessibility sweep now includes the player shell, automation page, and privacy page.
 - **Accepted:** merged to `dev` and pushed to both remotes.
 
-## Sprint 8 delivered (pending acceptance)
+## Sprint 8 delivered (accepted and merged)
 
 - **Wall and door authoring:** GM map toolbar with wall/door stamp, hidden-wall toggle, and clear-all. Drag to draw; click a door to open/close; shift-click a door or click a wall to hide/reveal; right-click to delete. All wall writes persist through `scene:walls` and respect the walls layer.
 - **Prop authoring:** built-in prop palette (14 props across furniture, nature, dungeon, and camp). Place with a click, drag to move, rotate in 45° steps, grow/shrink, lock, hide/show, move between ground and overhead, and delete. Props persist through `scene:props` and respect the props layer.
@@ -103,14 +103,14 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 - Coverage: a browser test enables the layers, places/rotates/hides a prop, previews as a player, draws and clears walls and doors, sets token vision, and applies bulk HP to two selected tokens.
 - **Accepted:** merged to `dev` and pushed to both remotes.
 
-## Rules-page explainer delivered (post-queue, pending acceptance)
+## Rules-page explainer delivered (post-queue, accepted and merged)
 
 - The Rules page now has **How it works** and **GM tools** tabs, plus a **Start here** card on Basics.
 - **How it works** covers the manual-first contract, what is automated/partly automated/manual, how to read Show the math, the feature map (Table, Party, Journal, Settings, builder, sheet, library, player shell), hotkeys, and the turn pipeline.
 - **GM tools** covers roles and permissions, server-enforced vs table-trusted rules, visibility/secrets, table/scene/map/encounter/session controls, invites/exports/recovery, and what the GM cannot do by design.
 - The explainer links to automation coverage, privacy, the player shell, and the table.
 - Coverage: the existing Rules route browser test now checks both tabs, and the accessibility sweep covers `/rules?tab=how` and `/rules?tab=gm`.
-- **Pending:** present for acceptance before merging to `dev`.
+- **Accepted:** merged to `dev` in `384acaa`.
 
 ## Home-server release path delivered (accepted)
 
@@ -120,7 +120,18 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 - `npm run gitlab:configure` applies protected `master`/`dev`, pipeline-gated merges, source-branch cleanup, and `v*` tag protection through the GitLab API.
 - **GitLab configured:** `master` accepts merges only, `dev` permits maintainer pushes with force-push disabled, pipelines must succeed, unresolved threads block merges, and `v*` tags are protected. The latest `dev` pipeline passed.
 - `docs/HOME-SERVER.md` records the full release, rollback, backup, monitoring, and home-server hygiene runbook.
-- **Verified:** staging restored a real backup and the tagged staging deploy reached health at schema 66 with writable uploads. No production deploy has been performed.
+- **Verified:** staging restored a real backup and the tagged staging deploy reached health at schema 66 with writable uploads. Re-run the staging restore after the schema-67 review fixes. Production still runs the pre-tag GitLab `master` build; no tagged production deploy through the new release path has been performed.
+
+## Release-review fixes (11 December 2026)
+
+- **Map-layer upgrade safety:** migration 67 backfills per-scene layer overrides for pre-66 scenes that used walls, props, token lighting/vision, collision, or non-default ambient light. Old archives get the same inference at import, including token-light-only scenes.
+- **Handout escaping:** the player shell renders handouts through the escaping journal renderer instead of raw HTML.
+- **Undo safety:** turn undo stamps post-automation token timestamps and character revisions, so a later sheet/token edit makes the undo refuse instead of overwriting it. Bulk token delete is a single snapshot and restores every selected token.
+- **Player shell:** campaign switches remount the shell and reset table state, failed switches show an error, and rolls cannot be started from another player's character.
+- **Preview:** hidden initiative entries and hidden areas are filtered, while token add, initiative, chat, sheet editing, and authoring shortcuts are disabled/read-only.
+- **Live-data safety:** the instance lock now has a heartbeat; restore fails closed on a fresh cross-host lock instead of trusting a PID from another container namespace. Unit tests run against a temporary database, never the development database.
+- **Release tooling:** production deploys reject tags that are not on `master`, require healthy uploads and `degraded: false`, record the previous release for rollback, and roll back with `--no-build`.
+- **UI/accessibility:** phone tab wrapping, sheet top-bar wrapping, join-request layout, preview banner placement, invite-field labels, token touch target, and token-sheet focus/Escape handling.
 
 ## Live
 
@@ -176,30 +187,29 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 | **P1** | Builder can accept duplicate non-repeatable feats and cross-ancestry feats; unmet prerequisites have no GM override. | `rules.ts`/`pickers.tsx` validation paths | Sprint 10 |
 | **P1** | “Reset spell uses” misses studious/multiclass/innate/cast-log state; builder pips and sheet ledger can disagree. | `SpellsStep.tsx:757-768,847-857`; `CharacterSheetView` | Sprint 10 |
 | **P1** | Life-state gaps: drained current HP, Battle Medicine expiry, Stabilize death cleanup, invisible Encumbered. | `rules.ts`, `recovery.ts`, `CharacterSheetView.tsx` | Sprint 9 |
-| **P1** | Automation badge can overstate coverage when prose is unrecognized. | `automation.ts:111-120` | Sprint 6 |
-| **P2** | Roll reveal steals focus for ~4.75s; inline sheet closes on every roll; no help/shortcut overlay. | `DiceRollOverlay.tsx`, `CharacterSheetView.tsx` | Sprint 6 |
-| **P2** | Socket buffer is 1 MB while HTTP accepts 3 MB drafts; large saves may not broadcast. | `index.ts:57,226` | Later |
-| **P2** | Large files and single-author concentration increase regression/bus-factor risk. | `CharacterSheetView.tsx` ~6.8k lines; `rules.ts` ~6k; `socket.ts` ~3.2k; 525/527 commits one author | Ongoing refactors |
+| **P2** | Roll reveal steals focus for ~4.75s; inline sheet closes on every roll; no help/shortcut overlay. | `DiceRollOverlay.tsx`, `CharacterSheetView.tsx` | Later |
+| **P2** | Socket buffer is 1 MB while HTTP accepts 3 MB drafts; large saves may not broadcast. | `index.ts:69,244` | Later |
+| **P2** | Large files and single-author concentration increase regression/bus-factor risk. | `CharacterSheetView.tsx` ~7.1k lines; `rules.ts` ~6.2k; `socket.ts` ~3.5k; 554/556 commits one author | Ongoing refactors |
 
 ## Verification baseline
 
 | Check | Snapshot |
 | --- | --- |
-| Unit tests | 1,088 passing in 118 files |
+| Unit tests | 1,097 passing in 120 files |
 | Browser E2E | 76 passing |
-| Smoke | Passes, including GM/player sockets, recovery, turn automation, general undo, health/version, automation coverage, restore lock, map-layer settings, imports, backups |
+| Smoke | Passes, including GM/player sockets, recovery, turn automation, stale turn-undo guard, bulk delete undo, general undo, health/version, automation coverage, map-layer settings, and imports |
 | Campaign simulation | 20 passed, 0 failed |
 | Party simulation | 23 passed, 0 failed (7 campaigns, 29 characters, levels 1–20) |
 | Feat audit | 103,008 class/feat combinations classified; 4,511 tested, 0 failures |
-| Restore drill | Pass end-to-end, including corrupted-archive and live-instance-lock refusal |
-| Bundle | 121.9 KB entry JS gzip; 45.5 KB entry CSS gzip (budgets 180/50) |
-| Schema | Migration 66 (`campaign_and_scene_map_layers`) |
-| Source size | ~56k client, ~16k server, ~29k shared, ~15k scripts, ~23k test lines |
+| Restore drill | Pass end-to-end, including corrupted-archive, same-host, and cross-host live-instance-lock refusal |
+| Bundle | 121.9 KB entry JS gzip; 45.8 KB entry CSS gzip (budgets 180/50) |
+| Schema | Migration 67 (`backfill_scene_map_layers`) |
+| Source size | ~45.6k client TS/TSX (~63k with CSS), ~17.6k server, ~29k shared, ~15.5k scripts, ~24.4k test lines |
 | Surface | 123 API routes, 83 socket handlers |
 | Compendium | 29 classes, 547 backgrounds, 6,486 feats, 2,036 spells, 6,005 equipment, 2,384 monsters, 215 afflictions, 571 traits, 53 hazards, 100 vehicles, 240 boons/curses, 44 runes |
 | Compendium pin | `fd0fd918a6b49c0812430db7c5a4662942709c4b` |
-| Repository | 527 commits; 525 by the primary author |
-| Production | <https://runehall.cavillis.com>, GitLab `master` |
+| Repository | 556 commits; 554 by the primary author |
+| Production | <https://runehall.cavillis.com>, pre-tag GitLab `master` build; tagged release pending |
 
 Counts are a snapshot, not a promise. Update this table at each release instead of hard-coding counts across multiple docs.
 

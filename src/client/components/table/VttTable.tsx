@@ -19,6 +19,7 @@ import { SAVE_LABELS } from "../../../shared/types";
 import { DEGREE_LABELS, rollFormula, signed } from "../../../shared/dice";
 import { suggestedTokenPosition } from "../../../shared/tokens";
 import { effectiveMapLayers } from "../../../shared/mapLayers";
+import { filterInitiativeForPlayers } from "../../../shared/initiative";
 import { GM_POINTER_COLOR, PLAYER_POINTER_COLORS, pointerInitials } from "../../../shared/pointer";
 import { DRAWING_COLORS, DRAWING_WIDTHS } from "../../../shared/drawings";
 import { tokenTurnEffectsFromMonster } from "../../../shared/tokenTurnEffects";
@@ -340,6 +341,29 @@ export function VttTable({
     () => (previewAsPlayer ? messages.filter((message) => message.visibility !== "gm") : messages),
     [messages, previewAsPlayer]
   );
+  const displayTemplates = useMemo(
+    () =>
+      previewAsPlayer
+        ? (activeScene?.templates ?? []).filter((template) => !template.hidden)
+        : (activeScene?.templates ?? []),
+    [activeScene, previewAsPlayer]
+  );
+  const previewInitiative = useMemo(() => {
+    if (!previewAsPlayer) return { entries: initiative, turnIndex };
+    const hiddenTokenIds = new Set(
+      tokens
+        .filter(
+          (token) =>
+            token.hidden || scenes.some((scene) => scene.id === token.sceneId && !scene.visible)
+        )
+        .map((token) => token.id)
+    );
+    const hiddenSceneIds = new Set(
+      scenes.filter((scene) => !scene.visible).map((scene) => scene.id)
+    );
+    return filterInitiativeForPlayers(initiative, hiddenTokenIds, turnIndex, hiddenSceneIds);
+  }, [initiative, previewAsPlayer, scenes, tokens, turnIndex]);
+  const previewHiddenScene = previewAsPlayer && Boolean(activeScene && !activeScene.visible);
   const selectedProp = activeScene?.props.find((prop) => prop.id === selectedPropId) ?? null;
   const selectedTokens = tokens.filter((token) => selectedTokenIds.includes(token.id));
 
@@ -510,8 +534,8 @@ export function VttTable({
     if (!requireOnline()) return;
     const ids = new Set(selectedTokenIds);
     setTokens((current) => current.filter((token) => !ids.has(token.id)));
-    for (const tokenId of ids) {
-      getSocket().emit("token:delete", { campaignId, tokenId });
+    if (ids.size) {
+      getSocket().emit("tokens:delete", { campaignId, tokenIds: [...ids] });
     }
     setSelectedTokenId(null);
     selectTokens([]);
@@ -1328,11 +1352,12 @@ export function VttTable({
         return;
       }
       if (key === "t") {
+        if (previewAsPlayer) return;
         event.preventDefault();
         setAddTokenOpen(true);
         return;
       }
-      if (!isGm) return;
+      if (!isGm || previewAsPlayer) return;
       if (key === "r" && activeScene?.fogEnabled) {
         event.preventDefault();
         setFogTool((current) => (current === "reveal" ? null : "reveal"));
@@ -1381,6 +1406,7 @@ export function VttTable({
     initiative.length,
     isGm,
     pointerMode,
+    previewAsPlayer,
     setSelectedTokenId,
     toggleFullscreen,
   ]);
@@ -1455,7 +1481,8 @@ export function VttTable({
       {previewAsPlayer ? (
         <div className="map-preview-banner" role="status">
           <span>
-            Player preview — hidden tokens, GM-only props and walls, and secret chat are hidden.
+            Player preview — hidden tokens, GM-only props and walls, secret chat, and read-only
+            controls.
           </span>
           <Button size="sm" variant="secondary" onClick={() => setPreviewAsPlayer(false)}>
             Exit preview
@@ -1463,7 +1490,7 @@ export function VttTable({
         </div>
       ) : null}
       <CoreToolbar
-        isGm={isGm}
+        isGm={isGm && !previewAsPlayer}
         activeSceneName={activeScene.name}
         onPreviousScene={previousScene ? () => activateScene(previousScene.id) : undefined}
         onNextScene={nextScene ? () => activateScene(nextScene.id) : undefined}
@@ -1551,17 +1578,17 @@ export function VttTable({
 
         <div className={`vtt-center ${bestiaryOpen ? "has-bestiary" : ""}`}>
           <InitiativeBar
-            entries={initiative}
+            entries={previewAsPlayer ? previewInitiative.entries : initiative}
             round={round}
-            turnIndex={turnIndex}
-            isGm={isGm}
+            turnIndex={previewAsPlayer ? previewInitiative.turnIndex : turnIndex}
+            isGm={isGm && !previewAsPlayer}
             myUserId={user.id}
             onStartCombat={startCombat}
             onSubmitInitiative={submitInitiative}
             onBeginCombat={beginCombat}
             onEndTurn={endTurn}
             onUndoTurn={undoTurn}
-            canUndoTurn={canUndoTurn}
+            canUndoTurn={previewAsPlayer ? false : canUndoTurn}
             undoTurnLabel={undoTurnLabel}
             undoTurnKind={undoTurnKind}
             onResolveStart={resolveStartChoice}
@@ -1645,7 +1672,7 @@ export function VttTable({
             <SustainReminder
               key={`${activeCharacter.id}:${round}:${turnIndex}`}
               character={activeCharacter}
-              canEnd={isGm || activeCharacter.userId === user.id}
+              canEnd={!previewAsPlayer && (isGm || activeCharacter.userId === user.id)}
               onEnd={(spellId) => {
                 void endTableSustain(activeCharacter, spellId);
                 endTableAreas(activeCharacter, spellId);
@@ -1721,108 +1748,115 @@ export function VttTable({
             </div>
           ) : null}
 
-          <SceneCanvas
-            scene={displayScene ?? canvasScene}
-            tokens={displayTokens}
-            characters={characters}
-            isGm={isGm && !previewAsPlayer}
-            userId={user.id}
-            selectedTokenId={selectedTokenId}
-            selectedTokenIds={selectedTokenIds}
-            onSelectToken={selectToken}
-            onSelectTokens={selectTokens}
-            onOpenCharacter={setSheetCharacterId}
-            onMoveToken={previewAsPlayer ? () => undefined : moveToken}
-            onResizeToken={
-              previewAsPlayer ? undefined : (tokenId, size) => updateToken(tokenId, { size })
-            }
-            onMountToken={previewAsPlayer ? () => undefined : mountToken}
-            onBlockedMove={(message) => toast(message, "info")}
-            onFog={applyFog}
-            fogBrush={activeScene.fogEnabled ? fogBrush : null}
-            fogDrag={activeScene.fogEnabled && fogTool === "drag"}
-            brushSize={brushSize}
-            brushShape={brushShape}
-            measureMode={measureMode}
-            wallMode={wallMode && !previewAsPlayer}
-            wallKind={wallKind}
-            wallHidden={wallHidden}
-            onWalls={saveWalls}
-            previewMode={previewAsPlayer}
-            propMode={propMode && !previewAsPlayer}
-            pendingProp={pendingProp}
-            selectedPropId={selectedPropId}
-            onPlaceProp={placeProp}
-            onSelectProp={setSelectedPropId}
-            onMoveProp={moveProp}
-            pointerMode={pointerMode}
-            onPointerMode={changePointerMode}
-            pointerColor={selfPointerColor}
-            selfPointerLabel={selfPointerLabel}
-            remotePointers={remotePointers}
-            onPointer={(x, y) =>
-              getSocket().emit("pointer", { campaignId, sceneId: activeScene.id, x, y })
-            }
-            onPointerEnd={() =>
-              getSocket().emit("pointer:hide", { campaignId, sceneId: activeScene.id })
-            }
-            onDropMonster={isGm && !previewAsPlayer ? placeMonster : undefined}
-            onDropCharacter={previewAsPlayer ? undefined : placeCharacterAt}
-            templateKind={previewAsPlayer ? null : templateKind}
-            templateSize={templateSize}
-            templateHidden={false}
-            onTemplate={placeTemplate}
-            drawingTool={previewAsPlayer ? null : drawingTool}
-            drawingColor={drawingColor}
-            drawingWidth={drawingWidth}
-            onDrawingToolChange={(next) => {
-              setDrawingTool(next);
-              if (next) {
-                setFogTool(null);
-                setMeasureMode(false);
-                setPointerMode(false);
+          {previewHiddenScene ? (
+            <div className="vtt-preview-hidden-scene" role="status">
+              <p>This scene is hidden from players.</p>
+              <span>Choose a visible scene or exit preview to keep preparing.</span>
+            </div>
+          ) : (
+            <SceneCanvas
+              scene={displayScene ?? canvasScene}
+              tokens={displayTokens}
+              characters={characters}
+              isGm={isGm && !previewAsPlayer}
+              userId={user.id}
+              selectedTokenId={selectedTokenId}
+              selectedTokenIds={selectedTokenIds}
+              onSelectToken={selectToken}
+              onSelectTokens={selectTokens}
+              onOpenCharacter={setSheetCharacterId}
+              onMoveToken={previewAsPlayer ? () => undefined : moveToken}
+              onResizeToken={
+                previewAsPlayer ? undefined : (tokenId, size) => updateToken(tokenId, { size })
               }
-            }}
-            onDrawingColorChange={setDrawingColor}
-            onDrawingWidthChange={setDrawingWidth}
-            onAddDrawing={(points, color, width) =>
-              getSocket().emit("drawing:add", {
-                campaignId,
-                sceneId: activeScene.id,
-                drawing: { points, color, width },
-              })
-            }
-            onEraseDrawing={(drawingId) =>
-              getSocket().emit("drawing:erase", {
-                campaignId,
-                sceneId: activeScene.id,
-                drawingId,
-              })
-            }
-            onClearMyDrawings={() =>
-              getSocket().emit("drawing:clear", {
-                campaignId,
-                sceneId: activeScene.id,
-                scope: "mine",
-              })
-            }
-            onClearAllDrawings={() =>
-              getSocket().emit("drawing:clear", {
-                campaignId,
-                sceneId: activeScene.id,
-                scope: "all",
-              })
-            }
-          />
+              onMountToken={previewAsPlayer ? () => undefined : mountToken}
+              onBlockedMove={(message) => toast(message, "info")}
+              onFog={applyFog}
+              fogBrush={!previewAsPlayer && activeScene.fogEnabled ? fogBrush : null}
+              fogDrag={!previewAsPlayer && activeScene.fogEnabled && fogTool === "drag"}
+              brushSize={brushSize}
+              brushShape={brushShape}
+              measureMode={measureMode}
+              wallMode={wallMode && !previewAsPlayer}
+              wallKind={wallKind}
+              wallHidden={wallHidden}
+              onWalls={saveWalls}
+              previewMode={previewAsPlayer}
+              propMode={propMode && !previewAsPlayer}
+              pendingProp={pendingProp}
+              selectedPropId={selectedPropId}
+              onPlaceProp={placeProp}
+              onSelectProp={setSelectedPropId}
+              onMoveProp={moveProp}
+              pointerMode={pointerMode}
+              onPointerMode={changePointerMode}
+              pointerColor={selfPointerColor}
+              selfPointerLabel={selfPointerLabel}
+              remotePointers={remotePointers}
+              onPointer={(x, y) =>
+                getSocket().emit("pointer", { campaignId, sceneId: activeScene.id, x, y })
+              }
+              onPointerEnd={() =>
+                getSocket().emit("pointer:hide", { campaignId, sceneId: activeScene.id })
+              }
+              onDropMonster={isGm && !previewAsPlayer ? placeMonster : undefined}
+              onDropCharacter={previewAsPlayer ? undefined : placeCharacterAt}
+              templateKind={previewAsPlayer ? null : templateKind}
+              templateSize={templateSize}
+              templateHidden={false}
+              onTemplate={placeTemplate}
+              drawingTool={previewAsPlayer ? null : drawingTool}
+              drawingColor={drawingColor}
+              drawingWidth={drawingWidth}
+              onDrawingToolChange={(next) => {
+                setDrawingTool(next);
+                if (next) {
+                  setFogTool(null);
+                  setMeasureMode(false);
+                  setPointerMode(false);
+                }
+              }}
+              onDrawingColorChange={setDrawingColor}
+              onDrawingWidthChange={setDrawingWidth}
+              onAddDrawing={(points, color, width) =>
+                getSocket().emit("drawing:add", {
+                  campaignId,
+                  sceneId: activeScene.id,
+                  drawing: { points, color, width },
+                })
+              }
+              onEraseDrawing={(drawingId) =>
+                getSocket().emit("drawing:erase", {
+                  campaignId,
+                  sceneId: activeScene.id,
+                  drawingId,
+                })
+              }
+              onClearMyDrawings={() =>
+                getSocket().emit("drawing:clear", {
+                  campaignId,
+                  sceneId: activeScene.id,
+                  scope: "mine",
+                })
+              }
+              onClearAllDrawings={() =>
+                getSocket().emit("drawing:clear", {
+                  campaignId,
+                  sceneId: activeScene.id,
+                  scope: "all",
+                })
+              }
+            />
+          )}
 
-          {activeScene.templates.length ? (
+          {displayTemplates.length ? (
             <div className="aoe-active-panel">
               <div className="aoe-active-title">
                 <strong>Active areas</strong>
-                <span>{activeScene.templates.length}</span>
+                <span>{displayTemplates.length}</span>
               </div>
               <div className="aoe-active-list">
-                {activeScene.templates.map((entry, index) => {
+                {displayTemplates.map((entry, index) => {
                   const remaining = entry.expiresRound
                     ? Math.max(0, entry.expiresRound - round + 1)
                     : null;
@@ -1846,7 +1880,7 @@ export function VttTable({
                           {remaining === null ? "until cleared" : `${remaining} rd`}
                         </span>
                       </div>
-                      {entry.id && (isGm || entry.casterUserId === user.id) ? (
+                      {entry.id && !previewAsPlayer && (isGm || entry.casterUserId === user.id) ? (
                         <div className="aoe-row-actions">
                           {entry.sustained && !sustainedAtMax ? (
                             <button
@@ -1858,7 +1892,7 @@ export function VttTable({
                               Sustain
                             </button>
                           ) : null}
-                          {isGm ? (
+                          {isGm && !previewAsPlayer ? (
                             <button
                               type="button"
                               className="aoe-action"
@@ -1882,7 +1916,7 @@ export function VttTable({
                   );
                 })}
               </div>
-              {isGm ? (
+              {isGm && !previewAsPlayer ? (
                 <Button size="sm" variant="ghost" onClick={clearTemplates}>
                   Clear all
                 </Button>
@@ -1944,6 +1978,7 @@ export function VttTable({
             presence={presence}
             user={user}
             isGm={isGm && !previewAsPlayer}
+            disabled={previewAsPlayer || connectionStatus !== "online"}
             onSend={sendChat}
             onRoll={roll}
             onRequest={requestRoll}
@@ -2034,7 +2069,7 @@ export function VttTable({
         onCreateMany={createTokens}
         defaultPosition={defaultPosition}
         gridSize={activeScene.gridSize}
-        isGm={isGm}
+        isGm={isGm && !previewAsPlayer}
         userId={user.id}
         placedCharacterIds={placedCharacterIds}
       />
@@ -2231,7 +2266,7 @@ export function VttTable({
           </div>
         </Modal>
       ) : null}
-      {sheetCharacterId ? (
+      {sheetCharacterId && !previewAsPlayer ? (
         <CharacterSheetView
           characterId={sheetCharacterId}
           mode="overlay"

@@ -14,6 +14,59 @@ import { dataDir } from "./util";
 
 export const INSTANCE_LOCK_FILE = "runehall.lock";
 
+/** How often a running server refreshes the lock file's mtime. */
+export const INSTANCE_LOCK_HEARTBEAT_MS = 5_000;
+/**
+ * A lock whose file has not been touched for this long is stale. Cross-host
+ * locks cannot use PID liveness (containers share a data volume but not a PID
+ * namespace), so restore and startup use the heartbeat age instead.
+ */
+export const INSTANCE_LOCK_STALE_MS = 30_000;
+
+let heartbeatTimer: NodeJS.Timeout | null = null;
+let heartbeatPath: string | null = null;
+let heartbeatStartedAt = 0;
+
+function stopHeartbeat(): void {
+  if (heartbeatTimer) clearInterval(heartbeatTimer);
+  heartbeatTimer = null;
+  heartbeatPath = null;
+  heartbeatStartedAt = 0;
+}
+
+function startHeartbeat(lockPath: string, processStartedAt: number): void {
+  stopHeartbeat();
+  heartbeatPath = lockPath;
+  heartbeatStartedAt = processStartedAt;
+  heartbeatTimer = setInterval(() => {
+    if (!heartbeatPath) return;
+    const current = readInstanceLock(heartbeatPath);
+    if (
+      !current ||
+      current.pid !== process.pid ||
+      Math.abs(current.processStartedAt - heartbeatStartedAt) >= 5000
+    ) {
+      stopHeartbeat();
+      return;
+    }
+    try {
+      const now = new Date();
+      fs.utimesSync(heartbeatPath, now, now);
+    } catch {
+      stopHeartbeat();
+    }
+  }, INSTANCE_LOCK_HEARTBEAT_MS);
+  heartbeatTimer.unref();
+}
+
+function lockAgeMs(lockPath: string): number {
+  try {
+    return Date.now() - fs.statSync(lockPath).mtimeMs;
+  } catch {
+    return Number.POSITIVE_INFINITY;
+  }
+}
+
 export interface InstanceLockInfo {
   pid: number;
   processStartedAt: number;
@@ -82,6 +135,7 @@ export function acquireInstanceLock(options: { dir?: string } = {}): string | nu
       } finally {
         fs.closeSync(fd);
       }
+      startHeartbeat(lockPath, info.processStartedAt);
       return lockPath;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
@@ -91,14 +145,27 @@ export function acquireInstanceLock(options: { dir?: string } = {}): string | nu
         existing?.pid === process.pid &&
         existing.processStartedAt > 0 &&
         Math.abs(existing.processStartedAt - info.processStartedAt) < 5000;
-      const live =
-        existing &&
-        !differentHost &&
-        (existing.pid === process.pid ? sameProcess : isProcessAlive(existing.pid));
+      // A different hostname means the PID belongs to another container's
+      // namespace, so liveness comes from the heartbeat mtime. Never treat a
+      // cross-host lock as stale just because its PID is not visible here.
+      const live = existing
+        ? differentHost
+          ? lockAgeMs(lockPath) < INSTANCE_LOCK_STALE_MS
+          : existing.pid === process.pid
+            ? sameProcess
+            : isProcessAlive(existing.pid)
+        : lockAgeMs(lockPath) < INSTANCE_LOCK_STALE_MS;
       if (live) {
+        const where =
+          existing && differentHost && existing.hostname ? ` on ${existing.hostname}` : "";
         throw new Error(
-          `Another Runehall instance is already using this data directory (pid ${existing.pid}). ` +
-            "Stop it before starting a second server on the same database."
+          `Another Runehall instance is already using this data directory (pid ${
+            existing?.pid ?? "unknown"
+          }${where}). ` +
+            "Stop it before starting a second server on the same database. " +
+            `If the lock is stale, wait for ${Math.round(
+              INSTANCE_LOCK_STALE_MS / 1000
+            )} seconds or remove ${lockPath} after confirming no server is running.`
         );
       }
       // Stale, unreadable, or from a replaced container. Remove it and retry once.
@@ -116,6 +183,7 @@ export function releaseInstanceLock(lockPath: string | null): void {
   if (!lockPath) return;
   const existing = readInstanceLock(lockPath);
   if (existing && existing.pid !== process.pid) return;
+  stopHeartbeat();
   try {
     fs.unlinkSync(lockPath);
   } catch (error) {

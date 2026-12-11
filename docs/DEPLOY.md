@@ -74,13 +74,15 @@ the release process.
 
 ### Pre-deploy gate
 
-Run the repository gate from a clean `master` checkout before approving a deploy:
+From a clean `master` checkout, install the browser once and run the repository gate:
 
 ```bash
+npm ci
+npx playwright install --with-deps chromium
 npm run release:gate
 ```
 
-It refuses a non-`master` branch or a dirty tree, then runs `check`, `smoke`,
+It refuses a non-`master` branch or a dirty tree, then runs `check`, `verify:data`, `smoke`,
 `restore-drill`, and the browser E2E suite. Use `--skip-e2e` only when the same
 candidate already passed E2E in CI. The script does not deploy anything.
 
@@ -99,24 +101,35 @@ the database, uploads, backups, and migration snapshot.
 
 ### Deploy
 
+Production deploys `master` only through an immutable release tag. The tag must
+already be an ancestor of `master`; `deploy.mjs` refuses a tag that exists only
+on `dev`.
+
 ```bash
 git checkout master
 git pull --ff-only
-docker compose up -d --build
-curl -fsS http://127.0.0.1:3001/api/health
+# The tag was created on the reviewed master commit during the release step.
+npm run deploy -- --tag <release-tag> --yes
 ```
 
-`/api/health` should report the database and compendium ready, plus the expected compendium version.
-Open the site through the public URL, sign in, and verify one campaign loads, one scene activates, and
-one upload is visible.
+The deploy script takes a pre-deploy backup, records the previously deployed
+tag, tags the previous image, checks out the immutable tag, rebuilds, and
+requires the health check to report `ok`, `degraded: false`, and writable
+uploads. It writes the deployed tag to `.deployed-release` for the next
+rollback. For local development only, `docker compose up -d --build` on a
+working branch is fine; never use it for production.
 
 ### Rollback
 
-- Keep the previous commit/image tag and the pre-migration snapshot until the new build is verified.
+- The deploy script tags the previously running image as `runehall:previous`.
+  To roll back the image, check out the previous release recorded in
+  `.deployed-release`, then run `docker tag runehall:previous runehall:local`
+  and `docker compose up -d --no-build` (not `--build`, which would rebuild the
+  failed release).
+- Keep the pre-migration snapshot until the new build is verified. If migrations ran, restore that
+  snapshot instead of rolling back code only.
 - If the app fails to boot, stop it and restore the pre-migration snapshot with the documented
   restore command. Do not run restore while the app is running.
-- If only the client is broken, redeploy the previous commit/image; the database may still be on the
-  new schema, so prefer the snapshot path when migrations ran.
 
 ### After deploy
 
@@ -138,10 +151,15 @@ one upload is visible.
 - last local backup time and age;
 - a `degraded` flag for upload or low-disk warnings.
 
+The deploy and staging scripts require `ok`, `degraded: false`, and writable
+uploads before reporting success.
+
 The lock file `data/runehall.lock` prevents a second server process from opening
-the same data directory. Startup replaces a stale lock left by a dead process and
-refuses a lock held by a live one. `npm run restore` checks the same lock before
-touching data, so a container port mapping cannot hide a running server. Set
+the same data directory. It is refreshed by a heartbeat. Startup replaces a
+same-host lock whose PID is dead, but treats a fresh lock from another container
+hostname as live until its heartbeat is more than 30 seconds old. `npm run
+restore` checks the same lock before touching data, so a restore container cannot
+ignore the production container's lock through PID-namespace differences. Set
 `INSTANCE_LOCK=off` only for disposable test or development databases that
 intentionally run in parallel.
 
@@ -313,7 +331,7 @@ docker compose exec runehall npm run cleanup-assets
 docker compose exec runehall npm run cleanup-assets -- --delete
 ```
 
-To update:
+To update a local, non-production checkout:
 
 ```bash
 docker compose exec runehall npm run backup
@@ -321,6 +339,9 @@ docker compose build --pull
 docker compose up -d
 curl http://127.0.0.1:3001/api/health
 ```
+
+For production, use the tagged `npm run deploy -- --tag <release-tag> --yes`
+path above. Do not deploy the tip of `master` or a `dev` branch directly.
 
 Pending schema migrations also take a database-only snapshot in
 `backups/pre-migration/` before they run. If an upgrade fails, the snapshot is
@@ -455,7 +476,7 @@ Then complete the same checks for either flow:
 
 ## Compendium version pinning
 
-`npm run ingest` now records `sourceCommit`, `sourceRef`, and `sourceDirty` in `data/compendium/manifest.json`. The current shipped data is pinned to Foundry PF2e commit `a70593f7d52ba6357c3bdc05c09dcb9d4f2765dc`. Re-run ingest against that commit for a reproducible rebuild, and compare the manifest after upgrades.
+`npm run ingest` now records `sourceCommit`, `sourceRef`, and `sourceDirty` in `data/compendium/manifest.json`. The current shipped data is pinned to Foundry PF2e commit `fd0fd918a6b49c0812430db7c5a4662942709c4b` (2026-12-04). Re-run ingest against that commit for a reproducible rebuild, and compare the manifest after upgrades.
 
 ## Known hosting gaps
 

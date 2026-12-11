@@ -165,8 +165,8 @@ async function main() {
   if (healthResponse.status !== 200) {
     throw new Error(`Health check returned ${healthResponse.status}`);
   }
-  if (health.schemaVersion !== 66) {
-    throw new Error(`Health schema version was ${health.schemaVersion}, expected 66`);
+  if (health.schemaVersion !== 67) {
+    throw new Error(`Health schema version was ${health.schemaVersion}, expected 67`);
   }
   if (health.uploads?.status !== "ok") {
     throw new Error(`Health upload check failed: ${health.uploads?.error ?? "unknown"}`);
@@ -2799,6 +2799,38 @@ async function main() {
   if (secondUndo?.ok) throw new Error("The undo snapshot was reusable");
   log("GM undo restores end-of-turn HP, conditions, and the turn marker once");
 
+  const staleUndoAvailable = waitForEvent(
+    gmSocket,
+    "initiative:updated",
+    (payload) => payload.canUndoTurn === true && payload.undoTurnKind === "turn"
+  );
+  const staleTurn = await emitAck(playerSocket, "initiative:end-turn", {
+    campaignId: campaign.id,
+  });
+  if (!staleTurn?.ok) throw new Error("Could not start the stale-undo check");
+  await staleUndoAvailable;
+  const staleSheet = await api(`/api/characters/${character.id}`, {
+    cookie: playerCookie,
+  });
+  const staleDraft = JSON.parse(JSON.stringify(staleSheet.payload.character.data));
+  staleDraft.play.hp = 1;
+  await api(`/api/characters/${character.id}`, {
+    method: "PUT",
+    cookie: playerCookie,
+    body: { data: staleDraft, force: true },
+  });
+  const staleUndo = await emitAck(gmSocket, "initiative:undo-turn", {
+    campaignId: campaign.id,
+  });
+  if (staleUndo?.ok) throw new Error("Turn undo overwrote a sheet edit made after the turn ended");
+  const staleAfter = await api(`/api/characters/${character.id}`, {
+    cookie: playerCookie,
+  });
+  if (staleAfter.payload.character.summary.currentHp !== 1) {
+    throw new Error("Refused turn undo still changed the edited sheet");
+  }
+  log("turn undo refuses to overwrite a later sheet edit");
+
   gmSocket.emit("initiative:end", { campaignId: campaign.id });
   await delay(150);
   log("end turn applies persistent damage and posts combat automation");
@@ -3029,6 +3061,33 @@ async function main() {
     throw new Error("Token delete undo did not restore the token");
   }
   log("GM undo restores a deleted token");
+
+  const bulkTokens = [];
+  for (const name of ["Bulk Undo A", "Bulk Undo B", "Bulk Undo C"]) {
+    const created = await emitAck(gmSocket, "token:create", {
+      campaignId: campaign.id,
+      sceneId: scene.id,
+      token: { name, x: 160, y: 160 },
+    });
+    if (!created?.id) throw new Error(`Could not create bulk undo token ${name}`);
+    bulkTokens.push(created.id);
+  }
+  const bulkUndoOffer = waitForEvent(
+    gmSocket,
+    "campaign:undo-available",
+    (event) => event.label === "bulk token delete"
+  );
+  gmSocket.emit("tokens:delete", { campaignId: campaign.id, tokenIds: bulkTokens });
+  await bulkUndoOffer;
+  const bulkUndo = await emitAck(gmSocket, "campaign:undo", { campaignId: campaign.id });
+  if (!bulkUndo?.ok) throw new Error("The GM could not undo the bulk token delete");
+  const afterBulkUndo = await api(`/api/campaigns/${campaign.id}/table`, { cookie: gmCookie });
+  for (const tokenId of bulkTokens) {
+    if (!afterBulkUndo.payload.tokens.some((entry) => entry.id === tokenId)) {
+      throw new Error("Bulk token delete undo did not restore every token");
+    }
+  }
+  log("GM undo restores every token removed by a bulk delete");
 
   const moveUndoOffer = waitForEvent(
     gmSocket,

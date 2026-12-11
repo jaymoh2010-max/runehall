@@ -160,5 +160,6 @@ docker compose exec runehall npm run restore-drill
 docker compose restart runehall
 ```
 
-For updates: take a backup, `git pull`, `docker compose build --pull`, then
-`docker compose up -d`, and finally check `/api/health`.
+For production updates, use [HOME-SERVER.md](HOME-SERVER.md) and the tagged
+`npm run deploy -- --tag <release-tag> --yes` path. Do not deploy the tip of
+`master` or a `dev` branch directly.

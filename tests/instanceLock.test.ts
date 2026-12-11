@@ -61,6 +61,38 @@ describe("single-instance data-directory lock", () => {
     expect(readInstanceLock(stalePath)?.pid).toBe(process.pid);
   });
 
+  it("refuses a fresh lock from another host instead of trusting PID visibility", () => {
+    fs.writeFileSync(
+      path.join(dir, INSTANCE_LOCK_FILE),
+      JSON.stringify({
+        pid: process.pid,
+        processStartedAt: 1,
+        startedAt: Date.now(),
+        host: "127.0.0.1",
+        hostname: "other-container-hostname",
+      })
+    );
+    expect(() => acquireInstanceLock({ dir })).toThrow(/already using this data directory/);
+  });
+
+  it("replaces an aged cross-host lock after its heartbeat goes stale", () => {
+    const stalePath = path.join(dir, INSTANCE_LOCK_FILE);
+    fs.writeFileSync(
+      stalePath,
+      JSON.stringify({
+        pid: process.pid,
+        processStartedAt: 1,
+        startedAt: 1,
+        host: "127.0.0.1",
+        hostname: "other-container-hostname",
+      })
+    );
+    const old = new Date(Date.now() - 60_000);
+    fs.utimesSync(stalePath, old, old);
+    lockPath = acquireInstanceLock({ dir });
+    expect(readInstanceLock(stalePath)?.pid).toBe(process.pid);
+  });
+
   it("can be disabled for disposable test or development processes", () => {
     process.env.INSTANCE_LOCK = "off";
     expect(acquireInstanceLock({ dir })).toBeNull();

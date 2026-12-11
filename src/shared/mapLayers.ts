@@ -50,3 +50,31 @@ export function effectiveMapLayers(
     collision: source.collision,
   };
 }
+
+/**
+ * Older campaign archives predate the map-layer switch and stored walls,
+ * props, and lighting in separate scene fields. Derive an explicit override
+ * so importing an old archive preserves the behaviour it was exported with
+ * instead of inheriting the newer all-off campaign defaults.
+ */
+export function legacySceneMapLayers(source: {
+  losEnabled?: unknown;
+  walls?: unknown;
+  wallCollision?: unknown;
+  propCollision?: unknown;
+  ambientLight?: unknown;
+  visionScope?: unknown;
+  props?: unknown;
+}): MapLayerSettings {
+  const walls =
+    source.losEnabled === true || (Array.isArray(source.walls) && source.walls.length > 0);
+  const props = Array.isArray(source.props) && source.props.length > 0;
+  const ambientLight = typeof source.ambientLight === "string" ? source.ambientLight : "bright";
+  const visionScope = typeof source.visionScope === "string" ? source.visionScope : "shared";
+  return {
+    walls,
+    props,
+    lighting: walls || ambientLight !== "bright" || visionScope !== "shared",
+    collision: source.wallCollision === true || source.propCollision === true,
+  };
+}

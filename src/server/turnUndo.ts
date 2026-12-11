@@ -11,12 +11,16 @@ export interface TurnUndoTokenSnapshot {
   ac: number | null;
   conditions: string;
   turnEffects: string;
+  /** Last update time after the automation ran; guards later edits. */
+  updatedAt?: number;
 }
 
 export interface TurnUndoCharacterSnapshot {
   id: string;
   tokenId: string;
   data: string;
+  /** Revision after the automation ran; guards later sheet edits. */
+  revision?: number;
 }
 
 /** A one-step snapshot taken immediately before End turn/End round automation. */
@@ -73,4 +77,25 @@ export function loadTurnUndo(campaignId: string): TurnUndoSnapshot | null {
 
 export function clearTurnUndo(campaignId: string): void {
   db.prepare("DELETE FROM turn_undo WHERE campaign_id = ?").run(campaignId);
+}
+
+/**
+ * Record the post-automation version of every row in the snapshot. The undo
+ * guard compares these fingerprints before restoring, so a token or sheet
+ * edited after the turn ended is never silently overwritten.
+ */
+export function stampTurnUndo(campaignId: string): void {
+  const snapshot = loadTurnUndo(campaignId);
+  if (!snapshot) return;
+  const tokenUpdatedAt = db.prepare("SELECT updated_at FROM tokens WHERE id = ?");
+  for (const token of snapshot.tokens) {
+    const row = tokenUpdatedAt.get(token.id) as { updated_at: number } | undefined;
+    if (row) token.updatedAt = row.updated_at;
+  }
+  const characterRevision = db.prepare("SELECT revision FROM characters WHERE id = ?");
+  for (const character of snapshot.characters) {
+    const row = characterRevision.get(character.id) as { revision: number } | undefined;
+    if (row) character.revision = row.revision;
+  }
+  saveTurnUndo(campaignId, snapshot);
 }

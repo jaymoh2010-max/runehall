@@ -1211,6 +1211,16 @@ test("player shell exposes map, sheet, chat, and handouts on phone and tablet", 
     data: { name: "Shell Hero", campaignId },
   });
   expect(characterResponse.ok(), await characterResponse.text()).toBe(true);
+  const secondCampaignResponse = await page.request.post("/api/campaigns", {
+    data: { name: `Shell Table B ${runId}` },
+  });
+  expect(secondCampaignResponse.ok(), await secondCampaignResponse.text()).toBe(true);
+  const secondCampaignId = ((await secondCampaignResponse.json()) as { campaign: { id: string } })
+    .campaign.id;
+  const secondCharacterResponse = await page.request.post("/api/characters", {
+    data: { name: "Shell Hero B", campaignId: secondCampaignId },
+  });
+  expect(secondCharacterResponse.ok(), await secondCharacterResponse.text()).toBe(true);
 
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto(`/campaigns/${campaignId}`);
@@ -1285,6 +1295,13 @@ test("player shell exposes map, sheet, chat, and handouts on phone and tablet", 
   await expect(page.locator(".play-header")).toBeVisible();
   await page.getByRole("button", { name: "Sheet" }).click();
   await expect(page.getByRole("heading", { name: "Shell Hero" })).toBeVisible();
+
+  await page.locator(".play-campaign-select").selectOption(secondCampaignId);
+  await expect(page.locator(".play-header")).toContainText(`Shell Table B ${runId}`, {
+    timeout: 15_000,
+  });
+  await page.getByRole("button", { name: "Sheet" }).click();
+  await expect(page.getByRole("heading", { name: "Shell Hero B" })).toBeVisible();
 });
 
 test("GM authors walls, doors, props, token light, bulk actions, and player preview", async ({

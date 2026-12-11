@@ -16,6 +16,7 @@ Output goes to `backups/runehall-<timestamp>/` by default:
 runehall-2026-11-03T19-42-05-738Z/
   runehall.db              consistent SQLite snapshot
   uploads/                 uploaded maps, portraits, token art, and audio
+  compendium/              shipped rules data and manifest
   compendium-manifest.json data version
   backup.json              manifest, per-file SHA-256 hashes, and archive digest
 ```
@@ -102,7 +103,8 @@ Restore:
 - verifies every database-referenced upload exists in the archive,
 - keeps a safety copy of the current database and uploads under `backups/pre-restore-<timestamp>/`,
 - replaces `data/runehall.db`,
-- replaces `data/uploads/`.
+- replaces `data/uploads/`,
+- replaces `data/compendium/` when the archive contains it.
 
 Legacy archives without checksums require explicit `--allow-unverified`. Use that only after inspecting the archive manually.
 

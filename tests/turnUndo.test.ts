@@ -109,6 +109,56 @@ describe("turn undo snapshot storage", () => {
     });
   });
 
+  it("stamps the post-automation row versions for the stale-edit guard", async () => {
+    const { saveTurnUndo, loadTurnUndo, stampTurnUndo } = await import("../src/server/turnUndo");
+    db.prepare(
+      `INSERT INTO scenes (id, campaign_id, name, width, height, grid_size, fog_enabled, fog_revealed, created_at, updated_at)
+       VALUES ('scene_stamp', ?, 'Stamp scene', 1600, 1000, 70, 1, '[]', 1, 1)`
+    ).run(campaignId);
+    db.prepare(
+      `INSERT INTO characters (id, user_id, campaign_id, name, data, summary, created_at, updated_at)
+       VALUES ('char_stamp', 'user_turn_undo', ?, 'Aria', '{"name":"Aria"}', NULL, 1, 1)`
+    ).run(campaignId);
+    db.prepare(
+      `INSERT INTO tokens (id, scene_id, name, character_id, x, y, hp_current, hp_max, ac, updated_at, created_at)
+       VALUES ('token_stamp', 'scene_stamp', 'Aria', 'char_stamp', 10, 10, 20, 20, 18, 1234, 1)`
+    ).run();
+
+    saveTurnUndo(campaignId, {
+      createdAt: 400,
+      kind: "turn",
+      label: "Aria",
+      round: 1,
+      turnIndex: 0,
+      pendingStart: {},
+      tokens: [
+        {
+          id: "token_stamp",
+          hpMax: 20,
+          hpCurrent: 20,
+          ac: 18,
+          conditions: "[]",
+          turnEffects: "{}",
+        },
+      ],
+      characters: [{ id: "char_stamp", tokenId: "token_stamp", data: '{"name":"Aria"}' }],
+      templates: [],
+    });
+    stampTurnUndo(campaignId);
+
+    expect(loadTurnUndo(campaignId)).toMatchObject({
+      tokens: [{ id: "token_stamp", updatedAt: 1234 }],
+      characters: [{ id: "char_stamp", revision: 1 }],
+    });
+
+    db.prepare("UPDATE tokens SET updated_at = 9999 WHERE id = 'token_stamp'").run();
+    db.prepare("UPDATE characters SET revision = 2 WHERE id = 'char_stamp'").run();
+    expect(loadTurnUndo(campaignId)).toMatchObject({
+      tokens: [{ id: "token_stamp", updatedAt: 1234 }],
+      characters: [{ id: "char_stamp", revision: 1 }],
+    });
+  });
+
   it("rejects corrupt JSON instead of throwing during a table broadcast", async () => {
     const { loadTurnUndo } = await import("../src/server/turnUndo");
     db.prepare(

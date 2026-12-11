@@ -103,4 +103,66 @@ describe("demo campaign import", () => {
     expect(combatants[1]?.count).toBe(2);
     expect(combatants[0]?.monster_id).toBe("mon:yHduMu4VBVUHnssz");
   });
+
+  it("preserves layers when importing a pre-layer archive", async () => {
+    const { importCampaign } = await import("../src/server/campaignImport");
+    const result = importCampaign("user_demo", {
+      format: "runehall-campaign",
+      version: 1,
+      campaign: { name: "Legacy archive" },
+      scenes: [
+        {
+          id: "old-scene",
+          name: "Old vault",
+          losEnabled: true,
+          walls: [{ id: "wall1", x1: 10, y1: 10, x2: 100, y2: 10, type: "wall", hidden: false }],
+          ambientLight: "dim",
+          visionScope: "per-player",
+          wallCollision: true,
+          props: [
+            {
+              id: "prop1",
+              name: "Crate",
+              x: 300,
+              y: 300,
+              width: 70,
+              height: 70,
+              rotation: 0,
+              visible: true,
+              locked: false,
+            },
+          ],
+        },
+        { id: "light-scene", name: "Lantern room" },
+      ],
+      tokens: [
+        {
+          id: "old-token",
+          sceneId: "light-scene",
+          name: "Lantern",
+          x: 10,
+          y: 10,
+          lightRadius: 20,
+        },
+      ],
+    });
+
+    const scenes = db
+      .prepare("SELECT name, map_layers FROM scenes WHERE campaign_id = ? ORDER BY name")
+      .all(result.campaignId) as { name: string; map_layers: string | null }[];
+    const oldVault = scenes.find((scene) => scene.name === "Old vault")!;
+    const lanternRoom = scenes.find((scene) => scene.name === "Lantern room")!;
+    expect(JSON.parse(oldVault.map_layers!)).toEqual({
+      walls: true,
+      props: true,
+      lighting: true,
+      collision: true,
+    });
+    expect(JSON.parse(lanternRoom.map_layers!)).toEqual({
+      walls: false,
+      props: false,
+      lighting: true,
+      collision: false,
+    });
+  });
 });

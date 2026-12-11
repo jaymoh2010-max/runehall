@@ -7,9 +7,9 @@
 ## Current public claims
 
 - `README.md` says the source code is MIT-licensed.
-- `README.md` says rules data is generated from the Foundry VTT PF2e system and describes that data as distributed under the **Apache License 2.0**.
-- `THIRD_PARTY_NOTICES.md` says the generated compendium is primarily from Foundry and licensed under Apache-2.0, while also noting that Pathfinder Second Edition rules content is published under the **ORC License**.
-- The landing page repeats the “derived from the Apache-2.0 Foundry VTT PF2e system” wording.
+- `README.md` says the generated compendium is built from multiple sources, preserves per-entry source/license metadata, is **not blanket-licensed as Apache-2.0**, and includes OGL 1.0a and ORC-licensed material. It separates the Foundry VTT PF2e system’s Apache-2.0 **code** from its Paizo content permission.
+- `THIRD_PARTY_NOTICES.md` carries the same separation and points to `LICENSES.md` as the code/data/art license map.
+- The landing page says the source code is MIT-licensed, the compendium is not blanket Apache-2.0, and links the notices.
 - The compendium preserves per-entry `source`, `license`, and `remaster` metadata.
 - The project ships no Paizo artwork. It does ship open/free map, portrait, token, and audio assets with attribution files.
 
@@ -45,10 +45,10 @@ Other risk areas:
 
 ### Before promoting the public instance
 
-- [ ] Replace the blanket “rules data is Apache-2.0” claim with a precise separation of code, data, and art licenses.
+- [x] Replace the blanket “rules data is Apache-2.0” claim with a precise separation of code, data, and art licenses.
 - [ ] Add the exact ORC notice and compatibility statement.
 - [ ] Add the OGL 1.0a notice and Section 15 copyright notices for OGL-derived entries, if required by counsel.
-- [ ] Keep per-entry `source`/`license` metadata and expose it in the Library where practical.
+- [x] Keep per-entry `source`/`license` metadata and expose it in the Library where practical.
 - [ ] Confirm whether the generated compendium can be redistributed as-is from the Foundry packs, or whether the project should regenerate from ORC/AoN sources or another permitted pipeline.
 - [ ] Add upload terms: user warrants they have rights; no Paizo art/AP text; operator may remove content.
 - [ ] Add a takedown/contact path for rights holders.
@@ -58,8 +58,8 @@ Other risk areas:
 
 ### Engineering follow-up
 
-- [ ] Make the license notice a single source of truth used by README, landing page, and `THIRD_PARTY_NOTICES.md`.
-- [ ] Add a `LICENSES.md` map: source code, generated data, bundled art/audio, fonts, and user uploads.
+- [x] Make the license notice a single source of truth used by README, landing page, and `THIRD_PARTY_NOTICES.md`.
+- [x] Add a `LICENSES.md` map: source code, generated data, bundled art/audio, fonts, and user uploads.
 - [ ] Ensure exports/imports preserve source/license metadata.
 - [ ] Ensure campaign export does not package third-party art unless the operator has rights.
 - [ ] Add a visible “Report a content/licensing issue” contact path.

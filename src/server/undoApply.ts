@@ -5,7 +5,14 @@ import { normalizeAoeTemplates } from "../shared/templates";
 import type { CharacterDraft, CharacterSummary } from "../shared/types";
 import { getUser } from "./access";
 import { broadcastCampaignSummary } from "./campaignEvents";
-import { db, type CampaignRow, type CharacterRow, type SceneRow, type TokenRow } from "./db";
+import {
+  db,
+  transaction,
+  type CampaignRow,
+  type CharacterRow,
+  type SceneRow,
+  type TokenRow,
+} from "./db";
 import { syncCharacterDraft } from "./routes/characters";
 import { serializeInitiative, serializeToken, touchCampaign } from "./serialize";
 import { sceneVisible, tokenEventsFor } from "./tokenEvents";
@@ -99,11 +106,13 @@ function applyTokenDelete(
   campaignId: string,
   snapshot: Extract<UndoSnapshot, { kind: "token-delete" }>
 ): UndoResult {
-  if (!sceneRow(snapshot.sceneId, campaignId)) {
-    return { ok: false, error: "That scene no longer exists." };
-  }
-  if (tokenRow(snapshot.token.id)) {
-    return { ok: false, error: "That token already exists again." };
+  for (const token of snapshot.tokens) {
+    if (!sceneRow(token.scene_id, campaignId)) {
+      return { ok: false, error: "That scene no longer exists." };
+    }
+    if (tokenRow(token.id)) {
+      return { ok: false, error: "A deleted token already exists again." };
+    }
   }
   const state = db
     .prepare("SELECT initiative, turn_index, round FROM campaign_state WHERE campaign_id = ?")
@@ -119,29 +128,34 @@ function applyTokenDelete(
       error: "Combat changed after that delete, so it cannot be undone safely.",
     };
   }
-  const columns = Object.keys(snapshot.token);
-  const row = snapshot.token as unknown as Record<string, string | number | null>;
-  const values = columns.map((column) => row[column]);
   try {
-    db.prepare(
-      `INSERT INTO tokens (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`
-    ).run(...values);
+    transaction(() => {
+      for (const token of snapshot.tokens) {
+        const columns = Object.keys(token);
+        const row = token as unknown as Record<string, string | number | null>;
+        const values = columns.map((column) => row[column]);
+        db.prepare(
+          `INSERT INTO tokens (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`
+        ).run(...values);
+      }
+      for (const rider of snapshot.riders) {
+        if (!tokenRow(rider.id)) continue;
+        db.prepare("UPDATE tokens SET mounted_on_id = ?, updated_at = ? WHERE id = ?").run(
+          rider.mountedOnId,
+          now(),
+          rider.id
+        );
+      }
+    });
   } catch {
     return {
       ok: false,
-      error: "That token cannot be restored because its scene or owner was removed.",
+      error: "Those tokens cannot be restored because a scene or owner was removed.",
     };
   }
-  for (const rider of snapshot.riders) {
-    if (!tokenRow(rider.id)) continue;
-    db.prepare("UPDATE tokens SET mounted_on_id = ?, updated_at = ? WHERE id = ?").run(
-      rider.mountedOnId,
-      now(),
-      rider.id
-    );
-  }
-  const restored = tokenRow(snapshot.token.id);
-  if (restored) {
+  for (const token of snapshot.tokens) {
+    const restored = tokenRow(token.id);
+    if (!restored) continue;
     const owner = restored.owner_id ? getUser(restored.owner_id) : null;
     tokenEventsFor(app, campaignId).created(
       serializeToken(restored, owner?.display_name ?? undefined)

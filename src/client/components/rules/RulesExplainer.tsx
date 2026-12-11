@@ -30,7 +30,7 @@ const HOTKEYS: { key: string; action: string; scope: "Table" | "GM" | "Player" }
   { key: "R", action: "Reveal fog brush", scope: "GM" },
   { key: "H", action: "Hide fog brush", scope: "GM" },
   { key: "G", action: "Drag to reveal an area", scope: "GM" },
-  { key: "Arrow keys", action: "Previous / next combatant", scope: "Table" },
+  { key: "Arrow keys", action: "Previous / next combatant (GM)", scope: "GM" },
   { key: "Escape", action: "Clear the active tool or close the sheet", scope: "Table" },
 ];
 

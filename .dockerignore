@@ -10,5 +10,10 @@ data/*.db
 data/*.db-*
 data/uploads/*
 !data/uploads/.gitkeep
+data-staging
+backups-staging
+test-results
+playwright-report
+shipped
 *.log
 coverage

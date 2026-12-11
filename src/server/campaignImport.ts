@@ -19,7 +19,7 @@ import {
 } from "../shared/people";
 import { normalizeChapterLevel, normalizeChapterStatus } from "../shared/chapters";
 import { normalizeTokenTurnEffects } from "../shared/tokenTurnEffects";
-import { normalizeMapLayers, SIMPLE_MAP_LAYERS } from "../shared/mapLayers";
+import { legacySceneMapLayers, normalizeMapLayers, SIMPLE_MAP_LAYERS } from "../shared/mapLayers";
 import {
   normalizeAmbientLight,
   normalizeLightColor,
@@ -407,14 +407,18 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
       }
 
       const sceneMap = new Map<string, string>();
+      const legacyLayerScenes = new Set<string>();
       for (const scene of records(payload.scenes, 5_000, "scenes")) {
         const oldId = text(scene.id, "", 120);
         if (!oldId) continue;
         const sceneId = newId("scene");
         const sceneWidth = clamp(numberValue(scene.width, 1600, 100, 10_000), 100, 10_000);
         const sceneHeight = clamp(numberValue(scene.height, 1000, 100, 10_000), 100, 10_000);
-        const sceneMapLayers =
-          scene.mapLayers === undefined || scene.mapLayers === null
+        const legacyLayers = scene.mapLayers === undefined;
+        if (legacyLayers) legacyLayerScenes.add(sceneId);
+        const sceneMapLayers = legacyLayers
+          ? JSON.stringify(legacySceneMapLayers(scene))
+          : scene.mapLayers === null
             ? null
             : JSON.stringify(normalizeMapLayers(scene.mapLayers, SIMPLE_MAP_LAYERS));
         db.prepare(
@@ -541,6 +545,34 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
         if (mountedOnId) {
           db.prepare("UPDATE tokens SET mounted_on_id = ? WHERE id = ?").run(mountedOnId, tokenId);
         }
+      }
+
+      // Old archives predate scene map layers, so token lights and vision
+      // could not be inferred from the scene fields alone. Turn the lighting
+      // layer on when such a token survives the import.
+      for (const sceneId of legacyLayerScenes) {
+        const light = db
+          .prepare(
+            `SELECT 1 FROM tokens WHERE scene_id = ? AND
+             (light_radius > 0 OR vision_radius <> 60 OR vision_mode <> 'normal') LIMIT 1`
+          )
+          .get(sceneId);
+        if (!light) continue;
+        const scene = db.prepare("SELECT map_layers FROM scenes WHERE id = ?").get(sceneId) as
+          { map_layers: string | null } | undefined;
+        if (!scene?.map_layers) continue;
+        let layers;
+        try {
+          layers = normalizeMapLayers(JSON.parse(scene.map_layers), SIMPLE_MAP_LAYERS);
+        } catch {
+          continue;
+        }
+        if (layers.lighting) continue;
+        layers.lighting = true;
+        db.prepare("UPDATE scenes SET map_layers = ? WHERE id = ?").run(
+          JSON.stringify(layers),
+          sceneId
+        );
       }
 
       const stateData = record(payload.state);

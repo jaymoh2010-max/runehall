@@ -46,7 +46,7 @@ export type UndoSnapshot =
       kind: "token-delete";
       label: string;
       sceneId: string;
-      token: TokenRow;
+      tokens: TokenRow[];
       riders: { id: string; mountedOnId: string | null }[];
       initiative: {
         before: string;

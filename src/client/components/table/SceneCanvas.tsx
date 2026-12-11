@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type DragEvent as ReactDragEvent,
+  type CSSProperties,
   type PointerEvent as ReactPointerEvent,
   type ReactElement,
 } from "react";
@@ -1779,11 +1780,14 @@ export function SceneCanvas({
       <div
         ref={surfaceRef}
         className="scene-surface"
-        style={{
-          width: scene.width,
-          height: scene.height,
-          transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
-        }}
+        style={
+          {
+            width: scene.width,
+            height: scene.height,
+            transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+            "--scene-zoom": zoom,
+          } as CSSProperties
+        }
       >
         {scene.imageUrl ? (
           <img

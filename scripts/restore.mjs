@@ -211,24 +211,39 @@ if (fs.existsSync(instanceLockPath)) {
   try {
     lock = JSON.parse(fs.readFileSync(instanceLockPath, "utf8"));
   } catch {
-    // A corrupt lock is stale; startup will replace it.
+    // A corrupt lock is stale once its heartbeat has expired.
   }
-  if (lock && processAlive(Number(lock.pid))) {
-    const differentHost = Boolean(lock.hostname && lock.hostname !== os.hostname());
-    const sameProcess =
-      Number(lock.pid) === process.pid &&
-      Number(lock.processStartedAt) > 0 &&
-      Math.abs(Number(lock.processStartedAt) - (Date.now() - Math.round(process.uptime() * 1000))) <
-        5000;
-    const live =
-      !differentHost &&
-      (Number(lock.pid) === process.pid ? sameProcess : processAlive(Number(lock.pid)));
-    if (live) {
-      console.error(
-        `Runehall appears to be running (pid ${lock.pid} holds the instance lock). Stop the server before restoring.`
-      );
-      process.exit(1);
-    }
+  // Keep in sync with INSTANCE_LOCK_STALE_MS in src/server/instanceLock.ts.
+  const staleMs = 30_000;
+  let ageMs = Number.POSITIVE_INFINITY;
+  try {
+    ageMs = Date.now() - fs.statSync(instanceLockPath).mtimeMs;
+  } catch {
+    // Treat an unreadable lock as live and fail closed.
+  }
+  const differentHost = Boolean(lock?.hostname && lock.hostname !== os.hostname());
+  const sameProcess =
+    lock &&
+    Number(lock.pid) === process.pid &&
+    Number(lock.processStartedAt) > 0 &&
+    Math.abs(Number(lock.processStartedAt) - (Date.now() - Math.round(process.uptime() * 1000))) <
+      5000;
+  // Cross-host PIDs are namespace-local, so a live server is detected by its
+  // fresh heartbeat instead of processAlive(). This prevents a restore
+  // container from ignoring the production container's lock.
+  const live = lock
+    ? differentHost
+      ? ageMs < staleMs
+      : Number(lock.pid) === process.pid
+        ? Boolean(sameProcess)
+        : processAlive(Number(lock.pid))
+    : ageMs < staleMs;
+  if (live) {
+    const where = differentHost && lock?.hostname ? ` on ${lock.hostname}` : "";
+    console.error(
+      `Runehall appears to be running (pid ${lock?.pid ?? "unknown"}${where} holds the instance lock). Stop the server before restoring.`
+    );
+    process.exit(1);
   }
   console.warn(`Ignoring stale instance lock at ${instanceLockPath}.`);
 }
