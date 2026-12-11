@@ -146,6 +146,9 @@ function room(campaignId: string): string {
 function gmRoom(campaignId: string): string {
   return `gm:${campaignId}`;
 }
+export function userRoom(userId: string): string {
+  return `user:${userId}`;
+}
 
 function socketTokenEvents(io: TypedServer, campaignId: string) {
   const emitTo = (roomName: string, event: string, payload: unknown) => {
@@ -1716,6 +1719,11 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
   });
 
   io.on("connection", (socket: TypedSocket) => {
+    // Every authenticated socket joins its own room so account-level events
+    // (join-request decisions, future notifications) work without campaign
+    // membership. The room is derived from the authenticated session only.
+    socket.join(userRoom(socket.data.user.id));
+
     const on = <E extends keyof ClientToServerEvents>(
       event: E,
       handler: ClientToServerEvents[E]

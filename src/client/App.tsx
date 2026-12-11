@@ -8,7 +8,14 @@ import { useSession } from "./stores";
 import { LandingPage } from "./pages/LandingPage";
 import { AuthPage } from "./pages/AuthPage";
 import { JoinCampaignPage } from "./pages/JoinCampaignPage";
-import { CompendiumEntryPage } from "./pages/CompendiumEntryPage";
+const CompendiumEntryPage = lazy(() =>
+  import("./pages/CompendiumEntryPage").then((module) => ({
+    default: module.CompendiumEntryPage,
+  }))
+);
+const DemoPage = lazy(() =>
+  import("./pages/DemoPage").then((module) => ({ default: module.DemoPage }))
+);
 
 const DashboardPage = lazy(() =>
   import("./pages/DashboardPage").then((module) => ({ default: module.DashboardPage }))
@@ -66,6 +73,7 @@ export default function App() {
             <Route path="/login" element={<AuthPage mode="login" />} />
             <Route path="/register" element={<AuthPage mode="register" />} />
             <Route path="/join/:code" element={<JoinCampaignPage />} />
+            <Route path="/demo" element={<DemoPage />} />
             <Route
               element={
                 <RequireAuth>

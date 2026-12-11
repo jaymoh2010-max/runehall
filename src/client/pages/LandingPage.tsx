@@ -4,6 +4,7 @@ import {
   BookOpen,
   ChevronRight,
   Dices,
+  KeyRound,
   LockKeyhole,
   Map,
   ScrollText,
@@ -12,9 +13,12 @@ import {
   Users,
 } from "lucide-react";
 import { useSession } from "../stores";
+import { useRegistrationStatus } from "../useRegistrationStatus";
 
 export function LandingPage() {
   const user = useSession((state) => state.user);
+  const registration = useRegistrationStatus();
+  const canRegister = registration?.canRegister !== false;
   useEffect(() => {
     document.title = "Runehall — Pathfinder 2e Table";
   }, []);
@@ -34,12 +38,19 @@ export function LandingPage() {
             </Link>
           ) : (
             <>
+              <Link className="btn btn-ghost btn-md" to="/demo">
+                See the demo
+              </Link>
               <Link className="btn btn-ghost btn-md" to="/login">
                 Sign in
               </Link>
-              <Link className="btn btn-primary btn-md" to="/register">
-                Create account
-              </Link>
+              {canRegister ? (
+                <Link className="btn btn-primary btn-md" to="/register">
+                  Create account
+                </Link>
+              ) : (
+                <span className="tiny muted">Registration closed</span>
+              )}
             </>
           )}
         </div>
@@ -63,8 +74,15 @@ export function LandingPage() {
             sheets.
           </p>
           <div className="hero-actions">
-            <Link className="btn btn-primary btn-lg" to={user ? "/campaigns" : "/register"}>
-              {user ? "Open your campaigns" : "Create your free account"}
+            <Link
+              className="btn btn-primary btn-lg"
+              to={user ? "/campaigns" : canRegister ? "/register" : "/login"}
+            >
+              {user
+                ? "Open your campaigns"
+                : canRegister
+                  ? "Create your free account"
+                  : "Sign in to your account"}
               <ChevronRight size={17} />
             </Link>
             <Link className="btn btn-secondary btn-lg" to={user ? "/library" : "/login"}>
@@ -81,6 +99,11 @@ export function LandingPage() {
             <span>
               <BookOpen size={14} /> Remaster rules data
             </span>
+            {registration?.inviteRequired ? (
+              <span>
+                <KeyRound size={14} /> Hall invite required
+              </span>
+            ) : null}
           </div>
         </div>
 
@@ -94,6 +117,37 @@ export function LandingPage() {
           <span className="hero-rune r3">ᚾ</span>
           <span className="hero-rune r4">ᛖ</span>
         </div>
+      </section>
+
+      <section className="landing-preview">
+        <div className="landing-preview-copy">
+          <div className="page-eyebrow">See it in action</div>
+          <h2>The Sunken Vault demo</h2>
+          <p>
+            Four level-4 pregens, a cavern troll, two giant bats, a shared map, and a live character
+            sheet. The showcase is read-only; accounts are always required for a real table.
+          </p>
+          <div className="row wrap" style={{ gap: 8 }}>
+            <Link className="btn btn-primary btn-md" to="/demo">
+              Open the demo showcase <ChevronRight size={15} />
+            </Link>
+            <a
+              className="btn btn-secondary btn-md"
+              href="https://github.com/jaymoh2010-max/runehall"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Self-host Runehall
+            </a>
+          </div>
+        </div>
+        <Link className="landing-preview-shot" to="/demo" aria-label="Open the demo showcase">
+          <img
+            src="/demo/player-table.jpg"
+            alt="Runehall table with the Sunken Vault map, tokens, initiative, and chat"
+            loading="lazy"
+          />
+        </Link>
       </section>
 
       <section className="features">

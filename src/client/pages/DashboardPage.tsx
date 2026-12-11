@@ -59,6 +59,7 @@ export function DashboardPage() {
   const [importOpen, setImportOpen] = useState(false);
   const [characterOpen, setCharacterOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [demoBusy, setDemoBusy] = useState(false);
   const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
   const duplicateInFlightRef = useRef(false);
   const [importPayload, setImportPayload] = useState<Record<string, unknown> | null>(null);
@@ -223,11 +224,26 @@ export function DashboardPage() {
       setCampaignFreeArchetype(false);
       setCampaignAutomaticBonusProgression(false);
       toast("Campaign created. Invite your players when you're ready.", "success");
-      navigate(`/campaigns/${result.campaign.id}`, { state: { invite: true } });
+      navigate(`/campaigns/${result.campaign.id}?tab=party`, { state: { invite: true } });
     } catch (err) {
       setFormError(errorMessage(err));
     } finally {
       setBusy(false);
+    }
+  };
+
+  const startDemo = async () => {
+    setDemoBusy(true);
+    try {
+      const result = await api<{ campaign: CampaignSummary }>("/api/campaigns/demo", {
+        method: "POST",
+      });
+      toast("The Sunken Vault demo is ready. Explore it, then invite your table.", "success");
+      navigate(`/campaigns/${result.campaign.id}`);
+    } catch (err) {
+      toast(errorMessage(err), "error");
+    } finally {
+      setDemoBusy(false);
     }
   };
 
@@ -370,7 +386,7 @@ export function DashboardPage() {
         <EmptyState
           icon={<Swords size={30} />}
           title="No campaigns yet"
-          description="Start a new campaign as the GM, or ask your GM for an invite code and join theirs."
+          description="Start a new campaign as the GM, explore the built-in demo table, or ask your GM for an invite code and join theirs."
           action={
             <div className="row wrap" style={{ justifyContent: "center" }}>
               <Button
@@ -382,6 +398,13 @@ export function DashboardPage() {
                 }}
               >
                 Create a campaign
+              </Button>
+              <Button
+                icon={<Sparkles size={16} />}
+                loading={demoBusy}
+                onClick={() => void startDemo()}
+              >
+                Try the demo campaign
               </Button>
               <Button
                 icon={<UserPlus size={16} />}
@@ -766,7 +789,7 @@ export function DashboardPage() {
         <form className="stack" onSubmit={joinCampaign}>
           {formError ? <div className="auth-error">{formError}</div> : null}
           <Field
-            label="Invite code or link"
+            label="Campaign invite code or link"
             hint="Paste the code or the full invite link from your GM."
           >
             <Input

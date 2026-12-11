@@ -389,6 +389,24 @@ test("invite import accepts pasted Pathbuilder JSON and enforces the campaign ru
   await expect(
     playerPage.getByRole("heading", { name: "Paste Hero is waiting for approval." })
   ).toBeVisible({ timeout: 15_000 });
+
+  const pendingResponse = await page.request.get(
+    `/api/campaigns/${created.campaign.id}/join-requests`
+  );
+  expect(pendingResponse.ok(), await pendingResponse.text()).toBe(true);
+  const pendingBody = (await pendingResponse.json()) as {
+    requests: { id: string; characterName: string }[];
+  };
+  const pending = pendingBody.requests.find((entry) => entry.characterName === "Paste Hero");
+  expect(pending).toBeDefined();
+  const approved = await page.request.post(
+    `/api/campaigns/${created.campaign.id}/join-requests/${pending!.id}/approve`
+  );
+  expect(approved.ok(), await approved.text()).toBe(true);
+
+  await expect(
+    playerPage.getByRole("heading", { name: `You're already in Import Ruleset ${runId}.` })
+  ).toBeVisible({ timeout: 15_000 });
   await playerContext.close();
 });
 
@@ -1095,4 +1113,49 @@ test("campaign load failure offers a retry", async ({ page }) => {
   await expect(page.getByText("Could not open that campaign")).toBeVisible({ timeout: 15_000 });
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.locator(".campaign-page")).toBeVisible({ timeout: 15_000 });
+});
+
+test("a new account can start and open the built-in demo campaign", async ({ page }) => {
+  test.setTimeout(60_000);
+  const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const registered = await page.request.post("/api/auth/register", {
+    data: {
+      username: `demo_gm_${runId}`,
+      displayName: "Demo GM",
+      password: "e2e-password-123",
+      bootstrapToken: "e2e-bootstrap-token",
+    },
+  });
+  expect(registered.ok(), await registered.text()).toBe(true);
+
+  const created = await page.request.post("/api/campaigns/demo");
+  expect(created.status(), await created.text()).toBe(201);
+  const body = (await created.json()) as {
+    campaign: { id: string; name: string };
+  };
+  expect(body.campaign.name).toBe("The Sunken Vault (demo)");
+
+  await page.goto(`/campaigns/${body.campaign.id}?tab=party`);
+  await expect(
+    page.getByRole("heading", { name: "The Sunken Vault (demo)", exact: true })
+  ).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator(".party-card")).toHaveCount(4);
+  await expect(page.locator(".campaign-first-run")).toBeVisible();
+  await expect(page.getByText("Alden Voss", { exact: true })).toBeVisible();
+
+  await page
+    .locator(".campaign-tabs")
+    .getByRole("button", { name: /^Table/ })
+    .click();
+  await expect(page.locator(".scene-viewport")).toBeVisible({ timeout: 15_000 });
+  await expect(
+    page.getByRole("heading", { name: "Gloomwater Cavern — The Sunken Vault" })
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "Encounters", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Encounters" });
+  await expect(dialog.getByLabel("Encounter name")).toHaveValue("Cavern Ambush", {
+    timeout: 15_000,
+  });
+  await expect(dialog.getByText("Cavern Troll", { exact: false }).first()).toBeVisible();
 });

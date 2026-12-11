@@ -240,7 +240,10 @@ has been performed.
 - Demo campaign with pregens and a sample encounter.
 - Landing page screenshots/GIF and a clear self-host link.
 
-**Decision:** is the demo account-gated, or a public read-only showcase/video?
+**Decision:** the demo is a public static screenshot showcase plus an account-gated playable
+campaign import. Campaign invites never grant guest access.
+
+**Status:** implemented on `feat/account-onboarding`; pending acceptance before merging to `dev`.
 
 ## Sprint 6 — Trust layer
 
@@ -308,7 +311,7 @@ has been performed.
 
 These are not blocking Sprint 0/1; decide at the relevant gate:
 
-- Demo visibility: account-gated vs public showcase.
+- Demo visibility: public static showcase plus an account-gated playable import (decided).
 - Backup retention and off-machine policy.
 - Undo depth: one-step vs short stack.
 - Player shell v1 tabs and editability.

@@ -230,7 +230,7 @@ test("GM creates a campaign and builds a character through the lazy routes", asy
   await campaignDialog.getByLabel("Premise").fill("A browser test walks into a tavern.");
   await campaignDialog.getByRole("button", { name: "Open the hall" }).click();
 
-  await expect(page).toHaveURL(/\/campaigns\/[^/]+$/);
+  await expect(page).toHaveURL(/\/campaigns\/[^/]+(\?tab=party)?$/);
   campaignPath = new URL(page.url()).pathname;
   await expect(page.getByRole("heading", { name: campaignName })).toBeVisible();
 
@@ -246,9 +246,14 @@ test("GM creates a campaign and builds a character through the lazy routes", asy
   await expect(inviteDialog).toBeVisible();
   inviteCode = await inviteDialog.locator(".invite-code-input").inputValue();
   expect(inviteCode).toMatch(/^[A-Z0-9]{7}$/);
+  await expect(inviteDialog.locator(".invite-qr-art svg")).toBeVisible();
+  await expect(
+    inviteDialog.getByRole("button", { name: "Create a hall invite for one player" })
+  ).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(inviteDialog).toBeHidden();
-  await expect(page.getByRole("heading", { name: "The First Step" })).toBeVisible({
+  await expect(page.locator(".campaign-first-run")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No heroes yet" })).toBeVisible({
     timeout: 15_000,
   });
 
