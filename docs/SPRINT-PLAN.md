@@ -220,6 +220,11 @@ After the final sprint, remind the user about the Rules page explainer and sched
 - `npm run gitlab:configure` to protect `master`/`dev`, require pipeline success, and protect `v*` tags.
 - `docs/HOME-SERVER.md` with the release, rollback, backup, monitoring, and host-hygiene runbook.
 
+**GitLab status:** the script and manual UI steps are ready, but the settings
+have not been applied. The in-app browser is not signed in, and the stored Git
+credential lacks `api` scope. Run `GITLAB_TOKEN=<api-scoped token> npm run
+gitlab:configure`, or use the manual UI steps in `docs/HOME-SERVER.md`.
+
 **Acceptance:** pending. No production deploy or GitLab settings change has been performed.
 
 ## Sprint 5 — Account-first onboarding

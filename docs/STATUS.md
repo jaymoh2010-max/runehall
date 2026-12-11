@@ -59,6 +59,7 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 - `npm run staging:restore -- --yes` restores the newest production backup into staging and waits for health.
 - `npm run deploy -- --tag <tag> --yes` takes a pre-deploy backup, tags the previous image, checks out a release tag, rebuilds, health-checks, and takes a post-deploy backup.
 - `npm run gitlab:configure` applies protected `master`/`dev`, pipeline-gated merges, source-branch cleanup, and `v*` tag protection through the GitLab API.
+- **GitLab status:** not applied yet. The in-app browser is on the GitLab sign-in page, and the stored Git credential is an OAuth token without `api` scope. Run `GITLAB_TOKEN=<api-scoped token> npm run gitlab:configure`, or sign in and apply the documented UI settings.
 - `docs/HOME-SERVER.md` records the full release, rollback, backup, monitoring, and home-server hygiene runbook.
 - **Acceptance:** pending. No production deploy or GitLab setting change has been performed.
 
