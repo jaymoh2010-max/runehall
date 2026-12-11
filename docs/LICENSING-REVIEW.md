@@ -52,7 +52,7 @@ Other risk areas:
 - [ ] Confirm whether the generated compendium can be redistributed as-is from the Foundry packs, or whether the project should regenerate from ORC/AoN sources or another permitted pipeline.
 - [ ] Add upload terms: user warrants they have rights; no Paizo art/AP text; operator may remove content.
 - [ ] Add a takedown/contact path for rights holders.
-- [ ] Add a privacy/no-AI page (draft: `docs/PRIVACY.md`).
+- [x] Add a privacy/no-AI page (live at `/privacy`; draft in `docs/PRIVACY.md`).
 - [ ] Keep the non-affiliation/trademark notice visible on the landing page and in the app.
 - [ ] Do not accept payments, subscriptions, or paid content without a fresh review.
 

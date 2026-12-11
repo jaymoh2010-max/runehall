@@ -93,7 +93,7 @@ const spellById = new Map(spells.map((spell) => [spell.id, spell]));
 
 // Automation gap tally across every simulated selection, so the most common
 // "manual" options stay visible to the developer.
-const automationTally = { full: 0, partial: 0, manual: 0 };
+const automationTally = { full: 0, partial: 0, manual: 0, unknown: 0 };
 const manualFeatFrequency = new Map<string, number>();
 const manualItemFrequency = new Map<string, number>();
 const warningFrequency = new Map<string, number>();
@@ -1720,7 +1720,7 @@ function runCli(): void {
     `Validation warnings: ${warningCount} in ${warningFrequency.size} groups; unknown-prerequisite feat selections: ${unknownPrerequisiteCount} in ${unknownPrerequisiteFrequency.size} groups.`
   );
   console.log(
-    `\nFeat automation across selections: ${automationTally.full} full / ${automationTally.partial} partial / ${automationTally.manual} manual.`
+    `\nFeat automation across selections: ${automationTally.full} full / ${automationTally.partial} partial / ${automationTally.manual} manual / ${automationTally.unknown} unknown.`
   );
   const topManualFeats = [...manualFeatFrequency.entries()]
     .sort((a, b) => b[1] - a[1])

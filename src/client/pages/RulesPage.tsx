@@ -6,8 +6,8 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from "react";
-import { useSearchParams } from "react-router-dom";
-import { BookOpen, Dices, Search, Shield, Sword, X } from "lucide-react";
+import { Link, useSearchParams } from "react-router-dom";
+import { BookOpen, Calculator, Dices, Search, Shield, Sword, X } from "lucide-react";
 import type { ActionRef, ConditionRef } from "../../shared/types";
 import { titleCase } from "../../shared/rules";
 import { SKILLS } from "../../shared/types";
@@ -183,6 +183,9 @@ export function RulesPage() {
         </div>
         <div className="library-count">
           <BookOpen size={15} /> Pathfinder 2e
+          <Link className="btn btn-secondary btn-sm" to="/automation">
+            <Calculator size={14} /> Automation coverage
+          </Link>
         </div>
       </div>
 

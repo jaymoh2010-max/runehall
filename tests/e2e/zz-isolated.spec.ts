@@ -1159,3 +1159,32 @@ test("a new account can start and open the built-in demo campaign", async ({ pag
   });
   await expect(dialog.getByText("Cavern Troll", { exact: false }).first()).toBeVisible();
 });
+
+test("automation coverage and privacy pages explain the trust layer", async ({ page }) => {
+  const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const registered = await page.request.post("/api/auth/register", {
+    data: {
+      username: `trust_${runId}`,
+      displayName: "Trust Reader",
+      password: "e2e-password-123",
+      bootstrapToken: "e2e-bootstrap-token",
+    },
+  });
+  expect(registered.ok(), await registered.text()).toBe(true);
+
+  await page.goto("/automation");
+  await expect(page.getByRole("heading", { name: "Automation coverage" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: /Feats/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Partly automated" })).toBeVisible();
+  await expect(
+    page.getByText("No structured automation known", { exact: false }).first()
+  ).toBeVisible();
+  await page.locator(".automation-row-title a").first().click();
+  await expect(page.locator(".compendium-entry-page")).toBeVisible();
+  await expect(page.getByText("Automation", { exact: true })).toBeVisible();
+
+  await page.goto("/privacy");
+  await expect(page.getByRole("heading", { name: "Your table stays yours." })).toBeVisible();
+  await expect(page.getByText("No AI processing", { exact: false })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Licensing" })).toBeVisible();
+});

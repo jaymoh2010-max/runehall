@@ -35,6 +35,16 @@ const port = Number(process.env.PORT || 3001);
 // Loopback by default for native installs. Docker and reverse-proxy setups
 // set HOST=0.0.0.0 explicitly.
 const host = process.env.HOST || "127.0.0.1";
+const appVersion = (() => {
+  try {
+    const packageJson = JSON.parse(fs.readFileSync(path.resolve("package.json"), "utf8")) as {
+      version?: string;
+    };
+    return packageJson.version ?? "unknown";
+  } catch {
+    return "unknown";
+  }
+})();
 
 const app = Fastify({
   logger: {
@@ -160,6 +170,8 @@ app.get("/api/health", async (_request, reply) => {
   return reply.code(ok ? 200 : 503).send({
     ok,
     name: "Runehall",
+    version: appVersion,
+    node: process.version,
     time: Date.now(),
     database: health.database,
     schemaVersion: health.schemaVersion,

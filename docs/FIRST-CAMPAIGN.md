@@ -61,10 +61,16 @@ This is the short checklist for the friend hosting Runehall and for the GM runni
    - **Legacy + Remastered** only if the table intentionally wants older content.
 3. Advancement is manual. The GM grants levels from **Party** when the story calls for it. There is
    no XP tracking mode, XP ledger, or automatic level-up.
-4. Open the invite dialog and copy the **invite link** or seven-character code.
-5. Tell players whether to build a character in Runehall or import a Pathbuilder 2e JSON export.
-   Imported join requests wait in **Campaign → Settings → Join requests** for approval.
-6. Create any registration invite codes your friends need from **Admin → Hall controls**.
+4. Open the invite dialog and copy the **campaign invite link**, QR code, or seven-character code.
+5. If the hall is invite-only, an administrator can create a **single-use hall invite link** in the
+   same dialog (or from **Admin → Hall controls**). Send it with the campaign link; the player
+   creates an account and returns to the campaign automatically.
+6. Tell players whether to build a character in Runehall or import a Pathbuilder 2e JSON export.
+   Imported join requests wait in **Campaign → Settings → Join requests** for approval; the player
+   sees the decision live.
+7. New campaigns open on **Party** with the four-step setup checklist: invite players, create a
+   character, set a mapped scene, and write a handout or session note.
+8. Want to see a populated table first? Use **Try the demo campaign** on an empty My Campaigns page.
 
 ## Player: before session 1
 

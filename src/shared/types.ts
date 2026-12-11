@@ -1252,6 +1252,19 @@ export interface ValidationIssue {
 
 export type AmmoKind = "arrows" | "bolts" | "sling" | "firearm";
 
+export interface MathPart {
+  label: string;
+  value: number;
+  /** Optional explanation for a capped, conditional, or renamed part. */
+  note?: string;
+}
+
+export interface MathBreakdown {
+  total: number;
+  parts: MathPart[];
+  notes?: string[];
+}
+
 export interface DerivedAttack {
   id: string;
   name: string;
@@ -1275,6 +1288,8 @@ export interface DerivedAttack {
   consumesSource?: boolean;
   /** Ammunition category a ranged weapon uses, when it can be determined. */
   ammoKind?: AmmoKind | null;
+  /** Attack-roll math, when computed from a real character. */
+  math?: MathBreakdown;
 }
 
 export interface CharacterContext {
@@ -1310,6 +1325,8 @@ export interface DerivedSkill {
   rank: number;
   mod: number;
   trained: boolean;
+  /** Skill-check math, when computed from a real character. */
+  math?: MathBreakdown;
 }
 
 export interface DerivedLore {
@@ -1428,6 +1445,17 @@ export interface DerivedCharacter {
   validation: ValidationIssue[];
   /** Condition math already folded into AC, saves, checks, DCs, HP, and Speed. */
   conditionEffects: ConditionModifiers;
+  /** Transparent math for the sheet's "Show the math" view. */
+  math?: {
+    hp: MathBreakdown;
+    ac: MathBreakdown;
+    saves: Record<SaveKey, MathBreakdown>;
+    perception: MathBreakdown;
+    classDc: MathBreakdown;
+    spellDc: MathBreakdown | null;
+    focusSpellDc: MathBreakdown | null;
+    innateSpellDc: MathBreakdown | null;
+  };
 }
 
 // ---------------------------------------------------------------------------
