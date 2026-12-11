@@ -6,9 +6,11 @@
  *   npm run cleanup-assets
  *   npm run cleanup-assets -- --delete
  *   npm run cleanup-assets -- --delete --verbose
+ *   npm run cleanup-assets -- --prune-assets
  *
- * The default is a dry run. Deletion skips files modified in the last hour so
- * an upload that is still being written or registered cannot be removed.
+ * The default is a dry run and keeps every file in the asset library. Use
+ * --prune-assets to also treat asset-library rows as candidates when no scene,
+ * journal, character, or other content references the file.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -17,6 +19,7 @@ import { DatabaseSync } from "node:sqlite";
 const args = process.argv.slice(2);
 const shouldDelete = args.includes("--delete");
 const verbose = args.includes("--verbose");
+const pruneAssets = args.includes("--prune-assets");
 const dataDir = path.resolve(process.env.DATA_DIR || "data");
 const databasePath = process.env.DATABASE_PATH
   ? path.resolve(process.env.DATABASE_PATH)
@@ -35,7 +38,8 @@ const uploadPattern = /\/uploads\/([A-Za-z0-9._-]+)/g;
 
 // Scan every user table, not a hand-maintained list. A journal attachment,
 // private note, or faction portrait is just as real as a scene background.
-// uploaded_assets is included automatically.
+// The asset registry is handled separately so its rows are not automatically
+// treated as content references.
 const tables = db
   .prepare(
     "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
@@ -44,6 +48,7 @@ const tables = db
   .map((row) => row.name);
 
 for (const table of tables) {
+  if (table === "uploaded_assets") continue;
   let rows;
   try {
     rows = db.prepare(`SELECT * FROM "${table.replace(/"/g, '""')}"`).all();
@@ -58,12 +63,16 @@ for (const table of tables) {
   }
 }
 
-// The asset library stores bare filenames, not /uploads/ URLs. Files there are
-// deliberately kept even when no scene or journal currently uses them.
+// The asset library stores bare filenames, not /uploads/ URLs. By default those
+// files are deliberately kept even when no scene or journal currently uses
+// them. --prune-assets opts into treating library-only files as unused.
+const libraryFiles = new Set();
 try {
   const assetRows = db.prepare("SELECT filename FROM uploaded_assets").all();
   for (const row of assetRows) {
-    if (typeof row.filename === "string" && row.filename) referenced.add(row.filename);
+    if (typeof row.filename !== "string" || !row.filename) continue;
+    libraryFiles.add(row.filename);
+    if (!pruneAssets) referenced.add(row.filename);
   }
 } catch {
   // Older database without an asset library.
@@ -94,6 +103,11 @@ const totalBytes = unused.reduce((total, file) => total + (sizes.get(file) ?? 0)
 console.log(`Upload directory: ${uploadsDir}`);
 console.log(`Scanned tables:   ${tables.length}`);
 console.log(`Referenced files: ${[...referenced].filter((name) => files.includes(name)).length}`);
+console.log(
+  `Library files:    ${[...libraryFiles].filter((name) => files.includes(name)).length}${
+    pruneAssets ? " (eligible for pruning)" : " (kept)"
+  }`
+);
 console.log(`Uploaded files:   ${files.length}`);
 console.log(
   `Unused files:     ${unused.length} (${(totalBytes / 1024 / 1024).toFixed(2)} MB)${

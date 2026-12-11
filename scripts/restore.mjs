@@ -14,6 +14,7 @@
  */
 import fs from "node:fs";
 import net from "node:net";
+import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import {
@@ -190,6 +191,46 @@ function portIsOpen(host) {
     });
     socket.once("error", () => resolve(false));
   });
+}
+
+function processAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error?.code === "EPERM";
+  }
+}
+
+// The instance lock is authoritative even when a container port mapping hides
+// the API listener from this host. Refuse to restore under a live instance.
+const instanceLockPath = path.join(dataDir, "runehall.lock");
+if (fs.existsSync(instanceLockPath)) {
+  let lock = null;
+  try {
+    lock = JSON.parse(fs.readFileSync(instanceLockPath, "utf8"));
+  } catch {
+    // A corrupt lock is stale; startup will replace it.
+  }
+  if (lock && processAlive(Number(lock.pid))) {
+    const differentHost = Boolean(lock.hostname && lock.hostname !== os.hostname());
+    const sameProcess =
+      Number(lock.pid) === process.pid &&
+      Number(lock.processStartedAt) > 0 &&
+      Math.abs(Number(lock.processStartedAt) - (Date.now() - Math.round(process.uptime() * 1000))) <
+        5000;
+    const live =
+      !differentHost &&
+      (Number(lock.pid) === process.pid ? sameProcess : processAlive(Number(lock.pid)));
+    if (live) {
+      console.error(
+        `Runehall appears to be running (pid ${lock.pid} holds the instance lock). Stop the server before restoring.`
+      );
+      process.exit(1);
+    }
+  }
+  console.warn(`Ignoring stale instance lock at ${instanceLockPath}.`);
 }
 
 // A stopped server can still take a moment to release the listener. Check each

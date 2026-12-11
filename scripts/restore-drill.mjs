@@ -13,6 +13,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
+import os from "node:os";
 import path from "node:path";
 
 const projectRoot = path.resolve(import.meta.dirname, "..");
@@ -253,6 +254,33 @@ async function main() {
     COMPENDIUM_DIR: path.join(restoredData, "compendium"),
     PORT: String(port),
   };
+  fs.mkdirSync(restoredData, { recursive: true });
+  const lockedRestorePath = path.join(restoredData, "runehall.lock");
+  fs.writeFileSync(
+    lockedRestorePath,
+    JSON.stringify({
+      pid: process.pid,
+      processStartedAt: Date.now() - Math.round(process.uptime() * 1000),
+      startedAt: Date.now(),
+      host: "127.0.0.1",
+      hostname: os.hostname(),
+    })
+  );
+  const lockedRestore = runScript(
+    "scripts/restore.mjs",
+    ["--from", shipped, "--yes"],
+    restoreEnv,
+    true
+  );
+  if (lockedRestore.status === 0) {
+    throw new Error("Restore accepted a live instance lock.");
+  }
+  if (fs.existsSync(path.join(restoredData, "runehall.db"))) {
+    throw new Error("Locked restore changed the target data directory.");
+  }
+  fs.rmSync(lockedRestorePath, { force: true });
+  log("restore refused while a live instance lock is held");
+
   runScript("scripts/restore.mjs", ["--from", shipped, "--yes"], restoreEnv);
   if (!fs.existsSync(path.join(restoredData, "runehall.db"))) {
     throw new Error("Restore did not create the target database.");

@@ -161,6 +161,25 @@ async function main() {
   log("isolated server is healthy");
 
   const healthResponse = await fetch(`${base}/api/health`);
+  const health = await healthResponse.json();
+  if (healthResponse.status !== 200) {
+    throw new Error(`Health check returned ${healthResponse.status}`);
+  }
+  if (health.schemaVersion !== 66) {
+    throw new Error(`Health schema version was ${health.schemaVersion}, expected 66`);
+  }
+  if (health.uploads?.status !== "ok") {
+    throw new Error(`Health upload check failed: ${health.uploads?.error ?? "unknown"}`);
+  }
+  if (!health.disk || typeof health.disk.freeBytes !== "number") {
+    throw new Error("Health check did not report free disk space");
+  }
+  if (typeof health.sockets !== "number" || typeof health.walBytes !== "number") {
+    throw new Error("Health check did not report table/socket metrics");
+  }
+  if (health.backup !== null && typeof health.backup?.ageSeconds !== "number") {
+    throw new Error("Health check reported an invalid backup age");
+  }
   if (healthResponse.headers.get("x-content-type-options") !== "nosniff") {
     throw new Error("Security headers are missing");
   }

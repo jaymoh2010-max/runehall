@@ -1,6 +1,6 @@
 # Runehall status
 
-**Snapshot:** 10 December 2026, Sprint 3 delivered (general undo and error recovery).
+**Snapshot:** 10 December 2026, Sprint 4 delivered (production and ops hardening).
 **Production:** <https://runehall.cavillis.com>, deployed from GitLab `master`.
 **Purpose:** one current source of truth for what is live, partial, retired, or planned. If another document disagrees with this page, this page wins until it is updated.
 
@@ -42,6 +42,17 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 - Coverage: unit test for the undo slot; smoke coverage for token delete/move, scene switch, drawing clear, area clear, level grant, gold award, party long rest, and player denial; browser tests for the undo bar, player CTA, and campaign retry.
 - **Accepted:** one-step undo is merged to `dev`; a short undo stack is deferred unless playtesting asks for it.
 
+## Sprint 4 delivered (awaiting acceptance)
+
+- **Single-instance lock:** `data/runehall.lock` refuses a second server on the same database; stale locks from dead processes are replaced. Restore checks the same lock before touching data.
+- **Health checks:** `/api/health` now reports schema version, upload writability, free/total disk, WAL size, connected sockets, pid/uptime, last backup age, and a degraded flag.
+- **Migration safety:** upgrades crossing migration 58 refuse to run without a verified pre-migration snapshot, and the snapshot path is logged for the operator.
+- **Asset cleanup:** `cleanup-assets --prune-assets` can include asset-library-only files in the unused set; the default still keeps them.
+- **Reconnect:** campaign details and journal refetch when the socket reconnects; the table already refetches its snapshot.
+- **Release gate:** GitLab CI covers check/smoke/restore-drill/E2E, and `npm run predeploy` refuses a dirty or non-`master` tree, then runs the release checks.
+- **Safe native default:** `.env.example` now binds native installs to `127.0.0.1`; Docker keeps `0.0.0.0` inside the container and publishes loopback by default.
+- **Recommended decision:** retain 14 local daily backups, ship at least one verified copy off-machine weekly, and run the restore drill before every production promotion.
+
 ## Live
 
 | Area | What works today |
@@ -57,7 +68,7 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 | **Party & sessions** | Party rail, individual/party level grants, party long rest, treasure awards, session log (start/end, title, recap, Hero Point reset), live presence. |
 | **Undo & recovery** | One-step GM undo for token move/delete, scene switch, drawing/area clear, level grant, award, and long rest; revision guards; audit entry; offline table banner with dropped socket buffer; player no-character CTA; campaign/builder retry states. |
 | **Journal** | GM-authored notes, handouts with attachments, quests with status, visibility control, duplication, export/import. Player writes are not supported. |
-| **Portability & operations** | Campaign JSON export, self-contained archive with embedded assets, campaign import/ID remapping, SQLite backups with manifests, off-machine shipping, restore and restore drill, migration history/checksums, Docker/Compose, CI (GitHub), upload validation/quotas. |
+| **Portability & operations** | Campaign JSON export, self-contained archive with embedded assets, campaign import/ID remapping, SQLite backups with manifests, off-machine shipping, restore and restore drill, migration history/checksums, Docker/Compose, CI (GitHub + GitLab), upload validation/quotas, single-instance lock, richer health checks, predeploy gate. |
 
 ## Partial
 
@@ -70,7 +81,6 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 | **First-run checklist** | Four-step checklist implementation existed before the manual-first reset; orphan CSS remains. | No live component; new campaigns do not get the promised setup card. | 5 |
 | **Player mobile/tablet** | Desktop table is responsive at some widths. | 390px viewport overflows; token panel goes off-screen; touch targets/pinch zoom are missing. | 7 |
 | **Privacy/no-AI page** | No telemetry or AI integration in code. | No public statement or in-app explanation. | 6 |
-| **GitLab production gate** | GitHub CI covers check/smoke/E2E/Docker; production is deployed from GitLab `master`. | No GitLab pipeline or pre-deploy gate. | 4 |
 | **Scheduling/safety** | Session log; retired safety tables remain inert. | No next-session/RSVP/ICS, recap export, or live safety panel. | 13 (candidate) |
 
 ## Retired / archive-only
@@ -93,29 +103,25 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 | Severity | Issue | Evidence | Planned |
 | --- | --- | --- | --- |
 | **P0** | Public licensing notice needs counsel review; the wording is corrected in-repo, but the final public notice is not legal sign-off. | `README.md` licensing section, `THIRD_PARTY_NOTICES.md`, `LandingPage.tsx`; upstream Foundry README; [LICENSING-REVIEW.md](LICENSING-REVIEW.md) | Counsel review before promotion |
-| **P1** | Migration 58 drops retired tables while readiness docs say migrations retain them. | `migrations.ts:958-974`; `CAMPAIGN-READINESS.md:141` | Sprint 4 |
-| **P1** | Production deployment defaults: native `HOST=0.0.0.0`, Compose `TRUST_PROXY_HOPS=1`; no single-instance lock or reliable live-server restore check. | `.env.example`, `docker-compose.yml`, `restore.mjs`, `db.ts`/`migrate.ts` | Sprint 4 |
 | **P1** | Builder can accept duplicate non-repeatable feats and cross-ancestry feats; unmet prerequisites have no GM override. | `rules.ts`/`pickers.tsx` validation paths | Sprint 10 |
 | **P1** | “Reset spell uses” misses studious/multiclass/innate/cast-log state; builder pips and sheet ledger can disagree. | `SpellsStep.tsx:757-768,847-857`; `CharacterSheetView` | Sprint 10 |
 | **P1** | Life-state gaps: drained current HP, Battle Medicine expiry, Stabilize death cleanup, invisible Encumbered. | `rules.ts`, `recovery.ts`, `CharacterSheetView.tsx` | Sprint 9 |
 | **P1** | Automation badge can overstate coverage when prose is unrecognized. | `automation.ts:111-120` | Sprint 6 |
 | **P2** | Roll reveal steals focus for ~4.75s; inline sheet closes on every roll; no help/shortcut overlay. | `DiceRollOverlay.tsx`, `CharacterSheetView.tsx` | Sprint 6 |
-| **P2** | Campaign page does not refetch journal/party/settings on reconnect. | `CampaignPage.tsx:321` | Sprint 4 |
-| **P2** | Socket buffer is 1 MB while HTTP accepts 3 MB drafts; large saves may not broadcast. | `index.ts:57,226` | Sprint 4 |
-| **P2** | `cleanup-assets` treats every `uploaded_assets` row as referenced, so app-uploaded orphans are never cleaned. | `cleanup-assets.mjs:64-66` | Sprint 4 |
+| **P2** | Socket buffer is 1 MB while HTTP accepts 3 MB drafts; large saves may not broadcast. | `index.ts:57,226` | Later |
 | **P2** | Large files and single-author concentration increase regression/bus-factor risk. | `CharacterSheetView.tsx` ~6.8k lines; `rules.ts` ~6k; `socket.ts` ~3.2k; 525/527 commits one author | Ongoing refactors |
 
 ## Verification baseline
 
 | Check | Snapshot |
 | --- | --- |
-| Unit tests | 1,073 passing in 114 files |
+| Unit tests | 1,078 passing in 115 files |
 | Browser E2E | 72 passing |
-| Smoke | Passes, including GM/player sockets, recovery, turn automation, general undo, map-layer settings, imports, backups |
+| Smoke | Passes, including GM/player sockets, recovery, turn automation, general undo, health, restore lock, map-layer settings, imports, backups |
 | Campaign simulation | 20 passed, 0 failed |
 | Party simulation | 23 passed, 0 failed (7 campaigns, 29 characters, levels 1–20) |
 | Feat audit | 103,008 class/feat combinations classified; 4,511 tested, 0 failures |
-| Restore drill | Pass end-to-end |
+| Restore drill | Pass end-to-end, including corrupted-archive and live-instance-lock refusal |
 | Bundle | 81.1 KB entry JS gzip; 41.4 KB entry CSS gzip (budgets 180/50) |
 | Schema | Migration 66 (`campaign_and_scene_map_layers`) |
 | Source size | ~56k client, ~16k server, ~29k shared, ~15k scripts, ~23k test lines |

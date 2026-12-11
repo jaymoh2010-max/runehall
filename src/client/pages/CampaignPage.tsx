@@ -267,6 +267,25 @@ export function CampaignPage() {
         })
         .catch(() => undefined);
     };
+    const onConnect = () => {
+      // A reconnect may have missed journal, party, or settings events. Pull the
+      // authoritative details once the socket is back.
+      void refreshDetails();
+      void api<CampaignTable>(`/api/campaigns/${id}/table`)
+        .then((table) => {
+          setTableData((current) =>
+            current
+              ? {
+                  ...current,
+                  campaign: { ...current.campaign, ...table.campaign },
+                  journal: table.journal,
+                }
+              : current
+          );
+          setUndoLabel(table.undoLabel ?? null);
+        })
+        .catch(() => undefined);
+    };
     const onCharacterRemoved = ({ characterId }: { characterId: string }) => {
       setCharacters((current) => current.filter((character) => character.id !== characterId));
     };
@@ -330,6 +349,7 @@ export function CampaignPage() {
     socket.on("join-request:created", refreshDetails);
     socket.on("join-request:updated", refreshDetails);
     socket.on("campaign:undo-available", onUndoAvailable);
+    socket.on("connect", onConnect);
     const leaveCampaignRoom = joinCampaign(id);
     return () => {
       socket.off("campaign:updated", applySummary);
@@ -343,6 +363,7 @@ export function CampaignPage() {
       socket.off("join-request:created", refreshDetails);
       socket.off("join-request:updated", refreshDetails);
       socket.off("campaign:undo-available", onUndoAvailable);
+      socket.off("connect", onConnect);
       leaveCampaignRoom();
     };
   }, [id, toast]);

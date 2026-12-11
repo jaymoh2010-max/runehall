@@ -226,6 +226,19 @@ npm run cleanup-assets -- --delete --verbose
 
 Run a full backup before the first cleanup on an established table.
 
+By default, files registered in the asset library are kept even when no scene or
+journal currently references them. To also treat library-only files as unused
+(for example, an upload that failed before it was attached), add
+`--prune-assets`:
+
+```bash
+npm run cleanup-assets -- --prune-assets
+npm run cleanup-assets -- --prune-assets --delete
+```
+
+Review the dry run first. The one-hour grace period and asset-metadata cleanup
+still apply.
+
 ## Hosting later
 
 If Runehall is moved to a server:

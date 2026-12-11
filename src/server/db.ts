@@ -4,7 +4,7 @@ import path from "node:path";
 import { dataDir, now } from "./util";
 import { applyMigrationsTo, type MigrationRunResult } from "./migrate";
 
-const databasePath = process.env.DATABASE_PATH
+export const databasePath = process.env.DATABASE_PATH
   ? path.resolve(process.env.DATABASE_PATH)
   : path.join(dataDir(), "runehall.db");
 

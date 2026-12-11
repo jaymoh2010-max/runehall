@@ -65,9 +65,22 @@ the promotion branch:
 3. The promotion to `master` is explicitly approved.
 4. `master` is deployed, then health, login, uploads, and a table round-trip are checked.
 
-The current GitHub workflow (`.github/workflows/ci.yml`) runs on GitHub `master`/`main` and pull
-requests. It does not cover GitLab `dev`. Add a GitLab pipeline or a pre-deploy script that runs the
-same checks before the host pulls `master`.
+The GitHub workflow (`.github/workflows/ci.yml`) runs on GitHub `master`/`main` and pull
+requests. The GitLab pipeline in `.gitlab-ci.yml` runs the same
+check/smoke/restore-drill/E2E gates on `dev` and `master`. Keep both aligned when changing
+the release process.
+
+### Pre-deploy gate
+
+Run the repository gate from a clean `master` checkout before approving a deploy:
+
+```bash
+npm run predeploy
+```
+
+It refuses a non-`master` branch or a dirty tree, then runs `check`, `smoke`,
+`restore-drill`, and the browser E2E suite. Use `--skip-e2e` only when the same
+candidate already passed E2E in CI. The script does not deploy anything.
 
 ### Pre-deploy
 
@@ -109,6 +122,30 @@ one upload is visible.
 - Check the audit log for failed sign-ins or unexpected moderation actions.
 - Confirm the backup schedule and off-machine shipping are still running.
 - Record the deployed commit and verification result in the release notes or session log.
+
+### Health and instance lock
+
+`GET /api/health` returns database/compendium readiness plus:
+
+- schema version;
+- upload-directory writability;
+- free/total disk on the data volume;
+- SQLite WAL size;
+- connected socket count;
+- process id and uptime;
+- last local backup time and age;
+- a `degraded` flag for upload or low-disk warnings.
+
+The lock file `data/runehall.lock` prevents a second server process from opening
+the same data directory. Startup replaces a stale lock left by a dead process and
+refuses a lock held by a live one. `npm run restore` checks the same lock before
+touching data, so a container port mapping cannot hide a running server. Set
+`INSTANCE_LOCK=off` only for disposable test or development databases that
+intentionally run in parallel.
+
+An upgrade that crosses migration 58 (retired session/loot/shop/travel tables)
+refuses to run without a verified pre-migration snapshot. Keep that snapshot
+until the upgrade is verified.
 
 ### Existing-campaign compatibility gate
 
@@ -229,6 +266,7 @@ Runehall already enables `trustProxy`, so keep `Host`, `X-Forwarded-For`, and `X
 | Variable | Recommended | Why |
 | --- | --- | --- |
 | `NODE_ENV` | `production` | Disables pretty logging and enables production defaults. |
+| `HOST` | `127.0.0.1` native; `0.0.0.0` inside Docker | Binds the API. Keep the host publish on loopback unless a proxy is in front. |
 | `COOKIE_SECURE` | `1` behind HTTPS | Prevents session cookies from being sent over plain HTTP. |
 | `ENABLE_CSP` | `1` | Enables the Content Security Policy. It is on by default in production. |
 | `REGISTRATION_MODE` | `invite` or `closed` on the internet | Controls who can create an account. Runtime changes in Hall controls override it. |
@@ -243,6 +281,7 @@ Runehall already enables `trustProxy`, so keep `Host`, `X-Forwarded-For`, and `X
 | `IMPORT_RATE_LIMIT_MAX` | `5` | Campaign imports per IP per window. |
 | `IMPORT_RATE_LIMIT_WINDOW_MS` | `600000` | Campaign import rate-limit window in milliseconds. |
 | `CAMPAIGN_IMPORT_MAX_MB` | `128` | JSON body cap for a campaign import; keep it large enough for the 50 MB embedded-asset budget, and set the reverse proxy's `client_max_body_size` above it (the Nginx example uses `140m`). |
+| `INSTANCE_LOCK` | `on` | Refuses a second process on the same data directory. Set `off` only for disposable test databases run in parallel. |
 
 Campaign imports are rate limited and bounded. A large archive is imported in one synchronous transaction, so the table can pause briefly; import during downtime rather than mid-session. The importer validates row counts and embedded-asset sizes before opening the transaction.
 
