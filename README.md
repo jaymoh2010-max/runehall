@@ -183,10 +183,14 @@ Set `E2E_PORT=<port>` when running browser suites from two worktrees at the same
 | `npm run simulate:parties` | Advance seven class-combination campaigns from level 1 to 20, including a Free Archetype + ABP campaign |
 | `npm run backup` | Snapshot SQLite + uploaded assets into `backups/` |
 | `npm run restore -- --from <dir> --yes` | Restore a backup (server must be stopped) |
+| `npm run predeploy` | Run the release gate from a clean `master` checkout |
 | `npm run reset-password -- --username <name>` | Issue a temporary password |
 | `npm run cleanup-assets` | Scan for unused uploaded files |
+| `npm run cleanup-assets -- --prune-assets` | Also include asset-library-only files in the cleanup scan |
 
-Environment variables: `PORT`, `HOST`, `COOKIE_SECURE`, `NODE_ENV`, `ENABLE_CSP`, `ENFORCE_ORIGIN`, `TRUST_PROXY_HOPS`, `TRUST_PROXY_ADDRESSES`, `REGISTRATION_MODE` (`open`, `invite`, or `closed`), `BOOTSTRAP_TOKEN`, `AUTH_RATE_LIMIT_MAX`, `AUTH_RATE_LIMIT_WINDOW_MS`, `UPLOAD_RATE_LIMIT_MAX`, `UPLOAD_RATE_LIMIT_WINDOW_MS`, `UPLOAD_CAMPAIGN_QUOTA_MB`, `UPLOAD_USER_QUOTA_MB`, `UPLOAD_MIN_FREE_MB`, `IMPORT_RATE_LIMIT_MAX`, `IMPORT_RATE_LIMIT_WINDOW_MS`, `CAMPAIGN_IMPORT_MAX_MB`, `TRUSTED_ORIGINS`, `DATA_DIR`, `DATABASE_PATH`, `COMPENDIUM_DIR`, `BACKUP_DIR`, `LOG_LEVEL`.
+`GET /api/health` reports schema version, upload writability, disk space, WAL size, sockets, uptime, and backup age. `data/runehall.lock` prevents a second server on the same data directory.
+
+Environment variables: `PORT`, `HOST`, `COOKIE_SECURE`, `NODE_ENV`, `ENABLE_CSP`, `ENFORCE_ORIGIN`, `TRUST_PROXY_HOPS`, `TRUST_PROXY_ADDRESSES`, `REGISTRATION_MODE` (`open`, `invite`, or `closed`), `BOOTSTRAP_TOKEN`, `AUTH_RATE_LIMIT_MAX`, `AUTH_RATE_LIMIT_WINDOW_MS`, `UPLOAD_RATE_LIMIT_MAX`, `UPLOAD_RATE_LIMIT_WINDOW_MS`, `UPLOAD_CAMPAIGN_QUOTA_MB`, `UPLOAD_USER_QUOTA_MB`, `UPLOAD_MIN_FREE_MB`, `IMPORT_RATE_LIMIT_MAX`, `IMPORT_RATE_LIMIT_WINDOW_MS`, `CAMPAIGN_IMPORT_MAX_MB`, `TRUSTED_ORIGINS`, `DATA_DIR`, `DATABASE_PATH`, `COMPENDIUM_DIR`, `BACKUP_DIR`, `INSTANCE_LOCK`, `HEALTH_MIN_FREE_MB`, `LOG_LEVEL`.
 
 ---
 

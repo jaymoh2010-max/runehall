@@ -1,0 +1,132 @@
+import fs from "node:fs";
+import path from "node:path";
+import type { FastifyInstance } from "fastify";
+import { db, databasePath, migrationStatus } from "./db";
+import { dataDir, uploadsDir } from "./util";
+
+export interface UploadHealth {
+  status: "ok" | "error";
+  error?: string;
+}
+
+export interface DiskHealth {
+  freeBytes: number | null;
+  totalBytes: number | null;
+}
+
+export interface BackupHealth {
+  lastAt: number;
+  ageSeconds: number;
+}
+
+export interface HealthReport {
+  database: "ok" | "error";
+  schemaVersion: number;
+  uploads: UploadHealth;
+  disk: DiskHealth;
+  walBytes: number;
+  sockets: number;
+  pid: number;
+  uptimeSeconds: number;
+  backup: BackupHealth | null;
+  degraded: boolean;
+}
+
+function checkUploadsWritable(): UploadHealth {
+  let probe = "";
+  try {
+    const dir = uploadsDir();
+    probe = path.join(dir, `.health-${process.pid}-${Date.now()}.tmp`);
+    fs.writeFileSync(probe, "ok", { mode: 0o600 });
+    fs.unlinkSync(probe);
+    return { status: "ok" };
+  } catch {
+    if (probe) {
+      try {
+        fs.unlinkSync(probe);
+      } catch {
+        // The original write error is more useful.
+      }
+    }
+    return {
+      status: "error",
+      error: "upload directory is not writable",
+    };
+  }
+}
+
+function diskHealth(): DiskHealth {
+  try {
+    const stats = fs.statfsSync(dataDir());
+    const blockSize = Number(stats.bsize) || 0;
+    const availableBlocks = Number(stats.bavail ?? stats.bfree ?? 0) || 0;
+    const totalBlocks = Number(stats.blocks) || 0;
+    return {
+      freeBytes: blockSize * availableBlocks,
+      totalBytes: blockSize * totalBlocks,
+    };
+  } catch {
+    return { freeBytes: null, totalBytes: null };
+  }
+}
+
+function fileSize(filePath: string): number {
+  try {
+    return fs.statSync(filePath).size;
+  } catch {
+    return 0;
+  }
+}
+
+function backupHealth(): BackupHealth | null {
+  const dir = path.resolve(process.env.BACKUP_DIR || "backups");
+  try {
+    const archives = fs
+      .readdirSync(dir, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && entry.name.startsWith("runehall-"))
+      .map((entry) => {
+        try {
+          return fs.statSync(path.join(dir, entry.name)).mtimeMs;
+        } catch {
+          return 0;
+        }
+      })
+      .filter((mtime) => mtime > 0)
+      .sort((a, b) => b - a);
+    if (!archives.length) return null;
+    return {
+      lastAt: Math.round(archives[0]),
+      ageSeconds: Math.max(0, Math.round((Date.now() - archives[0]) / 1000)),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function healthReport(app: FastifyInstance): HealthReport {
+  let database: "ok" | "error" = "ok";
+  try {
+    db.prepare("SELECT 1").get();
+  } catch {
+    database = "error";
+  }
+  const uploads = checkUploadsWritable();
+  const disk = diskHealth();
+  const minFree = Math.max(
+    0,
+    Number(process.env.HEALTH_MIN_FREE_MB ?? process.env.UPLOAD_MIN_FREE_MB ?? 50) || 50
+  );
+  const lowDisk = disk.freeBytes !== null && disk.freeBytes < minFree * 1024 * 1024;
+  return {
+    database,
+    schemaVersion: migrationStatus.current,
+    uploads,
+    disk,
+    walBytes: fileSize(`${databasePath}-wal`),
+    sockets: app.io?.sockets?.sockets?.size ?? 0,
+    pid: process.pid,
+    uptimeSeconds: Math.max(0, Math.round(process.uptime())),
+    backup: backupHealth(),
+    degraded: uploads.status !== "ok" || lowDisk,
+  };
+}

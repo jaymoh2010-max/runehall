@@ -1,3 +1,4 @@
+import "./instance";
 import fs from "node:fs";
 import path from "node:path";
 import Fastify from "fastify";
@@ -27,6 +28,7 @@ import { db } from "./db";
 import { registerSocketServer, type TypedServer } from "./socket";
 import { uploadReferencedInUserCampaigns } from "./uploadAccess";
 import { uploadsDir } from "./util";
+import { healthReport } from "./health";
 
 // Local-first: the compendium is read from data/compendium at boot.
 const port = Number(process.env.PORT || 3001);
@@ -152,19 +154,15 @@ app.addHook("preHandler", async (request, reply) => {
 });
 
 app.get("/api/health", async (_request, reply) => {
-  let database: "ok" | "error" = "ok";
-  try {
-    db.prepare("SELECT 1").get();
-  } catch {
-    database = "error";
-  }
+  const health = healthReport(app);
   const compendiumReady = compendiumCounts.feats > 0 && compendiumCounts.monsters > 0;
-  const ok = database === "ok" && compendiumReady;
+  const ok = health.database === "ok" && compendiumReady;
   return reply.code(ok ? 200 : 503).send({
     ok,
     name: "Runehall",
     time: Date.now(),
-    database,
+    database: health.database,
+    schemaVersion: health.schemaVersion,
     compendium: compendiumReady ? "ok" : "missing",
     counts: { feats: compendiumCounts.feats, monsters: compendiumCounts.monsters },
     compendiumVersion: {
@@ -172,6 +170,14 @@ app.get("/api/health", async (_request, reply) => {
       sourceCommit: compendiumManifest.sourceCommit ?? null,
       count: compendiumManifest.count ?? null,
     },
+    uploads: health.uploads,
+    disk: health.disk,
+    walBytes: health.walBytes,
+    sockets: health.sockets,
+    pid: health.pid,
+    uptimeSeconds: health.uptimeSeconds,
+    backup: health.backup,
+    degraded: health.degraded || !compendiumReady,
   });
 });
 

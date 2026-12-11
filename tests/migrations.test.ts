@@ -4,6 +4,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import { migrations } from "../src/server/migrations";
+import { applyMigrationsTo } from "../src/server/migrate";
 
 const temporaryDirectories: string[] = [];
 
@@ -296,5 +297,32 @@ describe("migrations", () => {
     expect(sessionZeroColumns.map((column) => column.name)).toContain("party_hooks");
 
     db.close();
+  });
+
+  it("refuses to cross migration 58 without a pre-migration snapshot", () => {
+    const { db, file } = temporaryDatabase();
+    const first = migrations.find((migration) => migration.version === 1);
+    expect(first).toBeDefined();
+    db.exec(first!.sql);
+    db.prepare("INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)").run(
+      first!.version,
+      first!.name,
+      1
+    );
+
+    const previous = process.env.MIGRATION_BACKUP;
+    process.env.MIGRATION_BACKUP = "off";
+    try {
+      expect(() =>
+        applyMigrationsTo(db, {
+          databasePath: file,
+          databaseExisted: true,
+        })
+      ).toThrow(/migration 58/);
+    } finally {
+      if (previous === undefined) delete process.env.MIGRATION_BACKUP;
+      else process.env.MIGRATION_BACKUP = previous;
+      db.close();
+    }
   });
 });
