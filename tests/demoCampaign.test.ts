@@ -114,6 +114,13 @@ describe("demo campaign import", () => {
         {
           id: "old-scene",
           name: "Old vault",
+          width: 10_000,
+          height: 5_000,
+          gridSize: 20,
+          revealed: Array.from(
+            { length: 25_000 },
+            (_, index) => `${index % 500},${Math.floor(index / 500)}`
+          ),
           losEnabled: true,
           walls: [{ id: "wall1", x1: 10, y1: 10, x2: 100, y2: 10, type: "wall", hidden: false }],
           ambientLight: "dim",
@@ -148,8 +155,14 @@ describe("demo campaign import", () => {
     });
 
     const scenes = db
-      .prepare("SELECT name, map_layers FROM scenes WHERE campaign_id = ? ORDER BY name")
-      .all(result.campaignId) as { name: string; map_layers: string | null }[];
+      .prepare(
+        "SELECT name, map_layers, fog_revealed FROM scenes WHERE campaign_id = ? ORDER BY name"
+      )
+      .all(result.campaignId) as {
+      name: string;
+      map_layers: string | null;
+      fog_revealed: string;
+    }[];
     const oldVault = scenes.find((scene) => scene.name === "Old vault")!;
     const lanternRoom = scenes.find((scene) => scene.name === "Lantern room")!;
     expect(JSON.parse(oldVault.map_layers!)).toEqual({
@@ -158,6 +171,7 @@ describe("demo campaign import", () => {
       lighting: true,
       collision: true,
     });
+    expect(JSON.parse(oldVault.fog_revealed)).toHaveLength(25_000);
     expect(JSON.parse(lanternRoom.map_layers!)).toEqual({
       walls: false,
       props: false,

@@ -11,6 +11,9 @@ export function fogGridDimensions(
   };
 }
 
+/** Largest fog grid the scene limits (10,000 × 10,000 at grid 20) can hold. */
+export const MAX_SCENE_FOG_CELLS = 250_000;
+
 /** Every fog cell in a scene, used by the GM's Reveal All action. */
 export function sceneFogCells(width: number, height: number, gridSize: number): string[] {
   const { cols, rows } = fogGridDimensions(width, height, gridSize);

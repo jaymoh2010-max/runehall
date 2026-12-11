@@ -125,6 +125,7 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 ## Release-review fixes (11 December 2026)
 
 - **Map-layer upgrade safety:** migration 67 backfills per-scene layer overrides for pre-66 scenes that used walls, props, token lighting/vision, collision, or non-default ambient light. Old archives get the same inference at import, including token-light-only scenes.
+- **Archive fidelity:** the fog-reveal import cap now matches the 250,000-cell scene maximum instead of silently truncating at 20,000. Imported session attribution, mid-combat pending start choices, and drawing ownership are remapped to local users.
 - **Handout escaping:** the player shell renders handouts through the escaping journal renderer instead of raw HTML.
 - **Undo safety:** turn undo stamps post-automation token timestamps and character revisions, so a later sheet/token edit makes the undo refuse instead of overwriting it. Bulk token delete is a single snapshot and restores every selected token.
 - **Player shell:** campaign switches remount the shell and reset table state, failed switches show an error, and rolls cannot be started from another player's character.
@@ -189,7 +190,7 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 | **P1** | Life-state gaps: drained current HP, Battle Medicine expiry, Stabilize death cleanup, invisible Encumbered. | `rules.ts`, `recovery.ts`, `CharacterSheetView.tsx` | Sprint 9 |
 | **P2** | Roll reveal steals focus for ~4.75s; inline sheet closes on every roll; no help/shortcut overlay. | `DiceRollOverlay.tsx`, `CharacterSheetView.tsx` | Later |
 | **P2** | Socket buffer is 1 MB while HTTP accepts 3 MB drafts; large saves may not broadcast. | `index.ts:69,244` | Later |
-| **P2** | Large files and single-author concentration increase regression/bus-factor risk. | `CharacterSheetView.tsx` ~7.1k lines; `rules.ts` ~6.2k; `socket.ts` ~3.5k; 555/557 commits one author | Ongoing refactors |
+| **P2** | Large files and single-author concentration increase regression/bus-factor risk. | `CharacterSheetView.tsx` ~7.1k lines; `rules.ts` ~6.2k; `socket.ts` ~3.5k; 556/558 commits one author | Ongoing refactors |
 
 ## Verification baseline
 
@@ -208,7 +209,7 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 | Surface | 123 API routes, 83 socket handlers |
 | Compendium | 29 classes, 547 backgrounds, 6,486 feats, 2,036 spells, 6,005 equipment, 2,384 monsters, 215 afflictions, 571 traits, 53 hazards, 100 vehicles, 240 boons/curses, 44 runes |
 | Compendium pin | `fd0fd918a6b49c0812430db7c5a4662942709c4b` |
-| Repository | 557 commits; 555 by the primary author |
+| Repository | 558 commits; 556 by the primary author |
 | Production | <https://runehall.cavillis.com>, pre-tag GitLab `master` build; tagged release pending |
 
 Counts are a snapshot, not a promise. Update this table at each release instead of hard-coding counts across multiple docs.

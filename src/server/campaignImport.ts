@@ -32,6 +32,7 @@ import {
   normalizeQuestStatus,
 } from "../shared/journal";
 import { normalizeTokenConditions } from "../shared/tokens";
+import { MAX_SCENE_FOG_CELLS } from "../shared/fog";
 import { normalizeAoeTemplates } from "../shared/templates";
 import { normalizeWalls } from "../shared/walls";
 import { normalizeSceneProps } from "../shared/props";
@@ -284,6 +285,11 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
 
       const memberUserByExportId = new Map<string, string>();
       const memberIds = new Set<string>([userId]);
+      const mapExportUser = (value: unknown): string | null => {
+        const exportId = text(value, "", 120);
+        if (!exportId) return null;
+        return memberUserByExportId.get(exportId) ?? (memberIds.has(exportId) ? exportId : null);
+      };
       for (const member of records(payload.members, 500, "members")) {
         const exportId = text(member.id, "", 120);
         // The importer becomes the new GM; map the exported GM's IDs so their
@@ -421,6 +427,12 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
           : scene.mapLayers === null
             ? null
             : JSON.stringify(normalizeMapLayers(scene.mapLayers, SIMPLE_MAP_LAYERS));
+        const sceneDrawings = normalizeSceneDrawings(scene.drawings, sceneWidth, sceneHeight).map(
+          (drawing) => ({
+            ...drawing,
+            ownerId: mapExportUser(drawing.ownerId) ?? "",
+          })
+        );
         db.prepare(
           `INSERT INTO scenes
           (id, campaign_id, name, image_url, thumbnail_url, width, height, grid_size, grid_offset_x, grid_offset_y, fog_enabled, fog_revealed, templates, walls, los_enabled, wall_collision, ambient_light, vision_scope, props, drawings, prop_collision, map_layers, visible, sort_order, created_at, updated_at)
@@ -441,7 +453,7 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
             Array.isArray(scene.revealed)
               ? scene.revealed
                   .filter((cell): cell is string => typeof cell === "string")
-                  .slice(0, 20_000)
+                  .slice(0, MAX_SCENE_FOG_CELLS)
               : []
           ),
           JSON.stringify(normalizeAoeTemplates(scene.templates)),
@@ -451,7 +463,7 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
           normalizeAmbientLight(scene.ambientLight),
           normalizePartyVisionScope(scene.visionScope),
           JSON.stringify(normalizeSceneProps(scene.props)),
-          JSON.stringify(normalizeSceneDrawings(scene.drawings, sceneWidth, sceneHeight)),
+          JSON.stringify(sceneDrawings),
           scene.propCollision === true ? 1 : 0,
           sceneMapLayers,
           scene.visible === false ? 0 : 1,
@@ -587,6 +599,16 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
               const oldScene = text(entry.sceneId, "", 120);
               const oldOwner = text(entry.ownerId, "", 120);
               const oldGroup = text(entry.groupId, "", 80);
+              const pendingStart =
+                entry.pendingStart && typeof entry.pendingStart === "object"
+                  ? (entry.pendingStart as RecordValue)
+                  : null;
+              const pendingCharacterId = pendingStart
+                ? (characterMap.get(text(pendingStart.characterId, "", 120)) ?? null)
+                : null;
+              const pendingTokenId = pendingStart
+                ? (tokenMap.get(text(pendingStart.tokenId, "", 120)) ?? null)
+                : null;
               return {
                 id: text(entry.id, newId("init"), 80),
                 tokenId: oldToken ? (tokenMap.get(oldToken) ?? null) : null,
@@ -611,6 +633,16 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
                 actionsUsed: clamp(numberValue(entry.actionsUsed, 0, 0, 4), 0, 4),
                 reactionsUsed: clamp(numberValue(entry.reactionsUsed, 0, 0, 1), 0, 1),
                 pending: entry.pending === true,
+                pendingStart:
+                  pendingStart?.kind === "dying" && pendingCharacterId && pendingTokenId
+                    ? {
+                        kind: "dying" as const,
+                        characterId: pendingCharacterId,
+                        tokenId: pendingTokenId,
+                        heroPoints: numberValue(pendingStart.heroPoints, 0, 0, 99),
+                        recoveryDc: numberValue(pendingStart.recoveryDc, 0, 0, 100),
+                      }
+                    : null,
               };
             })
         : [];
@@ -901,7 +933,7 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
           `INSERT INTO campaign_sessions
            (id, campaign_id, number, title, summary, status, started_at, ended_at,
             started_by, ended_by, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?)`
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         ).run(
           newId("sess"),
           campaignId,
@@ -911,6 +943,8 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
           wantsActive ? "active" : "ended",
           startedAt,
           wantsActive ? null : timestamp(session.endedAt, startedAt),
+          mapExportUser(session.startedBy),
+          wantsActive ? null : mapExportUser(session.endedBy),
           startedAt,
           timestamp(session.updatedAt, startedAt)
         );
