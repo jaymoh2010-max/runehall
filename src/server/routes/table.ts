@@ -38,6 +38,7 @@ import { normalizeAmbientLight, normalizePartyVisionScope } from "../../shared/l
 import { filterInitiativeForPlayers } from "../../shared/initiative";
 import { normalizeMapLayers, SIMPLE_MAP_LAYERS } from "../../shared/mapLayers";
 import { loadTurnUndo } from "../turnUndo";
+import { clearUndoOffer, loadUndo } from "../undo";
 
 function ensureState(campaignId: string) {
   const state = db.prepare("SELECT * FROM campaign_state WHERE campaign_id = ?").get(campaignId) as
@@ -186,6 +187,7 @@ export async function registerTableRoutes(app: FastifyInstance): Promise<void> {
     const visibleInitiative = role === "player" ? playerInitiative.entries : fullInitiative;
     const visibleTurnIndex = role === "player" ? playerInitiative.turnIndex : state.turn_index;
     const undo = role === "gm" ? loadTurnUndo(id) : null;
+    const generalUndo = role === "gm" ? loadUndo(id) : null;
 
     return reply.send({
       campaign: {
@@ -211,6 +213,7 @@ export async function registerTableRoutes(app: FastifyInstance): Promise<void> {
       canUndoTurn: Boolean(undo),
       undoTurnLabel: undo?.label ?? null,
       undoTurnKind: undo?.kind ?? null,
+      undoLabel: generalUndo?.label ?? null,
       messages: messageRows.reverse().map(serializeMessage),
       journal: journalRows.map(serializeJournal),
       audioTracks: audioRows.map(serializeAudioTrack),
@@ -582,6 +585,7 @@ export async function registerTableRoutes(app: FastifyInstance): Promise<void> {
     const state = ensureState(row.campaign_id);
     const wasActive = state.active_scene_id === id;
     db.prepare("DELETE FROM scenes WHERE id = ?").run(id);
+    clearUndoOffer(app, row.campaign_id);
     const remaining = db
       .prepare(
         "SELECT id FROM scenes WHERE campaign_id = ? AND visible = 1 ORDER BY sort_order ASC LIMIT 1"

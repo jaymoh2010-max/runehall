@@ -65,6 +65,7 @@ import { VttTable } from "../components/table/VttTable";
 import { InviteModal } from "../components/campaign/InviteModal";
 import { AwardTreasureModal } from "../components/campaign/AwardTreasureModal";
 import { CorePartyPanel } from "../components/campaign/CorePartyPanel";
+import { UndoBar } from "../components/campaign/UndoBar";
 import { JournalBody } from "../components/JournalBody";
 import { ImportReport } from "../components/ImportReport";
 
@@ -152,6 +153,7 @@ export function CampaignPage() {
   const [awardOpen, setAwardOpen] = useState(false);
   const [levelingId, setLevelingId] = useState<string | null>(null);
   const [restBusy, setRestBusy] = useState(false);
+  const [undoLabel, setUndoLabel] = useState<string | null>(null);
 
   const isGm = campaign?.role === "gm";
   const activeSession = sessions.find((session) => session.status === "active") ?? null;
@@ -175,6 +177,7 @@ export function CampaignPage() {
       setJoinRequests(details.joinRequests ?? []);
       setSessions(details.sessions ?? []);
       setTableData(table);
+      setUndoLabel(table.undoLabel ?? null);
       setSettingsName(details.campaign.name);
       setSettingsDescription(details.campaign.description);
       setSettingsRuleset(details.campaign.ruleset);
@@ -244,6 +247,7 @@ export function CampaignPage() {
   // so the shared subscription keeps one socket joined until the page closes.
   useEffect(() => {
     if (!id) return;
+    setUndoLabel(null);
     const socket = connectSocket();
     const applySummary = (summary: CampaignSummary) => {
       if (summary.id !== id) return;
@@ -318,12 +322,14 @@ export function CampaignPage() {
     socket.on("character:created", onCharacterCreated);
     socket.on("character:removed", onCharacterRemoved);
     const onSessionsUpdated = (next: CampaignSession[]) => setSessions(next);
+    const onUndoAvailable = ({ label }: { label: string | null }) => setUndoLabel(label);
     socket.on("journal:created", upsertJournal);
     socket.on("journal:updated", upsertJournal);
     socket.on("journal:deleted", onJournalDeleted);
     socket.on("sessions:updated", onSessionsUpdated);
     socket.on("join-request:created", refreshDetails);
     socket.on("join-request:updated", refreshDetails);
+    socket.on("campaign:undo-available", onUndoAvailable);
     const leaveCampaignRoom = joinCampaign(id);
     return () => {
       socket.off("campaign:updated", applySummary);
@@ -336,6 +342,7 @@ export function CampaignPage() {
       socket.off("sessions:updated", onSessionsUpdated);
       socket.off("join-request:created", refreshDetails);
       socket.off("join-request:updated", refreshDetails);
+      socket.off("campaign:undo-available", onUndoAvailable);
       leaveCampaignRoom();
     };
   }, [id, toast]);
@@ -897,7 +904,14 @@ export function CampaignPage() {
           icon={<Shield size={28} />}
           title="Could not open that campaign"
           description={error || "The campaign may have been deleted."}
-          action={<Button onClick={() => navigate("/campaigns")}>Back to campaigns</Button>}
+          action={
+            <div className="row wrap" style={{ gap: 8, justifyContent: "center" }}>
+              <Button icon={<RefreshCw size={15} />} onClick={() => void load()}>
+                Try again
+              </Button>
+              <Button onClick={() => navigate("/campaigns")}>Back to campaigns</Button>
+            </div>
+          }
         />
       </div>
     );
@@ -939,6 +953,26 @@ export function CampaignPage() {
           </div>
         </div>
       </div>
+
+      {isGm ? (
+        <UndoBar campaignId={campaign.id} label={undoLabel} onClear={() => setUndoLabel(null)} />
+      ) : null}
+
+      {!isGm && !characters.some((character) => character.userId === user?.id) ? (
+        <div className="campaign-callout is-bar">
+          <div>
+            <strong>You don&apos;t have a character in this campaign yet.</strong>
+            <p>Create a hero to join the party, or ask the GM to approve an imported character.</p>
+          </div>
+          <Button
+            variant="primary"
+            icon={<FilePlus2 size={15} />}
+            onClick={() => void createCharacter()}
+          >
+            Create a character
+          </Button>
+        </div>
+      ) : null}
 
       <nav className="campaign-tabs" aria-label="Campaign sections">
         {primaryTabs.map((entry) => (

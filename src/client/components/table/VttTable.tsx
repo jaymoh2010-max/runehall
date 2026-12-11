@@ -123,6 +123,12 @@ export function VttTable({
     presence.find((entry) => entry.userId === user.id)?.color ??
     (isGm ? GM_POINTER_COLOR : PLAYER_POINTER_COLORS[0]);
   const selfPointerLabel = pointerInitials(user.displayName, isGm);
+  const online = connectionStatus === "online";
+  const requireOnline = () => {
+    if (online) return true;
+    toast("You're offline. Reconnect before changing the table.", "error");
+    return false;
+  };
 
   const [fogTool, setFogTool] = useState<FogTool | null>(null);
   const fogBrush: FogMode | null = fogTool === "reveal" || fogTool === "hide" ? fogTool : null;
@@ -304,6 +310,7 @@ export function VttTable({
 
   const activateScene = (sceneId: string) => {
     if (!isGm) return;
+    if (!requireOnline()) return;
     const previousSceneId = activeSceneId;
     setActiveSceneId(sceneId);
     setSelectedTokenId(null);
@@ -317,6 +324,7 @@ export function VttTable({
 
   const reorderScenes = (sceneIds: string[]) => {
     if (!isGm) return;
+    if (!requireOnline()) return;
     getSocket().emit("scene:reorder", { campaignId, sceneIds });
   };
 
@@ -344,6 +352,7 @@ export function VttTable({
 
   const deleteScene = (sceneId: string) => {
     if (!isGm) return;
+    if (!requireOnline()) return;
     setScenes((current) => current.filter((scene) => scene.id !== sceneId));
     setActiveSceneId((current) =>
       current === sceneId ? (scenes.find((scene) => scene.id !== sceneId)?.id ?? null) : current
@@ -357,6 +366,7 @@ export function VttTable({
   };
 
   const moveToken = (tokenId: string, x: number, y: number) => {
+    if (!requireOnline()) return;
     setTokens((current) =>
       current.map((token) => (token.id === tokenId ? { ...token, x, y } : token))
     );
@@ -364,6 +374,7 @@ export function VttTable({
   };
 
   const mountToken = (riderId: string, mountId: string | null) => {
+    if (!requireOnline()) return;
     const mount = mountId ? (tokens.find((token) => token.id === mountId) ?? null) : null;
     const previousRider = tokens.find((token) => token.id === riderId) ?? null;
     setTokens((current) =>
@@ -390,6 +401,7 @@ export function VttTable({
 
   const applyFog = (cells: string[], mode: FogMode) => {
     if (!activeSceneId) return;
+    if (!requireOnline()) return;
     setScenes((current) =>
       current.map((scene) => {
         if (scene.id !== activeSceneId) return scene;
@@ -406,6 +418,7 @@ export function VttTable({
 
   const revealAllFog = () => {
     if (!activeSceneId || !isGm) return;
+    if (!requireOnline()) return;
     if (!window.confirm("Reveal the entire map for everyone?")) return;
     setFogTool(null);
     setScenes((current) =>
@@ -424,6 +437,7 @@ export function VttTable({
 
   const createToken = (partial: Partial<Token>) => {
     if (!activeSceneId) return;
+    if (!requireOnline()) return;
     getSocket().emit(
       "token:create",
       { campaignId, sceneId: activeSceneId, token: partial },
@@ -454,6 +468,7 @@ export function VttTable({
 
   const createTokens = (partials: Partial<Token>[]) => {
     if (!activeSceneId || !partials.length) return;
+    if (!requireOnline()) return;
     const socket = getSocket();
     Promise.all(
       partials.map(
@@ -519,6 +534,7 @@ export function VttTable({
   };
 
   const updateToken = (tokenId: string, patch: Partial<Token>) => {
+    if (!requireOnline()) return;
     setTokens((current) =>
       current.map((token) => (token.id === tokenId ? { ...token, ...patch } : token))
     );
@@ -533,6 +549,10 @@ export function VttTable({
     critical: boolean,
     onApplied?: (applied: number | null) => void
   ) => {
+    if (!requireOnline()) {
+      onApplied?.(null);
+      return;
+    }
     getSocket().emit(
       "token:damage",
       { campaignId, tokenId, amount, damageType, nonlethal, critical },
@@ -551,12 +571,14 @@ export function VttTable({
   };
 
   const deleteToken = (tokenId: string) => {
+    if (!requireOnline()) return;
     setTokens((current) => current.filter((token) => token.id !== tokenId));
     setSelectedTokenId(null);
     getSocket().emit("token:delete", { campaignId, tokenId });
   };
 
   const sendChat = (content: string, gmOnly: boolean) => {
+    if (!requireOnline()) return;
     getSocket().emit("chat:send", { campaignId, content, visibility: gmOnly ? "gm" : "all" });
   };
 
@@ -607,6 +629,7 @@ export function VttTable({
 
   const placeTemplate = (template: AoeTemplate) => {
     if (!activeScene || !activeSceneId) return;
+    if (!requireOnline()) return;
     const meta = templatePlacement;
     const full: AoeTemplate = {
       ...template,
@@ -652,6 +675,7 @@ export function VttTable({
   const removeTemplate = (template: AoeTemplate) => {
     if (!activeSceneId || !template.id) return;
     if (!isGm && template.casterUserId !== user.id) return;
+    if (!requireOnline()) return;
     setScenes((current) =>
       current.map((scene) =>
         scene.id === activeSceneId
@@ -669,6 +693,7 @@ export function VttTable({
   const sustainTemplate = (template: AoeTemplate) => {
     if (!activeSceneId || !template.id) return;
     if (!isGm && template.casterUserId !== user.id) return;
+    if (!requireOnline()) return;
     getSocket().emit("template:sustain", {
       campaignId,
       sceneId: activeSceneId,
@@ -800,6 +825,7 @@ export function VttTable({
 
   const clearTemplates = () => {
     if (!activeSceneId || !isGm) return;
+    if (!requireOnline()) return;
     setScenes((current) =>
       current.map((scene) => (scene.id === activeSceneId ? { ...scene, templates: [] } : scene))
     );
@@ -815,6 +841,7 @@ export function VttTable({
     upgradeSuccess?: boolean,
     onResult?: (result: RollResult) => void
   ) => {
+    if (!requireOnline()) return;
     getSocket().emit(
       "dice:roll",
       {
@@ -844,6 +871,7 @@ export function VttTable({
 
   const rollInitiative = () => {
     if (!activeSceneId) return;
+    if (!requireOnline()) return;
     if (
       initiative.length &&
       !window.confirm("Reroll initiative? This resets the current order and round.")
@@ -869,6 +897,7 @@ export function VttTable({
 
   const startCombatNow = (pendingTokenIds: string[]) => {
     if (!activeSceneId) return;
+    if (!requireOnline()) return;
     getSocket().emit(
       "initiative:start",
       { campaignId, sceneId: activeSceneId, pendingTokenIds },
@@ -891,12 +920,14 @@ export function VttTable({
   };
 
   const submitInitiative = (entryId: string) => {
+    if (!requireOnline()) return;
     getSocket().emit("initiative:submit", { campaignId, entryId }, (result) => {
       if (result?.ok) toast(`Initiative ${result.initiative}.`, "success");
     });
   };
 
   const beginCombat = () => {
+    if (!requireOnline()) return;
     getSocket().emit("initiative:begin", { campaignId }, (result) => {
       if (!result?.ok) {
         toast(result?.error ?? "Could not begin combat.", "error");
@@ -907,6 +938,7 @@ export function VttTable({
   };
 
   const endTurn = () => {
+    if (!requireOnline()) return;
     getSocket().emit("initiative:end-turn", { campaignId }, (result) => {
       if (!result?.ok) toast(result?.error ?? "Could not end turn.", "error");
     });
@@ -914,6 +946,7 @@ export function VttTable({
 
   const undoTurn = () => {
     if (!canUndoTurn) return;
+    if (!requireOnline()) return;
     const subject = undoTurnKind === "round" ? "end of round" : "end of turn";
     const detail = undoTurnLabel ? ` (${undoTurnLabel})` : "";
     if (
@@ -933,6 +966,7 @@ export function VttTable({
   };
 
   const resolveStartChoice = (entryId: string, choice: "heroic-recovery" | "recovery-check") => {
+    if (!requireOnline()) return;
     getSocket().emit("initiative:resolve-start", { campaignId, entryId, choice }, (result) => {
       if (!result?.ok) {
         toast(result?.error ?? "Could not resolve the start of turn.", "error");
@@ -942,6 +976,7 @@ export function VttTable({
 
   const endCombat = () => {
     if (!window.confirm("End combat and clear the initiative order?")) return;
+    if (!requireOnline()) return;
     getSocket().emit("initiative:end", { campaignId }, (result) => {
       if (!result?.ok) {
         toast(result?.error ?? "Could not end combat.", "error");
@@ -952,6 +987,7 @@ export function VttTable({
   };
 
   const emitInitiative = (entries: InitiativeEntry[], nextRound = round, nextTurn = turnIndex) => {
+    if (!requireOnline()) return;
     getSocket().emit("initiative:update", {
       campaignId,
       entries,
@@ -965,6 +1001,7 @@ export function VttTable({
       toast("Select a token first.", "info");
       return;
     }
+    if (!requireOnline()) return;
     getSocket().emit("initiative:add", { campaignId, tokenId: selectedToken.id });
   };
 
@@ -988,6 +1025,7 @@ export function VttTable({
 
   const sustainTableAreas = (record: CharacterRecord) => {
     if (!activeSceneId) return;
+    if (!requireOnline()) return;
     const areas = (activeScene?.templates ?? []).filter(
       (entry) => entry.sustained && entry.id && entry.casterUserId === record.userId
     );
@@ -1005,6 +1043,7 @@ export function VttTable({
 
   const endTableAreas = (record: CharacterRecord, spellId: string) => {
     if (!activeSceneId) return;
+    if (!requireOnline()) return;
     for (const area of activeScene?.templates ?? []) {
       if (!area.id || area.spellId !== spellId || area.casterUserId !== record.userId) continue;
       getSocket().emit("template:remove", {
@@ -1245,8 +1284,17 @@ export function VttTable({
 
   return (
     <div
-      className={`vtt core-table-vtt ${partyOpen ? "" : "party-collapsed"} ${rightOpen ? "" : "right-collapsed"} ${fullscreenMode ? "is-fullscreen" : ""}`}
+      className={`vtt core-table-vtt ${partyOpen ? "" : "party-collapsed"} ${rightOpen ? "" : "right-collapsed"} ${fullscreenMode ? "is-fullscreen" : ""} ${connectionStatus === "online" ? "" : "is-offline"}`}
     >
+      {connectionStatus !== "online" ? (
+        <div className="vtt-offline-banner" role="status" aria-live="polite">
+          <span>
+            {connectionStatus === "connecting"
+              ? "Connecting to the live table…"
+              : "Offline — table changes are disabled until the connection returns."}
+          </span>
+        </div>
+      ) : null}
       <CoreToolbar
         isGm={isGm}
         activeSceneName={activeScene.name}
@@ -1352,13 +1400,20 @@ export function VttTable({
             onResolveStart={resolveStartChoice}
             onEndCombat={endCombat}
             onRoll={rollInitiative}
-            onEndRound={() =>
+            onEndRound={() => {
+              if (!requireOnline()) return;
               getSocket().emit("initiative:end-round", { campaignId }, (result) => {
                 if (!result?.ok) toast(result?.error ?? "Could not end the round.", "error");
-              })
-            }
-            onRemove={(entryId) => getSocket().emit("initiative:remove", { campaignId, entryId })}
-            onReroll={(entryId) => getSocket().emit("initiative:reroll", { campaignId, entryId })}
+              });
+            }}
+            onRemove={(entryId) => {
+              if (!requireOnline()) return;
+              getSocket().emit("initiative:remove", { campaignId, entryId });
+            }}
+            onReroll={(entryId) => {
+              if (!requireOnline()) return;
+              getSocket().emit("initiative:reroll", { campaignId, entryId });
+            }}
             onMove={moveInitiativeEntry}
             onSetValue={setInitiativeValue}
             onAddManual={addManualInitiative}

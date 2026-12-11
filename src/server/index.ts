@@ -225,7 +225,7 @@ const io = new Server(app.server, {
   },
   maxHttpBufferSize: 1_000_000,
 });
-registerSocketServer(io as TypedServer);
+registerSocketServer(io as TypedServer, app);
 app.io = io as unknown as Server;
 
 app.setNotFoundHandler((request, reply) => {

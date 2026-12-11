@@ -1985,6 +1985,8 @@ export interface CampaignTable {
   canUndoTurn?: boolean;
   undoTurnLabel?: string | null;
   undoTurnKind?: "turn" | "round" | null;
+  /** GM-only one-step general undo label, if any. */
+  undoLabel?: string | null;
   messages: ChatMessage[];
   journal: JournalEntry[];
   audioTracks: CampaignAudioTrack[];
@@ -2222,6 +2224,10 @@ export interface ClientToServerEvents {
   "initiative:add": (payload: { campaignId: string; tokenId: string; value?: number }) => void;
   "initiative:reroll": (payload: { campaignId: string; entryId: string }) => void;
   "initiative:remove": (payload: { campaignId: string; entryId: string }) => void;
+  "campaign:undo": (
+    payload: { campaignId: string },
+    ack?: (result: { ok: boolean; label?: string | null; error?: string }) => void
+  ) => void;
   pointer: (payload: { campaignId: string; sceneId: string; x: number; y: number }) => void;
   "pointer:hide": (payload: { campaignId: string; sceneId: string }) => void;
 }
@@ -2258,6 +2264,8 @@ export interface ServerToClientEvents {
     undoTurnLabel?: string | null;
     undoTurnKind?: "turn" | "round" | null;
   }) => void;
+  /** GM-only: the current one-step action, or null when the slot is clear. */
+  "campaign:undo-available": (payload: { label: string | null }) => void;
   "pointer:show": (payload: PointerMarker) => void;
   "pointer:hide": (payload: { userId: string; sceneId: string }) => void;
   "character:updated": (payload: {

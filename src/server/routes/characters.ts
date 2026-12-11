@@ -34,6 +34,7 @@ import { serializeCharacter, serializeToken, touchCampaign } from "../serialize"
 import { broadcastCampaignSummary } from "../campaignEvents";
 import { sendGmChatNotice } from "../chatNotices";
 import { tokenEventsFor } from "../tokenEvents";
+import { characterUndoSnapshot, offerUndo } from "../undo";
 import {
   addCurrency,
   addItemToDraft,
@@ -1156,6 +1157,21 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
       syncCharacterDraft(app, update.row, update.draft, update.summary);
     }
     touchCampaign(id);
+    const afterRevisions = new Map(
+      (
+        db
+          .prepare(
+            `SELECT id, revision FROM characters WHERE id IN (${targets.map(() => "?").join(", ")})`
+          )
+          .all(...targets.map((target) => target.id)) as { id: string; revision: number }[]
+      ).map((entry) => [entry.id, entry.revision])
+    );
+    const undo = characterUndoSnapshot(
+      targets,
+      afterRevisions,
+      kind === "gold" ? "gold award" : "item award"
+    );
+    if (undo) offerUndo(app, id, undo);
     const updatedCampaign = getCampaign(id);
     if (updatedCampaign) broadcastCampaignSummary(app, updatedCampaign);
 

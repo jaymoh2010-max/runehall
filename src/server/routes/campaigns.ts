@@ -59,6 +59,7 @@ import {
 import { tokenEventsFor } from "../tokenEvents";
 import { updateCampaignPresenceRole, type TypedServer } from "../socket";
 import { syncCharacterDraft } from "./characters";
+import { characterUndoSnapshot, clearUndoOffer, offerUndo } from "../undo";
 import { globalAssetReferences } from "../assets";
 import { broadcastCampaignSummary } from "../campaignEvents";
 import {
@@ -1117,6 +1118,7 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
     ).map((asset) => asset.filename);
     app.broadcastCampaign(id, "campaign:deleted", { campaignId: id });
     db.prepare("DELETE FROM campaigns WHERE id = ?").run(id);
+    clearUndoOffer(app, id);
     if (campaignAssets.length) {
       const references = globalAssetReferences();
       for (const filename of campaignAssets) {
@@ -1513,6 +1515,20 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
     }
 
     touchCampaign(id);
+    const afterRevisions = new Map(
+      (
+        db.prepare("SELECT id, revision FROM characters WHERE campaign_id = ?").all(id) as {
+          id: string;
+          revision: number;
+        }[]
+      ).map((entry) => [entry.id, entry.revision])
+    );
+    const undo = characterUndoSnapshot(
+      characterRows,
+      afterRevisions,
+      characterId ? "level grant" : "party level grant"
+    );
+    if (undo) offerUndo(app, id, undo);
     const characters = campaignCharacters(id).map((character) =>
       serializeCharacter(character, character.owner_name, {
         canEdit: true,
@@ -1590,6 +1606,16 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
 
     touchCampaign(id);
     broadcastCampaignSummary(app, getCampaign(id)!);
+    const afterRevisions = new Map(
+      (
+        db.prepare("SELECT id, revision FROM characters WHERE campaign_id = ?").all(id) as {
+          id: string;
+          revision: number;
+        }[]
+      ).map((entry) => [entry.id, entry.revision])
+    );
+    const undo = characterUndoSnapshot(characterRows, afterRevisions, "party long rest");
+    if (undo) offerUndo(app, id, undo);
     const characters = campaignCharacters(id).map((character) =>
       serializeCharacter(character, character.owner_name, {
         canEdit: true,

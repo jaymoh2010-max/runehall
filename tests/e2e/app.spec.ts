@@ -1966,8 +1966,17 @@ test("area templates place on the map and stay listed until cleared", async ({ p
   const viewport = page.locator(".scene-viewport");
   const box = await viewport.boundingBox();
   expect(box).toBeTruthy();
+  const placementBox = await bar.boundingBox();
   const startX = box!.x + box!.width * 0.38;
-  const startY = box!.y + box!.height * 0.52;
+  // The placement panel overlays the top of the map. Keep the drag below it
+  // instead of assuming the panel never covers the 52% mark.
+  const startY = Math.min(
+    box!.y + box!.height - 50,
+    Math.max(
+      box!.y + box!.height * 0.52,
+      (placementBox?.y ?? box!.y) + (placementBox?.height ?? 0) + 30
+    )
+  );
   await page.mouse.move(startX, startY);
   await page.mouse.down();
   await page.mouse.move(startX + 120, startY + 40, { steps: 8 });

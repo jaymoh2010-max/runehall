@@ -1,6 +1,6 @@
 # Runehall status
 
-**Snapshot:** 10 December 2026, Sprint 2 merged to `dev` (play-state controls).
+**Snapshot:** 10 December 2026, Sprint 3 delivered (general undo and error recovery).
 **Production:** <https://runehall.cavillis.com>, deployed from GitLab `master`.
 **Purpose:** one current source of truth for what is live, partial, retired, or planned. If another document disagrees with this page, this page wins until it is updated.
 
@@ -29,7 +29,18 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 - **Unlinked token panel → Turn effects** exposes the same fast healing, regeneration, and persistent damage controls; linked-character tokens point back to the sheet.
 - The sheet reloads after self-recovery and posts the result to table chat. Target recovery updates the target through the existing server broadcast.
 - Coverage: unit suite, full browser suite, and a dedicated browser test that sets temp HP/fast healing/persistent damage and runs a real Treat Wounds action.
-- **Accepted:** Sprint 2 is merged to `dev`; Sprint 3 (general undo/error recovery) is next.
+- **Accepted:** Sprint 2 is merged to `dev`.
+
+## Sprint 3 delivered (awaiting acceptance)
+
+- **One-step GM undo** is a floating action bar in the campaign view. It is session-local, GM-only, and needs no schema change.
+- Covered actions: token move, token delete (including its initiative entry when combat has not advanced), scene switch, drawing erase/clear, area remove/clear, level grant, gold/item award, and party long rest.
+- Multi-token drags coalesce into one undo step. Character restores verify revisions first, so a later sheet edit cannot be silently overwritten.
+- Undo is audited as `campaign.undo`. The slot is replaced by the next tracked action and cleared on scene delete, combat start, or turn advance.
+- **Offline behavior:** the table shows a blocking offline banner, the map/tool controls stop accepting writes, and buffered socket writes are dropped instead of replayed. Reconnect refetches the authoritative snapshot.
+- **Player recovery:** a player with no character in a campaign sees a create-character CTA; campaign and builder load failures now offer **Try again**.
+- Coverage: unit test for the undo slot; smoke coverage for token delete/move, scene switch, drawing clear, area clear, level grant, gold award, party long rest, and player denial; browser tests for the undo bar, player CTA, and campaign retry.
+- **Decision needed:** accept one-step undo (recommended) or schedule a short undo stack for a later sprint.
 
 ## Live
 
@@ -44,6 +55,7 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 | **Character play state** | Status tab server-rolled Treat Wounds/Battle Medicine/Stabilize with self/campaign target and DC ladder; Temp HP, persistent damage, fast healing, and regeneration controls; unlinked token turn-effect editor. |
 | **Rules & content** | Local compendium/library across 19 categories, global `Ctrl+K` search, Rules reference, full bestiary statblocks, hazards/vehicles/familiars/boons/curses/afflictions/traits, encounter budgets, source/license metadata. |
 | **Party & sessions** | Party rail, individual/party level grants, party long rest, treasure awards, session log (start/end, title, recap, Hero Point reset), live presence. |
+| **Undo & recovery** | One-step GM undo for token move/delete, scene switch, drawing/area clear, level grant, award, and long rest; revision guards; audit entry; offline table banner with dropped socket buffer; player no-character CTA; campaign/builder retry states. |
 | **Journal** | GM-authored notes, handouts with attachments, quests with status, visibility control, duplication, export/import. Player writes are not supported. |
 | **Portability & operations** | Campaign JSON export, self-contained archive with embedded assets, campaign import/ID remapping, SQLite backups with manifests, off-machine shipping, restore and restore drill, migration history/checksums, Docker/Compose, CI (GitHub), upload validation/quotas. |
 
@@ -55,7 +67,6 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 | **Rules automation visibility** | Conservative automation badges; computed `reflexAlternates` and `twoHandDamageFormula`; deadly/fatal critical helpers. | Default badge can say “Automated” when prose is merely unrecognized (`automation.ts`); two-hand and Reflex alternates are not shown; Encumbered is applied but not visible as a condition. | 6, 9 |
 | **Multiclass spellcasting** | Dedication slots, DC/attack, 12 hardcoded dedications, aggregate rank counters. | Prepared dedications have every ranked spell available in every slot; spontaneous dedications only use printed rank; no daily preparation-by-rank model. | 10 (candidate) |
 | **Journal “shared” notes** | GM notes, handouts, quests, visibility, attachments. | Players cannot write notes; closing an editor discards drafts without warning. | 13 (candidate) |
-| **Offline behavior** | Toolbar shows an “Offline” state; socket reconnect and revision refetch. | Writes remain optimistic while offline and may replay later; failures are not rolled back. | 3 |
 | **First-run checklist** | Four-step checklist implementation existed before the manual-first reset; orphan CSS remains. | No live component; new campaigns do not get the promised setup card. | 5 |
 | **Player mobile/tablet** | Desktop table is responsive at some widths. | 390px viewport overflows; token panel goes off-screen; touch targets/pinch zoom are missing. | 7 |
 | **Privacy/no-AI page** | No telemetry or AI integration in code. | No public statement or in-app explanation. | 6 |
@@ -82,15 +93,13 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 | Severity | Issue | Evidence | Planned |
 | --- | --- | --- | --- |
 | **P0** | Public licensing notice needs counsel review; the wording is corrected in-repo, but the final public notice is not legal sign-off. | `README.md` licensing section, `THIRD_PARTY_NOTICES.md`, `LandingPage.tsx`; upstream Foundry README; [LICENSING-REVIEW.md](LICENSING-REVIEW.md) | Counsel review before promotion |
-| **P1** | Only the last turn advance is undoable; offline writes are optimistic. | `InitiativeBar.tsx:320-342`; `useCampaignTable.ts:199-206` | Sprint 3 |
 | **P1** | Migration 58 drops retired tables while readiness docs say migrations retain them. | `migrations.ts:958-974`; `CAMPAIGN-READINESS.md:141` | Sprint 4 |
 | **P1** | Production deployment defaults: native `HOST=0.0.0.0`, Compose `TRUST_PROXY_HOPS=1`; no single-instance lock or reliable live-server restore check. | `.env.example`, `docker-compose.yml`, `restore.mjs`, `db.ts`/`migrate.ts` | Sprint 4 |
 | **P1** | Builder can accept duplicate non-repeatable feats and cross-ancestry feats; unmet prerequisites have no GM override. | `rules.ts`/`pickers.tsx` validation paths | Sprint 10 |
 | **P1** | “Reset spell uses” misses studious/multiclass/innate/cast-log state; builder pips and sheet ledger can disagree. | `SpellsStep.tsx:757-768,847-857`; `CharacterSheetView` | Sprint 10 |
 | **P1** | Life-state gaps: drained current HP, Battle Medicine expiry, Stabilize death cleanup, invisible Encumbered. | `rules.ts`, `recovery.ts`, `CharacterSheetView.tsx` | Sprint 9 |
 | **P1** | Automation badge can overstate coverage when prose is unrecognized. | `automation.ts:111-120` | Sprint 6 |
-| **P2** | Roll reveal steals focus for ~4.75s; inline sheet closes on every roll; no help/shortcut overlay. | `DiceRollOverlay.tsx`, `CharacterSheetView.tsx` | Sprint 3/6 |
-| **P2** | Players without a character hit a dead end at the table. | `CoreToolbar.tsx:287-296`; `TableModals.tsx:259-265` | Sprint 3 |
+| **P2** | Roll reveal steals focus for ~4.75s; inline sheet closes on every roll; no help/shortcut overlay. | `DiceRollOverlay.tsx`, `CharacterSheetView.tsx` | Sprint 6 |
 | **P2** | Campaign page does not refetch journal/party/settings on reconnect. | `CampaignPage.tsx:321` | Sprint 4 |
 | **P2** | Socket buffer is 1 MB while HTTP accepts 3 MB drafts; large saves may not broadcast. | `index.ts:57,226` | Sprint 4 |
 | **P2** | `cleanup-assets` treats every `uploaded_assets` row as referenced, so app-uploaded orphans are never cleaned. | `cleanup-assets.mjs:64-66` | Sprint 4 |
@@ -100,17 +109,17 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 
 | Check | Snapshot |
 | --- | --- |
-| Unit tests | 1,070 passing in 113 files |
-| Browser E2E | 69 passing |
-| Smoke | Passes, including GM/player sockets, recovery, turn automation, undo, map-layer settings, imports, backups |
+| Unit tests | 1,073 passing in 114 files |
+| Browser E2E | 72 passing |
+| Smoke | Passes, including GM/player sockets, recovery, turn automation, general undo, map-layer settings, imports, backups |
 | Campaign simulation | 20 passed, 0 failed |
 | Party simulation | 23 passed, 0 failed (7 campaigns, 29 characters, levels 1–20) |
 | Feat audit | 103,008 class/feat combinations classified; 4,511 tested, 0 failures |
 | Restore drill | Pass end-to-end |
-| Bundle | 81.1 KB entry JS gzip; 41.1 KB entry CSS gzip (budgets 180/50) |
+| Bundle | 81.1 KB entry JS gzip; 41.4 KB entry CSS gzip (budgets 180/50) |
 | Schema | Migration 66 (`campaign_and_scene_map_layers`) |
 | Source size | ~56k client, ~16k server, ~29k shared, ~15k scripts, ~23k test lines |
-| Surface | 121 API routes, 82 socket handlers |
+| Surface | 121 API routes, 83 socket handlers |
 | Compendium | 29 classes, 547 backgrounds, 6,486 feats, 2,036 spells, 6,005 equipment, 2,384 monsters, 215 afflictions, 571 traits, 53 hazards, 100 vehicles, 240 boons/curses, 44 runes |
 | Compendium pin | `fd0fd918a6b49c0812430db7c5a4662942709c4b` |
 | Repository | 527 commits; 525 by the primary author |
