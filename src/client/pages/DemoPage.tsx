@@ -202,7 +202,8 @@ export function DemoPage() {
             third-party notices
           </a>
           . Pathfinder and related marks are trademarks of Paizo Inc. Runehall is independent and
-          unofficial.
+          unofficial. <Link to="/privacy">Privacy &amp; no AI</Link> ·{" "}
+          <Link to="/automation">Automation coverage</Link>.
         </p>
       </main>
     </div>

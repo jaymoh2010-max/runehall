@@ -8,9 +8,10 @@ Start with the current status and the active plan. Older plans and audits are ke
 | --- | --- |
 | [STATUS.md](STATUS.md) | **Current** live/partial/retired feature matrix, known P0/P1 issues, and verification baseline. If another document conflicts with this, STATUS wins. |
 | [SPRINT-PLAN.md](SPRINT-PLAN.md) | **Current** locked decisions, sprint sequence, delivery notes, and decision log. |
-| [PRIVACY.md](PRIVACY.md) | Draft privacy/no-AI/data-handling page for the hosted instance. Review before publishing. |
+| [PRIVACY.md](PRIVACY.md) | Draft privacy/no-AI/data-handling page, surfaced in the app at `/privacy`. Operator/counsel review still required. |
 | [LICENSING-REVIEW.md](LICENSING-REVIEW.md) | Licensing facts, risks, action checklist, and questions for counsel. Not legal advice. |
-| [FIRST-CAMPAIGN.md](FIRST-CAMPAIGN.md) | GM/host handoff guide for the first campaign. Update after the Sprint 5 onboarding work. |
+| [LICENSES.md](../LICENSES.md) | Code/data/art license map for the repository and the in-app licensing summary. |
+| [FIRST-CAMPAIGN.md](FIRST-CAMPAIGN.md) | GM/host handoff guide for the first campaign. |
 
 ## Product and rules
 

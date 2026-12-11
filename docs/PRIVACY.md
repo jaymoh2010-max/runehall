@@ -1,6 +1,6 @@
 # Privacy and data handling
 
-**Status:** draft for operator/counsel review, 10 December 2026.
+**Status:** draft surfaced in the app at `/privacy`; operator/counsel review still required, 11 December 2026.
 **Instance:** <https://runehall.cavillis.com>.
 **Scope:** this page describes the Runehall-hosted instance. A self-hosted copy is controlled by whoever runs it.
 

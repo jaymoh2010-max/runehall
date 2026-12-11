@@ -33,6 +33,94 @@ import {
   type SearchOptions,
 } from "../compendium";
 import { isCompendiumEntryKind } from "../../shared/compendium";
+import {
+  automationForEquipment,
+  automationForFeat,
+  type AutomationLevel,
+} from "../../shared/automation";
+
+interface AutomationCoverageEntry {
+  id: string;
+  name: string;
+  kind: "feat" | "equipment";
+  category: string;
+  level: number;
+  automation: AutomationLevel;
+  reason: string;
+}
+
+interface AutomationCoverageSummary {
+  total: number;
+  full: number;
+  partial: number;
+  manual: number;
+  unknown: number;
+  truncated: boolean;
+  entries: AutomationCoverageEntry[];
+}
+
+let automationCoverageCache: {
+  feats: AutomationCoverageSummary;
+  equipment: AutomationCoverageSummary;
+} | null = null;
+
+function automationCoverage(): {
+  feats: AutomationCoverageSummary;
+  equipment: AutomationCoverageSummary;
+} {
+  if (automationCoverageCache) return automationCoverageCache;
+  const summarize = (
+    items: { id: string; name: string; level: number }[],
+    kind: "feat" | "equipment",
+    infoFor: (item: unknown) => { level: AutomationLevel; reason: string },
+    categoryFor: (item: unknown) => string
+  ): AutomationCoverageSummary => {
+    const summary: AutomationCoverageSummary = {
+      total: items.length,
+      full: 0,
+      partial: 0,
+      manual: 0,
+      unknown: 0,
+      truncated: false,
+      entries: [],
+    };
+    for (const item of items) {
+      const info = infoFor(item);
+      summary[info.level] += 1;
+      if (info.level === "full") continue;
+      summary.entries.push({
+        id: item.id,
+        name: item.name,
+        kind,
+        category: categoryFor(item),
+        level: item.level,
+        automation: info.level,
+        reason: info.reason,
+      });
+    }
+    summary.entries.sort((a, b) => a.name.localeCompare(b.name));
+    if (summary.entries.length > 300) {
+      summary.entries = summary.entries.slice(0, 300);
+      summary.truncated = true;
+    }
+    return summary;
+  };
+  automationCoverageCache = {
+    feats: summarize(
+      feats,
+      "feat",
+      (item) => automationForFeat(item as never),
+      (item) => (item as { category?: string }).category ?? "feat"
+    ),
+    equipment: summarize(
+      equipment,
+      "equipment",
+      (item) => automationForEquipment(item as never),
+      (item) => (item as { type?: string }).type ?? "equipment"
+    ),
+  };
+  return automationCoverageCache;
+}
 
 function csv(value: unknown): string[] | undefined {
   if (typeof value !== "string" || !value.trim()) return undefined;
@@ -79,6 +167,10 @@ function parseSearch(query: Record<string, unknown>): SearchOptions {
 export async function registerCompendiumRoutes(app: FastifyInstance): Promise<void> {
   app.get("/api/compendium/meta", async (_request, reply) => {
     return reply.send({ counts: compendiumCounts });
+  });
+
+  app.get("/api/compendium/automation-coverage", async (_request, reply) => {
+    return reply.send(automationCoverage());
   });
 
   app.get("/api/compendium/ancestries", async (request, reply) => {

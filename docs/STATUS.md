@@ -1,6 +1,6 @@
 # Runehall status
 
-**Snapshot:** 10 December 2026, Sprint 5 account-first onboarding implemented (pending acceptance).
+**Snapshot:** 11 December 2026, Sprint 6 trust layer implemented (pending acceptance).
 **Production:** <https://runehall.cavillis.com>, deployed from GitLab `master`.
 **Purpose:** one current source of truth for what is live, partial, retired, or planned. If another document disagrees with this page, this page wins until it is updated.
 
@@ -63,6 +63,18 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 - **Public showcase:** `/demo` is a read-only screenshot showcase with no live data or guest access. The landing page links to it and to the self-host repository.
 - **Decision:** the demo is a public static showcase plus an account-gated playable import. Campaign invites never grant guest access.
 - Coverage: `tests/firstRun.test.ts`, `tests/demoCampaign.test.ts`, a browser demo test, a live-approval browser test in the isolated suite, and the QR check in the invite dialog test.
+- **Accepted:** merged to `dev` and pushed to both remotes.
+
+## Sprint 6 delivered (pending acceptance)
+
+- **Show the math:** the sheet has a **Show the math** dialog for HP, AC, Perception, saves, every skill, attacks, class DC, spell DC, focus DC, and innate DC. Each total is built from labelled parts (base, ability, proficiency, item/ABP, shield, conditions, armor penalty, potency) and uses the same rules engine as the rolls.
+- **Remember rail:** the sheet sidebar lists manual and partly automated feats, equipped/invested items, focus/innate/ritual spells, and curated manual notes. Each reminder links to the compendium entry.
+- **Honest automation badge:** feats whose prose is not recognized now read **“No structured automation known”** instead of claiming they are automated. The new `unknown` level is counted separately.
+- **Automation coverage:** `/automation` summarizes automated, partly automated, manual, and unknown feats and equipment. Feat and equipment entries carry an automation card with the reason and a per-entry report link.
+- **Operations in the app:** Hall controls now show a Server health card with version, Node, schema, compendium counts, upload writability, free disk, WAL, sockets, uptime, and the latest local backup. `/api/health` reports the running version.
+- **Privacy and licensing:** `/privacy` explains local data storage, cookies, retention, uploads, security, no-AI/no-telemetry, and licensing. `LICENSES.md` is the code/data/art license map; `THIRD_PARTY_NOTICES.md` links to it.
+- **Decision:** math detail lives in a dedicated sheet dialog; the Remember rail lives in the sheet sidebar; automation coverage gets a dedicated page linked from Rules and entry pages.
+- Coverage: `tests/remember.test.ts`, golden-sheet math assertions, the automation-label test, smoke coverage for `/api/health` version and `/api/compendium/automation-coverage`, and browser coverage for the math dialog, Hall health card, automation page, and privacy page.
 - **Pending:** present for acceptance before merging to `dev`.
 
 ## Home-server release path delivered (accepted)
@@ -82,27 +94,28 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 | **Accounts & access** | Local accounts, scrypt password hashes, HTTP-only sessions, invite codes/links, QR campaign invites, hall registration invites, live join approval, join requests, GM/player roles, campaign membership, password change, device/session controls, admin suspend/restore, audit log with retention/CSV export. |
 | **Campaign lifecycle** | Create/join campaigns, built-in demo campaign, four tabs (Table, Party, Journal, Settings), ruleset choice, invite links/codes, members, join approval, campaign settings, export/import, leave/delete, GM transfer. |
 | **Onboarding & demo** | Four-step GM setup checklist with live progress, account-first invite/registration context, live pending-approval updates, `/demo` screenshot showcase, landing screenshots and self-host link. |
+| **Trust & automation** | Sheet “Show the math” breakdowns for HP, AC, saves, Perception, skills, attacks, class DC, spell DC, focus DC, and innate DC; sidebar Remember rail; honest automation levels including “No structured automation known”; `/automation` coverage page with per-entry reports; `/privacy` no-AI/no-telemetry and licensing page. |
 | **Table core** | Scenes and playlists, built-in maps and uploads, grid calibration, pan/zoom/fit, fog-of-war brush and reveal tools, explored-area memory, tokens (drag/snap, hidden/locked, ownership, player self-service placement), token quick panel (HP/AC, damage, conditions, visibility, lock, delete, monster rolls), bestiary palette, multi-select/group drag, mounted riders, shared drawings, pointers/presence, soundtrack, area templates, inline sheet. |
 | **Combat flow** | Encounter builder, saved encounters, waves, launch preview, reinforcement into the current order, grouped monsters, hidden combatants, manual initiative, Begin/End turn and End round, end/start-of-turn automation for persistent damage, afflictions, Frightened/round durations, fast healing/regeneration/dying recovery, and one-step GM undo. |
-| **Character builder** | Level 1–20 builder across 11 chapters: ancestry, heritage, background, class, abilities, skills, feats, spells, gear, details, review. Free Archetype and Automatic Bonus Progression, prerequisite checks, automation badges, autosave/revision conflicts, Pathbuilder import, character JSON export, portrait upload/crop. |
-| **Character sheet** | Eight tabs (Weapons, Defense, Gear, Spells, Feats, Actions, Details, Status), live PF2e math, attacks/MAP/crit rolls, saves, skills, spellcasting (prepared/spontaneous/focus/innate/ritual/multiclass), inventory/purse, runes, item activation, afflictions/recovery frame, companions, Commander tactics, Runesmith runes, print, in-table overlay. |
+| **Character builder** | Level 1–20 builder across 11 chapters: ancestry, heritage, background, class, abilities, skills, feats, spells, gear, details, review. Free Archetype and Automatic Bonus Progression, prerequisite checks, automation badges (automated / partly / manual / no structured automation known), autosave/revision conflicts, Pathbuilder import, character JSON export, portrait upload/crop. |
+| **Character sheet** | Eight tabs (Weapons, Defense, Gear, Spells, Feats, Actions, Details, Status), live PF2e math, Show the math breakdowns, Remember rail, attacks/MAP/crit rolls, saves, skills, spellcasting (prepared/spontaneous/focus/innate/ritual/multiclass), inventory/purse, runes, item activation, afflictions/recovery frame, companions, Commander tactics, Runesmith runes, print, in-table overlay. |
 | **Character play state** | Status tab server-rolled Treat Wounds/Battle Medicine/Stabilize with self/campaign target and DC ladder; Temp HP, persistent damage, fast healing, and regeneration controls; unlinked token turn-effect editor. |
-| **Rules & content** | Local compendium/library across 19 categories, global `Ctrl+K` search, Rules reference, full bestiary statblocks, hazards/vehicles/familiars/boons/curses/afflictions/traits, encounter budgets, source/license metadata. |
+| **Rules & content** | Local compendium/library across 19 categories, global `Ctrl+K` search, Rules reference, automation coverage page, full bestiary statblocks, hazards/vehicles/familiars/boons/curses/afflictions/traits, encounter budgets, source/license metadata. |
 | **Party & sessions** | Party rail, individual/party level grants, party long rest, treasure awards, session log (start/end, title, recap, Hero Point reset), live presence. |
 | **Undo & recovery** | One-step GM undo for token move/delete, scene switch, drawing/area clear, level grant, award, and long rest; revision guards; audit entry; offline table banner with dropped socket buffer; player no-character CTA; campaign/builder retry states. |
 | **Journal** | GM-authored notes, handouts with attachments, quests with status, visibility control, duplication, export/import. Player writes are not supported. |
-| **Portability & operations** | Campaign JSON export, self-contained archive with embedded assets, campaign import/ID remapping, SQLite backups with manifests, off-machine shipping, restore and restore drill, migration history/checksums, Docker/Compose, CI (GitHub + GitLab), upload validation/quotas, single-instance lock, richer health checks, release gate, staging compose, tagged deploy script, GitLab configuration script. |
+| **Portability & operations** | Campaign JSON export, self-contained archive with embedded assets, campaign import/ID remapping, SQLite backups with manifests, off-machine shipping, restore and restore drill, migration history/checksums, Docker/Compose, CI (GitHub + GitLab), upload validation/quotas, single-instance lock, richer health checks, in-app Server health card with version/schema/backup status, release gate, staging compose, tagged deploy script, GitLab configuration script. |
 
 ## Partial
 
 | Area | What exists | What is missing or misleading | Planned sprint |
 | --- | --- | --- | --- |
 | **Advanced map layers** | Campaign master + per-scene override settings, safe defaults, effective-layer resolution, wall/prop/collision rendering gates, per-token light/vision fields, LOS/vision code, cover readout, scene toggles, and the fog-hidden token rendering guard. | Wall/door/prop authoring is not wired (`VttTable.tsx` authoring props are still disabled); per-token light/vision controls, player preview, and bulk token actions are missing. Stored/imported data renders only when the scene enables the relevant layer. | 8 (authoring) |
-| **Rules automation visibility** | Conservative automation badges; computed `reflexAlternates` and `twoHandDamageFormula`; deadly/fatal critical helpers. | Default badge can say “Automated” when prose is merely unrecognized (`automation.ts`); two-hand and Reflex alternates are not shown; Encumbered is applied but not visible as a condition. | 6, 9 |
+| **Rules automation visibility** | Conservative automation badges, including “No structured automation known”; computed `reflexAlternates` and `twoHandDamageFormula`; deadly/fatal critical helpers. | Two-hand and Reflex alternates are not shown; Encumbered is applied but not visible as a condition. | 9 |
 | **Multiclass spellcasting** | Dedication slots, DC/attack, 12 hardcoded dedications, aggregate rank counters. | Prepared dedications have every ranked spell available in every slot; spontaneous dedications only use printed rank; no daily preparation-by-rank model. | 10 (candidate) |
 | **Journal “shared” notes** | GM notes, handouts, quests, visibility, attachments. | Players cannot write notes; closing an editor discards drafts without warning. | 13 (candidate) |
 | **Player mobile/tablet** | Desktop table is responsive at some widths. | 390px viewport overflows; token panel goes off-screen; touch targets/pinch zoom are missing. | 7 |
-| **Privacy/no-AI page** | No telemetry or AI integration in code. | No public statement or in-app explanation. | 6 |
+| **Licensing review** | `LICENSES.md`, `THIRD_PARTY_NOTICES.md`, per-entry source/license metadata, and the `/privacy` summary. | Counsel review of compendium redistribution, exact ORC/OGL notices, upload terms, takedown contact, and bundled art clearance. | Parallel legal track |
 | **Scheduling/safety** | Session log; retired safety tables remain inert. | No next-session/RSVP/ICS, recap export, or live safety panel. | 13 (candidate) |
 
 ## Retired / archive-only
@@ -137,17 +150,17 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 
 | Check | Snapshot |
 | --- | --- |
-| Unit tests | 1,085 passing in 117 files |
-| Browser E2E | 73 passing |
-| Smoke | Passes, including GM/player sockets, recovery, turn automation, general undo, health, restore lock, map-layer settings, imports, backups |
+| Unit tests | 1,088 passing in 118 files |
+| Browser E2E | 74 passing |
+| Smoke | Passes, including GM/player sockets, recovery, turn automation, general undo, health/version, automation coverage, restore lock, map-layer settings, imports, backups |
 | Campaign simulation | 20 passed, 0 failed |
 | Party simulation | 23 passed, 0 failed (7 campaigns, 29 characters, levels 1–20) |
 | Feat audit | 103,008 class/feat combinations classified; 4,511 tested, 0 failures |
 | Restore drill | Pass end-to-end, including corrupted-archive and live-instance-lock refusal |
-| Bundle | 121.5 KB entry JS gzip; 42.2 KB entry CSS gzip (budgets 180/50) |
+| Bundle | 121.7 KB entry JS gzip; 43.4 KB entry CSS gzip (budgets 180/50) |
 | Schema | Migration 66 (`campaign_and_scene_map_layers`) |
 | Source size | ~56k client, ~16k server, ~29k shared, ~15k scripts, ~23k test lines |
-| Surface | 122 API routes, 83 socket handlers |
+| Surface | 123 API routes, 83 socket handlers |
 | Compendium | 29 classes, 547 backgrounds, 6,486 feats, 2,036 spells, 6,005 equipment, 2,384 monsters, 215 afflictions, 571 traits, 53 hazards, 100 vehicles, 240 boons/curses, 44 runes |
 | Compendium pin | `fd0fd918a6b49c0812430db7c5a4662942709c4b` |
 | Repository | 527 commits; 525 by the primary author |

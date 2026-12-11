@@ -174,6 +174,8 @@ test("first account becomes the administrator and opens Hall controls", async ({
   await expect(page.getByRole("heading", { name: "Hall controls" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Audit retention" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Export CSV" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Server health" })).toBeVisible();
+  await expect(page.getByText("Version", { exact: true }).first()).toBeVisible();
 });
 
 test("administrator updates audit retention, exports CSV, and filters the log", async ({
@@ -448,6 +450,13 @@ test("sheet keeps local edits when another save wins the revision race", async (
 
   await page.goto(`/characters/${hero!.id}`);
   await expect(page.locator(".pb-sheet-page")).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("button", { name: "Show the math" }).click();
+  const mathDialog = page.getByRole("dialog", { name: "Show the math" });
+  await expect(mathDialog).toBeVisible();
+  await expect(mathDialog.getByRole("heading", { name: "Vitals" })).toBeVisible();
+  await expect(mathDialog.getByText("Armor Class", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(mathDialog).toBeHidden();
 
   const before = await page.request.get(`/api/characters/${hero!.id}`);
   const record = (await before.json()).character as {

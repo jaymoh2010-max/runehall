@@ -204,6 +204,11 @@ export function LandingPage() {
 
       <footer className="landing-footer">
         <span>Runehall · A local-first Pathfinder 2e table</span>
+        <span className="landing-footer-links">
+          <Link to="/privacy">Privacy &amp; no AI</Link>
+          <Link to="/rules">Rules</Link>
+          <Link to="/demo">Demo</Link>
+        </span>
         <span className="legal-note">
           Independent, unofficial tool compatible with Pathfinder Second Edition. Runehall&apos;s
           source code is MIT-licensed. The generated compendium preserves upstream source/license

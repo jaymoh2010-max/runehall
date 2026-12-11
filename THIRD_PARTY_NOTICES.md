@@ -1,5 +1,7 @@
 # Third-party notices
 
+See [LICENSES.md](LICENSES.md) for the code/data/art license map.
+
 ## Foundry VTT PF2e system
 
 Rules data in `data/compendium/` is primarily generated from:

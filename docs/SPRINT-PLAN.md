@@ -256,7 +256,10 @@ campaign import. Campaign invites never grant guest access.
 - In-app backup/health/update status.
 - Privacy/no-AI page and corrected licensing notices.
 
-**Decision:** how much math detail to show and where the manual-effects rail lives.
+**Decision:** math detail lives in a dedicated sheet dialog; the Remember rail lives in the sheet
+sidebar; automation coverage gets a dedicated page linked from Rules and entry pages.
+
+**Status:** implemented on `feat/trust-layer`; pending acceptance before merging to `dev`.
 
 ## Sprint 7 — Dedicated player shell
 

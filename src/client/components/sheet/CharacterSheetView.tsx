@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
   BookOpen,
+  Calculator,
   ChevronDown,
   CircleAlert,
   Dices,
@@ -148,6 +149,7 @@ import {
 import { psiAmpFor } from "../../../shared/psiAmps";
 import { ritualPrimaryCheckInfo, ritualPrimarySkillNames } from "../../../shared/ritual";
 import { classActionsFor } from "../../../shared/classActions";
+import { rememberItems } from "../../../shared/remember";
 import {
   beginSustainedSpell,
   endSustainedSpell,
@@ -171,6 +173,8 @@ const CharacterBuilderPage = lazy(() =>
 import { getSocket, joinCampaign } from "../../socket";
 import { CompendiumPreviewModal, parseCompendiumPreviewHref } from "../CompendiumPreview";
 import { KitContentsModal } from "./KitContentsModal";
+import { MathModal } from "./MathModal";
+import { RememberRail } from "./RememberRail";
 import {
   Avatar,
   Badge,
@@ -482,6 +486,7 @@ export function CharacterSheetView({
   const [builderOpen, setBuilderOpen] = useState(false);
   const [restOpen, setRestOpen] = useState(false);
   const [prepOpen, setPrepOpen] = useState(false);
+  const [mathOpen, setMathOpen] = useState(false);
   const [previewPath, setPreviewPath] = useState<string | null>(null);
   const [castChoices, setCastChoices] = useState<Record<string, string>>({});
   const [lastRoll, setLastRoll] = useState<LastRoll | null>(null);
@@ -2530,6 +2535,11 @@ export function CharacterSheetView({
     [draft, derived, classData]
   );
 
+  const remember = useMemo(
+    () => (draft && derived && context ? rememberItems(draft, derived, context) : []),
+    [draft, derived, context]
+  );
+
   const canGrant =
     Boolean(character?.permissions?.canAdvance) || Boolean(character?.campaignPlayerItemGrant);
 
@@ -3190,6 +3200,9 @@ export function CharacterSheetView({
           <button type="button" className="pb-button" onClick={() => window.print()}>
             <Printer size={14} /> Print
           </button>
+          <button type="button" className="pb-button" onClick={() => setMathOpen(true)}>
+            <Calculator size={14} /> Show the math
+          </button>
           {canEdit ? (
             <button type="button" className="pb-button" onClick={() => setRestOpen(true)}>
               <Moon size={14} /> Long rest
@@ -3267,6 +3280,8 @@ export function CharacterSheetView({
               <strong>{titleCase(derived.size)}</strong>
             </div>
           </div>
+
+          <RememberRail items={remember} />
 
           <div className="pb-build-heading">
             <span>Character plan</span>
@@ -7210,6 +7225,7 @@ export function CharacterSheetView({
           changes overwrites that newer save.
         </p>
       </Modal>
+      <MathModal open={mathOpen} onClose={() => setMathOpen(false)} derived={derived} />
       <CompendiumPreviewModal
         href={previewPath}
         elevated={mode === "overlay"}

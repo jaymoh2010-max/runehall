@@ -180,6 +180,21 @@ async function main() {
   if (health.backup !== null && typeof health.backup?.ageSeconds !== "number") {
     throw new Error("Health check reported an invalid backup age");
   }
+  if (typeof health.version !== "string" || !health.version) {
+    throw new Error("Health check did not report the running version");
+  }
+  const coverageResponse = await fetch(`${base}/api/compendium/automation-coverage`);
+  const coverage = await coverageResponse.json();
+  if (!coverageResponse.ok) {
+    throw new Error(`Automation coverage returned ${coverageResponse.status}`);
+  }
+  if (!(coverage.feats?.total > 0) || !(coverage.equipment?.total > 0)) {
+    throw new Error("Automation coverage did not count feats and equipment");
+  }
+  if (coverage.feats.partial + coverage.feats.manual + coverage.feats.unknown <= 0) {
+    throw new Error("Automation coverage reported no feat gaps");
+  }
+  log("automation coverage endpoint reports counts");
   if (healthResponse.headers.get("x-content-type-options") !== "nosniff") {
     throw new Error("Security headers are missing");
   }

@@ -38,8 +38,9 @@ import {
   type CompendiumEntryKind,
 } from "../../shared/compendium";
 import { formatCp } from "../api";
+import { automationForEquipment, automationForFeat } from "../../shared/automation";
 import { ItemContents } from "./ItemContents";
-import { PageEyebrow, RarityTag, RichText, Tag } from "./ui";
+import { AutomationTag, PageEyebrow, RarityTag, RichText, Tag } from "./ui";
 
 export type CompendiumEntry =
   | Ancestry
@@ -128,8 +129,37 @@ export function CompendiumDetail({ kind, entry, actions }: CompendiumDetailProps
         </div>
       ) : null}
 
+      {kind === "feat" || kind === "equipment" ? (
+        <AutomationReport kind={kind} entry={entry as Feat | Equipment} />
+      ) : null}
+
       {renderBody(kind, entry)}
     </article>
+  );
+}
+
+function AutomationReport({
+  kind,
+  entry,
+}: {
+  kind: "feat" | "equipment";
+  entry: Feat | Equipment;
+}) {
+  const info =
+    kind === "feat" ? automationForFeat(entry as Feat) : automationForEquipment(entry as Equipment);
+  return (
+    <div className="compendium-automation">
+      <div className="row-between">
+        <div>
+          <span className="field-label">Automation</span>
+          <p className="tiny muted">{info.reason}</p>
+        </div>
+        <AutomationTag level={info.level} />
+      </div>
+      <Link className="tiny" to={`/automation?entry=${encodeURIComponent(entry.id)}`}>
+        Open the coverage report
+      </Link>
+    </div>
   );
 }
 

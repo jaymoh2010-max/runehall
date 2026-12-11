@@ -22,6 +22,8 @@ import {
   type EquipmentContent,
   type Feat,
   type FeatureSummary,
+  type MathBreakdown,
+  type MathPart,
   type ProficiencyRank,
   type SaveKey,
   type Severity,
@@ -392,6 +394,14 @@ export function abilityMod(score: number): number {
 export function proficiencyBonus(rank: number, level: number): number {
   if (rank <= 0) return 0;
   return level + Math.min(4, rank) * 2;
+}
+
+function mathBreakdown(total: number, parts: MathPart[], notes?: string[]): MathBreakdown {
+  return {
+    total,
+    parts: parts.filter((part) => part.value !== 0 || part.label === "Base"),
+    ...(notes?.length ? { notes } : {}),
+  };
 }
 
 export function skillRankCap(level: number): number {
@@ -4537,6 +4547,12 @@ export function computeCharacter(
         draft.abpSkill === skill.id ? abp.skill : 0
       ) +
       conditionEffects.checks[skill.ability];
+    const armorPenalty = armorPenaltyForSkill(skill);
+    const itemBonus = Math.max(
+      itemMods.skillItemBonus?.[skill.id] ?? 0,
+      draft.abpSkill === skill.id ? abp.skill : 0
+    );
+    const condition = conditionEffects.checks[skill.ability];
     return {
       id: skill.id,
       name: skill.name,
@@ -4544,6 +4560,13 @@ export function computeCharacter(
       rank,
       mod,
       trained: rank > 0,
+      math: mathBreakdown(mod, [
+        { label: "Proficiency", value: proficiency, note: rank > 0 ? undefined : "Untrained" },
+        { label: ABILITY_LABELS[skill.ability], value: abilityMods[skill.ability] },
+        ...(armorPenalty ? [{ label: "Armor check penalty", value: armorPenalty }] : []),
+        ...(itemBonus ? [{ label: "Item / ABP bonus", value: itemBonus }] : []),
+        ...(condition ? [{ label: "Conditions", value: condition }] : []),
+      ]),
     };
   });
 
@@ -4637,6 +4660,22 @@ export function computeCharacter(
   );
   const currentHp =
     draft.play.hp === null ? maxHp : Math.max(0, Math.min(maxHp, Math.round(draft.play.hp)));
+  const hpMath = mathBreakdown(
+    maxHp,
+    [
+      { label: "Ancestry", value: ancestryHp },
+      {
+        label: "Class HP + Constitution per level",
+        value: perLevel * draft.level,
+        note: `${classHp} class HP ${signed(conMod)} Con, × ${draft.level}`,
+      },
+      ...(featMods.hpPerLevel
+        ? [{ label: "Toughness / HP feats", value: featMods.hpPerLevel * draft.level }]
+        : []),
+      ...(conditionEffects.maxHp ? [{ label: "Conditions", value: conditionEffects.maxHp }] : []),
+    ],
+    draft.play.hp === null ? undefined : [`Current HP: ${currentHp} of ${maxHp}.`]
+  );
 
   const armor = equippedArmor(draft, context);
   const armorEntry =
@@ -4675,10 +4714,17 @@ export function computeCharacter(
   let ac: number;
   const armorPotency = Math.max(armorRunes.armorPotency, intrinsicArmor.armorPotency, abp.defense);
   const armorResilient = Math.max(armorRunes.resilient, intrinsicArmor.resilient, abp.saves);
+  const treatsAsArmor = (itemMods.notes ?? []).some((note) =>
+    /maximum Dexterity modifier of \+5/i.test(note)
+  );
+  const armorCategory = armor?.armor
+    ? armor.armor.category === "unarmored"
+      ? "unarmored"
+      : armor.armor.category
+    : "unarmored";
   let speed = (context.heritage?.speeds?.base ?? (ancestry?.speed || 25)) + (featMods.speed ?? 0);
   const speedPenalties: number[] = [];
   if (armor?.armor) {
-    const armorCategory = armor.armor.category === "unarmored" ? "unarmored" : armor.armor.category;
     // Negative Dexterity still applies; only the armor's Dex cap limits it.
     const dex = Math.min(abilityMods.dex, armor.armor.dexCap);
     // Armor potency, intrinsic named-armor runes, and ABP replace the armor's
@@ -4701,9 +4747,6 @@ export function computeCharacter(
   } else {
     // Bands of Force and Assassin's Bracers act as armor with a maximum
     // Dexterity modifier of +5.
-    const treatsAsArmor = (itemMods.notes ?? []).some((note) =>
-      /maximum Dexterity modifier of \+5/i.test(note)
-    );
     const unarmoredDex = treatsAsArmor ? Math.min(abilityMods.dex, 5) : abilityMods.dex;
     ac =
       10 +
@@ -4725,6 +4768,44 @@ export function computeCharacter(
   const speedPenaltyTotal = speedPenalties.reduce((sum, penalty) => sum + penalty, 0);
   speed = Math.max(5, speed + speedPenaltyTotal);
   ac += conditionEffects.ac;
+  const acDex = armor?.armor
+    ? Math.min(abilityMods.dex, armor.armor.dexCap)
+    : treatsAsArmor
+      ? Math.min(abilityMods.dex, 5)
+      : abilityMods.dex;
+  const acItemBonus = armor?.armor
+    ? Math.max(armor.armor.acBonus + armorPotency, itemMods.acItemBonus ?? 0)
+    : Math.max(abp.defense, itemMods.acItemBonus ?? 0);
+  const acProficiency = proficiencyBonus(prof.defenses[armorCategory] ?? 0, draft.level);
+  const acMath = mathBreakdown(
+    ac,
+    [
+      { label: "Base", value: 10 },
+      {
+        label: "Dexterity",
+        value: acDex,
+        note:
+          armor?.armor && abilityMods.dex > armor.armor.dexCap
+            ? `Capped at +${armor.armor.dexCap} by ${armor.name}.`
+            : treatsAsArmor && abilityMods.dex > 5
+              ? "Capped at +5 by the item's maximum Dexterity."
+              : undefined,
+      },
+      {
+        label: armor?.armor ? "Armor item bonus" : "Defense item bonus",
+        value: acItemBonus,
+      },
+      { label: "Proficiency", value: acProficiency },
+      ...(shieldBonus ? [{ label: "Raised shield", value: shieldBonus }] : []),
+      ...(conditionEffects.ac ? [{ label: "Conditions", value: conditionEffects.ac }] : []),
+    ],
+    [
+      ...(armor?.armor ? [`Armor: ${armor.name}.`] : []),
+      ...(shield?.shield
+        ? [`Shield: ${shield.name}${draft.play.shieldRaised ? " (raised)" : " (not raised)"}.`]
+        : []),
+    ]
+  );
 
   const saves: Record<SaveKey, number> = {
     fortitude:
@@ -4748,6 +4829,59 @@ export function computeCharacter(
     abilityMods.wis +
     Math.max(itemMods.perceptionItemBonus ?? 0, abp.perception) +
     conditionEffects.perception;
+  const initiative = perception + (featMods.initiativeBonus ?? 0) + (itemMods.initiativeBonus ?? 0);
+  const saveMath: Record<SaveKey, MathBreakdown> = {
+    fortitude: mathBreakdown(saves.fortitude, [
+      { label: "Proficiency", value: proficiencyBonus(prof.fortitude, draft.level) },
+      { label: "Constitution", value: abilityMods.con },
+      {
+        label: "Resilient / item bonus",
+        value: Math.max(armorResilient, itemMods.saveItemBonus?.fortitude ?? 0),
+      },
+      ...(conditionEffects.saves.fortitude
+        ? [{ label: "Conditions", value: conditionEffects.saves.fortitude }]
+        : []),
+    ]),
+    reflex: mathBreakdown(saves.reflex, [
+      { label: "Proficiency", value: proficiencyBonus(prof.reflex, draft.level) },
+      { label: "Dexterity", value: abilityMods.dex },
+      {
+        label: "Resilient / item bonus",
+        value: Math.max(armorResilient, itemMods.saveItemBonus?.reflex ?? 0),
+      },
+      ...(conditionEffects.saves.reflex
+        ? [{ label: "Conditions", value: conditionEffects.saves.reflex }]
+        : []),
+    ]),
+    will: mathBreakdown(saves.will, [
+      { label: "Proficiency", value: proficiencyBonus(prof.will, draft.level) },
+      { label: "Wisdom", value: abilityMods.wis },
+      {
+        label: "Resilient / item bonus",
+        value: Math.max(armorResilient, itemMods.saveItemBonus?.will ?? 0),
+      },
+      ...(conditionEffects.saves.will
+        ? [{ label: "Conditions", value: conditionEffects.saves.will }]
+        : []),
+    ]),
+  };
+  const perceptionMath = mathBreakdown(
+    perception,
+    [
+      { label: "Proficiency", value: proficiencyBonus(prof.perception, draft.level) },
+      { label: "Wisdom", value: abilityMods.wis },
+      {
+        label: "Item / ABP bonus",
+        value: Math.max(itemMods.perceptionItemBonus ?? 0, abp.perception),
+      },
+      ...(conditionEffects.perception
+        ? [{ label: "Conditions", value: conditionEffects.perception }]
+        : []),
+    ],
+    initiative !== perception
+      ? [`Initiative adds ${signed(initiative - perception)} from feats or items.`]
+      : undefined
+  );
   const coverBonus = coverReflexBonusFor(context.coverLevel);
   const bulwarkModifier = bulwarkReflexModifierFor({
     dexModifier: abilityMods.dex,
@@ -4760,20 +4894,46 @@ export function computeCharacter(
     vsDamagingAreaEffect: saves.reflex - abilityMods.dex + bulwarkModifier + coverBonus,
     coverBonus,
   };
-  const initiative = perception + (featMods.initiativeBonus ?? 0) + (itemMods.initiativeBonus ?? 0);
   const classDc = classData
     ? 10 +
       proficiencyBonus(prof.classDc, draft.level) +
       keyMod +
       (key ? conditionEffects.checks[key] : conditionEffects.allChecks)
     : 10 + keyMod;
+  const classDcCondition = key ? conditionEffects.checks[key] : conditionEffects.allChecks;
+  const classDcMath = mathBreakdown(
+    classDc,
+    [
+      { label: "Base", value: 10 },
+      { label: "Proficiency", value: proficiencyBonus(prof.classDc, draft.level) },
+      { label: key ? ABILITY_LABELS[key] : "Key ability", value: keyMod },
+      ...(classDcCondition ? [{ label: "Conditions", value: classDcCondition }] : []),
+    ],
+    classData ? [`Class DC uses ${classData.name}'s key ability.`] : undefined
+  );
+  const spellCondition = spellAbility
+    ? conditionEffects.checks[spellAbility]
+    : conditionEffects.allChecks;
   const spellDc =
     caster.progression === "none"
       ? null
-      : 10 +
-        proficiencyBonus(prof.spellcasting, draft.level) +
-        spellMod +
-        (spellAbility ? conditionEffects.checks[spellAbility] : conditionEffects.allChecks);
+      : 10 + proficiencyBonus(prof.spellcasting, draft.level) + spellMod + spellCondition;
+  const spellDcMath =
+    spellDc === null
+      ? null
+      : mathBreakdown(
+          spellDc,
+          [
+            { label: "Base", value: 10 },
+            { label: "Proficiency", value: proficiencyBonus(prof.spellcasting, draft.level) },
+            {
+              label: spellAbility ? ABILITY_LABELS[spellAbility] : "Spellcasting ability",
+              value: spellMod,
+            },
+            ...(spellCondition ? [{ label: "Conditions", value: spellCondition }] : []),
+          ],
+          [caster.tradition ? `Tradition: ${titleCase(caster.tradition)}.` : ""].filter(Boolean)
+        );
   const spellAttack =
     caster.progression === "none"
       ? null
@@ -4872,6 +5032,22 @@ export function computeCharacter(
       focusCondition +
       conditionEffects.attackCircumstance
     : null;
+  const focusSpellDcMath =
+    focusSpellDc === null
+      ? null
+      : mathBreakdown(
+          focusSpellDc,
+          [
+            { label: "Base", value: 10 },
+            { label: "Proficiency", value: proficiencyBonus(focusRank, draft.level) },
+            {
+              label: focusAbility ? ABILITY_LABELS[focusAbility] : "Focus ability",
+              value: focusMod,
+            },
+            ...(focusCondition ? [{ label: "Conditions", value: focusCondition }] : []),
+          ],
+          ["Focus spells use the class's focus proficiency and ability."]
+        );
 
   // Innate spells use the better of their own trained (expert at 12th)
   // Charisma-based proficiency and any higher spellcasting proficiency the
@@ -4894,6 +5070,19 @@ export function computeCharacter(
       innateCondition +
       conditionEffects.attackCircumstance
     : null;
+  const innateSpellDcMath =
+    innateSpellDc === null
+      ? null
+      : mathBreakdown(
+          innateSpellDc,
+          [
+            { label: "Base", value: 10 },
+            { label: "Proficiency", value: proficiencyBonus(innateRank, draft.level) },
+            { label: "Charisma", value: innateMod },
+            ...(innateCondition ? [{ label: "Conditions", value: innateCondition }] : []),
+          ],
+          ["Innate spells use Charisma and never lower a higher spellcasting proficiency."]
+        );
 
   // --- Equipment -----------------------------------------------------------
   if (bulkTotal > maxBulk) {
@@ -5091,6 +5280,21 @@ export function computeCharacter(
       notes: notes.join(" · "),
       consumesSource: isBomb(item),
       ammoKind: ranged && !isBomb(item) ? ammoKindForWeapon(item) : null,
+      math: mathBreakdown(
+        attackBonus,
+        [
+          { label: "Proficiency", value: proficiencyBonus(rank, draft.level) },
+          { label: ABILITY_LABELS[attackAbilityKey], value: attackAbility },
+          ...(attackPotency ? [{ label: "Potency", value: attackPotency }] : []),
+          ...(conditionEffects.checks[attackAbilityKey]
+            ? [{ label: "Conditions", value: conditionEffects.checks[attackAbilityKey] }]
+            : []),
+          ...(conditionEffects.attackCircumstance
+            ? [{ label: "Attack circumstance", value: conditionEffects.attackCircumstance }]
+            : []),
+        ],
+        [`Damage: ${damageFormula} ${weapon.damage.type}.`, `Critical: ${criticalFormula}.`]
+      ),
     });
   }
   const deityFist =
@@ -5165,6 +5369,27 @@ export function computeCharacter(
     hands: 1,
     ranged: false,
     notes: fistNotes.join(" · "),
+    math: mathBreakdown(
+      fistAttack,
+      [
+        { label: "Proficiency", value: proficiencyBonus(fistRank, draft.level) },
+        {
+          label: ABILITY_LABELS[fistAbilityKey],
+          value: Math.max(abilityMods.str, abilityMods.dex),
+        },
+        ...(fistPotency ? [{ label: "Potency", value: fistPotency }] : []),
+        ...(conditionEffects.checks[fistAbilityKey]
+          ? [{ label: "Conditions", value: conditionEffects.checks[fistAbilityKey] }]
+          : []),
+        ...(conditionEffects.attackCircumstance
+          ? [{ label: "Attack circumstance", value: conditionEffects.attackCircumstance }]
+          : []),
+      ],
+      [
+        `Damage: ${fistDamage === 0 ? unarmedBase : `${unarmedBase}${signed(fistDamage)}`} bludgeoning.`,
+        `Critical: ${fistCriticalFormula}.`,
+      ]
+    ),
   });
 
   // --- Spells --------------------------------------------------------------
@@ -6115,6 +6340,16 @@ export function computeCharacter(
     maxSpellRank,
     validation,
     conditionEffects,
+    math: {
+      hp: hpMath,
+      ac: acMath,
+      saves: saveMath,
+      perception: perceptionMath,
+      classDc: classDcMath,
+      spellDc: spellDcMath,
+      focusSpellDc: focusSpellDcMath,
+      innateSpellDc: innateSpellDcMath,
+    },
   } satisfies DerivedCharacter;
 
   const checkedFeatIds = new Set<string>();
