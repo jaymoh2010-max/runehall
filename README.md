@@ -184,6 +184,9 @@ Set `E2E_PORT=<port>` when running browser suites from two worktrees at the same
 | `npm run backup` | Snapshot SQLite + uploaded assets into `backups/` |
 | `npm run restore -- --from <dir> --yes` | Restore a backup (server must be stopped) |
 | `npm run predeploy` | Run the release gate from a clean `master` checkout |
+| `npm run gitlab:configure` | Apply the recommended GitLab branch/merge/tag settings (requires `GITLAB_TOKEN`) |
+| `npm run staging:restore -- --yes` | Reset the local staging copy from the newest production backup |
+| `npm run deploy -- --tag <tag> --yes` | Back up, tag the previous image, deploy a release tag, and health-check |
 | `npm run reset-password -- --username <name>` | Issue a temporary password |
 | `npm run cleanup-assets` | Scan for unused uploaded files |
 | `npm run cleanup-assets -- --prune-assets` | Also include asset-library-only files in the cleanup scan |

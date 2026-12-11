@@ -1,6 +1,6 @@
 # Runehall status
 
-**Snapshot:** 10 December 2026, Sprint 4 delivered (production and ops hardening).
+**Snapshot:** 10 December 2026, home-server release path delivered (staging, tagged deploys, GitLab gate).
 **Production:** <https://runehall.cavillis.com>, deployed from GitLab `master`.
 **Purpose:** one current source of truth for what is live, partial, retired, or planned. If another document disagrees with this page, this page wins until it is updated.
 
@@ -53,6 +53,15 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 - **Safe native default:** `.env.example` now binds native installs to `127.0.0.1`; Docker keeps `0.0.0.0` inside the container and publishes loopback by default.
 - **Accepted policy:** 14 local daily backups, at least one verified off-machine copy weekly, and a restore drill before every production promotion.
 
+## Home-server release path delivered (awaiting acceptance)
+
+- `docker-compose.staging.yml` runs a separate staging copy on loopback port 3002 with isolated data, read-only production backups, and the shipped compendium.
+- `npm run staging:restore -- --yes` restores the newest production backup into staging and waits for health.
+- `npm run deploy -- --tag <tag> --yes` takes a pre-deploy backup, tags the previous image, checks out a release tag, rebuilds, health-checks, and takes a post-deploy backup.
+- `npm run gitlab:configure` applies protected `master`/`dev`, pipeline-gated merges, source-branch cleanup, and `v*` tag protection through the GitLab API.
+- `docs/HOME-SERVER.md` records the full release, rollback, backup, monitoring, and home-server hygiene runbook.
+- **Acceptance:** pending. No production deploy or GitLab setting change has been performed.
+
 ## Live
 
 | Area | What works today |
@@ -68,7 +77,7 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 | **Party & sessions** | Party rail, individual/party level grants, party long rest, treasure awards, session log (start/end, title, recap, Hero Point reset), live presence. |
 | **Undo & recovery** | One-step GM undo for token move/delete, scene switch, drawing/area clear, level grant, award, and long rest; revision guards; audit entry; offline table banner with dropped socket buffer; player no-character CTA; campaign/builder retry states. |
 | **Journal** | GM-authored notes, handouts with attachments, quests with status, visibility control, duplication, export/import. Player writes are not supported. |
-| **Portability & operations** | Campaign JSON export, self-contained archive with embedded assets, campaign import/ID remapping, SQLite backups with manifests, off-machine shipping, restore and restore drill, migration history/checksums, Docker/Compose, CI (GitHub + GitLab), upload validation/quotas, single-instance lock, richer health checks, predeploy gate. |
+| **Portability & operations** | Campaign JSON export, self-contained archive with embedded assets, campaign import/ID remapping, SQLite backups with manifests, off-machine shipping, restore and restore drill, migration history/checksums, Docker/Compose, CI (GitHub + GitLab), upload validation/quotas, single-instance lock, richer health checks, predeploy gate, staging compose, tagged deploy script, GitLab configuration script. |
 
 ## Partial
 

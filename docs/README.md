@@ -7,7 +7,7 @@ Start with the current status and the active plan. Older plans and audits are ke
 | Document | Purpose |
 | --- | --- |
 | [STATUS.md](STATUS.md) | **Current** live/partial/retired feature matrix, known P0/P1 issues, and verification baseline. If another document conflicts with this, STATUS wins. |
-| [SPRINT-PLAN.md](SPRINT-PLAN.md) | **Current** locked decisions, sprint sequence, Sprint 1 scope, parallel tracks, and decision log. |
+| [SPRINT-PLAN.md](SPRINT-PLAN.md) | **Current** locked decisions, sprint sequence, delivery notes, and decision log. |
 | [PRIVACY.md](PRIVACY.md) | Draft privacy/no-AI/data-handling page for the hosted instance. Review before publishing. |
 | [LICENSING-REVIEW.md](LICENSING-REVIEW.md) | Licensing facts, risks, action checklist, and questions for counsel. Not legal advice. |
 | [FIRST-CAMPAIGN.md](FIRST-CAMPAIGN.md) | GM/host handoff guide for the first campaign. Update after the Sprint 5 onboarding work. |
@@ -40,6 +40,7 @@ Start with the current status and the active plan. Older plans and audits are ke
 | Document | Purpose |
 | --- | --- |
 | [DEPLOY.md](DEPLOY.md) | Hosting, reverse proxy, security, backup, restore, and production checklist. |
+| [HOME-SERVER.md](HOME-SERVER.md) | Recommended release flow for the current home server: staging restore, tagged deploys, rollback, backups, and monitoring. |
 | [BACKUP.md](BACKUP.md) | Backup, shipping, retention, and restore drill. |
 | [DATA.md](DATA.md) | Compendium data pipeline and source/license metadata. |
 

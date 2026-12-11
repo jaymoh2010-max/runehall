@@ -8,6 +8,8 @@ data/demo/
 scripts/_demo-*.ts
 .cache/
 backups/
+data-staging/
+backups-staging/
 *.log
 .env
 .env.local

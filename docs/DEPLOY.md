@@ -65,6 +65,10 @@ the promotion branch:
 3. The promotion to `master` is explicitly approved.
 4. `master` is deployed, then health, login, uploads, and a table round-trip are checked.
 
+For the current home-server deployment, use [HOME-SERVER.md](HOME-SERVER.md): it
+covers the staging restore, tagged releases, `npm run deploy`, rollback, backups,
+and monitoring.
+
 The GitHub workflow (`.github/workflows/ci.yml`) runs on GitHub `master`/`main` and pull
 requests. The GitLab pipeline in `.gitlab-ci.yml` runs the same
 check/smoke/restore-drill/E2E gates on `dev` and `master`. Keep both aligned when changing

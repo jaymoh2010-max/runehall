@@ -40,6 +40,9 @@
     "check:bundle": "node scripts/check-bundle.mjs",
     "check:full": "npm run check && npm run smoke",
     "predeploy": "node scripts/predeploy.mjs",
+    "staging:restore": "node scripts/staging-restore.mjs",
+    "deploy": "node scripts/deploy.mjs",
+    "gitlab:configure": "node scripts/configure-gitlab.mjs",
     "ingest:runes": "node scripts/ingest-runesmith-runes.mjs"
   },
   "keywords": [

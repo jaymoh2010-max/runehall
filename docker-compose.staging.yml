@@ -1,0 +1,47 @@
+# Local staging copy for production-backup checks.
+#
+#   docker compose -f docker-compose.staging.yml up -d --build
+#   docker compose -f docker-compose.staging.yml down
+#
+# Staging is bound to loopback on port 3002 by default. It mounts a separate
+# data directory and read-only production backups, and never uses the live
+# campaigns' data directory.
+name: runehall-staging
+
+services:
+  runehall-staging:
+    build:
+      context: .
+    image: runehall:staging
+    init: true
+    restart: "no"
+    ports:
+      - "127.0.0.1:${STAGING_PORT:-3002}:3001"
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      HOST: 0.0.0.0
+      DATA_DIR: /app/data
+      BACKUP_DIR: /app/backups
+      # Staging is local/Tailscale-only in the documented setup. Use 1 when it
+      # is exposed through HTTPS.
+      COOKIE_SECURE: "${STAGING_COOKIE_SECURE:-0}"
+      ENABLE_CSP: "1"
+      REGISTRATION_MODE: closed
+      BOOTSTRAP_TOKEN: ""
+      LOG_LEVEL: "${LOG_LEVEL:-info}"
+      TRUST_PROXY_HOPS: "0"
+      INSTANCE_LOCK: "on"
+      AUDIT_RETENTION_DAYS: "0"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    volumes:
+      - ./data-staging:/app/data
+      - ./backups-staging:/app/backups
+      # Restore a production backup from here; staging never writes to it.
+      # The archive contains the compendium, which restore writes into
+      # data-staging/compendium.
+      - ./backups:/app/production-backups:ro
