@@ -1,6 +1,6 @@
 # Runehall status
 
-**Snapshot:** 10 December 2026, home-server release path delivered (staging, tagged deploys, GitLab gate).
+**Snapshot:** 10 December 2026, home-server release path accepted (staging, tagged deploys, GitLab gate).
 **Production:** <https://runehall.cavillis.com>, deployed from GitLab `master`.
 **Purpose:** one current source of truth for what is live, partial, retired, or planned. If another document disagrees with this page, this page wins until it is updated.
 
