@@ -189,7 +189,7 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 | **P1** | Life-state gaps: drained current HP, Battle Medicine expiry, Stabilize death cleanup, invisible Encumbered. | `rules.ts`, `recovery.ts`, `CharacterSheetView.tsx` | Sprint 9 |
 | **P2** | Roll reveal steals focus for ~4.75s; inline sheet closes on every roll; no help/shortcut overlay. | `DiceRollOverlay.tsx`, `CharacterSheetView.tsx` | Later |
 | **P2** | Socket buffer is 1 MB while HTTP accepts 3 MB drafts; large saves may not broadcast. | `index.ts:69,244` | Later |
-| **P2** | Large files and single-author concentration increase regression/bus-factor risk. | `CharacterSheetView.tsx` ~7.1k lines; `rules.ts` ~6.2k; `socket.ts` ~3.5k; 554/556 commits one author | Ongoing refactors |
+| **P2** | Large files and single-author concentration increase regression/bus-factor risk. | `CharacterSheetView.tsx` ~7.1k lines; `rules.ts` ~6.2k; `socket.ts` ~3.5k; 555/557 commits one author | Ongoing refactors |
 
 ## Verification baseline
 
@@ -208,7 +208,7 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 | Surface | 123 API routes, 83 socket handlers |
 | Compendium | 29 classes, 547 backgrounds, 6,486 feats, 2,036 spells, 6,005 equipment, 2,384 monsters, 215 afflictions, 571 traits, 53 hazards, 100 vehicles, 240 boons/curses, 44 runes |
 | Compendium pin | `fd0fd918a6b49c0812430db7c5a4662942709c4b` |
-| Repository | 556 commits; 554 by the primary author |
+| Repository | 557 commits; 555 by the primary author |
 | Production | <https://runehall.cavillis.com>, pre-tag GitLab `master` build; tagged release pending |
 
 Counts are a snapshot, not a promise. Update this table at each release instead of hard-coding counts across multiple docs.

@@ -17,7 +17,7 @@ feature branch -> dev -> CI gates -> release-candidate tag
 ```
 
 `master` is a promotion branch, not a rolling deploy branch. Production runs a
-release tag such as `v2026.12.10-1`, so a new commit does not go live until it is
+release tag such as `v2026.12.11-1`, so a new commit does not go live until it is
 tagged, tested against a restored production backup, and deployed in a window.
 
 ## One-time GitLab setup
@@ -81,7 +81,7 @@ checkout on the host.
 git fetch --tags
 docker compose exec -T runehall npm run backup -- --keep 14
 docker tag runehall:local runehall:previous || true
-git checkout --detach v2026.12.10-1
+git checkout --detach v2026.12.11-1
 docker compose build
 docker compose up -d
 curl -fsS http://127.0.0.1:3001/api/health
@@ -109,7 +109,7 @@ docker compose -f docker-compose.staging.yml up -d
 ```bash
 git checkout dev
 git pull --ff-only
-git tag -a v2026.12.10-1-rc.1 -m "Runehall release candidate 2026.12.10-1"
+git tag -a v2026.12.11-1-rc.1 -m "Runehall release candidate 2026.12.11-1"
 git push origin --tags
 git push gitlab --tags
 ```
@@ -118,7 +118,7 @@ git push gitlab --tags
 
 ```bash
 npm run staging:restore -- --yes
-npm run deploy -- --tag v2026.12.10-1-rc.1 --yes --staging
+npm run deploy -- --tag v2026.12.11-1-rc.1 --yes --staging
 ```
 
 Open staging through an SSH tunnel, Tailscale SSH, or `tailscale serve` pointed
@@ -157,7 +157,7 @@ npm run release:gate
 7. Tag the reviewed master commit and push the final tag:
 
 ```bash
-git tag -a v2026.12.10-1 -m "Runehall release 2026.12.10-1"
+git tag -a v2026.12.11-1 -m "Runehall release 2026.12.11-1"
 git push origin --tags
 git push gitlab --tags
 ```
@@ -165,7 +165,7 @@ git push gitlab --tags
 8. Deploy to production only between sessions:
 
 ```bash
-npm run deploy -- --tag v2026.12.10-1 --yes
+npm run deploy -- --tag v2026.12.11-1 --yes
 ```
 
 The script takes a pre-deploy backup, tags the previous image, checks out the
