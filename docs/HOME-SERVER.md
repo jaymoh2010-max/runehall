@@ -61,7 +61,7 @@ The home server needs:
 
 - Docker Engine with Compose;
 - `git`;
-- Node 26 and npm for `predeploy`, `backup`, `staging:restore`, and `deploy`.
+- Node 26 and npm for `release:gate`, `backup`, `staging:restore`, and `deploy`.
 
 If Node is not installed on the host, the manual shell fallbacks below perform
 the same deploy without the helper scripts. Run them from the repository
@@ -103,7 +103,7 @@ docker compose -f docker-compose.staging.yml up -d
 git checkout master
 git pull --ff-only
 npm ci
-npm run predeploy
+npm run release:gate
 ```
 
 5. Tag the reviewed commit and push the tag to both remotes:

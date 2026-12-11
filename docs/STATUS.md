@@ -49,7 +49,7 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 - **Migration safety:** upgrades crossing migration 58 refuse to run without a verified pre-migration snapshot, and the snapshot path is logged for the operator.
 - **Asset cleanup:** `cleanup-assets --prune-assets` can include asset-library-only files in the unused set; the default still keeps them.
 - **Reconnect:** campaign details and journal refetch when the socket reconnects; the table already refetches its snapshot.
-- **Release gate:** GitLab CI covers check/smoke/restore-drill/E2E, and `npm run predeploy` refuses a dirty or non-`master` tree, then runs the release checks.
+- **Release gate:** GitLab CI covers check/smoke/restore-drill/E2E, and `npm run release:gate` refuses a dirty or non-`master` tree, then runs the release checks.
 - **Safe native default:** `.env.example` now binds native installs to `127.0.0.1`; Docker keeps `0.0.0.0` inside the container and publishes loopback by default.
 - **Accepted policy:** 14 local daily backups, at least one verified off-machine copy weekly, and a restore drill before every production promotion.
 
@@ -78,7 +78,7 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 | **Party & sessions** | Party rail, individual/party level grants, party long rest, treasure awards, session log (start/end, title, recap, Hero Point reset), live presence. |
 | **Undo & recovery** | One-step GM undo for token move/delete, scene switch, drawing/area clear, level grant, award, and long rest; revision guards; audit entry; offline table banner with dropped socket buffer; player no-character CTA; campaign/builder retry states. |
 | **Journal** | GM-authored notes, handouts with attachments, quests with status, visibility control, duplication, export/import. Player writes are not supported. |
-| **Portability & operations** | Campaign JSON export, self-contained archive with embedded assets, campaign import/ID remapping, SQLite backups with manifests, off-machine shipping, restore and restore drill, migration history/checksums, Docker/Compose, CI (GitHub + GitLab), upload validation/quotas, single-instance lock, richer health checks, predeploy gate, staging compose, tagged deploy script, GitLab configuration script. |
+| **Portability & operations** | Campaign JSON export, self-contained archive with embedded assets, campaign import/ID remapping, SQLite backups with manifests, off-machine shipping, restore and restore drill, migration history/checksums, Docker/Compose, CI (GitHub + GitLab), upload validation/quotas, single-instance lock, richer health checks, release gate, staging compose, tagged deploy script, GitLab configuration script. |
 
 ## Partial
 

@@ -79,7 +79,7 @@ the release process.
 Run the repository gate from a clean `master` checkout before approving a deploy:
 
 ```bash
-npm run predeploy
+npm run release:gate
 ```
 
 It refuses a non-`master` branch or a dirty tree, then runs `check`, `smoke`,

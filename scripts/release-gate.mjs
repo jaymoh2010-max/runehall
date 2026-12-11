@@ -3,8 +3,8 @@
  * Pre-deploy gate for master.
  *
  * Usage:
- *   npm run predeploy
- *   npm run predeploy -- --skip-e2e
+ *   npm run release:gate
+ *   npm run release:gate -- --skip-e2e
  *
  * This does not deploy anything. It refuses a dirty tree or a non-master
  * branch, runs the release checks, and prints the production checklist.

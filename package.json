@@ -39,7 +39,7 @@
     "check": "npm run typecheck && npm run lint && npm run format:check && npm test && npm run build && npm run check:bundle",
     "check:bundle": "node scripts/check-bundle.mjs",
     "check:full": "npm run check && npm run smoke",
-    "predeploy": "node scripts/predeploy.mjs",
+    "release:gate": "node scripts/release-gate.mjs",
     "staging:restore": "node scripts/staging-restore.mjs",
     "deploy": "node scripts/deploy.mjs",
     "gitlab:configure": "node scripts/configure-gitlab.mjs",

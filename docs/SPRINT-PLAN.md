@@ -55,7 +55,7 @@ Sprint 3 shipped as session-local undo with no schema change. If future server s
 | **1** | P0 table truth & safe defaults (shipped) | Fix LOS leak; campaign master + scene override map-layer settings; safe custom/built-in defaults; hide dead controls; docs. | No token leak; toggles persist; players never see authoring controls; docs match. |
 | **2** | Make existing automation usable (shipped) | Recovery buttons; Temp HP, persistent damage, fast healing, regeneration editors. | Normal play can create effects; End turn resolves them; tests. |
 | **3** | General undo & error recovery (shipped) | One-step GM undo for token move/delete, scene switch, drawing/area clear, level grant, award, long rest; offline write guard; retry states; player character CTA. | GM can undo common mistakes; offline cannot silently mutate. |
-| **4** | Production & ops hardening (shipped) | GitLab CI/predeploy gate; safe native env defaults; single-instance lock; restore detection; migration-58 snapshot guard; cleanup-assets prune option; richer health; reconnect refetch. | Production deploy is gated; upgrade/restore are safe and documented. |
+| **4** | Production & ops hardening (shipped) | GitLab CI/release gate; safe native env defaults; single-instance lock; restore detection; migration-58 snapshot guard; cleanup-assets prune option; richer health; reconnect refetch. | Production deploy is gated; upgrade/restore are safe and documented. |
 | **5** | Account-first onboarding | Invite/registration polish, QR to invite, live approval, first-run checklist, demo campaign, landing screenshots. | New group reaches a table quickly; demo works. |
 | **6** | Trust layer | Show-the-math, manual-effects rail, honest automation badges, coverage page, backup/health status, privacy/no-AI. | Derived stats explain themselves; manual effects visible; backup age visible. |
 | **7** | Dedicated player shell | `/play` with Map/Sheet/Chat/Handouts; bottom sheets; touch; pinch; 390/768 E2E. | A logged-in player can use a phone/tablet at the table. |
@@ -205,7 +205,7 @@ After the final sprint, remind the user about the Rules page explainer and sched
 - Migration 58 now refuses to run from a pre-58 database without a verified pre-migration snapshot and logs the snapshot path.
 - `cleanup-assets --prune-assets` includes asset-library-only files; the default still keeps them.
 - Campaign details and journal refetch on socket reconnect.
-- Added GitLab CI (`.gitlab-ci.yml`) and `npm run predeploy` (clean `master` only; check, smoke, restore drill, E2E).
+- Added GitLab CI (`.gitlab-ci.yml`) and `npm run release:gate` (clean `master` only; check, smoke, restore drill, E2E).
 - `.env.example` now binds native installs to `127.0.0.1`. Docker keeps `TRUST_PROXY_HOPS=1` because the documented host is behind Caddy/Nginx; direct exposure is documented as `0`.
 - **Accepted policy:** keep 14 local daily backup generations, ship a verified copy off-machine at least weekly, and run the restore drill before every production promotion.
 - **Accepted:** Sprint 4 is merged to `dev`. Next: staging compose + home-server release runbook.
