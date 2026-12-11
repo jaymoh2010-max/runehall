@@ -3667,6 +3667,9 @@ test("key pages give every visible control an accessible name", async ({ page })
     { label: "builder", url: `/characters/${hero!.id}/edit` },
     { label: "library", url: "/library" },
     { label: "rules", url: "/rules" },
+    { label: "automation", url: "/automation" },
+    { label: "privacy", url: "/privacy" },
+    { label: "player shell map", url: `/play/${campaignId}` },
     { label: "account", url: "/account" },
     { label: "admin", url: "/admin" },
   ];

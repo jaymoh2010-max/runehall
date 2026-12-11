@@ -1188,3 +1188,101 @@ test("automation coverage and privacy pages explain the trust layer", async ({ p
   await expect(page.getByText("No AI processing", { exact: false })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Licensing" })).toBeVisible();
 });
+
+test("player shell exposes map, sheet, chat, and handouts on phone and tablet", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const gm = {
+    username: `shell_gm_${runId}`,
+    displayName: "Shell GM",
+    password: "e2e-password-123",
+    bootstrapToken: "e2e-bootstrap-token",
+  };
+  const registered = await page.request.post("/api/auth/register", { data: gm });
+  expect(registered.ok(), await registered.text()).toBe(true);
+  const campaignResponse = await page.request.post("/api/campaigns", {
+    data: { name: `Shell Table ${runId}` },
+  });
+  expect(campaignResponse.ok(), await campaignResponse.text()).toBe(true);
+  const campaignId = ((await campaignResponse.json()) as { campaign: { id: string } }).campaign.id;
+  const characterResponse = await page.request.post("/api/characters", {
+    data: { name: "Shell Hero", campaignId },
+  });
+  expect(characterResponse.ok(), await characterResponse.text()).toBe(true);
+
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto(`/campaigns/${campaignId}`);
+  await expect(page.locator(".scene-viewport")).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator(".core-connection")).toHaveClass(/is-online/, { timeout: 15_000 });
+  const avatar = page.locator(".vtt-party-rail").getByRole("button", { name: /Shell Hero/ });
+  const viewport = page.locator(".scene-viewport");
+  const box = await viewport.boundingBox();
+  expect(box).toBeTruthy();
+  await avatar.dragTo(viewport, {
+    targetPosition: { x: box!.width * 0.5, y: box!.height * 0.5 },
+  });
+  await expect(page.getByRole("button", { name: /Shell Hero, character token/ })).toBeVisible({
+    timeout: 15_000,
+  });
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/play/${campaignId}`);
+  await expect(page.locator(".play-shell")).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator(".play-tabs")).toBeVisible();
+  await expect(page.locator(".scene-viewport")).toBeVisible();
+
+  const tabHeight = await page
+    .locator(".play-tabs button")
+    .first()
+    .evaluate((element) => element.getBoundingClientRect().height);
+  expect(tabHeight).toBeGreaterThanOrEqual(44);
+
+  await page.getByRole("button", { name: /Shell Hero, character token/ }).click();
+  const tokenSheet = page.getByRole("dialog", { name: "Shell Hero details" });
+  await expect(tokenSheet).toBeVisible();
+  await expect(tokenSheet.getByRole("button", { name: "Open sheet" })).toBeVisible();
+  await tokenSheet.getByRole("button", { name: "Close token details" }).click();
+  await expect(tokenSheet).toBeHidden();
+
+  await page.getByRole("button", { name: "Sheet" }).click();
+  await expect(page.getByRole("heading", { name: "Shell Hero" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Open sheet" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Map" }).click();
+
+  const surface = page.locator(".scene-surface");
+  const before = await surface.evaluate((element) => getComputedStyle(element).transform);
+  await page.locator(".scene-viewport").evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    const make = (type: string, pointerId: number, x: number, y: number) =>
+      new PointerEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        pointerId,
+        pointerType: "touch",
+        isPrimary: pointerId === 1,
+        clientX: rect.left + x,
+        clientY: rect.top + y,
+      });
+    element.dispatchEvent(make("pointerdown", 1, rect.width * 0.4, rect.height * 0.5));
+    element.dispatchEvent(make("pointerdown", 2, rect.width * 0.6, rect.height * 0.5));
+    element.dispatchEvent(make("pointermove", 1, rect.width * 0.25, rect.height * 0.5));
+    element.dispatchEvent(make("pointermove", 2, rect.width * 0.75, rect.height * 0.5));
+    element.dispatchEvent(make("pointerup", 1, rect.width * 0.25, rect.height * 0.5));
+    element.dispatchEvent(make("pointerup", 2, rect.width * 0.75, rect.height * 0.5));
+  });
+  const after = await surface.evaluate((element) => getComputedStyle(element).transform);
+  expect(after).not.toBe(before);
+
+  await page.getByRole("button", { name: "Chat" }).click();
+  await expect(page.getByText("Table talk", { exact: false }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Handouts" }).click();
+  await expect(page.getByText("No handouts yet", { exact: false })).toBeVisible();
+
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await expect(page.locator(".play-tabs")).toBeVisible();
+  await expect(page.locator(".play-header")).toBeVisible();
+  await page.getByRole("button", { name: "Sheet" }).click();
+  await expect(page.getByRole("heading", { name: "Shell Hero" })).toBeVisible();
+});

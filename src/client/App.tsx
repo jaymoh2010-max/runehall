@@ -19,6 +19,9 @@ const DemoPage = lazy(() =>
 const PrivacyPage = lazy(() =>
   import("./pages/PrivacyPage").then((module) => ({ default: module.PrivacyPage }))
 );
+const PlayerShellPage = lazy(() =>
+  import("./pages/PlayerShellPage").then((module) => ({ default: module.PlayerShellPage }))
+);
 
 const DashboardPage = lazy(() =>
   import("./pages/DashboardPage").then((module) => ({ default: module.DashboardPage }))
@@ -81,6 +84,22 @@ export default function App() {
             <Route path="/join/:code" element={<JoinCampaignPage />} />
             <Route path="/demo" element={<DemoPage />} />
             <Route path="/privacy" element={<PrivacyPage />} />
+            <Route
+              path="/play"
+              element={
+                <RequireAuth>
+                  <PlayerShellPage />
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="/play/:id"
+              element={
+                <RequireAuth>
+                  <PlayerShellPage />
+                </RequireAuth>
+              }
+            />
             <Route
               element={
                 <RequireAuth>

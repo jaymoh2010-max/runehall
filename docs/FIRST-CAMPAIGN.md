@@ -78,10 +78,13 @@ This is the short checklist for the friend hosting Runehall and for the GM runni
    - **Create a new character**, or
    - **Import from Pathbuilder** and submit a JSON file or pasted JSON for GM approval, or
    - **Bring an existing character** if one is already in the library.
-2. Review the character in the builder. The Review step lists missing choices and warnings.
-3. In **Equipment**, spend the 15 gp starting budget on gear, then use **Take remaining as coins** to
+2. On a phone or tablet, open the **Player shell** button from the campaign header (or `/play/:id`).
+   It gives you Map, read-only Sheet, Chat, and Handouts with pinch zoom and touch-sized controls.
+   Use the full desktop sheet for editing.
+3. Review the character in the builder. The Review step lists missing choices and warnings.
+4. In **Equipment**, spend the 15 gp starting budget on gear, then use **Take remaining as coins** to
    carry unspent wealth. Imported characters keep their own purse and are not held to that budget.
-4. If the character was imported, wait for the GM to approve it before play.
+5. If the character was imported, wait for the GM to approve it before play.
 
 ## GM: session 1 checklist
 

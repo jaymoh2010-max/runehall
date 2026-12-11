@@ -270,7 +270,10 @@ sidebar; automation coverage gets a dedicated page linked from Rules and entry p
 - Keep GM authoring desktop-only.
 - 390px and 768px E2E; touch/gesture checks.
 
-**Decision:** v1 tabs and whether the sheet is read-only or editable in the shell.
+**Decision:** v1 tabs are Map, Sheet, Chat, and Handouts. The shell sheet is read-only with roll
+actions; authoring stays on the desktop sheet.
+
+**Status:** implemented on `feat/player-shell`; pending acceptance before merging to `dev`.
 
 ## Sprint 8 — Map authoring finish
 
