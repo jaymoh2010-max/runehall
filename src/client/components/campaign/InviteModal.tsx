@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { Copy, Link2, Share2, UserPlus } from "lucide-react";
+import { Copy, KeyRound, Link2, QrCode, Share2, UserPlus } from "lucide-react";
+import { QRCodeSVG } from "qrcode.react";
 import { api, copyText } from "../../api";
-import { errorMessage, useToasts } from "../../stores";
+import { errorMessage, useSession, useToasts } from "../../stores";
 import { Badge, Button, Input, Modal } from "../ui";
 
 interface InviteModalProps {
@@ -17,8 +18,12 @@ interface NetworkInfo {
 
 export function InviteModal({ open, onClose, campaign }: InviteModalProps) {
   const toast = useToasts((state) => state.push);
+  const user = useSession((state) => state.user);
   const [network, setNetwork] = useState<NetworkInfo | null>(null);
   const [networkError, setNetworkError] = useState("");
+  const [hallInvite, setHallInvite] = useState("");
+  const [hallInviteBusy, setHallInviteBusy] = useState(false);
+  const [hallInviteError, setHallInviteError] = useState("");
 
   useEffect(() => {
     if (!open) return;
@@ -27,6 +32,11 @@ export function InviteModal({ open, onClose, campaign }: InviteModalProps) {
       .then(setNetwork)
       .catch((err) => setNetworkError(errorMessage(err)));
   }, [open]);
+
+  useEffect(() => {
+    setHallInvite("");
+    setHallInviteError("");
+  }, [campaign?.id]);
 
   const links = useMemo(() => {
     if (!campaign) return { primary: "", lan: [] as string[], current: "", isLoopback: false };
@@ -55,6 +65,30 @@ export function InviteModal({ open, onClose, campaign }: InviteModalProps) {
     );
   };
 
+  const createHallInvite = async () => {
+    setHallInviteBusy(true);
+    setHallInviteError("");
+    try {
+      const result = await api<{ invite: { code: string } }>("/api/admin/invites", {
+        method: "POST",
+        body: { note: `Campaign invite: ${campaign.name}`, expiresInDays: 14 },
+      });
+      setHallInvite(result.invite.code);
+      toast("Hall registration invite created.", "success");
+    } catch (err) {
+      setHallInviteError(errorMessage(err));
+    } finally {
+      setHallInviteBusy(false);
+    }
+  };
+
+  const baseOrigin = links.primary.replace(/\/join\/[^/]+$/, "");
+  const hallInviteLink = hallInvite
+    ? `${baseOrigin}/register?invite=${encodeURIComponent(hallInvite)}&from=${encodeURIComponent(
+        `/join/${campaign.inviteCode}`
+      )}`
+    : "";
+
   return (
     <Modal
       open={open}
@@ -80,7 +114,7 @@ export function InviteModal({ open, onClose, campaign }: InviteModalProps) {
         <div className="invite-block">
           <div className="row-between">
             <div>
-              <span className="field-label">Invite link</span>
+              <span className="field-label">Campaign invite link</span>
               <p className="tiny muted">The easiest option for friends.</p>
             </div>
             <Badge tone="gold">Recommended</Badge>
@@ -94,7 +128,7 @@ export function InviteModal({ open, onClose, campaign }: InviteModalProps) {
             <Button
               variant="primary"
               icon={<Copy size={14} />}
-              onClick={() => copy(links.primary, "Invite link")}
+              onClick={() => copy(links.primary, "Campaign invite link")}
             >
               Copy
             </Button>
@@ -103,7 +137,7 @@ export function InviteModal({ open, onClose, campaign }: InviteModalProps) {
             <div className="invite-lan-list">
               <span className="tiny muted">Other network addresses:</span>
               {links.lan.slice(1).map((link) => (
-                <button key={link} type="button" onClick={() => copy(link, "Invite link")}>
+                <button key={link} type="button" onClick={() => copy(link, "Campaign invite link")}>
                   <Link2 size={12} /> {link}
                 </button>
               ))}
@@ -126,9 +160,94 @@ export function InviteModal({ open, onClose, campaign }: InviteModalProps) {
           ) : null}
         </div>
 
+        <div className="invite-qr-card">
+          <div className="invite-qr-art" role="img" aria-label="Campaign invite QR code">
+            <QRCodeSVG
+              value={links.primary}
+              size={168}
+              level="M"
+              bgColor="#ffffff"
+              fgColor="#10151d"
+              marginSize={4}
+              title="Campaign invite QR code"
+            />
+          </div>
+          <div>
+            <div className="row" style={{ gap: 7 }}>
+              <QrCode size={15} />
+              <strong>Scan to join</strong>
+            </div>
+            <p className="tiny muted">
+              Point a phone camera at the code. The player still creates or signs in to an account;
+              there is no guest mode.
+            </p>
+            {links.isLoopback && !links.lan.length ? (
+              <p className="invite-note">
+                This QR currently points at localhost. Use a LAN address or your public URL before
+                sharing it with a phone.
+              </p>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="invite-block invite-hall-invite">
+          <div className="row-between">
+            <div>
+              <span className="field-label">Invite-only hall?</span>
+              <p className="tiny muted">
+                A campaign link does not replace the hall&apos;s registration invite.
+              </p>
+            </div>
+            {user?.isAdmin ? <Badge tone="violet">Host</Badge> : null}
+          </div>
+          {user?.isAdmin ? (
+            hallInvite ? (
+              <>
+                <div className="invite-field-row">
+                  <Input
+                    readOnly
+                    value={hallInviteLink}
+                    onFocus={(event) => event.currentTarget.select()}
+                  />
+                  <Button
+                    variant="primary"
+                    icon={<Copy size={14} />}
+                    onClick={() => copy(hallInviteLink, "New-player link")}
+                  >
+                    Copy
+                  </Button>
+                </div>
+                <p className="invite-note">
+                  Single-use hall invite for one new account. It expires in 14 days and returns the
+                  player to this campaign after registration.
+                </p>
+                <div className="invite-code-line">
+                  <KeyRound size={13} /> Hall code: <strong>{hallInvite}</strong>
+                </div>
+              </>
+            ) : (
+              <Button
+                size="sm"
+                variant="secondary"
+                icon={<KeyRound size={14} />}
+                loading={hallInviteBusy}
+                onClick={() => void createHallInvite()}
+              >
+                Create a hall invite for one player
+              </Button>
+            )
+          ) : (
+            <p className="invite-note">
+              Ask the instance host for a hall registration invite code, then send it alongside this
+              campaign link.
+            </p>
+          )}
+          {hallInviteError ? <p className="invite-note invite-error">{hallInviteError}</p> : null}
+        </div>
+
         <div className="invite-block">
           <div>
-            <span className="field-label">Invite code</span>
+            <span className="field-label">Campaign invite code</span>
             <p className="tiny muted">For players who prefer to enter a code from My Campaigns.</p>
           </div>
           <div className="invite-field-row">
@@ -140,7 +259,7 @@ export function InviteModal({ open, onClose, campaign }: InviteModalProps) {
             />
             <Button
               icon={<Copy size={14} />}
-              onClick={() => copy(campaign.inviteCode, "Invite code")}
+              onClick={() => copy(campaign.inviteCode, "Campaign invite code")}
             >
               Copy code
             </Button>

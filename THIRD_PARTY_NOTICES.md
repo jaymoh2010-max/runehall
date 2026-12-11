@@ -77,4 +77,4 @@ responsibility of the uploader and their table.
 
 ## Software
 
-Runehall uses open-source npm packages including React, Vite, Fastify, Socket.IO, Zustand, React Router, Lucide, sanitize-html, and TypeScript. Their licenses remain with their respective authors; see `node_modules/<package>/LICENSE` after installation.
+Runehall uses open-source npm packages including React, Vite, Fastify, Socket.IO, Zustand, React Router, Lucide, sanitize-html, qrcode.react, and TypeScript. Their licenses remain with their respective authors; see `node_modules/<package>/LICENSE` after installation.

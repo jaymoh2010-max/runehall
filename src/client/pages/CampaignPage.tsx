@@ -35,6 +35,7 @@ import type {
   JournalKind,
   MapLayerSettings,
   QuestStatus,
+  Scene,
 } from "../../shared/types";
 import { CAMPAIGN_RULESET_OPTIONS, rulesetLabel } from "../../shared/content";
 import { QUEST_STATUS_OPTIONS } from "../../shared/journal";
@@ -65,6 +66,7 @@ import { VttTable } from "../components/table/VttTable";
 import { InviteModal } from "../components/campaign/InviteModal";
 import { AwardTreasureModal } from "../components/campaign/AwardTreasureModal";
 import { CorePartyPanel } from "../components/campaign/CorePartyPanel";
+import { FirstRunChecklist } from "../components/campaign/FirstRunChecklist";
 import { UndoBar } from "../components/campaign/UndoBar";
 import { JournalBody } from "../components/JournalBody";
 import { ImportReport } from "../components/ImportReport";
@@ -336,6 +338,30 @@ export function CampaignPage() {
           : current
       );
     };
+    const onSceneCreated = (scene: Scene) => {
+      setTableData((current) =>
+        current && !current.scenes.some((entry) => entry.id === scene.id)
+          ? { ...current, scenes: [...current.scenes, scene] }
+          : current
+      );
+    };
+    const onSceneUpdated = (scene: Scene) => {
+      setTableData((current) =>
+        current
+          ? {
+              ...current,
+              scenes: current.scenes.map((entry) => (entry.id === scene.id ? scene : entry)),
+            }
+          : current
+      );
+    };
+    const onSceneDeleted = ({ sceneId }: { sceneId: string }) => {
+      setTableData((current) =>
+        current
+          ? { ...current, scenes: current.scenes.filter((entry) => entry.id !== sceneId) }
+          : current
+      );
+    };
     socket.on("campaign:updated", applySummary);
     socket.on("character:updated", onCharacterUpdated);
     socket.on("character:created", onCharacterCreated);
@@ -345,6 +371,9 @@ export function CampaignPage() {
     socket.on("journal:created", upsertJournal);
     socket.on("journal:updated", upsertJournal);
     socket.on("journal:deleted", onJournalDeleted);
+    socket.on("scene:created", onSceneCreated);
+    socket.on("scene:updated", onSceneUpdated);
+    socket.on("scene:deleted", onSceneDeleted);
     socket.on("sessions:updated", onSessionsUpdated);
     socket.on("join-request:created", refreshDetails);
     socket.on("join-request:updated", refreshDetails);
@@ -359,6 +388,9 @@ export function CampaignPage() {
       socket.off("journal:created", upsertJournal);
       socket.off("journal:updated", upsertJournal);
       socket.off("journal:deleted", onJournalDeleted);
+      socket.off("scene:created", onSceneCreated);
+      socket.off("scene:updated", onSceneUpdated);
+      socket.off("scene:deleted", onSceneDeleted);
       socket.off("sessions:updated", onSessionsUpdated);
       socket.off("join-request:created", refreshDetails);
       socket.off("join-request:updated", refreshDetails);
@@ -938,6 +970,14 @@ export function CampaignPage() {
     );
   }
 
+  const firstRunData = {
+    playerCount: Math.max(0, campaign.memberCount - 1),
+    characterCount: characters.length,
+    scenes: tableData.scenes,
+    journalCount: tableData.journal.length,
+    sessionSummaryCount: sessions.filter((session) => Boolean(session.summary?.trim())).length,
+  };
+
   return (
     <div className={`campaign-page ${tab === "table" ? "is-table" : ""}`}>
       <div className="campaign-top">
@@ -1048,6 +1088,18 @@ export function CampaignPage() {
       </div>
 
       <div className="campaign-content" style={{ display: tab === "table" ? "none" : undefined }}>
+        {isGm ? (
+          <div className="page-inner">
+            <FirstRunChecklist
+              campaignId={campaign.id}
+              data={firstRunData}
+              onInvite={() => setInviteOpen(true)}
+              onCreateCharacter={createCharacter}
+              onOpenTable={() => setTab("table")}
+              onOpenJournal={() => setTab("journal")}
+            />
+          </div>
+        ) : null}
         {tab === "party" ? (
           <CorePartyPanel
             characters={characters}

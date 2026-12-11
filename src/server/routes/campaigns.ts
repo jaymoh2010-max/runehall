@@ -57,7 +57,7 @@ import {
   touchCampaign,
 } from "../serialize";
 import { tokenEventsFor } from "../tokenEvents";
-import { updateCampaignPresenceRole, type TypedServer } from "../socket";
+import { updateCampaignPresenceRole, type TypedServer, userRoom } from "../socket";
 import { syncCharacterDraft } from "./characters";
 import { characterUndoSnapshot, clearUndoOffer, offerUndo } from "../undo";
 import { globalAssetReferences } from "../assets";
@@ -91,6 +91,7 @@ import { compendiumManifest, contextForDraft } from "../compendium";
 import { contextForCampaign, contextForCharacter } from "../campaignContext";
 import { importCampaign } from "../campaignImport";
 import { campaignImportBodyLimit } from "../campaignImportLimits";
+import demoCampaign from "../demoCampaign.json";
 import { logAudit } from "../audit";
 import {
   inviteCode,
@@ -499,6 +500,49 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
     }
   );
 
+  app.post("/api/campaigns/demo", async (request, reply) => {
+    if (!request.user) return reply.code(401).send({ error: "Sign in to continue." });
+    const existing = db
+      .prepare("SELECT * FROM campaigns WHERE gm_id = ? AND name = ? LIMIT 1")
+      .get(request.user.id, "The Sunken Vault (demo)") as CampaignRow | undefined;
+    if (existing) {
+      return reply.send({
+        campaign: serializeCampaignSummary(
+          existing,
+          "gm",
+          campaignCounts(existing),
+          request.user.displayName
+        ),
+      });
+    }
+    try {
+      const result = importCampaign(request.user.id, demoCampaign);
+      const row = getCampaign(result.campaignId);
+      if (!row) return reply.code(500).send({ error: "The demo campaign could not be opened." });
+      logAudit({
+        action: "campaign.demo",
+        actor: request.user,
+        targetType: "campaign",
+        targetId: result.campaignId,
+        detail: row.name,
+        request,
+      });
+      return reply.code(201).send({
+        campaign: serializeCampaignSummary(
+          row,
+          "gm",
+          campaignCounts(row),
+          request.user.displayName
+        ),
+      });
+    } catch (error) {
+      request.log.warn({ err: error }, "demo campaign creation failed");
+      return reply.code(500).send({
+        error: error instanceof Error ? error.message : "The demo campaign could not be created.",
+      });
+    }
+  });
+
   app.post("/api/campaigns/join", async (request, reply) => {
     if (!request.user) return reply.code(401).send({ error: "Sign in to continue." });
     const body = (request.body ?? {}) as Record<string, unknown>;
@@ -695,6 +739,9 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
       { requestId: joinRequest.id, status: "approved" },
       "gm"
     );
+    app.io
+      .to(userRoom(joinRequest.user_id))
+      .emit("join-request:updated", { requestId: joinRequest.id, status: "approved" });
     broadcastCampaignSummary(app, campaign);
     logAudit({
       action: "campaign.join_request.approve",
@@ -736,6 +783,9 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
       { requestId: joinRequest.id, status: "declined" },
       "gm"
     );
+    app.io
+      .to(userRoom(joinRequest.user_id))
+      .emit("join-request:updated", { requestId: joinRequest.id, status: "declined" });
     broadcastCampaignSummary(app, campaign);
     logAudit({
       action: "campaign.join_request.decline",
@@ -756,20 +806,26 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
     if (existing) {
       return reply.code(409).send({ error: "You are already a member of this campaign." });
     }
-    const deleted = db
+    const pending = db
       .prepare(
-        "DELETE FROM campaign_join_requests WHERE campaign_id = ? AND user_id = ? AND status = 'pending'"
+        "SELECT id FROM campaign_join_requests WHERE campaign_id = ? AND user_id = ? AND status = 'pending'"
       )
-      .run(id, request.user.id);
-    if (!deleted.changes) {
+      .get(id, request.user.id) as { id: string } | undefined;
+    if (!pending) {
       return reply.code(404).send({ error: "You do not have a pending request." });
     }
+    db.prepare(
+      "DELETE FROM campaign_join_requests WHERE campaign_id = ? AND user_id = ? AND status = 'pending'"
+    ).run(id, request.user.id);
     app.broadcastCampaign(
       id,
       "join-request:updated",
       { requestId: null, status: "withdrawn" },
       "gm"
     );
+    app.io
+      .to(userRoom(request.user.id))
+      .emit("join-request:updated", { requestId: pending.id, status: "withdrawn" });
     return reply.send({ ok: true });
   });
 
