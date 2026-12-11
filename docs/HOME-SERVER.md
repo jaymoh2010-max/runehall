@@ -7,11 +7,13 @@ runbook keeps that simple setup while making updates recoverable.
 ## The model
 
 ```text
-feature branch -> dev -> CI gates -> approved master -> release tag
-                                                     |
-                                             staging restore
-                                                     |
-                                             production deploy
+feature branch -> dev -> CI gates -> release-candidate tag
+                                           |
+                                   staging restore + test
+                                           |
+                                 approved dev -> master
+                                           |
+                                  final tag -> production deploy
 ```
 
 `master` is a promotion branch, not a rolling deploy branch. Production runs a
@@ -98,30 +100,21 @@ docker compose -f docker-compose.staging.yml up -d
 ## Normal release
 
 1. Work lands on `dev`; GitLab CI runs `.gitlab-ci.yml`.
-2. Open a merge request from `dev` to `master` and review the diff.
-3. Merge only after the pipeline passes and the change is accepted.
-4. On a clean `master` checkout, run the full gate:
+2. Tag the candidate on `dev` and push the tag:
 
 ```bash
-git checkout master
+git checkout dev
 git pull --ff-only
-npm ci
-npm run release:gate
-```
-
-5. Tag the reviewed commit and push the tag to both remotes:
-
-```bash
-git tag -a v2026.12.10-1 -m "Runehall release 2026.12.10-1"
+git tag -a v2026.12.10-1-rc.1 -m "Runehall release candidate 2026.12.10-1"
 git push origin --tags
 git push gitlab --tags
 ```
 
-6. Restore the latest production backup into staging and deploy the tag there:
+3. Restore the latest production backup into staging and deploy the candidate:
 
 ```bash
 npm run staging:restore -- --yes
-npm run deploy -- --tag v2026.12.10-1 --yes --staging
+npm run deploy -- --tag v2026.12.10-1-rc.1 --yes --staging
 ```
 
 Open staging through an SSH tunnel or Tailscale, not the public internet:
@@ -134,7 +127,26 @@ ssh -L 3002:127.0.0.1:3002 friend@home-server
 Check at least two existing campaigns, a scene with an uploaded map, a player
 character sheet, a handout, and chat.
 
-7. Deploy to production only between sessions:
+4. Open a merge request from `dev` to `master` and review the diff.
+5. Merge only after the pipeline passes and the staging checks pass.
+6. On a clean `master` checkout, run the full gate:
+
+```bash
+git checkout master
+git pull --ff-only
+npm ci
+npm run release:gate
+```
+
+7. Tag the reviewed master commit and push the final tag:
+
+```bash
+git tag -a v2026.12.10-1 -m "Runehall release 2026.12.10-1"
+git push origin --tags
+git push gitlab --tags
+```
+
+8. Deploy to production only between sessions:
 
 ```bash
 npm run deploy -- --tag v2026.12.10-1 --yes
@@ -144,7 +156,7 @@ The script takes a pre-deploy backup, tags the previous image, checks out the
 release tag, rebuilds, waits for `/api/health`, and takes a post-deploy backup.
 If health fails it prints rollback steps.
 
-8. After deploy, verify the public URL, login, two existing campaigns, one scene,
+9. After deploy, verify the public URL, login, two existing campaigns, one scene,
 one character sheet, and one uploaded image. Keep the previous image tag and
 pre-migration snapshot until the next session is confirmed healthy.
 
