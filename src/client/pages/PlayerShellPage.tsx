@@ -1,0 +1,570 @@
+import { useEffect, useMemo, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import {
+  ArrowLeft,
+  BookOpen,
+  Dices,
+  ExternalLink,
+  LayoutGrid,
+  MessageSquare,
+  ScrollText,
+  Smartphone,
+  Users,
+  X,
+} from "lucide-react";
+import type {
+  CampaignSummary,
+  CampaignTable,
+  JournalEntry,
+  PublicUser,
+  Token,
+} from "../../shared/types";
+import { PLAYER_POINTER_COLORS, pointerInitials } from "../../shared/pointer";
+import { api } from "../api";
+import { errorMessage, useSession, useToasts } from "../stores";
+import { getSocket } from "../socket";
+import { useCampaignTable } from "../components/table/useCampaignTable";
+import { ChatPanel } from "../components/table/ChatPanel";
+import { PlayerMap } from "../components/play/PlayerMap";
+import { PlayerSheetPanel } from "../components/play/PlayerSheetPanel";
+import {
+  Badge,
+  Button,
+  EmptyState,
+  ErrorState,
+  LoadingScreen,
+  PageEyebrow,
+  RichText,
+  Spinner,
+} from "../components/ui";
+
+type ShellTab = "map" | "sheet" | "chat" | "handouts";
+
+const TABS: { id: ShellTab; label: string; icon: React.ReactNode }[] = [
+  { id: "map", label: "Map", icon: <LayoutGrid size={20} /> },
+  { id: "sheet", label: "Sheet", icon: <BookOpen size={20} /> },
+  { id: "chat", label: "Chat", icon: <MessageSquare size={20} /> },
+  { id: "handouts", label: "Handouts", icon: <ScrollText size={20} /> },
+];
+
+export function PlayerShellPage() {
+  const { id } = useParams<{ id: string }>();
+  const user = useSession((state) => state.user);
+  const [campaigns, setCampaigns] = useState<CampaignSummary[]>([]);
+  const [initial, setInitial] = useState<CampaignTable | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    document.title = "Play · Runehall";
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError("");
+    api<{ campaigns: CampaignSummary[] }>("/api/campaigns")
+      .then((result) => {
+        if (!cancelled) setCampaigns(result.campaigns);
+      })
+      .catch((err) => {
+        if (!cancelled) setError(errorMessage(err));
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!id || !campaigns.some((campaign) => campaign.id === id)) return;
+    let cancelled = false;
+    setLoading(true);
+    setError("");
+    api<CampaignTable>(`/api/campaigns/${id}/table`)
+      .then((result) => {
+        if (!cancelled) setInitial(result);
+      })
+      .catch((err) => {
+        if (!cancelled) setError(errorMessage(err));
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [campaigns, id]);
+
+  if (!user) return null;
+  if (loading && !initial) return <LoadingScreen label="Opening the player table…" />;
+  if (error && !initial) {
+    return (
+      <div className="page">
+        <ErrorState message={error} onRetry={() => window.location.reload()} />
+      </div>
+    );
+  }
+
+  if (!id || !initial) {
+    return <CampaignPicker campaigns={campaigns} user={user} loading={loading} />;
+  }
+
+  return <PlayerShell initial={initial} campaigns={campaigns} user={user} />;
+}
+
+function CampaignPicker({
+  campaigns,
+  user,
+  loading,
+}: {
+  campaigns: CampaignSummary[];
+  user: PublicUser;
+  loading: boolean;
+}) {
+  return (
+    <div className="play-picker">
+      <header className="play-picker-head">
+        <Link to="/campaigns" className="brand">
+          <img src="/rune.svg" alt="" />
+          <span className="brand-word">
+            Rune<span>hall</span>
+          </span>
+        </Link>
+        <Link className="btn btn-ghost btn-md" to="/campaigns">
+          <ArrowLeft size={15} /> Desktop view
+        </Link>
+      </header>
+      <main className="play-picker-main">
+        <PageEyebrow>
+          <Smartphone size={12} /> Player shell
+        </PageEyebrow>
+        <h1>Pick a table.</h1>
+        <p className="sub">
+          A phone-first seat for the map, your sheet, table chat, and handouts. GM authoring stays
+          on the desktop table.
+        </p>
+        {loading ? <Spinner label="Finding your campaigns…" /> : null}
+        {!loading && campaigns.length === 0 ? (
+          <EmptyState
+            icon={<Users size={28} />}
+            title="No campaigns yet"
+            description="Join or create a campaign from My Campaigns first."
+            action={
+              <Link className="btn btn-primary btn-md" to="/campaigns">
+                Open My Campaigns
+              </Link>
+            }
+          />
+        ) : null}
+        <div className="play-picker-list">
+          {campaigns.map((campaign) => (
+            <Link className="play-picker-card" to={`/play/${campaign.id}`} key={campaign.id}>
+              <div>
+                <strong>{campaign.name}</strong>
+                <span>
+                  {campaign.role === "gm" ? "Game Master" : "Player"} · {campaign.memberCount}{" "}
+                  {campaign.memberCount === 1 ? "seat" : "seats"}
+                </span>
+              </div>
+              <Smartphone size={18} />
+            </Link>
+          ))}
+        </div>
+        <p className="tiny muted">Signed in as {user.displayName}.</p>
+      </main>
+    </div>
+  );
+}
+
+function PlayerShell({
+  initial,
+  campaigns,
+  user,
+}: {
+  initial: CampaignTable;
+  campaigns: CampaignSummary[];
+  user: PublicUser;
+}) {
+  const navigate = useNavigate();
+  const toast = useToasts((state) => state.push);
+  const {
+    scenes,
+    tokens,
+    setTokens,
+    characters,
+    activeSceneId,
+    messages,
+    initiative,
+    round,
+    turnIndex,
+    presence,
+    selectedTokenId,
+    setSelectedTokenId,
+    selectedTokenIds,
+    selectTokens,
+    remotePointers,
+    connectionStatus,
+  } = useCampaignTable({ initial, campaignId: initial.campaign.id, toast });
+  const [tab, setTab] = useState<ShellTab>("map");
+  const [journal, setJournal] = useState<JournalEntry[]>(initial.journal);
+  const [selectedCharacterId, setSelectedCharacterId] = useState<string | null>(null);
+  const online = connectionStatus === "online";
+
+  const myCharacters = useMemo(
+    () => characters.filter((character) => character.userId === user.id),
+    [characters, user.id]
+  );
+  const activeCharacter =
+    characters.find((character) => character.id === selectedCharacterId) ?? myCharacters[0] ?? null;
+  const activeScene = scenes.find((scene) => scene.id === activeSceneId) ?? scenes[0] ?? null;
+  const sceneTokens = activeScene ? tokens.filter((token) => token.sceneId === activeScene.id) : [];
+  const selectedToken = sceneTokens.find((token) => token.id === selectedTokenId) ?? null;
+  const pointerColor =
+    presence.find((entry) => entry.userId === user.id)?.color ?? PLAYER_POINTER_COLORS[0];
+
+  useEffect(() => {
+    const socket = getSocket();
+    const upsert = (entry: JournalEntry) => {
+      if (!entry.visible) return;
+      setJournal((current) => [entry, ...current.filter((existing) => existing.id !== entry.id)]);
+    };
+    const remove = ({ entryId }: { entryId: string }) => {
+      setJournal((current) => current.filter((entry) => entry.id !== entryId));
+    };
+    socket.on("journal:created", upsert);
+    socket.on("journal:updated", upsert);
+    socket.on("journal:deleted", remove);
+    return () => {
+      socket.off("journal:created", upsert);
+      socket.off("journal:updated", upsert);
+      socket.off("journal:deleted", remove);
+    };
+  }, []);
+
+  const sendChat = (content: string, gmOnly: boolean) => {
+    if (!online) {
+      toast("Reconnect before sending a message.", "error");
+      return;
+    }
+    getSocket().emit("chat:send", {
+      campaignId: initial.campaign.id,
+      content,
+      visibility: gmOnly ? "gm" : "all",
+    });
+  };
+
+  const rollDice = (
+    formula: string,
+    label: string,
+    dc: number | null,
+    gmOnly: boolean,
+    requestId?: string | null
+  ) => {
+    if (!online) {
+      toast("Reconnect before rolling.", "error");
+      return;
+    }
+    getSocket().emit(
+      "dice:roll",
+      {
+        campaignId: initial.campaign.id,
+        formula,
+        label,
+        dc,
+        visibility: gmOnly ? "gm" : "all",
+        requestId: requestId ?? null,
+        upgradeSuccess: false,
+      },
+      (message) => {
+        if (!message) {
+          toast("That roll could not be made.", "error");
+          return;
+        }
+        if (message.data && "total" in message.data) {
+          toast(
+            `${label}: ${message.data.total}${message.data.degree ? ` · ${message.data.degree.replace("-", " ")}` : ""}`,
+            "success"
+          );
+        }
+      }
+    );
+  };
+
+  const rollFromSheet = (formula: string, label: string) => {
+    setTab("chat");
+    rollDice(formula, label, null, false);
+  };
+
+  const moveToken = (tokenId: string, x: number, y: number) => {
+    if (!activeScene || !online) return;
+    setTokens((current) =>
+      current.map((token) => (token.id === tokenId ? { ...token, x, y } : token))
+    );
+    getSocket().emit("token:move", {
+      campaignId: initial.campaign.id,
+      sceneId: activeScene.id,
+      tokenId,
+      x,
+      y,
+    });
+  };
+
+  const openCharacter = (characterId: string) => {
+    setSelectedCharacterId(characterId);
+    setTab("sheet");
+    setSelectedTokenId(null);
+  };
+
+  const switchCampaign = (campaignId: string) => {
+    if (campaignId === initial.campaign.id) return;
+    navigate(`/play/${campaignId}`);
+  };
+
+  return (
+    <div className="play-shell">
+      <header className="play-header">
+        <Link to="/campaigns" className="play-home" aria-label="Back to My Campaigns">
+          <img src="/rune.svg" alt="" />
+        </Link>
+        <div className="play-header-copy">
+          <span className="play-eyebrow">
+            {round > 0 ? `Round ${round} · Turn ${turnIndex + 1}` : "Player table"}
+          </span>
+          <strong>{initial.campaign.name}</strong>
+        </div>
+        <select
+          className="play-campaign-select"
+          value={initial.campaign.id}
+          aria-label="Switch campaign"
+          onChange={(event) => switchCampaign(event.target.value)}
+        >
+          {campaigns.map((campaign) => (
+            <option key={campaign.id} value={campaign.id}>
+              {campaign.name}
+            </option>
+          ))}
+        </select>
+        <Link
+          className="play-desktop-link"
+          to={`/campaigns/${initial.campaign.id}`}
+          aria-label="Open the desktop campaign view"
+        >
+          <ExternalLink size={16} />
+        </Link>
+      </header>
+
+      <main className="play-main">
+        {tab === "map" ? (
+          <div className="play-map-wrap">
+            {activeScene ? (
+              <PlayerMap
+                campaignId={initial.campaign.id}
+                scene={activeScene}
+                tokens={sceneTokens}
+                characters={characters}
+                userId={user.id}
+                selectedTokenId={selectedTokenId}
+                selectedTokenIds={selectedTokenIds}
+                remotePointers={remotePointers}
+                pointerColor={pointerColor}
+                selfPointerLabel={pointerInitials(user.displayName, false)}
+                online={online}
+                onSelectToken={setSelectedTokenId}
+                onSelectTokens={selectTokens}
+                onOpenCharacter={openCharacter}
+                onMoveToken={moveToken}
+                onPointer={() => undefined}
+                onPointerEnd={() => undefined}
+              />
+            ) : (
+              <EmptyState
+                icon={<LayoutGrid size={28} />}
+                title="No scene yet"
+                description="The GM has not opened a scene for this table."
+              />
+            )}
+            {initiative.length ? (
+              <div className="play-round-chip">
+                <Dices size={14} /> {initiative.length} in initiative
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+
+        {tab === "sheet" ? (
+          <div className="play-panel-scroll">
+            {myCharacters.length > 1 ? (
+              <label className="play-character-picker">
+                <span>Character</span>
+                <select
+                  value={activeCharacter?.id ?? ""}
+                  onChange={(event) => setSelectedCharacterId(event.target.value)}
+                >
+                  {myCharacters.map((character) => (
+                    <option key={character.id} value={character.id}>
+                      {character.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+            <PlayerSheetPanel character={activeCharacter} onRoll={rollFromSheet} />
+          </div>
+        ) : null}
+
+        {tab === "chat" ? (
+          <div className="play-panel-scroll play-chat-panel">
+            <ChatPanel
+              messages={messages}
+              presence={presence}
+              user={user}
+              isGm={false}
+              onSend={sendChat}
+              onRoll={rollDice}
+              onRequest={() => undefined}
+              disabled={!online}
+            />
+          </div>
+        ) : null}
+
+        {tab === "handouts" ? (
+          <div className="play-panel-scroll">
+            <div className="play-panel-head">
+              <div>
+                <PageEyebrow>Shared at the table</PageEyebrow>
+                <h1>Handouts</h1>
+              </div>
+              <Badge tone="gold">{journal.length}</Badge>
+            </div>
+            {journal.length ? (
+              <div className="play-handout-list">
+                {journal.map((entry) => (
+                  <article className="play-handout" key={entry.id}>
+                    <header>
+                      <div>
+                        <strong>{entry.title}</strong>
+                        <span>
+                          {entry.kind === "handout" ? "Handout" : "Note"}
+                          {entry.authorName ? ` · ${entry.authorName}` : ""}
+                        </span>
+                      </div>
+                    </header>
+                    <RichText html={entry.content} />
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <EmptyState
+                icon={<ScrollText size={28} />}
+                title="No handouts yet"
+                description="Visible notes and handouts from the GM will appear here."
+              />
+            )}
+          </div>
+        ) : null}
+      </main>
+
+      <nav className="play-tabs" aria-label="Player shell sections">
+        {TABS.map((entry) => (
+          <button
+            key={entry.id}
+            type="button"
+            className={tab === entry.id ? "is-active" : ""}
+            aria-current={tab === entry.id ? "page" : undefined}
+            onClick={() => {
+              setTab(entry.id);
+              if (entry.id !== "map") setSelectedTokenId(null);
+            }}
+          >
+            {entry.icon}
+            <span>{entry.label}</span>
+          </button>
+        ))}
+      </nav>
+
+      {selectedToken && tab === "map" ? (
+        <TokenSheet
+          token={selectedToken}
+          onClose={() => setSelectedTokenId(null)}
+          onOpenCharacter={
+            selectedToken.characterId ? () => openCharacter(selectedToken.characterId!) : undefined
+          }
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function TokenSheet({
+  token,
+  onClose,
+  onOpenCharacter,
+}: {
+  token: Token;
+  onClose: () => void;
+  onOpenCharacter?: () => void;
+}) {
+  const percent =
+    token.hpCurrent !== null && token.hpMax && token.hpMax > 0
+      ? Math.max(0, Math.min(100, Math.round((token.hpCurrent / token.hpMax) * 100)))
+      : 100;
+  return (
+    <div className="play-token-sheet" role="dialog" aria-label={`${token.name} details`}>
+      <div className="play-token-grab" />
+      <div className="play-token-head">
+        <div>
+          <span className="play-eyebrow">{token.characterId ? "Character" : "Token"}</span>
+          <h2>{token.name}</h2>
+        </div>
+        <button
+          type="button"
+          className="play-icon-button"
+          aria-label="Close token details"
+          onClick={onClose}
+        >
+          <X size={18} />
+        </button>
+      </div>
+      <div className="play-token-hp">
+        <span>
+          HP {token.hpCurrent ?? "—"} / {token.hpMax ?? "—"}
+        </span>
+        <div className="play-hp-bar">
+          <span style={{ width: `${percent}%` }} />
+        </div>
+      </div>
+      <div className="play-token-facts">
+        <div>
+          <span>AC</span>
+          <strong>{token.ac ?? "—"}</strong>
+        </div>
+        <div>
+          <span>Size</span>
+          <strong>{token.size}</strong>
+        </div>
+        <div>
+          <span>Conditions</span>
+          <strong>{token.conditions.length ? token.conditions.length : "None"}</strong>
+        </div>
+      </div>
+      {token.conditions.length ? (
+        <div className="chip-row">
+          {token.conditions.map((condition, index) => (
+            <Badge tone="gold" key={`${condition.name}-${index}`}>
+              {condition.name}
+              {condition.value ? ` ${condition.value}` : ""}
+            </Badge>
+          ))}
+        </div>
+      ) : null}
+      {onOpenCharacter ? (
+        <Button variant="primary" size="lg" block onClick={onOpenCharacter}>
+          Open sheet
+        </Button>
+      ) : null}
+    </div>
+  );
+}

@@ -15,6 +15,7 @@ import {
   ScrollText,
   Settings,
   Shield,
+  Smartphone,
   Sparkles,
   Swords,
   Trash2,
@@ -1000,6 +1001,9 @@ export function CampaignPage() {
           </div>
         </div>
         <div className="campaign-top-actions">
+          <Link className="btn btn-secondary btn-md" to={`/play/${campaign.id}`}>
+            <Smartphone size={15} /> Player shell
+          </Link>
           {isGm && campaign.inviteCode ? (
             <button type="button" className="invite-chip large" onClick={() => setInviteOpen(true)}>
               <UserPlus size={14} /> Invite players <strong>{campaign.inviteCode}</strong>{" "}

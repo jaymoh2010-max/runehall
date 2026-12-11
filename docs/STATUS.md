@@ -1,6 +1,6 @@
 # Runehall status
 
-**Snapshot:** 11 December 2026, Sprint 6 trust layer implemented (pending acceptance).
+**Snapshot:** 11 December 2026, Sprint 7 player shell implemented (pending acceptance).
 **Production:** <https://runehall.cavillis.com>, deployed from GitLab `master`.
 **Purpose:** one current source of truth for what is live, partial, retired, or planned. If another document disagrees with this page, this page wins until it is updated.
 
@@ -75,6 +75,20 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 - **Privacy and licensing:** `/privacy` explains local data storage, cookies, retention, uploads, security, no-AI/no-telemetry, and licensing. `LICENSES.md` is the code/data/art license map; `THIRD_PARTY_NOTICES.md` links to it.
 - **Decision:** math detail lives in a dedicated sheet dialog; the Remember rail lives in the sheet sidebar; automation coverage gets a dedicated page linked from Rules and entry pages.
 - Coverage: `tests/remember.test.ts`, golden-sheet math assertions, the automation-label test, smoke coverage for `/api/health` version and `/api/compendium/automation-coverage`, and browser coverage for the math dialog, Hall health card, automation page, and privacy page.
+- **Accepted:** merged to `dev` and pushed to both remotes.
+
+## Sprint 7 delivered (pending acceptance)
+
+- **Dedicated player shell:** `/play` and `/play/:id` are a phone/tablet-first layout outside the desktop app shell. Players pick a campaign or switch campaigns in the header.
+- **Four v1 tabs:** **Map**, **Sheet**, **Chat**, and **Handouts**.
+- **Map:** a player-only `SceneCanvas` with owned-token drag, selection, pan, wheel zoom, and two-finger pinch zoom. Remote pointers stay live. There are no GM authoring controls.
+- **Sheet:** a read-only play sheet with HP, AC, speed, Perception, saves, conditions, trained skills, attacks, and spell/class DC. Skills, saves, attacks, and damage roll from large touch targets and post to Chat. Editing still happens on the full desktop sheet.
+- **Chat:** the existing table chat and dice tray, with 44px inputs and buttons.
+- **Handouts:** visible journal notes and handouts with live create/update/delete updates.
+- **Bottom sheet:** selecting a token opens a touch-sized sheet with HP, AC, size, conditions, and a shortcut to the character's sheet.
+- **Touch and layout:** 390px and 768px browser coverage, 44px tab targets, safe-area padding, and pinch-zoom pointer handling in `SceneCanvas`.
+- **Decision:** v1 tabs are Map/Sheet/Chat/Handouts; the shell sheet is read-only with roll actions, and all authoring stays desktop-only.
+- Coverage: a browser test drives a 390×844 phone, checks the token bottom sheet, the read-only sheet, Chat, Handouts, a synthetic two-pointer pinch, and a 768×1024 tablet layout; the accessibility sweep now includes the player shell, automation page, and privacy page.
 - **Pending:** present for acceptance before merging to `dev`.
 
 ## Home-server release path delivered (accepted)
@@ -95,6 +109,7 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 | **Campaign lifecycle** | Create/join campaigns, built-in demo campaign, four tabs (Table, Party, Journal, Settings), ruleset choice, invite links/codes, members, join approval, campaign settings, export/import, leave/delete, GM transfer. |
 | **Onboarding & demo** | Four-step GM setup checklist with live progress, account-first invite/registration context, live pending-approval updates, `/demo` screenshot showcase, landing screenshots and self-host link. |
 | **Trust & automation** | Sheet “Show the math” breakdowns for HP, AC, saves, Perception, skills, attacks, class DC, spell DC, focus DC, and innate DC; sidebar Remember rail; honest automation levels including “No structured automation known”; `/automation` coverage page with per-entry reports; `/privacy` no-AI/no-telemetry and licensing page. |
+| **Player shell** | `/play` phone/tablet shell with Map, read-only Sheet, Chat, and Handouts; two-finger pinch zoom; bottom-sheet token details; 44px touch targets; campaign picker and quick switching. GM authoring stays on the desktop table. |
 | **Table core** | Scenes and playlists, built-in maps and uploads, grid calibration, pan/zoom/fit, fog-of-war brush and reveal tools, explored-area memory, tokens (drag/snap, hidden/locked, ownership, player self-service placement), token quick panel (HP/AC, damage, conditions, visibility, lock, delete, monster rolls), bestiary palette, multi-select/group drag, mounted riders, shared drawings, pointers/presence, soundtrack, area templates, inline sheet. |
 | **Combat flow** | Encounter builder, saved encounters, waves, launch preview, reinforcement into the current order, grouped monsters, hidden combatants, manual initiative, Begin/End turn and End round, end/start-of-turn automation for persistent damage, afflictions, Frightened/round durations, fast healing/regeneration/dying recovery, and one-step GM undo. |
 | **Character builder** | Level 1–20 builder across 11 chapters: ancestry, heritage, background, class, abilities, skills, feats, spells, gear, details, review. Free Archetype and Automatic Bonus Progression, prerequisite checks, automation badges (automated / partly / manual / no structured automation known), autosave/revision conflicts, Pathbuilder import, character JSON export, portrait upload/crop. |
@@ -114,7 +129,6 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 | **Rules automation visibility** | Conservative automation badges, including “No structured automation known”; computed `reflexAlternates` and `twoHandDamageFormula`; deadly/fatal critical helpers. | Two-hand and Reflex alternates are not shown; Encumbered is applied but not visible as a condition. | 9 |
 | **Multiclass spellcasting** | Dedication slots, DC/attack, 12 hardcoded dedications, aggregate rank counters. | Prepared dedications have every ranked spell available in every slot; spontaneous dedications only use printed rank; no daily preparation-by-rank model. | 10 (candidate) |
 | **Journal “shared” notes** | GM notes, handouts, quests, visibility, attachments. | Players cannot write notes; closing an editor discards drafts without warning. | 13 (candidate) |
-| **Player mobile/tablet** | Desktop table is responsive at some widths. | 390px viewport overflows; token panel goes off-screen; touch targets/pinch zoom are missing. | 7 |
 | **Licensing review** | `LICENSES.md`, `THIRD_PARTY_NOTICES.md`, per-entry source/license metadata, and the `/privacy` summary. | Counsel review of compendium redistribution, exact ORC/OGL notices, upload terms, takedown contact, and bundled art clearance. | Parallel legal track |
 | **Scheduling/safety** | Session log; retired safety tables remain inert. | No next-session/RSVP/ICS, recap export, or live safety panel. | 13 (candidate) |
 
@@ -151,13 +165,13 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 | Check | Snapshot |
 | --- | --- |
 | Unit tests | 1,088 passing in 118 files |
-| Browser E2E | 74 passing |
+| Browser E2E | 75 passing |
 | Smoke | Passes, including GM/player sockets, recovery, turn automation, general undo, health/version, automation coverage, restore lock, map-layer settings, imports, backups |
 | Campaign simulation | 20 passed, 0 failed |
 | Party simulation | 23 passed, 0 failed (7 campaigns, 29 characters, levels 1–20) |
 | Feat audit | 103,008 class/feat combinations classified; 4,511 tested, 0 failures |
 | Restore drill | Pass end-to-end, including corrupted-archive and live-instance-lock refusal |
-| Bundle | 121.7 KB entry JS gzip; 43.4 KB entry CSS gzip (budgets 180/50) |
+| Bundle | 121.9 KB entry JS gzip; 44.6 KB entry CSS gzip (budgets 180/50) |
 | Schema | Migration 66 (`campaign_and_scene_map_layers`) |
 | Source size | ~56k client, ~16k server, ~29k shared, ~15k scripts, ~23k test lines |
 | Surface | 123 API routes, 83 socket handlers |
