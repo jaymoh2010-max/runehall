@@ -27,6 +27,9 @@ access, then run:
 GITLAB_TOKEN=<token> npm run gitlab:configure
 ```
 
+The current project is already configured. Re-run the script or the manual
+settings below if the project is recreated or the settings drift.
+
 The script protects `master` (no direct pushes), protects `dev` (maintainers can
 push, force-push disabled), requires a passing pipeline for merges, enables
 source-branch cleanup, and protects `v*` release tags. Preview it with:

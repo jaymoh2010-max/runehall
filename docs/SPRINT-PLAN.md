@@ -1,6 +1,6 @@
 # Runehall sprint plan
 
-**Status:** Sprints 0–4 accepted and merged; home-server release path delivered, awaiting acceptance (10 December 2026).
+**Status:** Sprints 0–4 accepted and merged; home-server release path delivered and accepted (10 December 2026).
 **Production:** <https://runehall.cavillis.com>, deployed from GitLab `master`.
 **Current truth:** [STATUS.md](STATUS.md). If this plan conflicts with STATUS, STATUS wins until both are updated.
 
@@ -220,12 +220,14 @@ After the final sprint, remind the user about the Rules page explainer and sched
 - `npm run gitlab:configure` to protect `master`/`dev`, require pipeline success, and protect `v*` tags.
 - `docs/HOME-SERVER.md` with the release, rollback, backup, monitoring, and host-hygiene runbook.
 
-**GitLab status:** the script and manual UI steps are ready, but the settings
-have not been applied. The in-app browser is not signed in, and the stored Git
-credential lacks `api` scope. Run `GITLAB_TOKEN=<api-scoped token> npm run
-gitlab:configure`, or use the manual UI steps in `docs/HOME-SERVER.md`.
+**GitLab status:** configured on 10 December 2026. `master` accepts merges
+only, `dev` permits maintainer pushes with force-push disabled, pipelines must
+succeed, unresolved threads block merges, and `v*` tags are protected. The latest
+`dev` pipeline passed. The API script remains available if the settings drift.
 
-**Acceptance:** pending. No production deploy or GitLab settings change has been performed.
+**Acceptance:** accepted. Staging restored a real backup and the tagged staging
+deploy reached health at schema 66 with writable uploads. No production deploy
+has been performed.
 
 ## Sprint 5 — Account-first onboarding
 

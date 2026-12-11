@@ -53,15 +53,15 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 - **Safe native default:** `.env.example` now binds native installs to `127.0.0.1`; Docker keeps `0.0.0.0` inside the container and publishes loopback by default.
 - **Accepted policy:** 14 local daily backups, at least one verified off-machine copy weekly, and a restore drill before every production promotion.
 
-## Home-server release path delivered (awaiting acceptance)
+## Home-server release path delivered (accepted)
 
 - `docker-compose.staging.yml` runs a separate staging copy on loopback port 3002 with isolated data, read-only production backups, and the shipped compendium.
 - `npm run staging:restore -- --yes` restores the newest production backup into staging and waits for health.
 - `npm run deploy -- --tag <tag> --yes` takes a pre-deploy backup, tags the previous image, checks out a release tag, rebuilds, health-checks, and takes a post-deploy backup.
 - `npm run gitlab:configure` applies protected `master`/`dev`, pipeline-gated merges, source-branch cleanup, and `v*` tag protection through the GitLab API.
-- **GitLab status:** not applied yet. The in-app browser is on the GitLab sign-in page, and the stored Git credential is an OAuth token without `api` scope. Run `GITLAB_TOKEN=<api-scoped token> npm run gitlab:configure`, or sign in and apply the documented UI settings.
+- **GitLab configured:** `master` accepts merges only, `dev` permits maintainer pushes with force-push disabled, pipelines must succeed, unresolved threads block merges, and `v*` tags are protected. The latest `dev` pipeline passed.
 - `docs/HOME-SERVER.md` records the full release, rollback, backup, monitoring, and home-server hygiene runbook.
-- **Acceptance:** pending. No production deploy or GitLab setting change has been performed.
+- **Verified:** staging restored a real backup and the tagged staging deploy reached health at schema 66 with writable uploads. No production deploy has been performed.
 
 ## Live
 
