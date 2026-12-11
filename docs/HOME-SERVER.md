@@ -1,0 +1,259 @@
+# Home-server release runbook
+
+Runehall is hosted for a private group on a home server at
+`runehall.cavillis.com`. The server is updated from GitLab `master`. This
+runbook keeps that simple setup while making updates recoverable.
+
+## The model
+
+```text
+feature branch -> dev -> CI gates -> approved master -> release tag
+                                                     |
+                                             staging restore
+                                                     |
+                                             production deploy
+```
+
+`master` is a promotion branch, not a rolling deploy branch. Production runs a
+release tag such as `v2026.12.10-1`, so a new commit does not go live until it is
+tagged, tested against a restored production backup, and deployed in a window.
+
+## One-time GitLab setup
+
+Create a project access token with the `api` scope and Maintainer or Owner
+access, then run:
+
+```bash
+GITLAB_TOKEN=<token> npm run gitlab:configure
+```
+
+The script protects `master` (no direct pushes), protects `dev` (maintainers can
+push, force-push disabled), requires a passing pipeline for merges, enables
+source-branch cleanup, and protects `v*` release tags. Preview it with:
+
+```bash
+npm run gitlab:configure -- --dry-run
+```
+
+If a setting is unavailable on the current GitLab plan, the script prints a
+warning; set that one manually in **Settings → Merge requests**.
+
+The OAuth token Git Credential Manager uses for `git push` usually has repository
+scope only, not `api`. Create a separate project access token with the `api`
+scope for this one-time configuration. Do not store that token in the repo.
+
+Manual fallback: **Settings → Repository → Protected branches**:
+
+| Branch | Allowed to push | Allowed to merge |
+| --- | --- | --- |
+| `master` | No one | Maintainers |
+| `dev` | Maintainers | Maintainers |
+
+Do **not** enable an automatic deploy on a push to `master`. Deploy from the
+home server with the tagged-release command below.
+
+## Host prerequisites
+
+The home server needs:
+
+- Docker Engine with Compose;
+- `git`;
+- Node 26 and npm for `predeploy`, `backup`, `staging:restore`, and `deploy`.
+
+If Node is not installed on the host, the manual shell fallbacks below perform
+the same deploy without the helper scripts. Run them from the repository
+checkout on the host.
+
+## Manual deploy fallback
+
+```bash
+# On the host, with the release tag fetched
+git fetch --tags
+docker compose exec -T runehall npm run backup -- --keep 14
+docker tag runehall:local runehall:previous || true
+git checkout --detach v2026.12.10-1
+docker compose build
+docker compose up -d
+curl -fsS http://127.0.0.1:3001/api/health
+docker compose exec -T runehall npm run backup -- --keep 14
+```
+
+Manual staging restore fallback:
+
+```bash
+docker compose -f docker-compose.staging.yml down
+docker compose -f docker-compose.staging.yml build
+docker compose -f docker-compose.staging.yml run --rm --entrypoint node \
+  runehall-staging scripts/restore.mjs \
+  --from /app/production-backups/<backup-directory> --yes
+docker compose -f docker-compose.staging.yml up -d
+```
+
+## Normal release
+
+1. Work lands on `dev`; GitLab CI runs `.gitlab-ci.yml`.
+2. Open a merge request from `dev` to `master` and review the diff.
+3. Merge only after the pipeline passes and the change is accepted.
+4. On a clean `master` checkout, run the full gate:
+
+```bash
+git checkout master
+git pull --ff-only
+npm ci
+npm run predeploy
+```
+
+5. Tag the reviewed commit and push the tag to both remotes:
+
+```bash
+git tag -a v2026.12.10-1 -m "Runehall release 2026.12.10-1"
+git push origin --tags
+git push gitlab --tags
+```
+
+6. Restore the latest production backup into staging and deploy the tag there:
+
+```bash
+npm run staging:restore -- --yes
+npm run deploy -- --tag v2026.12.10-1 --yes --staging
+```
+
+Open staging through an SSH tunnel or Tailscale, not the public internet:
+
+```bash
+ssh -L 3002:127.0.0.1:3002 friend@home-server
+# then open http://127.0.0.1:3002
+```
+
+Check at least two existing campaigns, a scene with an uploaded map, a player
+character sheet, a handout, and chat.
+
+7. Deploy to production only between sessions:
+
+```bash
+npm run deploy -- --tag v2026.12.10-1 --yes
+```
+
+The script takes a pre-deploy backup, tags the previous image, checks out the
+release tag, rebuilds, waits for `/api/health`, and takes a post-deploy backup.
+If health fails it prints rollback steps.
+
+8. After deploy, verify the public URL, login, two existing campaigns, one scene,
+one character sheet, and one uploaded image. Keep the previous image tag and
+pre-migration snapshot until the next session is confirmed healthy.
+
+## Rollback
+
+```bash
+git checkout --detach <previous-commit>
+docker tag runehall:previous runehall:local
+docker compose up -d --build
+curl -fsS http://127.0.0.1:3001/api/health
+```
+
+If a schema migration ran, **do not roll back code alone**. Stop the server and
+restore the pre-migration snapshot documented in `docs/BACKUP.md` and
+`docs/DEPLOY.md`. Keep the failed database for inspection.
+
+## Staging
+
+`docker-compose.staging.yml` uses:
+
+- `./data-staging` for its database, uploads, and restored compendium;
+- `./backups-staging` for safety copies;
+- `./backups` read-only for production archives;
+- `127.0.0.1:3002` only.
+
+The production backup includes the compendium, so `staging:restore` populates
+`data-staging/compendium`. Start staging only after a restore; a fresh staging
+directory without rules data will not be healthy.
+
+It is intentionally not a second public site. Do not expose port 3002.
+
+Create the staging bind mounts with the container's user before the first run:
+
+```bash
+mkdir -p data-staging backups-staging
+sudo chown -R 1000:1000 data-staging backups-staging
+```
+
+Reset it from the latest production backup:
+
+```bash
+npm run staging:restore -- --yes
+# or a specific archive:
+npm run staging:restore -- --from backups/runehall-2026-12-10T... --yes
+```
+
+Stop it when not testing:
+
+```bash
+docker compose -f docker-compose.staging.yml down
+```
+
+## Backups
+
+Adopt this schedule on the home server:
+
+```cron
+15 3 * * * cd /srv/runehall && docker compose exec -T runehall npm run backup -- --keep 14 >> /var/log/runehall-backup.log 2>&1
+30 3 * * 0 cd /srv/runehall && BACKUP_DIR=./backups npm run ship-backup -- --to /mnt/nas/runehall --keep 14 >> /var/log/runehall-ship.log 2>&1
+```
+
+- At least one copy must leave the home server. A backup on the same disk is not
+  a backup.
+- Encrypt off-machine copies if they leave your control.
+- Run `npm run restore-drill` before every production promotion and at least
+  monthly.
+- Keep the pre-migration snapshot until the release has been played through.
+
+## Monitoring
+
+Poll `http://127.0.0.1:3001/api/health` from Uptime Kuma, healthchecks.io, or a
+similar monitor. Alert on:
+
+- non-200 responses;
+- `ok: false`;
+- `degraded: true`;
+- `disk.freeBytes` below a comfortable threshold;
+- `backup.ageSeconds` older than expected;
+- repeated container restarts.
+
+The health payload includes schema version, upload writability, disk, WAL size,
+connected sockets, pid/uptime, and last local backup age.
+
+## Home-server hygiene
+
+- Put the host behind a UPS and enable clean shutdown.
+- Monitor SMART/disk health and keep an eye on free space.
+- Use a filesystem/VM snapshot before major host or Docker changes if available.
+- Keep the API on loopback; expose only Caddy/Nginx on 443.
+- Use key-only SSH, a firewall, and Tailscale or Cloudflare Tunnel for admin
+  access where possible.
+- Keep Docker images and the host OS patched on a planned schedule, not during a
+  session.
+- Set `TRUST_PROXY_HOPS=1` when one Caddy/Nginx is in front; set `0` when the
+  container is exposed directly. Keep `INSTANCE_LOCK=on`.
+
+## Instance lock recovery
+
+If startup reports another instance while nothing is running, check:
+
+```bash
+cat data/runehall.lock
+ps -fp <pid>
+```
+
+A stale lock from a dead process or a replaced container is removed
+automatically. If a live process truly owns the data directory, stop it instead
+of deleting the lock. Restore refuses while a live lock is held.
+
+## What not to do
+
+- Do not deploy from a dirty checkout or from the tip of `master`.
+- Do not run tests, migrations, imports, or restore commands against the live
+  data directory.
+- Do not restore while the API is running or the lock is held.
+- Do not delete the previous image, pre-migration snapshot, or off-machine
+  backup until the release has been verified in play.
+- Do not expose the staging port or the API port to the public internet.

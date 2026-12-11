@@ -1,6 +1,6 @@
 # Runehall sprint plan
 
-**Status:** Sprints 0–4 accepted and merged; home-server staging/deploy runbook in progress (10 December 2026).
+**Status:** Sprints 0–4 accepted and merged; home-server release path delivered, awaiting acceptance (10 December 2026).
 **Production:** <https://runehall.cavillis.com>, deployed from GitLab `master`.
 **Current truth:** [STATUS.md](STATUS.md). If this plan conflicts with STATUS, STATUS wins until both are updated.
 
@@ -209,6 +209,18 @@ After the final sprint, remind the user about the Rules page explainer and sched
 - `.env.example` now binds native installs to `127.0.0.1`. Docker keeps `TRUST_PROXY_HOPS=1` because the documented host is behind Caddy/Nginx; direct exposure is documented as `0`.
 - **Accepted policy:** keep 14 local daily backup generations, ship a verified copy off-machine at least weekly, and run the restore drill before every production promotion.
 - **Accepted:** Sprint 4 is merged to `dev`. Next: staging compose + home-server release runbook.
+
+## Home-server release path (post-Sprint 4)
+
+**Goal:** make the current home-server/GitLab deployment safe without adding another product sprint.
+
+- `docker-compose.staging.yml` with isolated data, read-only production backups, and loopback port 3002.
+- `npm run staging:restore -- --yes` to restore a production backup into staging.
+- `npm run deploy -- --tag <tag> --yes` for backup, previous-image tagging, tag checkout, rebuild, health check, and post-deploy backup.
+- `npm run gitlab:configure` to protect `master`/`dev`, require pipeline success, and protect `v*` tags.
+- `docs/HOME-SERVER.md` with the release, rollback, backup, monitoring, and host-hygiene runbook.
+
+**Acceptance:** pending. No production deploy or GitLab settings change has been performed.
 
 ## Sprint 5 — Account-first onboarding
 
