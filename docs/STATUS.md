@@ -42,7 +42,7 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 - Coverage: unit test for the undo slot; smoke coverage for token delete/move, scene switch, drawing clear, area clear, level grant, gold award, party long rest, and player denial; browser tests for the undo bar, player CTA, and campaign retry.
 - **Accepted:** one-step undo is merged to `dev`; a short undo stack is deferred unless playtesting asks for it.
 
-## Sprint 4 delivered (awaiting acceptance)
+## Sprint 4 delivered (accepted and merged)
 
 - **Single-instance lock:** `data/runehall.lock` refuses a second server on the same database; stale locks from dead processes are replaced. Restore checks the same lock before touching data.
 - **Health checks:** `/api/health` now reports schema version, upload writability, free/total disk, WAL size, connected sockets, pid/uptime, last backup age, and a degraded flag.
@@ -51,7 +51,7 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 - **Reconnect:** campaign details and journal refetch when the socket reconnects; the table already refetches its snapshot.
 - **Release gate:** GitLab CI covers check/smoke/restore-drill/E2E, and `npm run predeploy` refuses a dirty or non-`master` tree, then runs the release checks.
 - **Safe native default:** `.env.example` now binds native installs to `127.0.0.1`; Docker keeps `0.0.0.0` inside the container and publishes loopback by default.
-- **Recommended decision:** retain 14 local daily backups, ship at least one verified copy off-machine weekly, and run the restore drill before every production promotion.
+- **Accepted policy:** 14 local daily backups, at least one verified off-machine copy weekly, and a restore drill before every production promotion.
 
 ## Live
 
