@@ -93,8 +93,12 @@ This is the short checklist for the friend hosting Runehall and for the GM runni
    to 1 Hero Point. If a card is marked, the player can open **Edit** and the pinned checklist links
    to every unresolved chapter.
 2. Open **Table**, pick or create a scene, and upload a map if needed.
-3. Add character tokens from **Add token**, then place monsters from the bestiary.
-4. Roll initiative when combat starts. The tracker keeps rounds and the current combatant.
+3. In **Scene Edit** (or Campaign Settings for defaults), enable walls/doors, props, lighting/vision,
+   and collision. The GM map toolbar then lets you draw walls and doors, place props from the palette,
+   set token light/vision, and preview the table as a player. Multi-select tokens for bulk HP,
+   conditions, visibility, lock, and delete.
+4. Add character tokens from **Add token**, then place monsters from the bestiary.
+5. Roll initiative when combat starts. The tracker keeps rounds and the current combatant.
    **End turn** resolves the outgoing combatant's persistent damage, round-based affliction timers,
    Frightened, and explicit round-duration conditions, then the incoming combatant's fast healing,
    regeneration, and dying recovery. A dying character with Hero Points pauses for a Heroic Recovery or
@@ -104,23 +108,23 @@ This is the short checklist for the friend hosting Runehall and for the GM runni
    post to chat, and hidden-token results stay GM-only. Movement, action economy, hour/day condition
    durations, Stunned timing, and affliction stage effects remain manual. A condition applied to a PC
    token updates that player's sheet automatically.
-5. Use **Table talk** for shared chat, **GM only** for whispered messages, and the dice tray's
+6. Use **Table talk** for shared chat, **GM only** for whispered messages, and the dice tray's
    **Secret GM roll** toggle for private rolls. The two toggles are independent. On a character
    sheet, set a target DC/AC to see degrees of success, tick **Secret roll** for private checks, and
    use the attack row's **2nd**, **3rd**, and **Crit ×2** buttons for MAP and critical damage.
-6. Use the **Soundtrack** panel to upload a track or add one from the bundled CC0 music library.
+7. Use the **Soundtrack** panel to upload a track or add one from the bundled CC0 music library.
    Players click **Join audio** once; they can leave audio locally without pausing the table. After
    a reload, the GM also gets **Join audio** when shared playback is already running.
-7. Track HP and conditions on the character sheet. A direct HP correction applies
+8. Track HP and conditions on the character sheet. A direct HP correction applies
    dying/unconscious at 0 and wounded when the character is healed back above 0, without consuming
    temporary HP.
-8. Record notes, handouts, and quests in **Journal**. Quests track status only; there is no quest XP
+9. Record notes, handouts, and quests in **Journal**. Quests track status only; there is no quest XP
    reward. Mark handouts visible when players should see them.
-9. Grant levels from **Party** when the story calls for it: **Grant level to party** advances
+10. Grant levels from **Party** when the story calls for it: **Grant level to party** advances
    everyone, and **Level up** on a card advances one character. No character levels up automatically.
    Players finish their new feat, skill, and spell choices in the builder, which still supports
    planning through level 20.
-10. Before ending the night, open **Party**, click **End session**, write the recap, and take a backup.
+11. Before ending the night, open **Party**, click **End session**, write the recap, and take a backup.
 
 ## Known limits worth telling the table
 
