@@ -665,6 +665,23 @@ test("lazy library, compendium entry, rules, and account routes load", async ({ 
 
   await page.goto("/rules");
   await expect(page.getByRole("heading", { name: "Rules at the table" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "How Runehall works" })).toBeVisible();
+  await page.getByRole("tab", { name: "How it works" }).click();
+  await expect(page).toHaveURL(/tab=how/);
+  await expect(
+    page.getByRole("heading", {
+      name: "Runehall does the arithmetic. Your table makes the decisions.",
+    })
+  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Feature map" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Hotkeys and table controls" })).toBeVisible();
+  await page.getByRole("tab", { name: "GM tools" }).click();
+  await expect(page).toHaveURL(/tab=gm/);
+  await expect(
+    page.getByRole("heading", { name: "You run the table. Runehall keeps the record." })
+  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Roles and permissions" })).toBeVisible();
+  await expect(page.getByText("What the GM cannot do (by design)")).toBeVisible();
   await page.getByRole("tab", { name: "Actions" }).click();
   await expect(page).toHaveURL(/tab=actions/);
   await page.getByRole("button", { name: /^Aid/ }).click();
@@ -3667,6 +3684,8 @@ test("key pages give every visible control an accessible name", async ({ page })
     { label: "builder", url: `/characters/${hero!.id}/edit` },
     { label: "library", url: "/library" },
     { label: "rules", url: "/rules" },
+    { label: "rules how", url: "/rules?tab=how" },
+    { label: "rules gm", url: "/rules?tab=gm" },
     { label: "automation", url: "/automation" },
     { label: "privacy", url: "/privacy" },
     { label: "player shell map", url: `/play/${campaignId}` },

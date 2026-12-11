@@ -1,6 +1,6 @@
 # Runehall status
 
-**Snapshot:** 11 December 2026, Sprint 8 map authoring finish implemented (pending acceptance).
+**Snapshot:** 11 December 2026, sprint queue complete; Rules-page explainer delivered (pending acceptance).
 **Production:** <https://runehall.cavillis.com>, deployed from GitLab `master`.
 **Purpose:** one current source of truth for what is live, partial, retired, or planned. If another document disagrees with this page, this page wins until it is updated.
 
@@ -101,6 +101,15 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 - **Layer gating:** wall, prop, lighting, and collision authoring stays behind the Sprint 1 campaign master switch and per-scene overrides. Stored data remains inert when a layer is off.
 - **Decision:** v1 includes the built-in prop palette; uploaded prop art and a larger asset library are deferred.
 - Coverage: a browser test enables the layers, places/rotates/hides a prop, previews as a player, draws and clears walls and doors, sets token vision, and applies bulk HP to two selected tokens.
+- **Accepted:** merged to `dev` and pushed to both remotes.
+
+## Rules-page explainer delivered (post-queue, pending acceptance)
+
+- The Rules page now has **How it works** and **GM tools** tabs, plus a **Start here** card on Basics.
+- **How it works** covers the manual-first contract, what is automated/partly automated/manual, how to read Show the math, the feature map (Table, Party, Journal, Settings, builder, sheet, library, player shell), hotkeys, and the turn pipeline.
+- **GM tools** covers roles and permissions, server-enforced vs table-trusted rules, visibility/secrets, table/scene/map/encounter/session controls, invites/exports/recovery, and what the GM cannot do by design.
+- The explainer links to automation coverage, privacy, the player shell, and the table.
+- Coverage: the existing Rules route browser test now checks both tabs, and the accessibility sweep covers `/rules?tab=how` and `/rules?tab=gm`.
 - **Pending:** present for acceptance before merging to `dev`.
 
 ## Home-server release path delivered (accepted)
@@ -128,7 +137,7 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 | **Character builder** | Level 1–20 builder across 11 chapters: ancestry, heritage, background, class, abilities, skills, feats, spells, gear, details, review. Free Archetype and Automatic Bonus Progression, prerequisite checks, automation badges (automated / partly / manual / no structured automation known), autosave/revision conflicts, Pathbuilder import, character JSON export, portrait upload/crop. |
 | **Character sheet** | Eight tabs (Weapons, Defense, Gear, Spells, Feats, Actions, Details, Status), live PF2e math, Show the math breakdowns, Remember rail, attacks/MAP/crit rolls, saves, skills, spellcasting (prepared/spontaneous/focus/innate/ritual/multiclass), inventory/purse, runes, item activation, afflictions/recovery frame, companions, Commander tactics, Runesmith runes, print, in-table overlay. |
 | **Character play state** | Status tab server-rolled Treat Wounds/Battle Medicine/Stabilize with self/campaign target and DC ladder; Temp HP, persistent damage, fast healing, and regeneration controls; unlinked token turn-effect editor. |
-| **Rules & content** | Local compendium/library across 19 categories, global `Ctrl+K` search, Rules reference, automation coverage page, full bestiary statblocks, hazards/vehicles/familiars/boons/curses/afflictions/traits, encounter budgets, source/license metadata. |
+| **Rules & content** | Local compendium/library across 19 categories, global `Ctrl+K` search, Rules reference, How-it-works and GM-tools explainers, automation coverage page, full bestiary statblocks, hazards/vehicles/familiars/boons/curses/afflictions/traits, encounter budgets, source/license metadata. |
 | **Party & sessions** | Party rail, individual/party level grants, party long rest, treasure awards, session log (start/end, title, recap, Hero Point reset), live presence. |
 | **Undo & recovery** | One-step GM undo for token move/delete, scene switch, drawing/area clear, level grant, award, and long rest; revision guards; audit entry; offline table banner with dropped socket buffer; player no-character CTA; campaign/builder retry states. |
 | **Journal** | GM-authored notes, handouts with attachments, quests with status, visibility control, duplication, export/import. Player writes are not supported. |
@@ -183,7 +192,7 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 | Party simulation | 23 passed, 0 failed (7 campaigns, 29 characters, levels 1–20) |
 | Feat audit | 103,008 class/feat combinations classified; 4,511 tested, 0 failures |
 | Restore drill | Pass end-to-end, including corrupted-archive and live-instance-lock refusal |
-| Bundle | 121.9 KB entry JS gzip; 45.2 KB entry CSS gzip (budgets 180/50) |
+| Bundle | 121.9 KB entry JS gzip; 45.5 KB entry CSS gzip (budgets 180/50) |
 | Schema | Migration 66 (`campaign_and_scene_map_layers`) |
 | Source size | ~56k client, ~16k server, ~29k shared, ~15k scripts, ~23k test lines |
 | Surface | 123 API routes, 83 socket handlers |

@@ -341,14 +341,14 @@ These are not blocking Sprint 0/1; decide at the relevant gate:
 - Per-seat monetization.
 - Action-economy, movement, flanking, or forced-movement enforcement.
 
-## Post-sprint reminder — Rules page explainer
+## Rules-page explainer (delivered 11 December 2026)
 
-Requested 10 December 2026. **Do not implement during the current sprint queue.** After the final sprint, remind the user and schedule a focused Rules-page content sprint:
+Requested 10 December 2026. Delivered after the sprint queue on `feat/rules-explainer`; pending acceptance.
 
 - **How Runehall Works**
   - What is automated, what is partial, and what is deliberately manual.
   - Hotkeys and table controls.
-  - Feature map: Table, Party, Journal, Settings, builder, sheet, library.
+  - Feature map: Table, Party, Journal, Settings, builder, sheet, library, player shell.
   - Semi-automated flows: start combat, initiative, Begin/End turn, End round, one-step undo.
   - The manual-first contract in plain language.
 - **GM Tools & Powers**
@@ -370,3 +370,8 @@ Requested 10 December 2026. **Do not implement during the current sprint queue.*
 | 2026-12-10 | Campaign master + scene override map layers; custom maps off, built-in tactical maps on. | Custom maps often lack matching geometry; toggles are the safety valve. |
 | 2026-12-10 | Keep the manual-first boundary; no tactical enforcement. | Preserves the product identity; assistive tools are still allowed. |
 | 2026-12-10 | No AI by default, no telemetry. | Strongest trust position for this audience; avoids hallucination and privacy risk. |
+| 2026-12-11 | Demo: public static showcase plus account-gated playable import. | Shows the product without guest access; campaign invites never grant guest access. |
+| 2026-12-11 | Show the math in a dedicated sheet dialog; Remember rail in the sheet sidebar. | Keeps the sheet readable while making every number and manual effect discoverable. |
+| 2026-12-11 | Player shell v1: Map / Sheet / Chat / Handouts; read-only sheet with roll actions. | Phone play needs map/chat/handouts; authoring stays on the desktop sheet. |
+| 2026-12-11 | Include the built-in prop palette; defer uploaded prop art. | Ships usable map dressing without opening an asset-management surface. |
+| 2026-12-11 | Rules explainer lives in Rules tabs, linked from Basics. | Keeps the contract and GM powers beside the reference material the table already uses. |
