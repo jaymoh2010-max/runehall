@@ -1,6 +1,6 @@
 # Runehall sprint plan
 
-**Status:** Sprints 0–2 accepted and merged; Sprint 3 delivered, awaiting acceptance (10 December 2026).
+**Status:** Sprints 0–3 accepted and merged; Sprint 4 (production & ops hardening) next (10 December 2026).
 **Production:** <https://runehall.cavillis.com>, deployed from GitLab `master`.
 **Current truth:** [STATUS.md](STATUS.md). If this plan conflicts with STATUS, STATUS wins until both are updated.
 
@@ -54,7 +54,7 @@ Sprint 3 shipped as session-local undo with no schema change. If future server s
 | **0** | Truth & decisions | STATUS, decision log, licensing/privacy drafts, baseline, GitLab checklist, Sprint 1 scope. | This plan and STATUS are approved. |
 | **1** | P0 table truth & safe defaults (shipped) | Fix LOS leak; campaign master + scene override map-layer settings; safe custom/built-in defaults; hide dead controls; docs. | No token leak; toggles persist; players never see authoring controls; docs match. |
 | **2** | Make existing automation usable (shipped) | Recovery buttons; Temp HP, persistent damage, fast healing, regeneration editors. | Normal play can create effects; End turn resolves them; tests. |
-| **3** | General undo & error recovery (delivered) | One-step GM undo for token move/delete, scene switch, drawing/area clear, level grant, award, long rest; offline write guard; retry states; player character CTA. | GM can undo common mistakes; offline cannot silently mutate. |
+| **3** | General undo & error recovery (shipped) | One-step GM undo for token move/delete, scene switch, drawing/area clear, level grant, award, long rest; offline write guard; retry states; player character CTA. | GM can undo common mistakes; offline cannot silently mutate. |
 | **4** | Production & ops hardening | GitLab CI/deploy gate; safe env defaults; single-instance lock; restore detection; migration-58 warning; cleanup-assets; health. | Production deploy is gated; upgrade/restore are safe and documented. |
 | **5** | Account-first onboarding | Invite/registration polish, QR to invite, live approval, first-run checklist, demo campaign, landing screenshots. | New group reaches a table quickly; demo works. |
 | **6** | Trust layer | Show-the-math, manual-effects rail, honest automation badges, coverage page, backup/health status, privacy/no-AI. | Derived stats explain themselves; manual effects visible; backup age visible. |
@@ -180,7 +180,7 @@ After the final sprint, remind the user about the Rules page explainer and sched
 - Offline table writes are blocked behind a banner; the client clears buffered socket writes, and reconnect refetches the authoritative snapshot.
 - A player with no character gets a create-character CTA. Campaign and builder load failures offer **Try again**.
 - Coverage: `tests/undo.test.ts`; smoke checks for token delete/move, scene switch, drawing clear, area clear, level grant, gold award, party long rest, and player denial; browser tests for the undo bar, player CTA, and campaign retry.
-- **Accepted:** pending. Recommendation: keep one-step undo; schedule a short stack only if playtesting asks for it.
+- **Accepted:** one-step undo is merged to `dev`; Sprint 4 is next. A short undo stack is deferred unless playtesting asks for it.
 
 ## Sprint 4 — Production & ops hardening
 

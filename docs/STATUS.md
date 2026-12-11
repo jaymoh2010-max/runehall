@@ -31,7 +31,7 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 - Coverage: unit suite, full browser suite, and a dedicated browser test that sets temp HP/fast healing/persistent damage and runs a real Treat Wounds action.
 - **Accepted:** Sprint 2 is merged to `dev`.
 
-## Sprint 3 delivered (awaiting acceptance)
+## Sprint 3 delivered (accepted and merged)
 
 - **One-step GM undo** is a floating action bar in the campaign view. It is session-local, GM-only, and needs no schema change.
 - Covered actions: token move, token delete (including its initiative entry when combat has not advanced), scene switch, drawing erase/clear, area remove/clear, level grant, gold/item award, and party long rest.
@@ -40,7 +40,7 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 - **Offline behavior:** the table shows a blocking offline banner, the map/tool controls stop accepting writes, and buffered socket writes are dropped instead of replayed. Reconnect refetches the authoritative snapshot.
 - **Player recovery:** a player with no character in a campaign sees a create-character CTA; campaign and builder load failures now offer **Try again**.
 - Coverage: unit test for the undo slot; smoke coverage for token delete/move, scene switch, drawing clear, area clear, level grant, gold award, party long rest, and player denial; browser tests for the undo bar, player CTA, and campaign retry.
-- **Decision needed:** accept one-step undo (recommended) or schedule a short undo stack for a later sprint.
+- **Accepted:** one-step undo is merged to `dev`; a short undo stack is deferred unless playtesting asks for it.
 
 ## Live
 
