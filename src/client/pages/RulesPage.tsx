@@ -7,12 +7,13 @@ import {
   type ReactNode,
 } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { BookOpen, Calculator, Dices, Search, Shield, Sword, X } from "lucide-react";
+import { BookOpen, Calculator, Crown, Dices, Search, Shield, Sword, X } from "lucide-react";
 import type { ActionRef, ConditionRef } from "../../shared/types";
 import { titleCase } from "../../shared/rules";
 import { SKILLS } from "../../shared/types";
 import { api } from "../api";
 import { errorMessage } from "../stores";
+import { RulesExplainer } from "../components/rules/RulesExplainer";
 import {
   Badge,
   Button,
@@ -26,12 +27,15 @@ import {
   Tag,
 } from "../components/ui";
 
-type Tab = "basics" | "actions" | "conditions";
+type Tab = "basics" | "actions" | "conditions" | "how" | "gm";
 
 export function RulesPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get("tab");
-  const tab: Tab = tabParam === "actions" || tabParam === "conditions" ? tabParam : "basics";
+  const tab: Tab =
+    tabParam === "actions" || tabParam === "conditions" || tabParam === "how" || tabParam === "gm"
+      ? tabParam
+      : "basics";
   const urlQuery = searchParams.get("q") ?? "";
   const [query, setQueryText] = useState(urlQuery);
   const latestQueryRef = useRef(urlQuery);
@@ -151,6 +155,8 @@ export function RulesPage() {
 
   const ruleTabs: { id: Tab; label: string; icon: ReactNode }[] = [
     { id: "basics", label: "Basics", icon: <Shield size={15} /> },
+    { id: "how", label: "How it works", icon: <BookOpen size={15} /> },
+    { id: "gm", label: "GM tools", icon: <Crown size={15} /> },
     { id: "actions", label: "Actions", icon: <Sword size={15} /> },
     { id: "conditions", label: "Conditions", icon: <Dices size={15} /> },
   ];
@@ -178,7 +184,8 @@ export function RulesPage() {
           <PageEyebrow>Quick reference</PageEyebrow>
           <h1>Rules at the table</h1>
           <p className="sub">
-            The common actions, conditions, and skill reminders you reach for mid-session.
+            The common actions, conditions, and skill reminders — plus the manual-first contract and
+            the GM tool map.
           </p>
         </div>
         <div className="library-count">
@@ -212,7 +219,7 @@ export function RulesPage() {
             </button>
           ))}
         </div>
-        {tab !== "basics" ? (
+        {tab === "actions" || tab === "conditions" ? (
           <div className={`search-box library-search${query ? " has-clear" : ""}`}>
             <Search size={16} aria-hidden="true" />
             <Input
@@ -236,12 +243,32 @@ export function RulesPage() {
         ) : null}
       </div>
 
-      {error && tab !== "basics" ? (
+      {error && (tab === "actions" || tab === "conditions") ? (
         <ErrorState message={error} onRetry={() => setRetryToken((current) => current + 1)} />
       ) : (
         <div id="rules-panel" role="tabpanel" aria-labelledby={`rules-tab-${tab}`}>
           {tab === "basics" ? (
             <div className="rules-basics">
+              <Card className="rules-card rules-explainer-links">
+                <PageEyebrow>Start here</PageEyebrow>
+                <h2>How Runehall works</h2>
+                <p>
+                  Runehall automates the arithmetic and bookkeeping it can verify. Movement, action
+                  economy, tactics, and rules calls stay with the table. Read the full contract and
+                  the GM tool map.
+                </p>
+                <div className="chip-row">
+                  <Link className="btn btn-primary btn-sm" to="/rules?tab=how">
+                    How Runehall works
+                  </Link>
+                  <Link className="btn btn-secondary btn-sm" to="/rules?tab=gm">
+                    GM tools &amp; powers
+                  </Link>
+                  <Link className="btn btn-secondary btn-sm" to="/automation">
+                    <Calculator size={14} /> Automation coverage
+                  </Link>
+                </div>
+              </Card>
               <Card className="rules-card">
                 <h2>Degrees of success</h2>
                 <p>
@@ -319,6 +346,10 @@ export function RulesPage() {
                 </ol>
               </Card>
             </div>
+          ) : tab === "how" ? (
+            <RulesExplainer mode="how" />
+          ) : tab === "gm" ? (
+            <RulesExplainer mode="gm" />
           ) : tab === "actions" ? (
             <div className="library-layout">
               <div className="library-list" id="rules-results" aria-busy={loading}>
