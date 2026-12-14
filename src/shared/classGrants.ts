@@ -155,6 +155,34 @@ export const MAGUS_CONFLUX_BY_STUDY: Record<string, { id: string; name: string }
 };
 
 export const CLASS_GRANTS: Record<string, ClassGrant> = {
+  // Fixed feats granted by class features and investigator methodologies.
+  "cf:w3aS3tsvH2Ub6XMn": {
+    feats: [feat("feat:is3Oz9wt11lNq62K", "Alchemical Crafting")],
+  },
+  "cf:JH6um0St37UrjLNG": {
+    feats: [feat("feat:XR95taODq1sq82Du", "Inventor")],
+  },
+  "cf:SQSq8uyENctclqew": {
+    feats: [feat("feat:xWY5omyIcILNR7y1", "Magical Crafting")],
+  },
+  "cf:ln2Y1a4SxlU9sizX": {
+    feats: [feat("feat:is3Oz9wt11lNq62K", "Alchemical Crafting")],
+  },
+  "cf:g3mNzNphtVxyR9Xr": {
+    feats: [feat("feat:pIHjH1x0AVtiX5Tv", "That's Odd")],
+  },
+  "cf:O3IX7rTxXWWvDVM3": {
+    feats: [
+      feat("feat:Ws9JlysHcFoz6WAQ", "Forensic Acumen"),
+      feat("feat:wYerMk6F1RZb0Fwt", "Battle Medicine"),
+    ],
+  },
+  "cf:UIHUNNYZyQ3p4Vmo": {
+    feats: [feat("feat:6ON8DjFXSMITZleX", "No Cause for Alarm")],
+  },
+  "cf:ppGGpc3Iv2NpAhys": {
+    feats: [feat("feat:IlOQuCQIhjJpig3S", "Quick Identification")],
+  },
   // Druid orders
   "cf:POBvoXifa9HaejAg": {
     feats: [feat("feat:f2Pl5dWEL9ZvEyI1", "Animal Companion")],
@@ -959,15 +987,37 @@ export function selectedClassGrants(
 ): SelectedClassGrants {
   const result: SelectedClassGrants = { feats: [], spells: [], focusPoints: 0, notes: [] };
   if (!classData) return result;
+  // A chosen subclass option can suppress another class-choice group (for
+  // example Runelord suppresses Arcane Thesis). Do not keep grants from a
+  // group that is no longer applicable.
+  const parseFeatureName = (uuid: string): string => {
+    const body = String(uuid || "").replace(/^Compendium\.[^.]+\./, "");
+    const itemIndex = body.indexOf(".Item.");
+    return itemIndex >= 0 ? body.slice(itemIndex + 6) : body.split(".").pop() || body;
+  };
+  const suppressedGroups = new Set<string>();
+  for (const group of classData.choiceGroups) {
+    for (const id of draft.classChoices[group.key] ?? []) {
+      const option = group.options.find((entry) => entry.id === id);
+      for (const uuid of option?.suppressedFeatures ?? []) {
+        suppressedGroups.add(parseFeatureName(uuid).toLowerCase());
+      }
+    }
+  }
+  const groupSuppressed = (group: ClassData["choiceGroups"][number]): boolean =>
+    Boolean(
+      group.sourceFeature?.name && suppressedGroups.has(group.sourceFeature.name.toLowerCase())
+    );
   const featIds = new Set<string>();
   const spellKeys = new Set<string>();
   const wizardSchoolGroup =
     classData.name.toLowerCase() === "wizard"
       ? classData.choiceGroups.find((group) => group.tag === "wizard-arcane-school")
       : undefined;
-  const wizardSchoolId = wizardSchoolGroup
-    ? (draft.classChoices[wizardSchoolGroup.key]?.[0] ?? null)
-    : null;
+  const wizardSchoolId =
+    wizardSchoolGroup && !groupSuppressed(wizardSchoolGroup)
+      ? (draft.classChoices[wizardSchoolGroup.key]?.[0] ?? null)
+      : null;
   const wizardSchoolSpells = wizardSchoolId ? (WIZARD_CURRICULUM_SPELLS[wizardSchoolId] ?? []) : [];
   const wizardPickIds = new Set(
     (draft.classChoices[WIZARD_CURRICULUM_PICK_KEY] ?? []).filter((id) =>
@@ -1029,6 +1079,7 @@ export function selectedClassGrants(
 
   for (const group of classData.choiceGroups) {
     if ((group.sourceFeature?.level ?? 0) > draft.level) continue;
+    if (groupSuppressed(group)) continue;
     for (const id of draft.classChoices[group.key] ?? []) {
       const option = group.options.find((entry) => entry.id === id);
       if (option && option.level <= draft.level) addGrant(CLASS_GRANTS[option.id], option.id);

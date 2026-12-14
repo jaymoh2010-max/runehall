@@ -305,7 +305,7 @@ remaining items are narrower:
 
 1. Drained current-HP loss and Battle Medicine expiry.
 2. Weapon traits, bulwark, and cover Reflex bonuses.
-3. Persistent-damage cleanup on rest and condition-duration ticking.
+3. Persistent-damage cleanup on rest. Frightened and explicit round-duration ticking are now automated on **End turn**; hour/day durations and Stunned timing remain manual.
 4. Keep hazard, vehicle, familiar, affliction, and trait entries reference-only
    unless a structured rules model is chosen.
 

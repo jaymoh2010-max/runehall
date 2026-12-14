@@ -570,8 +570,8 @@ describe("compendium data", () => {
       "con",
       "wis",
     ]);
-    expect(byName(backgrounds, "Bachuan Revolutionary").lore).toEqual(["Law Lore"]);
-    expect(byName(backgrounds, "Bekyar Restorer").lore).toEqual(["Abyss Lore"]);
+    expect(byName(backgrounds, "Bachuan Revolutionary").lore).toEqual(["Legal Lore"]);
+    expect(byName(backgrounds, "Bekyar Restorer").lore).toEqual(["Abyssal Lore"]);
 
     const intentionallyEmpty = new Set([
       "Amnesiac",

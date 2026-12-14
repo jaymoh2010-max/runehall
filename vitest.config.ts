@@ -13,5 +13,7 @@ export default defineConfig({
     // Avoid one fork per test file on high-core Windows machines; spawning
     // every file at once can exhaust process resources before tests run.
     maxWorkers: 4,
+    // Never let a unit test import the real development/production database.
+    setupFiles: ["tests/setup-env.ts"],
   },
 });

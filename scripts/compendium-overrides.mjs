@@ -68,6 +68,100 @@ export const SPELL_OVERRIDES = {
       area: null,
     },
   },
+  "Heat Metal": {
+    damage: [
+      { formula: "4d6", type: "fire" },
+      { formula: "2d4", type: "fire", persistent: true },
+    ],
+    heightening: {
+      type: "interval",
+      interval: 1,
+      damage: [
+        { formula: "2d6", type: "fire" },
+        { formula: "1d4", type: "fire", persistent: true },
+      ],
+      area: null,
+    },
+  },
+  "Charged Javelin": {
+    damage: [
+      { formula: "1d6", type: "electricity" },
+      { formula: "1", type: "electricity", persistent: true },
+    ],
+    heightening: {
+      type: "interval",
+      interval: 1,
+      damage: [
+        { formula: "1d6", type: "electricity" },
+        { formula: "1", type: "electricity", persistent: true },
+      ],
+      area: null,
+    },
+  },
+  "Gouging Claw": {
+    damage: [
+      { formula: "2d6", type: "slashing" },
+      { formula: "2", type: "bleed", persistent: true },
+    ],
+    heightening: {
+      type: "interval",
+      interval: 1,
+      damage: [
+        { formula: "1d6", type: "slashing" },
+        { formula: "1", type: "bleed", persistent: true },
+      ],
+      area: null,
+    },
+  },
+  "Telekinetic Rend": {
+    damage: [{ formula: "1d6", type: "bludgeoning" }],
+    heightening: {
+      type: "interval",
+      interval: 2,
+      damage: [{ formula: "1d6", type: "bludgeoning" }],
+      area: null,
+    },
+  },
+  "Purging Toxins": {
+    damage: [{ formula: "3", type: "poison", rankScaled: true }],
+    heightening: null,
+  },
+  "Acid Splash": {
+    damage: [
+      { formula: "1d6", type: "acid" },
+      { formula: "1", type: "acid", splash: true },
+    ],
+    heightening: {
+      type: "interval",
+      interval: 2,
+      damage: [{ formula: "1d6", type: "acid" }],
+      area: null,
+    },
+  },
+  "Breath of Life": {
+    heightening: {
+      type: "interval",
+      interval: 2,
+      damage: [{ formula: "1d8", type: "untyped" }],
+      area: null,
+    },
+  },
+  "Gluttonous Growth": {
+    heightening: {
+      type: "interval",
+      interval: 1,
+      damage: [{ formula: "2d6", type: "piercing" }],
+      area: null,
+    },
+  },
+  "Wall of Ice": {
+    heightening: {
+      type: "interval",
+      interval: 2,
+      damage: [{ formula: "1d6", type: "cold" }],
+      area: null,
+    },
+  },
 };
 
 /** Deities whose Foundry attributes, domains, fonts, skills, or sanctification drifted. */
@@ -113,6 +207,13 @@ export const DEITY_OVERRIDES = {
     domains: ["change", "creation", "metal", "sorrow"],
   },
   Lissala: {
+    alternateDomains: [],
+    attribute: ["int", "wis"],
+    domains: ["fate", "glyph", "magic", "toil"],
+    font: ["harm"],
+    sanctification: { modal: "can", what: ["unholy"] },
+  },
+  "Lissala (The Order of Virtue)": {
     alternateDomains: ["glyph"],
     attribute: ["int", "cha"],
     domains: ["ambition", "duty", "fate", "knowledge"],
@@ -160,6 +261,18 @@ export const CLASS_OVERRIDES = {
       { prompt: "Choose Acrobatics or Athletics", options: ["acrobatics", "athletics"], count: 1 },
     ],
   },
+  Ranger: {
+    trainedSkills: { value: ["nature", "survival"], additional: 4, custom: "" },
+  },
+  Animist: {
+    skillChoices: [
+      {
+        prompt: "Choose Nature or Occultism",
+        options: ["nature", "occultism"],
+        count: 1,
+      },
+    ],
+  },
   Runesmith: {
     skillChoices: [
       {
@@ -169,6 +282,37 @@ export const CLASS_OVERRIDES = {
       },
     ],
   },
+};
+
+/** Feats whose category/remaster metadata drifted in the export. */
+export const FEAT_OVERRIDES = {
+  "One Among the Masses": { category: "class" },
+  "Deathless Servant": { category: "class" },
+  "Mystic Life Force": { category: "class" },
+  "Dormant Eruption": { remaster: true },
+  "Shatter Space": { remaster: true },
+  "Walk on the Wind": { remaster: true },
+  Chronocognizance: { remaster: true },
+  "Shackles of Law": { remaster: true },
+  "Trailblazing Stride": { remaster: true },
+};
+
+/** Hazard stat corrections. */
+export const HAZARD_OVERRIDES = {
+  "Insistent Privacy Fence": { stealth: 20 },
+  Snowfall: { ac: 18, fortitude: 11, reflex: 3 },
+};
+
+/** Vehicle stat/remaster corrections. */
+export const VEHICLE_OVERRIDES = {
+  "Battery Tower": { level: 16 },
+  "Undersurf Boat": { level: 5 },
+  Cart: { hardness: 4 },
+  "Cauldron of Flying": { hp: 79 },
+  "Hellclad Trireme": { hardness: 20 },
+  "Sky Chariot, Armored": { price: { gp: 12000 } },
+  "Flying Fortress": { price: { gp: 210000 } },
+  "The Dark Prince": { remaster: true },
 };
 
 /** Ancestry fields the Foundry export omits. */
@@ -233,8 +377,48 @@ export function addProseLoreChoices(backgrounds) {
 }
 
 export const BACKGROUND_OVERRIDES = {
-  "Bachuan Revolutionary": { lore: ["Law Lore"] },
-  "Bekyar Restorer": { lore: ["Abyss Lore"] },
+  "Bachuan Revolutionary": { lore: ["Legal Lore"] },
+  "Bekyar Restorer": { lore: ["Abyssal Lore"] },
+  "Eagle Hunter": {
+    grantedFeats: [
+      { id: "feat:nowEaHgIyij7im8F", name: "Train Animal", level: 1 },
+      { id: "feat:6yPrvbSDaa8glLjn", name: "Pet", level: 1 },
+    ],
+  },
+  "Outskirt Dweller": {
+    featChoices: [],
+    grantedFeats: [{ id: "feat:4tTkRyOQ0VuRBac3", name: "Terrain Expertise", level: 1 }],
+  },
+  "Planar Migrant": {
+    grantedFeats: [
+      { id: "feat:C0Tcelg3BAPhML6J", name: "Hefty Hauler", level: 1 },
+      { id: "feat:bh2jHyyYrkLMsIdX", name: "Prescient Planner", level: 1 },
+    ],
+  },
+  "Brevic Noble": {
+    trainedSkills: [],
+    skillChoices: [
+      {
+        prompt: "Choose your Brevic lineage skill",
+        options: ["crafting", "society", "athletics", "survival", "diplomacy", "deception"],
+        count: 1,
+      },
+    ],
+    loreChoices: [
+      {
+        prompt: "Choose your Brevic lineage Lore skill",
+        options: [
+          "Architecture Lore",
+          "Mercantile Lore",
+          "Fishing Lore",
+          "Hunting Lore",
+          "Brevoy Lore",
+          "Politics Lore",
+        ],
+        count: 1,
+      },
+    ],
+  },
   Noble: {
     loreChoices: [
       {
@@ -401,10 +585,13 @@ export const EQUIPMENT_OVERRIDES = {
   "Beekeeper's Smoker": { level: 2 },
   "Traveler's Chair": { level: 1, price: { gp: 5 } },
   "Cartographer's Kit": { level: 3, price: { gp: 42 }, bulk: 1 },
-  // Foundry has the two variant names reversed. The level and price already
-  // belong to the correct variant, so swap only the names.
-  "Judgment Thurible (Greater)": { name: "Judgment Thurible (Major)" },
-  "Judgment Thurible (Major)": { name: "Judgment Thurible (Greater)" },
+  // Foundry has the two variant names reversed. Set the correct names by
+  // stable ID so re-running overrides stays idempotent.
+  "item:tajXzwAgjUBZLD6b": { name: "Judgment Thurible (Greater)" },
+  "item:4PtxcrCPnBhhYmg4": { name: "Judgment Thurible (Major)" },
+  "Buckle Armor": { remaster: true },
+  "Purloining Cloak": { remaster: true },
+  "Kraken's Guard": { bulk: 1 },
 
   // Price corrections.
   "Rusting Ammunition (Greater)": { price: { gp: 3600 } },
@@ -438,7 +625,7 @@ export const EQUIPMENT_OVERRIDES = {
   "Hollow Robes": { price: { gp: 300 } },
 
   // Rarity corrections.
-  Swarmsuit: { rarity: "uncommon" },
+  Swarmsuit: { rarity: "uncommon", armor: { checkPenalty: -1 } },
   "Swarmsuit (Impenetrable)": { rarity: "uncommon" },
 
   // Bulk corrections.
@@ -516,7 +703,7 @@ export function normalizeMonsterAttackTypes(monsters) {
 
 export function applyNameOverrides(items, overrides) {
   return items.map((item) => {
-    const override = overrides[item.name];
+    const override = overrides[item.id] ?? overrides[item.name];
     if (!override) return item;
     const merged = { ...item, ...override };
     if (override.price) {

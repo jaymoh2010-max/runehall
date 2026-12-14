@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   emptyTokenTurnEffects,
   normalizeTokenTurnEffects,
+  suppressTokenRegeneration,
   tokenHasRegenerationSuppressed,
   tokenTurnEffectsFromMonster,
   tokenTurnHealing,
@@ -109,6 +110,45 @@ describe("monster ability parsing", () => {
     const effects = tokenTurnEffectsFromMonster(fake);
     expect(effects.regeneration).toBe(0);
     expect(effects.fastHealing).toBe(0);
+  });
+});
+
+describe("token regeneration suppression", () => {
+  const troll = normalizeTokenTurnEffects({
+    regeneration: 15,
+    regenerationDeactivatedBy: ["electricity", "fire"],
+  });
+
+  it("adds the suppression condition for a matching damage type", () => {
+    const result = suppressTokenRegeneration(troll, [], ["fire", "cold"]);
+    expect(result.applied).toBe(true);
+    expect(result.types).toEqual(["fire"]);
+    expect(result.conditions).toEqual([
+      { name: "Regeneration Suppressed", value: null, duration: null },
+    ]);
+  });
+
+  it("does not stack, activate for non-matching damage, or work when inactive", () => {
+    const already = suppressTokenRegeneration(
+      troll,
+      [{ name: "Regeneration Suppressed", value: null, duration: null }],
+      ["fire"]
+    );
+    expect(already.applied).toBe(false);
+    expect(already.conditions).toHaveLength(1);
+
+    const cold = suppressTokenRegeneration(troll, [], ["cold"]);
+    expect(cold.applied).toBe(false);
+
+    const inactive = suppressTokenRegeneration(
+      { ...troll, regenerationActive: false },
+      [],
+      ["fire"]
+    );
+    expect(inactive.applied).toBe(false);
+
+    const noRegeneration = suppressTokenRegeneration({ ...troll, regeneration: 0 }, [], ["fire"]);
+    expect(noRegeneration.applied).toBe(false);
   });
 });
 

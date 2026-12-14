@@ -19,6 +19,7 @@ import {
   Loader2,
   Minus,
   Plus,
+  RefreshCw,
   ScrollText,
   Shield,
   Sparkles,
@@ -179,6 +180,7 @@ export function CharacterBuilderPage({
   const [staticData, setStaticData] = useState<StaticData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
   const [step, setStep] = useState<StepId>("ancestry");
   const [picker, setPicker] = useState<Picker>(null);
   const [levelUpOpen, setLevelUpOpen] = useState(false);
@@ -279,7 +281,7 @@ export function CharacterBuilderPage({
     return () => {
       cancelled = true;
     };
-  }, [id, navigate]);
+  }, [id, navigate, reloadKey]);
 
   // The server context lags the debounced autosave by one request. Resolve the
   // core choices locally so selecting an ancestry, heritage, background, or
@@ -658,7 +660,17 @@ export function CharacterBuilderPage({
           icon={<CircleAlert size={28} />}
           title="Could not open that character"
           description={error}
-          action={<Button onClick={() => navigate("/campaigns")}>Back to campaigns</Button>}
+          action={
+            <div className="row wrap" style={{ gap: 8, justifyContent: "center" }}>
+              <Button
+                icon={<RefreshCw size={15} />}
+                onClick={() => setReloadKey((current) => current + 1)}
+              >
+                Try again
+              </Button>
+              <Button onClick={() => navigate("/campaigns")}>Back to campaigns</Button>
+            </div>
+          }
         />
       </div>
     );
@@ -940,6 +952,7 @@ export function CharacterBuilderPage({
               onChange={(event) => applyLevel(Number(event.target.value))}
               className="level-select"
               disabled={!canAdvance}
+              aria-label="Level"
             >
               {Array.from({ length: 20 }, (_, index) => index + 1).map((level) => (
                 <option key={level} value={level}>
@@ -952,6 +965,7 @@ export function CharacterBuilderPage({
             variant="secondary"
             size="sm"
             icon={<TrendingUp size={15} />}
+            aria-label="Level up"
             onClick={() => {
               setLevelUpStep(0);
               setLevelUpOpen(true);
@@ -970,7 +984,13 @@ export function CharacterBuilderPage({
           <Link to={`/characters/${id}`} className="btn btn-secondary btn-sm" onClick={openSheet}>
             <ScrollText size={15} /> Sheet
           </Link>
-          <Button variant="ghost" size="sm" icon={<FileUp size={15} />} onClick={openImport}>
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={<FileUp size={15} />}
+            onClick={openImport}
+            aria-label="Import character"
+          >
             Import
           </Button>
         </div>

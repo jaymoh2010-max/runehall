@@ -1,5 +1,7 @@
 # PF2e campaign readiness
 
+> **Historical snapshot (5 December 2026).** Some claims here overstate what the live client exposes, especially advanced map layers, NPC/assets prep, recovery actions, and turn-effect controls. See [STATUS.md](STATUS.md) for the current matrix and [SPRINT-PLAN.md](SPRINT-PLAN.md) for the active plan.
+
 **Reviewed:** 5 December 2026
 **Scope:** PF2e Remastered play from campaign setup through level 20, compared with GM Core, Player Core, and the practical needs of a long-running table.  
 **Verification:** 1,053 unit tests and 66 Playwright scenarios recorded on the manual-advancement branch; see [Current verification](#current-verification).
@@ -12,10 +14,10 @@
 
 Runehall is a complete **campaign table**, with a few deliberate boundaries:
 
-- **Ready:** accounts and invites, campaign membership, 1-20 character building, live sheets, server-rolled combat, HP/dying/wounded, conditions, afflictions, turn automation, item activation, prepared/spontaneous/focus/innate casting, journal/handouts, export/import, backup/restore, and administrator moderation. **End turn** resolves persistent damage, round-based affliction timers, dying recovery, fast healing, and regeneration.
-- **Campaign surface:** Table, Party, Journal, and Settings only. Retired XP, request, calendar, safety, and player-note tables remain in existing databases as inert legacy data; migrations retain them instead of deleting rows, and new archives do not import them. Legacy session-zero, faction, lore, and chapter data still round-trips through campaign export/import with no live UI or mutation endpoint.
+- **Ready:** accounts and invites, campaign membership, 1-20 character building, live sheets, server-rolled combat, HP/dying/wounded, conditions, afflictions, turn automation, item activation, prepared/spontaneous/focus/innate casting, journal/handouts, export/import, backup/restore, and administrator moderation. **End turn** resolves persistent damage, round-based affliction timers, dying recovery, fast healing, regeneration, Frightened, and explicit round-duration conditions. A dying character with Hero Points pauses for a Heroic Recovery or recovery-check choice before the roll.
+- **Campaign surface:** Table, Party, Journal, and Settings only. Some retired XP, request, calendar, safety, and player-note tables remain in existing databases as inert legacy data. Migration 58 removed the retired session/loot/shop/travel tables; upgrades from before 58 require a verified pre-migration snapshot. Later archives preserve other legacy rows, and new archives do not import them. Legacy session-zero, faction, lore, and chapter data still round-trips through campaign export/import with no live UI or mutation endpoint.
 - **GM-facing preparation:** encounters, waves, hazards, scenes, the session log, and the campaign journal.
-- **Manual by design:** movement, action economy, condition application and duration ticking, optional variant rules, unusual feat/item effects, published-adventure conversion, hex-grid mapping, and long-running project bookkeeping. The sheet applies the numeric modifiers for tracked conditions, and **End turn** resolves the numeric turn effects above.
+- **Manual by design:** movement, action economy, condition application, hour/day condition durations, start-of-turn Stunned timing, optional variant rules, unusual feat/item effects, published-adventure conversion, hex-grid mapping, and long-running project bookkeeping. The sheet applies the numeric modifiers for tracked conditions, and **End turn** resolves the numeric turn effects above.
 
 The rest of this document records what is verified and what remains manual, so a GM can decide before campaign setup.
 
@@ -53,7 +55,7 @@ The campaign simulation exercises two complete 1-20 campaigns per run with manua
 
 - Level 1–20 builder with ancestry, heritage, background, class, deity, ability boosts, skills, feats, spells, gear, runes, companions, details, and review.
 - Optional **Free Archetype** campaign variant: an extra archetype feat slot at every even level, an archetype-only picker, and validation that the chosen feat has the archetype trait and fits the slot level.
-- Optional **Automatic Bonus Progression** campaign variant: level-based attack potency, devastating attack dice, defense potency, save potency, Perception potency, a chosen skill potency, and a 17th-level ability apex. Fundamental rune bonuses do not stack with ABP; property runes still apply.
+- Optional **Automatic Bonus Progression** campaign variant: level-based attack potency, devastating attack dice, defense potency, save potency, Perception potency, escalating skill potency slots, and a 17th-level ability apex. Fundamental rune bonuses do not stack with ABP; property runes still apply.
 - PF2e prerequisites, class access, feat-slot categories, spell repertoires, prepared slots, divine font, focus, innate spells, rituals, and cantrip limits.
 - Campaign content scope is enforced for builder pickers, sheet gear search, and server-side item purchases and grants.
 - Derived HP, AC, saves, Perception, class/spell DCs, attacks, damage, skills, lore, speed, senses, Bulk, invested items, and wealth.
@@ -72,9 +74,9 @@ The campaign simulation exercises two complete 1-20 campaigns per run with manua
 - Scene maps, grid calibration, fog, walls/doors, lights, vision, props, templates, measurement, and player-safe filtering.
 - Players can place their own character token on a visible scene once per scene by using the toolbar or dragging their portrait from the party rail; the server enforces character ownership and limits custom token creation to the GM.
 - Encounter budgets, waves, reinforcements, grouped monsters, hidden combatants, and cleanup.
-- Initiative, grouped and hidden combatants, and start/end-of-turn automation: persistent damage, round-based affliction timers, dying recovery, fast healing, and regeneration for linked characters and unlinked tokens.
+- Initiative, grouped and hidden combatants, and start/end-of-turn automation: persistent damage, round-based affliction timers, dying recovery, fast healing, regeneration, Frightened, and explicit round durations for linked characters and unlinked tokens. **End round** runs the same outgoing end-of-turn and incoming start-of-turn pipeline.
 - Typed and nonlethal damage, monster resistances/weaknesses/immunities, temporary HP, dying/wounded/unconscious, doomed, regeneration, fast healing, and persistent damage.
-- Conditions with values/durations and shared sheet/token math. Condition application, duration ticking, and ambiguous interactions remain manual.
+- Conditions with values/durations and shared sheet/token math. Frightened and explicit round durations tick at the end of the turn; condition application, hour/day durations, Stunned timing, and ambiguous interactions remain manual.
 - Staged poisons, diseases, and curses with onset, intervals, virulent successes, and **maximum durations**. Round durations advance at end of turn; an eight-hour long rest advances longer durations.
 - Treat Wounds, Battle Medicine, Stabilize, immunities, Robust Health, Continual Recovery, and Evasion/Juggernaut save upgrades.
 - Item activation, consumable healing, wands, per-day uses, invested items, and daily resets.
@@ -138,7 +140,7 @@ These are optional campaign variants; the base Remastered rules do not require t
 - Unusual feat, item, heritage, and class effects may remain prose-only. Automation badges are conservative. Common situational feats such as Shield Block, Ride, Assurance, Trick Magic Item, and Quick Identification now record their table rules as partial automation notes; Skill Training applies its first chosen skill.
 - Hazard statblocks are available in the library. GMs can also save custom hazards in the NPC & hazard library with trigger, disable, and routine text; hazard rules stay manual.
 - Encounter budgets still show PF2e XP and difficulty for encounter design, but XP is not awarded or tracked; the GM grants levels directly.
-- Retired XP, request, calendar, safety, and player-note tables may remain in an existing database as inert archive data. They are not read or written by the live app, and migrations do not drop them. Character-level legacy XP values are preserved in saved drafts but are not shown or awarded.
+- Retired XP, request, calendar, safety, and player-note tables may remain in an existing database as inert archive data. They are not read or written by the live app. Migration 58 removed the retired session/loot/shop/travel tables; upgrades from before 58 refuse to run without a verified pre-migration snapshot. Character-level legacy XP values are preserved in saved drafts but are not shown or awarded.
 - Compendium affliction statblocks are available in the library and can prefill the recovery tracker from the sheet; stage effects, unusual removal conditions, and non-round intervals remain manual.
 - Some action-count spell variants, fixed-rank heightening, and data conflicts stay manual.
 - Difficult terrain, elevation/flying, squeezing, forced movement, flanking automation, and token-to-token collision are not automated.

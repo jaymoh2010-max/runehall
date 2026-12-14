@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type DragEvent as ReactDragEvent,
+  type CSSProperties,
   type PointerEvent as ReactPointerEvent,
   type ReactElement,
 } from "react";
@@ -42,7 +43,7 @@ import {
   type FogBrushShape,
   type FogMode,
 } from "./fogBrush";
-import { tokenFootprintCells, tokenVisibleInFog } from "./tokenFogVisibility";
+import { tokenFootprintCells, tokenVisibleInFog } from "../../../shared/fogVisibility";
 import { initialsForName, Tag } from "../ui";
 import { HoverCard } from "../HoverCard";
 import { DrawingToolbar, type DrawingTool } from "./DrawingToolbar";
@@ -77,7 +78,7 @@ interface SceneCanvasProps {
   selectedTokenIds: string[];
   onSelectToken: (id: string | null, additive?: boolean) => void;
   onSelectTokens: (ids: string[], additive?: boolean) => void;
-  onOpenCharacter: (id: string) => void;
+  onOpenCharacter?: (id: string) => void;
   onMoveToken: (tokenId: string, x: number, y: number) => void;
   /** GM-only: change a token's square footprint without opening the editor. */
   onResizeToken?: (tokenId: string, size: number) => void;
@@ -873,7 +874,68 @@ export function SceneCanvas({
     }
   };
 
+  const touchPoints = useRef(new Map<number, { x: number; y: number }>());
+  const pinchStart = useRef<{
+    distance: number;
+    zoom: number;
+    panX: number;
+    panY: number;
+    centerX: number;
+    centerY: number;
+  } | null>(null);
+  const pinching = useRef(false);
+
+  const onPinchDownCapture = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.pointerType !== "touch") return;
+    touchPoints.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (touchPoints.current.size !== 2) return;
+    const points = [...touchPoints.current.values()];
+    const rect = viewportRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const distance = Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y);
+    pinchStart.current = {
+      distance: Math.max(1, distance),
+      zoom: zoomRef.current,
+      panX: panRef.current.x,
+      panY: panRef.current.y,
+      centerX: (points[0].x + points[1].x) / 2 - rect.left,
+      centerY: (points[0].y + points[1].y) / 2 - rect.top,
+    };
+    pinching.current = true;
+    setPanning(null);
+  };
+
+  const onPinchMoveCapture = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.pointerType !== "touch" || !touchPoints.current.has(event.pointerId)) return;
+    touchPoints.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    const start = pinchStart.current;
+    if (!pinching.current || !start || touchPoints.current.size < 2) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const points = [...touchPoints.current.values()];
+    const rect = viewportRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const distance = Math.max(1, Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y));
+    const nextZoom = Math.max(0.15, Math.min(3, start.zoom * (distance / start.distance)));
+    const centerX = (points[0].x + points[1].x) / 2 - rect.left;
+    const centerY = (points[0].y + points[1].y) / 2 - rect.top;
+    const contentX = (start.centerX - start.panX) / start.zoom;
+    const contentY = (start.centerY - start.panY) / start.zoom;
+    setZoom(nextZoom);
+    setPan({ x: centerX - contentX * nextZoom, y: centerY - contentY * nextZoom });
+  };
+
+  const onPinchUpCapture = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.pointerType !== "touch") return;
+    touchPoints.current.delete(event.pointerId);
+    if (touchPoints.current.size < 2) {
+      pinching.current = false;
+      pinchStart.current = null;
+    }
+  };
+
   const onViewportPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (pinching.current) return;
     if (pointerMode) {
       if (event.button !== 0 && event.button !== 2) return;
       event.preventDefault();
@@ -1246,6 +1308,7 @@ export function SceneCanvas({
   };
 
   const onTokenPointerDown = (event: ReactPointerEvent<HTMLDivElement>, token: Token) => {
+    if (pinching.current) return;
     // Let the active map tool receive the gesture; otherwise the token's drag
     // handler would swallow the click before the viewport can start an AoE or
     // measurement on top of a creature.
@@ -1289,6 +1352,7 @@ export function SceneCanvas({
   };
 
   const onTokenPointerMove = (event: ReactPointerEvent<HTMLDivElement>, token: Token) => {
+    if (pinching.current) return;
     if (dragging?.tokenId !== token.id) return;
     const point = scenePoint(event.clientX, event.clientY);
     const half = (token.size * scene.gridSize) / 2;
@@ -1452,6 +1516,7 @@ export function SceneCanvas({
   };
 
   const onTokenPointerUp = (event: ReactPointerEvent<HTMLDivElement>, token: Token) => {
+    if (pinching.current) return;
     if (dragging?.tokenId !== token.id) return;
     const position = dragging.positions[token.id] ?? { x: token.x, y: token.y };
     if (Math.hypot(position.x - token.x, position.y - token.y) < 0.5) {
@@ -1691,6 +1756,10 @@ export function SceneCanvas({
       onPointerMove={onViewportPointerMove}
       onPointerUp={onViewportPointerUp}
       onPointerCancel={onViewportPointerCancel}
+      onPointerDownCapture={onPinchDownCapture}
+      onPointerMoveCapture={onPinchMoveCapture}
+      onPointerUpCapture={onPinchUpCapture}
+      onPointerCancelCapture={onPinchUpCapture}
       onPointerLeave={() => setFogCursor(null)}
       onDragOver={onViewportDragOver}
       onDrop={onViewportDrop}
@@ -1711,11 +1780,14 @@ export function SceneCanvas({
       <div
         ref={surfaceRef}
         className="scene-surface"
-        style={{
-          width: scene.width,
-          height: scene.height,
-          transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
-        }}
+        style={
+          {
+            width: scene.width,
+            height: scene.height,
+            transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+            "--scene-zoom": zoom,
+          } as CSSProperties
+        }
       >
         {scene.imageUrl ? (
           <img
@@ -1767,6 +1839,9 @@ export function SceneCanvas({
           const size = (resizingSize ?? token.size) * scene.gridSize;
           const position = dragPosition(token);
           const fogHidden = fogHiddenTokenIds.has(token.id);
+          // Never render a fog-hidden token to a player. The previous CSS only
+          // disabled pointer events, which still leaked the token art through fog.
+          if (fogHidden) return null;
           const defaultArt =
             !token.imageUrl && !token.characterId ? (token.defaultImageUrl ?? null) : null;
           const portrait =
@@ -1774,7 +1849,8 @@ export function SceneCanvas({
             (token.characterId
               ? portraitMap.get(token.characterId)
               : (defaultArt ?? creatureAvatarDataUrl(token.name, token.monsterId ?? token.name)));
-          const canDrag = !fogHidden && (isGm || (token.ownerId === userId && !token.locked));
+          const canDrag =
+            !fogHidden && !previewMode && (isGm || (token.ownerId === userId && !token.locked));
           const isSelected = selectedTokenIds.includes(token.id) || selectedTokenId === token.id;
           const canResize =
             Boolean(onResizeToken) &&
@@ -1886,7 +1962,7 @@ export function SceneCanvas({
                 onDoubleClick={
                   fogHidden || !token.characterId
                     ? undefined
-                    : () => onOpenCharacter(token.characterId!)
+                    : () => onOpenCharacter?.(token.characterId!)
                 }
                 onKeyDown={
                   fogHidden

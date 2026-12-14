@@ -220,5 +220,12 @@ export function registerSecurity(app: FastifyInstance): void {
         });
       }
     }
+    if (method === "POST" && path === "/api/campaigns/demo") {
+      const result = importLimiter.check(`${request.ip}:demo`);
+      if (!result.allowed) {
+        reply.header("Retry-After", String(result.retryAfterSec));
+        return reply.code(429).send({ error: "Too many demo imports. Try again later." });
+      }
+    }
   });
 }

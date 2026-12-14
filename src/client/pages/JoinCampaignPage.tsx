@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -23,7 +23,9 @@ import type {
 } from "../../shared/types";
 import { rulesetLabel } from "../../shared/content";
 import { api } from "../api";
+import { connectSocket } from "../socket";
 import { errorMessage, useSession, useToasts } from "../stores";
+import { useRegistrationStatus } from "../useRegistrationStatus";
 import { ImportReport } from "../components/ImportReport";
 import {
   Avatar,
@@ -68,6 +70,8 @@ export function JoinCampaignPage() {
   const user = useSession((state) => state.user);
   const ready = useSession((state) => state.ready);
   const toast = useToasts((state) => state.push);
+  const registration = useRegistrationStatus();
+  const canRegister = registration?.canRegister !== false;
   const [invite, setInvite] = useState<InviteResponse | null>(null);
   const [characters, setCharacters] = useState<CharacterRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -81,6 +85,7 @@ export function JoinCampaignPage() {
   const [pathbuilderError, setPathbuilderError] = useState("");
   const [withdrawBusy, setWithdrawBusy] = useState(false);
   const [statusBusy, setStatusBusy] = useState(false);
+  const refreshInviteRef = useRef<() => Promise<void>>(async () => undefined);
 
   const returnPath = useMemo(() => `/join/${encodeURIComponent(code)}`, [code]);
   const authState = { from: returnPath };
@@ -221,12 +226,20 @@ export function JoinCampaignPage() {
     }
   };
 
+  const refreshInvite = async () => {
+    const result = await api<InviteResponse>(`/api/invites/${encodeURIComponent(code)}`);
+    setInvite(result);
+    setPendingRequest(result.pendingRequest ?? null);
+    return result;
+  };
+  refreshInviteRef.current = async () => {
+    await refreshInvite();
+  };
+
   const checkStatus = async () => {
     setStatusBusy(true);
     try {
-      const result = await api<InviteResponse>(`/api/invites/${encodeURIComponent(code)}`);
-      setInvite(result);
-      setPendingRequest(result.pendingRequest ?? null);
+      const result = await refreshInvite();
       if (result.alreadyMember) {
         toast(`You're in ${result.campaign.name}.`, "success");
       } else if (!result.pendingRequest) {
@@ -238,6 +251,39 @@ export function JoinCampaignPage() {
       setStatusBusy(false);
     }
   };
+
+  const pendingRequestId = pendingRequest?.id ?? null;
+  const userId = user?.id ?? null;
+
+  useEffect(() => {
+    if (!userId || !pendingRequestId) return;
+    const socket = connectSocket();
+    const onUpdated = (payload: {
+      requestId: string | null;
+      status: "approved" | "declined" | "withdrawn";
+    }) => {
+      if (payload.requestId && payload.requestId !== pendingRequestId) return;
+      if (payload.status === "approved") {
+        toast("The GM approved your request. Welcome aboard!", "success");
+      } else if (payload.status === "declined") {
+        toast("The GM declined that request. You can try another character.", "info");
+      }
+      void refreshInviteRef.current();
+    };
+    const onConnect = () => {
+      // A reconnect may have missed the approval event.
+      void refreshInviteRef.current();
+    };
+    socket.on("join-request:updated", onUpdated);
+    socket.on("connect", onConnect);
+    // A decision may have landed between the invite fetch and the socket
+    // connecting; one refresh closes that race without polling.
+    void refreshInviteRef.current();
+    return () => {
+      socket.off("join-request:updated", onUpdated);
+      socket.off("connect", onConnect);
+    };
+  }, [userId, pendingRequestId, toast]);
 
   const joinWithoutCharacter = async () => {
     if (!invite) return;
@@ -416,14 +462,25 @@ export function JoinCampaignPage() {
                 <strong>{rulesetLabel(campaign.ruleset)}</strong> ruleset chosen by the GM.
               </p>
               <div className="join-auth-actions">
-                <Link to="/register" state={authState} className="btn btn-primary btn-lg btn-block">
-                  Create account to join <ChevronRight size={17} />
-                </Link>
+                {canRegister ? (
+                  <Link
+                    to="/register"
+                    state={authState}
+                    className="btn btn-primary btn-lg btn-block"
+                  >
+                    Create account to join <ChevronRight size={17} />
+                  </Link>
+                ) : null}
                 <Link to="/login" state={authState} className="btn btn-secondary btn-lg btn-block">
                   <LogIn size={16} /> I already have an account
                 </Link>
               </div>
               <div className="auth-hint" style={{ marginTop: 20 }}>
+                {registration?.inviteRequired
+                  ? "This hall is invite-only. Ask your host for a hall registration invite code; it is separate from this campaign link. "
+                  : registration && !registration.canRegister
+                    ? "Registration is closed on this hall. Ask the host to create an account for you, or sign in if you already have one. "
+                    : ""}
                 Your campaign membership and characters will be saved to your account under{" "}
                 <strong>My Campaigns</strong>, so you can return for the next session.
               </div>

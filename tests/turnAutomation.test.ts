@@ -4,8 +4,10 @@ import {
   dyingValue,
   resolveEndOfTurn,
   resolveStartOfTurn,
+  resolveTokenEndOfTurn,
   type TurnAutomationRng,
 } from "../src/shared/turnAutomation";
+import { emptyTokenTurnEffects } from "../src/shared/tokenTurnEffects";
 import type { CharacterCondition, CharacterDraft, CharacterPlay } from "../src/shared/types";
 
 function sequence(values: number[]): TurnAutomationRng {
@@ -62,14 +64,47 @@ describe("start-of-turn automation", () => {
     expect(result.dead).toBe(false);
   });
 
-  it("still rolls the recovery check when Heroic Recovery is available", () => {
+  it("still rolls the recovery check when Heroic Recovery is available and deferral is off", () => {
     const draft = hero([{ name: "Dying", value: 1 }], 0, 1);
     const result = resolveStartOfTurn(draft, 20, { rng: () => 0.99 });
     expect(result.recovery?.d20).toBe(20);
     expect(result.heroicRecoveryAvailable).toBe(true);
+    expect(result.pendingRecovery).toBeNull();
     expect(result.changed).toBe(true);
     expect(result.dyingBefore).toBe(1);
     expect(result.notes).toContain("Heroic Recovery is available.");
+  });
+
+  it("defers the recovery check when Heroic Recovery is available", () => {
+    const draft = hero([{ name: "Dying", value: 2 }], 0, 2);
+    const result = resolveStartOfTurn(draft, 20, {
+      deferRecoveryChoice: true,
+      rng: () => 0,
+    });
+    expect(result.recovery).toBeNull();
+    expect(result.pendingRecovery).toEqual({ recoveryDc: 12, heroPoints: 2 });
+    expect(result.heroicRecoveryAvailable).toBe(true);
+    expect(result.notes).toContain("Choose Heroic Recovery or roll a recovery check.");
+    expect(result.dyingBefore).toBe(2);
+    expect(dyingValue(result.draft)).toBe(2);
+  });
+
+  it("auto-rolls when there are no Hero Points to spend", () => {
+    const draft = hero([{ name: "Dying", value: 1 }], 0, 0);
+    const result = resolveStartOfTurn(draft, 20, {
+      deferRecoveryChoice: true,
+      rng: () => 0.99,
+    });
+    expect(result.recovery?.d20).toBe(20);
+    expect(result.pendingRecovery).toBeNull();
+  });
+
+  it("does not defer when healing has already ended the dying condition", () => {
+    const draft = hero([{ name: "Dying", value: 1 }], 0, 1, { fastHealing: 5 });
+    const result = resolveStartOfTurn(draft, 20, { deferRecoveryChoice: true });
+    expect(result.pendingRecovery).toBeNull();
+    expect(result.healing).toBe(5);
+    expect(dyingValue(result.draft)).toBe(0);
   });
 
   it("critically fails a recovery check and dies at the threshold", () => {
@@ -262,5 +297,44 @@ describe("end-of-turn persistent damage", () => {
     expect(result.draft.play.hp).toBe(0);
     expect(conditionValue(result.draft, "dying")).toBe(3);
     expect(conditionValue(result.draft, "dead")).toBe(0);
+  });
+});
+
+describe("unlinked token persistent damage", () => {
+  it("applies damage adjustments per type and keeps the raw roll", () => {
+    const effects = emptyTokenTurnEffects();
+    effects.persistentDamage = [
+      { id: "pd-fire", formula: "1d6", type: "fire", dc: 15, notes: "" },
+      { id: "pd-acid", formula: "1d6", type: "acid", dc: 15, notes: "" },
+    ];
+    const result = resolveTokenEndOfTurn(effects, {
+      // 4 fire + 4 acid damage, then two successful flat checks.
+      rng: sequence([0.5, 0.5, 0.99, 0.99]),
+      adjustDamage: (amount, type) =>
+        type === "fire"
+          ? { amount: Math.max(0, amount - 5), notes: ["Resistance 5 to fire."] }
+          : { amount, notes: [] },
+    });
+    expect(result.totalDamage).toBe(4);
+    expect(result.notes).toContain("Resistance 5 to fire.");
+    expect(result.rolls[0].damage.total).toBe(4);
+    expect(result.rolls[0].appliedDamage).toBe(0);
+    expect(result.rolls[1].appliedDamage).toBe(4);
+    expect(result.remaining).toHaveLength(0);
+    expect(result.changed).toBe(true);
+  });
+
+  it("treats immunity as zero damage but still attempts the flat check", () => {
+    const effects = emptyTokenTurnEffects();
+    effects.persistentDamage = [{ id: "pd-fire", formula: "1d6", type: "fire", dc: 15, notes: "" }];
+    const result = resolveTokenEndOfTurn(effects, {
+      rng: sequence([0.99, 0]),
+      adjustDamage: () => ({ amount: 0, notes: ["Immune to fire."] }),
+    });
+    expect(result.totalDamage).toBe(0);
+    expect(result.changed).toBe(false);
+    expect(result.notes).toContain("Immune to fire.");
+    expect(result.remaining).toHaveLength(1);
+    expect(result.rolls[0].appliedDamage).toBe(0);
   });
 });

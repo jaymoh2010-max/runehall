@@ -83,4 +83,75 @@ describe("monster damage defenses", () => {
       })
     ).toEqual({ amount: 0, notes: ["Immune to nonlethal-attacks"] });
   });
+
+  it("applies trait-derived construct, mindless, and swarm defenses", () => {
+    expect(
+      applyDamageDefenses({ amount: 10, damageType: "poison", traits: ["construct", "mindless"] })
+        .amount
+    ).toBe(0);
+    expect(
+      applyDamageDefenses({ amount: 10, damageType: "mental", traits: ["mindless"] }).amount
+    ).toBe(0);
+    expect(
+      applyDamageDefenses({ amount: 10, damageType: "slashing", traits: ["construct"] }).amount
+    ).toBe(10);
+    expect(
+      applyDamageDefenses({
+        amount: 10,
+        damageType: "piercing",
+        precision: true,
+        traits: ["swarm"],
+      }).amount
+    ).toBe(0);
+  });
+
+  it("applies category weaknesses, critical immunity, material exceptions, and doubleVs", () => {
+    expect(
+      applyDamageDefenses({
+        amount: 10,
+        damageType: "fire",
+        area: true,
+        weaknesses: [{ type: "area-damage", value: 5 }],
+      }).amount
+    ).toBe(15);
+    expect(
+      applyDamageDefenses({
+        amount: 10,
+        damageType: "fire",
+        weaknesses: [{ type: "area-damage", value: 5 }],
+      }).amount
+    ).toBe(10);
+    expect(
+      applyDamageDefenses({
+        amount: 20,
+        damageType: "slashing",
+        critical: true,
+        immunities: ["critical-hits"],
+      }).amount
+    ).toBe(0);
+    expect(
+      applyDamageDefenses({
+        amount: 20,
+        damageType: "slashing",
+        material: "adamantine",
+        resistances: [{ type: "physical", value: 5, exceptions: ["adamantine"] }],
+      }).amount
+    ).toBe(20);
+    const nonMagical = applyDamageDefenses({
+      amount: 30,
+      damageType: "slashing",
+      magical: false,
+      resistances: [{ type: "all-damage", value: 10, doubleVs: ["non-magical"] }],
+    });
+    expect(nonMagical.amount).toBe(10);
+    expect(nonMagical.notes).toContain("Resistance 20 to all-damage");
+    expect(
+      applyDamageDefenses({
+        amount: 30,
+        damageType: "slashing",
+        magical: true,
+        resistances: [{ type: "all-damage", value: 10, doubleVs: ["non-magical"] }],
+      }).amount
+    ).toBe(20);
+  });
 });

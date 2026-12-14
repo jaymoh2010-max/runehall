@@ -4,6 +4,8 @@ An all-in-one, local-first **Pathfinder Second Edition** table. Runehall combine
 
 > Independent, unofficial tool compatible with Pathfinder Second Edition. Not affiliated with or endorsed by Paizo Inc.
 
+> **Current status:** see [docs/STATUS.md](docs/STATUS.md). **Active plan:** [docs/SPRINT-PLAN.md](docs/SPRINT-PLAN.md). **Privacy:** [docs/PRIVACY.md](docs/PRIVACY.md). Documentation index: [docs/README.md](docs/README.md).
+
 ---
 
 ## What Runehall is now
@@ -22,17 +24,20 @@ Four campaign sections:
 - Scene maps with grid calibration, pan/zoom, token drag, snap, and a live movement-distance readout while dragging.
 - Built-in maps plus custom uploads. The library has 37 grid-aligned colour and line-art maps from Dyson Logos, Free Fantasy Maps, and mbround18, with terrain and Pathfinder adventure-theme filters; see `public/maps/ATTRIBUTION.md`.
 - Fog of war, distance measuring, named pointer markers, and player presence.
+- GM-controlled advanced map layers: a campaign master switch and per-scene overrides for walls/doors, props, token lighting/vision, and collision. Custom maps start simple; built-in tactical maps can start with layers on. Wall, door, and prop authoring is live behind those switches.
 - A shared freehand drawing layer with a compact sidebar, six colors, three brush widths, eraser support, and GM controls to erase or clear any player's annotations.
 - Tokens for party characters, monsters, and custom markers. Players can upload art for their own token; the GM can upload art for any token.
 - Bestiary creatures get CC BY 3.0 archetype icons from Game-icons.net when no custom art is uploaded; see `public/tokens/creature/ATTRIBUTION.md`.
 - A compact token panel for HP, AC, conditions, visibility, locks, and sheet access. Creature HP/AC is GM-only; linked party characters keep their shared stats.
 - Condition fields autocomplete from the PF2e condition database.
-- **Manual initiative order**: a top-of-table bar shows the round, order, and current combatant. The GM rolls, adds combatants, ends the round, reorders the active combatant, and clears from a compact dropdown under the round marker. **End turn** resolves the outgoing combatant's end-of-turn effects and the incoming combatant's start-of-turn effects; movement and action economy stay manual.
+- **Manual initiative order**: a top-of-table bar shows the round, order, and current combatant. The GM rolls, adds combatants, ends the round, reorders the active combatant, clears from a compact dropdown under the round marker, and can undo the last turn/round advance. **End turn** resolves the outgoing combatant's end-of-turn effects and the incoming combatant's start-of-turn effects; movement and action economy stay manual.
+- **One-step GM undo** for token move/delete, scene switch, drawing/area clear, level grant, treasure award, and party long rest. It is session-local, confirms character revisions before restoring, and is recorded in the audit log.
+- **Offline guard**: table changes pause behind an offline banner, buffered socket writes are dropped instead of replayed, and reconnect refetches the authoritative snapshot. Campaign and builder load failures offer **Try again**, and a player with no character gets a create-character CTA.
 - **End turn** automation for linked characters and unlinked monster tokens: persistent damage at end of turn, round-based affliction timers for characters, and fast healing, regeneration, and dying recovery at start of turn. Rolls post as a **Combat automation** chat card; hidden-token results stay in GM-only chat.
 - Shared dice roller and persistent chat. Secret GM rolls and roll requests remain available.
 - Compact Pathbuilder-inspired dark/orange interface: slim top bar, dense panels, and orange action accents.
-- A **Pathbuilder-style character sheet** that opens over the table from **My sheet**, a party avatar, or a linked token. It uses a compact three-column layout: build summary and a level-by-level character plan on the left, stats and skills in the center, and tabbed Weapons / Defense / Gear / Spells / Feats / Details / Status panels on the right.
-- The plan rail shows the current level by default and expands to all 20 levels, including feats, skill increases, ability boosts, and class features.
+- A **Pathbuilder-style character sheet** that opens over the table from **My sheet**, a party avatar, or a linked token. It uses a compact three-column layout: build summary and a level-by-level character plan on the left, stats and skills in the center, and tabbed Weapons / Defense / Gear / Spells / Feats / Actions / Details / Status panels on the right.
+- The plan rail shows the character's build through its current level and can expand to the full 1-20 plan, including feats, skill increases, ability boosts, and class features.
 - Click a skill, attack, spell, feat, or item **name** to open its compendium page. Click the **dice icon** to roll it into table chat.
 - Spellcasting tracks ordinary slots, divine font, focus points, prepared cantrips, and daily preparations by hand. **Cast** spends the selected slot and posts the spell to table chat. If the spell has an area, the sheet closes and the map switches to placement mode with the spell's burst/cone/line/emanation/square size and colour; placing it lists affected tokens in chat and the active-area panel, and round-based durations expire as initiative advances. A long rest restores slots and focus, then prompts prepared casters to choose today's spells. The GM can also long rest the whole party from the **Party** tab.
 - **Minimize** returns to the map without losing table state. Rolls from the sheet post to the same chat as the manual dice tray.
@@ -50,7 +55,7 @@ Four campaign sections:
 ### Character builder and sheet
 
 - Level 1–20 builder with live PF2e math.
-- Ancestry, heritage, background, class, deity, abilities, skills, feats, spells, gear, details, and review.
+- Ancestry, heritage, background, class (including deity and subclass choices), abilities, skills, feats, spells, gear, details, and review.
 - A 32-portrait built-in library across nine ancestries and martial, arcane, divine, and skill roles, plus upload-and-crop with 512 × 512 square exports for character sheets and table tokens; see `public/portraits/ATTRIBUTION.md`.
 - Core sources by default, with an **Expanded sources** toggle.
 - Feat prerequisite checks and curated always-on effects for common feats and items.
@@ -59,7 +64,8 @@ Four campaign sections:
 - Prepared spells and cantrips, spontaneous, focus, innate, and ritual spell tracking.
 - Printable character sheet.
 - Pathbuilder 2e JSON import.
-- Sheet rolls post to chat. Conditions are tracked as labels and still feed the character math; condition application, duration ticking, and stage effects stay manual. Persistent damage, round-based affliction onset/interval/maximum duration, dying recovery, fast healing, and regeneration resolve on **End turn** in initiative, and a dying character with a Hero Point gets a Heroic Recovery reminder rather than an automatic spend.
+- The **Status** tab has server-rolled Treat Wounds, Battle Medicine, and Stabilize with self/campaign targets, plus Temp HP, persistent damage, fast healing, and regeneration controls. Unlinked GM tokens expose the same turn-effect controls in their quick panel.
+- Sheet rolls post to chat. Conditions are tracked as labels and still feed the character math; condition application, hour/day durations, and stage effects stay manual, while Frightened and explicit round durations tick on **End turn**. Persistent damage, round-based affliction onset/interval/maximum duration, dying recovery, fast healing, and regeneration resolve on **End turn** in initiative, and a dying character with a Hero Point gets a Heroic Recovery reminder rather than an automatic spend.
 
 ### Campaign
 
@@ -71,11 +77,11 @@ Four campaign sections:
 
 ### What is deliberately not automated
 
-- Condition application and duration ticking, arbitrary start/end-of-turn prose effects, non-round affliction intervals, and affliction stage effects stay manual. The numeric turn effects listed above resolve on **End turn**.
+- Condition application, hour/day durations, arbitrary start/end-of-turn prose effects, non-round affliction intervals, and affliction stage effects stay manual. Frightened and explicit round durations tick on **End turn**. The numeric turn effects listed above resolve on **End turn**.
 - No speed or movement enforcement, action economy, or forced movement. Tokens move where the GM or owner drags them.
 - No automatic damage application from chat rolls.
 - No automatic leveling. The GM advances the party when the story says so.
-- The compendium carries prose rather than structured rule elements. Runehall applies curated always-on feat and item effects, base gear/runes, and common conditions; other feat and item effects are labelled **Manual** or **Partly automated** in the builder so the table knows what to track.
+- The compendium carries prose rather than structured rule elements. Runehall applies curated always-on feat and item effects, base gear/runes, and common conditions; other feat and item effects are labelled **Manual**, **Partly automated**, or **No structured automation known** in the builder and compendium so the table knows what to track.
 - The campaign navigation is intentionally limited to **Table**, **Party**, **Journal**, and **Settings**.
 
 ---
@@ -143,7 +149,7 @@ Set `COOKIE_SECURE=1` behind HTTPS and remove `BOOTSTRAP_TOKEN` after creating t
 ```bash
 npm run check        # types, lint, format, unit tests, build, bundle budget
 npm run smoke        # GM/player API + socket smoke test
-npx playwright install chromium
+npx playwright install --with-deps chromium
 npm run e2e          # browser flows
 npm run verify:data  # compendium and SQLite integrity
 ```
@@ -179,8 +185,11 @@ Set `E2E_PORT=<port>` when running browser suites from two worktrees at the same
 | `npm run restore -- --from <dir> --yes` | Restore a backup (server must be stopped) |
 | `npm run reset-password -- --username <name>` | Issue a temporary password |
 | `npm run cleanup-assets` | Scan for unused uploaded files |
+| `npm run cleanup-assets -- --prune-assets` | Also include asset-library-only files in the cleanup scan |
 
-Environment variables: `PORT`, `HOST`, `COOKIE_SECURE`, `NODE_ENV`, `ENABLE_CSP`, `ENFORCE_ORIGIN`, `TRUST_PROXY_HOPS`, `TRUST_PROXY_ADDRESSES`, `REGISTRATION_MODE` (`open`, `invite`, or `closed`), `BOOTSTRAP_TOKEN`, `AUTH_RATE_LIMIT_MAX`, `AUTH_RATE_LIMIT_WINDOW_MS`, `UPLOAD_RATE_LIMIT_MAX`, `UPLOAD_RATE_LIMIT_WINDOW_MS`, `UPLOAD_CAMPAIGN_QUOTA_MB`, `UPLOAD_USER_QUOTA_MB`, `UPLOAD_MIN_FREE_MB`, `IMPORT_RATE_LIMIT_MAX`, `IMPORT_RATE_LIMIT_WINDOW_MS`, `CAMPAIGN_IMPORT_MAX_MB`, `TRUSTED_ORIGINS`, `DATA_DIR`, `DATABASE_PATH`, `COMPENDIUM_DIR`, `BACKUP_DIR`, `LOG_LEVEL`.
+`GET /api/health` reports schema version, upload writability, disk space, WAL size, sockets, uptime, and backup age. `data/runehall.lock` (beside a custom `DATABASE_PATH`) prevents a second server on the same database.
+
+Environment variables: `PORT`, `HOST`, `COOKIE_SECURE`, `NODE_ENV`, `ENABLE_CSP`, `ENFORCE_ORIGIN`, `TRUST_PROXY_HOPS`, `TRUST_PROXY_ADDRESSES`, `REGISTRATION_MODE` (`open`, `invite`, or `closed`), `BOOTSTRAP_TOKEN`, `AUTH_RATE_LIMIT_MAX`, `AUTH_RATE_LIMIT_WINDOW_MS`, `UPLOAD_RATE_LIMIT_MAX`, `UPLOAD_RATE_LIMIT_WINDOW_MS`, `UPLOAD_CAMPAIGN_QUOTA_MB`, `UPLOAD_USER_QUOTA_MB`, `UPLOAD_MIN_FREE_MB`, `IMPORT_RATE_LIMIT_MAX`, `IMPORT_RATE_LIMIT_WINDOW_MS`, `CAMPAIGN_IMPORT_MAX_MB`, `TRUSTED_ORIGINS`, `DATA_DIR`, `DATABASE_PATH`, `COMPENDIUM_DIR`, `BACKUP_DIR`, `INSTANCE_LOCK`, `HEALTH_MIN_FREE_MB`, `LOG_LEVEL`.
 
 ---
 
@@ -203,7 +212,7 @@ tests/               Unit, smoke, integration, and browser tests
 docs/                Deployment, backup, data, and product notes
 ```
 
-See [docs/DEPLOY.md](docs/DEPLOY.md), [docs/BACKUP.md](docs/BACKUP.md), and [docs/DATA.md](docs/DATA.md) for operations and data details, and [docs/RULES-AUDIT.md](docs/RULES-AUDIT.md) for the current PF2e rules and compendium review.
+See [docs/README.md](docs/README.md) for the documentation index, [docs/STATUS.md](docs/STATUS.md) for the current feature matrix, [docs/SPRINT-PLAN.md](docs/SPRINT-PLAN.md) for the active plan, [docs/DEPLOY.md](docs/DEPLOY.md), [docs/BACKUP.md](docs/BACKUP.md), and [docs/DATA.md](docs/DATA.md) for operations and data details, and [docs/RULES-AUDIT.md](docs/RULES-AUDIT.md) for the current PF2e rules and compendium review.
 
 ---
 
@@ -212,19 +221,20 @@ See [docs/DEPLOY.md](docs/DEPLOY.md), [docs/BACKUP.md](docs/BACKUP.md), and [doc
 - **Combat decisions are manual.** Runehall does not enforce movement, action economy, or forced movement. Use the initiative order as a reference and track those at the table. **End turn** resolves only the numeric turn effects described above.
 - **HP is shared, not automated.** Editing HP on a linked token updates the character sheet, and sheet HP updates the token. No damage is applied from chat automatically.
 - **Advancement is manual.** Runehall does not track XP, award encounter XP, or run an XP ledger. The GM grants levels directly. Campaign dates and downtime calendars are not part of the current UI; use the session log and table notes for that bookkeeping.
-- **Conditions stay visible and affect math.** Frightened, off-guard, and similar conditions adjust the character's derived numbers. Condition application, duration ticking, and unusual interactions are manual.
+- **Conditions stay visible and affect math.** Frightened, off-guard, and similar conditions adjust the character's derived numbers. Condition application, hour/day durations, and unusual interactions are manual; Frightened and explicit round durations tick on **End turn**.
 - **Local accounts, not OAuth.** Fine for a private group; use HTTPS before exposing the site outside a trusted network.
 - **Search is keyword-based.** The compendium search covers every supported entry type, but there is no natural-language rules assistant.
 - **Some source entries have no rules text.** The library shows their statistics and an explicit fallback rather than inventing text.
 - **The host is one process and one SQLite file.** Back up `data/` regularly; use the included backup commands.
 - **No Paizo art is shipped.** Uploaded maps and portraits remain the responsibility of the person uploading them.
+- **No AI and no telemetry.** Runehall does not use generative AI or third-party analytics. See [docs/PRIVACY.md](docs/PRIVACY.md).
 
 ---
 
 ## Licensing and attribution
 
 - Runehall's source code is MIT-licensed.
-- Rules data is generated from the [Foundry VTT PF2e system](https://github.com/foundryvtt/pf2e), distributed under the **Apache License 2.0**. The generated compendium preserves source/license metadata.
+- The generated compendium is built from multiple sources and preserves each entry's source/license metadata. The Foundry VTT PF2e system's **code** is Apache-2.0; its Pathfinder content is used by Foundry under a separate Paizo agreement. The compendium is **not blanket-licensed as Apache-2.0**. It includes Open Game License 1.0a and ORC-licensed material. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [docs/LICENSING-REVIEW.md](docs/LICENSING-REVIEW.md).
 - Pathfinder Second Edition rules content is published under the **ORC License**. Pathfinder and all related marks are trademarks of Paizo Inc.
 - Fonts: **Cinzel** and **Source Sans 3**, licensed under the SIL Open Font License.
 

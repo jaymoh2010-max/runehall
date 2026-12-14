@@ -4,7 +4,7 @@ import path from "node:path";
 import { dataDir, now } from "./util";
 import { applyMigrationsTo, type MigrationRunResult } from "./migrate";
 
-const databasePath = process.env.DATABASE_PATH
+export const databasePath = process.env.DATABASE_PATH
   ? path.resolve(process.env.DATABASE_PATH)
   : path.join(dataDir(), "runehall.db");
 
@@ -109,6 +109,8 @@ export interface CampaignRow {
   free_archetype: number;
   automatic_bonus_progression: number;
   player_item_grant: number;
+  map_layers_enabled: number;
+  map_layers: string;
   audio_track_id: string | null;
   audio_playing: number;
   audio_position: number;
@@ -200,6 +202,7 @@ export interface SceneRow {
   props: string;
   drawings: string;
   prop_collision: number;
+  map_layers: string | null;
   visible: number;
   sort_order: number;
   created_at: number;

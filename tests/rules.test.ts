@@ -204,7 +204,7 @@ describe("PF2e character rules", () => {
     ).toBe("met");
   });
 
-  it("uses the higher spell proficiency for innate DCs and applies prone to spell attacks", () => {
+  it("uses the best spellcasting proficiency for innate spells and applies prone to spell attacks", () => {
     const sorcerer = classes.find((entry) => entry.name === "Sorcerer")!;
     const light = spells.find((entry) => entry.name === "Light")!;
     const forceBolt = spells.find((entry) => entry.name === "Force Bolt")!;
@@ -216,14 +216,97 @@ describe("PF2e character rules", () => {
     draft.spells.focus = [forceBolt.id];
     const context = contextForDraft(draft);
     const derived = computeCharacter(draft, context);
-    expect(derived.innateSpellDc).toBe(derived.spellDc);
-    expect(derived.innateSpellAttack).toBe(derived.spellAttack);
+    // Sorcerers have expert spellcasting at 7th, which is better than the
+    // innate trained/expert-at-12 progression.
+    expect(derived.innateSpellDc).toBe(10 + proficiencyBonus(2, 7) + derived.abilityMods.cha);
+    expect(derived.innateSpellAttack).toBe(proficiencyBonus(2, 7) + derived.abilityMods.cha);
+    expect(derived.spellDc).toBe(derived.innateSpellDc);
 
     draft.play.conditions = [{ name: "Prone", value: null, duration: null }];
     const prone = computeCharacter(draft, context);
     expect(prone.spellAttack).toBe((derived.spellAttack ?? 0) - 2);
     expect(prone.innateSpellAttack).toBe((derived.innateSpellAttack ?? 0) - 2);
     expect(prone.focusSpellAttack).toBe((derived.focusSpellAttack ?? 0) - 2);
+  });
+
+  it("applies heavy-armor, Monk speed, Fighter initiative, and ABP apex rules", () => {
+    const fighter = classes.find((entry) => entry.name === "Fighter")!;
+    const champion = classes.find((entry) => entry.name === "Champion")!;
+    const commander = classes.find((entry) => entry.name === "Commander")!;
+    const monk = classes.find((entry) => entry.name === "Monk")!;
+    const fullPlate = equipment.find((entry) => entry.name === "Full Plate")!;
+    const belt = equipment.find((entry) => entry.name === "Belt of Giant Strength")!;
+
+    for (const [classData, level] of [
+      [fighter, 17],
+      [champion, 13],
+      [commander, 17],
+    ] as const) {
+      const draft = emptyCharacterDraft(`Heavy ${classData.name}`);
+      draft.classId = classData.id;
+      draft.keyAbility = "str";
+      draft.level = level;
+      draft.equipment = [{ itemId: fullPlate.id, quantity: 1, equipped: true }];
+      const derived = computeCharacter(draft, contextForDraft(draft));
+      expect(derived.prof.defenses.heavy).toBe(3);
+    }
+
+    const monkDraft = emptyCharacterDraft("Fast Monk");
+    monkDraft.classId = monk.id;
+    monkDraft.keyAbility = "dex";
+    for (const [level, expected] of [
+      [3, 35],
+      [7, 40],
+      [11, 45],
+      [15, 50],
+      [19, 55],
+    ] as const) {
+      monkDraft.level = level;
+      expect(computeCharacter(monkDraft, contextForDraft(monkDraft)).speed).toBe(expected);
+    }
+
+    const surveyor = emptyCharacterDraft("Surveyor");
+    surveyor.classId = fighter.id;
+    surveyor.keyAbility = "str";
+    surveyor.level = 7;
+    const surveyorDerived = computeCharacter(surveyor, contextForDraft(surveyor));
+    expect(surveyorDerived.initiative - surveyorDerived.perception).toBe(2);
+
+    const abpDraft = emptyCharacterDraft("ABP Apex");
+    abpDraft.classId = fighter.id;
+    abpDraft.keyAbility = "str";
+    abpDraft.level = 17;
+    abpDraft.abpApex = "int";
+    abpDraft.equipment = [{ itemId: belt.id, quantity: 1, equipped: true, invested: true }];
+    const withoutBelt = computeCharacter(
+      { ...abpDraft, equipment: [] },
+      { ...contextForDraft(abpDraft), automaticBonusProgression: true }
+    );
+    const withBelt = computeCharacter(abpDraft, {
+      ...contextForDraft(abpDraft),
+      automaticBonusProgression: true,
+    });
+    expect(withBelt.abilityMods.str).toBe(withoutBelt.abilityMods.str);
+  });
+
+  it("removes an Arcane Thesis grant when Runelord suppresses the thesis group", () => {
+    const wizard = classes.find((entry) => entry.name === "Wizard")!;
+    const schoolGroup = wizard.choiceGroups.find((group) => group.tag === "wizard-arcane-school")!;
+    const thesisGroup = wizard.choiceGroups.find((group) => group.tag === "wizard-arcane-thesis")!;
+    const runelord = schoolGroup.options.find((option) => option.name === "Runelord")!;
+    const familiarThesis = thesisGroup.options.find(
+      (option) => option.name === "Improved Familiar Attunement"
+    )!;
+    const draft = emptyCharacterDraft("Runelord");
+    draft.classId = wizard.id;
+    draft.keyAbility = "int";
+    draft.classChoices[schoolGroup.key] = [runelord.id];
+    draft.classChoices[thesisGroup.key] = [familiarThesis.id];
+    const derived = computeCharacter(draft, contextForDraft(draft));
+    expect(derived.features.map((feature) => feature.name)).not.toContain(
+      "Improved Familiar Attunement"
+    );
+    expect(derived.grantedFeats.map((feat) => feat.name)).not.toContain("Familiar");
   });
 
   it("reduces max HP and caps current HP for drained", () => {
@@ -365,6 +448,7 @@ describe("PF2e character rules", () => {
       saves: 0,
       perception: 0,
       skill: 0,
+      skillSlots: [],
     });
     expect(automaticBonusProgression(12)).toMatchObject({
       attack: 2,
@@ -373,6 +457,7 @@ describe("PF2e character rules", () => {
       saves: 1,
       perception: 1,
       skill: 2,
+      skillSlots: [2, 1],
     });
     expect(automaticBonusProgression(19)).toMatchObject({
       attack: 3,
@@ -381,11 +466,12 @@ describe("PF2e character rules", () => {
       saves: 2,
       perception: 3,
       skill: 3,
+      skillSlots: [3, 2, 2, 1, 1],
     });
 
     const { draft, context } = buildCleric();
     draft.level = 12;
-    draft.abpSkill = "medicine";
+    draft.abpSkills = ["medicine", "religion"];
     const longsword = equipment.find((entry) => entry.name === "Longsword")!;
     const chainMail = equipment.find((entry) => entry.name === "Chain Mail")!;
     draft.equipment = [
@@ -419,6 +505,10 @@ describe("PF2e character rules", () => {
       (progressed.skills.find((skill) => skill.id === "medicine")?.mod ?? 0) -
         (base.skills.find((skill) => skill.id === "medicine")?.mod ?? 0)
     ).toBe(2);
+    expect(
+      (progressed.skills.find((skill) => skill.id === "religion")?.mod ?? 0) -
+        (base.skills.find((skill) => skill.id === "religion")?.mod ?? 0)
+    ).toBe(1);
 
     draft.level = 17;
     draft.abpApex = "str";
@@ -1133,6 +1223,27 @@ describe("PF2e character rules", () => {
     expect(daggerAttack?.notes).toContain("Thrown 10 ft");
     expect(spearAttack?.notes).toContain("Thrown 20 ft");
     expect(daggerAttack?.attackBonus).toBe(proficiencyBonus(2, 1) + derived.abilityMods.dex);
+    const meleeDagger = derived.attacks.find(
+      (entry) => entry.sourceItemId === dagger.id && !entry.ranged
+    );
+    expect(meleeDagger?.name).toBe("Dagger (melee)");
+    expect(meleeDagger?.attackBonus).toBe(proficiencyBonus(2, 1) + derived.abilityMods.str);
+
+    const javelin = equipment.find((entry) => entry.name === "Javelin")!;
+    const javelinDraft = emptyCharacterDraft("Javelin Fighter");
+    javelinDraft.classId = fighter.id;
+    javelinDraft.keyAbility = "str";
+    javelinDraft.equipment = [{ itemId: javelin.id, quantity: 1, equipped: true }];
+    const javelinDerived = computeCharacter(javelinDraft, {
+      classData: fighter,
+      feats: {},
+      spells: {},
+      equipment: { [javelin.id]: javelin },
+    });
+    const thrownJavelin = javelinDerived.attacks.find(
+      (entry) => entry.sourceItemId === javelin.id && entry.ranged
+    );
+    expect(thrownJavelin?.range).toBe(javelin.weapon?.range ?? 30);
   });
 
   it("exposes the two-handed damage profile for a one-handed weapon", () => {
@@ -1251,8 +1362,8 @@ describe("PF2e character rules", () => {
       ...context,
       equipment: { [chainMail.id]: chainMail },
     });
-    // Ten chain mails are 20 Bulk, beyond both capacity and the hard maximum.
-    expect(encumbered.bulk.total).toBe(20);
+    // Ten carried chain mails are 20 Bulk plus 10 carried-armor Bulk.
+    expect(encumbered.bulk.total).toBe(30);
     expect(encumbered.bulk.encumbered).toBe(true);
     expect(encumbered.conditionEffects.notes.some((note) => note.startsWith("Encumbered:"))).toBe(
       true
@@ -1431,8 +1542,8 @@ describe("PF2e character rules", () => {
       label: "Precise Strike (+1)",
     });
     expect(monkUnarmedDamage(1)).toBe("1d6");
-    expect(monkUnarmedDamage(10)).toBe("2d6");
-    expect(monkUnarmedDamage(20)).toBe("4d6");
+    expect(monkUnarmedDamage(10)).toBe("1d6");
+    expect(monkUnarmedDamage(20)).toBe("1d6");
   });
 
   it("scales Rage damage for Fury and Animal instincts", () => {
@@ -1446,7 +1557,8 @@ describe("PF2e character rules", () => {
     expect(rage(1, ["Fury Instinct"])).toBe("3");
     expect(rage(7, ["Fury Instinct"])).toBe("7");
     expect(rage(15, ["Fury Instinct"])).toBe("13");
-    expect(rage(7, ["Fury Instinct"], false, ["agile"])).toBe("5");
+    expect(rage(7, ["Fury Instinct"], false, ["agile"])).toBe("3");
+    expect(rage(15, ["Fury Instinct"], false, ["agile"])).toBe("6");
     expect(rage(7, ["Animal Instinct"], true)).toBe("5");
     expect(rage(15, ["Animal Instinct"], true)).toBe("12");
     expect(rage(7, ["Animal Instinct"], false)).toBe("2");
@@ -1885,6 +1997,7 @@ describe("PF2e character rules", () => {
     const human = ancestries.find((entry) => entry.name === "Human")!;
     const fighter = classes.find((entry) => entry.name === "Fighter")!;
     const longsword = equipment.find((entry) => entry.name === "Longsword")!;
+    const warhammer = equipment.find((entry) => entry.name === "Warhammer")!;
     const draft = emptyCharacterDraft("Test Fighter");
     draft.level = 7;
     draft.ancestryId = human.id;
@@ -1892,19 +2005,43 @@ describe("PF2e character rules", () => {
     draft.keyAbility = "str";
     draft.boosts.ancestry = ["str", "dex"];
     draft.boosts.free = ["str", "dex", "con", "wis"];
-    draft.equipment = [{ itemId: longsword.id, quantity: 1, equipped: true }];
+    draft.equipment = [
+      { itemId: longsword.id, quantity: 1, equipped: true },
+      { itemId: warhammer.id, quantity: 1, equipped: true },
+    ];
+    draft.weaponGroup = "sword";
     const context: CharacterContext = {
       ancestry: human,
       classData: fighter,
       feats: {},
       spells: {},
-      equipment: { [longsword.id]: longsword },
+      equipment: { [longsword.id]: longsword, [warhammer.id]: warhammer },
     };
     const derived = computeCharacter(draft, context);
-    expect(derived.prof.attacks.martial).toBe(3); // master from Fighter Weapon Mastery
+    expect(derived.prof.attacks.martial).toBe(2); // base expert, not global master
+    expect(derived.prof.attacks["weapon-group-sword"]).toBe(3);
+    expect(
+      derived.attacks.find((attack) => attack.name === "Longsword")?.attackBonus
+    ).toBeGreaterThan(
+      derived.attacks.find((attack) => attack.name === "Warhammer")?.attackBonus ?? 0
+    );
     expect(derived.attacks.find((attack) => attack.name === "Longsword")?.damageFormula).toBe(
       "1d8+6"
     );
+
+    const noEquipment = computeCharacter(
+      { ...draft, weaponGroup: "bow", equipment: [] },
+      { ...context, equipment: {} }
+    );
+    expect(
+      noEquipment.validation.some(
+        (issue) => issue.message === "Fighter: choose a valid weapon group."
+      )
+    ).toBe(false);
+    const badGroup = computeCharacter({ ...draft, weaponGroup: "laser" }, context);
+    expect(
+      badGroup.validation.some((issue) => issue.message === "Fighter: choose a valid weapon group.")
+    ).toBe(true);
   });
 
   it("treats a magic weapon's potency as an attack bonus, not damage", () => {
@@ -2008,6 +2145,13 @@ describe("PF2e character rules", () => {
     });
     // Two chain mails are 4 Bulk; wearing one reduces the total by 1, not 2.
     expect(derived.bulk.total).toBe(3);
+    draft.equipment = [{ itemId: chainMail.id, quantity: 1, equipped: false }];
+    derived = computeCharacter(draft, {
+      ...context,
+      equipment: { ...context.equipment, [chainMail.id]: chainMail },
+    });
+    // Carrying a suit of armor adds 1 Bulk.
+    expect(derived.bulk.total).toBe(3);
   });
 
   it("counts a kit's bundle Bulk until its contents are unpacked", () => {
@@ -2079,5 +2223,169 @@ describe("PF2e character rules", () => {
       equipment: { [handwraps.id]: handwraps },
     });
     expect(derived.attacks.find((entry) => entry.name === "Fist")?.attackBonus).toBe(9);
+    expect(derived.attacks.some((entry) => entry.name === "Handwraps of Mighty Blows")).toBe(false);
+  });
+
+  it("applies Weapon Expertise per class and Fighter Weapon Legend globally", () => {
+    const wizard = classes.find((entry) => entry.name === "Wizard")!;
+    const wizardDraft = emptyCharacterDraft("Wizard 11");
+    wizardDraft.classId = wizard.id;
+    wizardDraft.level = 11;
+    wizardDraft.keyAbility = "int";
+    const wizardDerived = computeCharacter(wizardDraft, contextForDraft(wizardDraft));
+    expect(wizardDerived.prof.attacks.martial).toBe(0);
+    expect(wizardDerived.prof.attacks.simple).toBe(2);
+
+    const fighter = classes.find((entry) => entry.name === "Fighter")!;
+    const fighterDraft = emptyCharacterDraft("Fighter 13");
+    fighterDraft.classId = fighter.id;
+    fighterDraft.level = 13;
+    fighterDraft.keyAbility = "str";
+    fighterDraft.weaponGroup = "axe";
+    const fighterDerived = computeCharacter(fighterDraft, contextForDraft(fighterDraft));
+    expect(fighterDerived.prof.attacks.simple).toBe(3);
+    expect(fighterDerived.prof.attacks.martial).toBe(3);
+    expect(fighterDerived.prof.attacks.unarmed).toBe(3);
+    expect(fighterDerived.prof.attacks.advanced).toBe(2);
+    expect(fighterDerived.prof.attacks["weapon-group-axe"]).toBe(4);
+    expect(fighterDerived.prof.attacks["weapon-group-axe-advanced"]).toBe(3);
+  });
+
+  it("applies Warpriest 13 armor proficiencies and allows Kineticist single or dual gates", () => {
+    const dwarf = ancestries.find((entry) => entry.name === "Dwarf")!;
+    const acolyte = backgrounds.find((entry) => entry.name === "Acolyte")!;
+    const cleric = classes.find((entry) => entry.name === "Cleric")!;
+    const doctrine = cleric.choiceGroups.find((group) => group.tag === "cleric-doctrine")!;
+    const warpriest = doctrine.options.find((option) => option.name === "Warpriest")!;
+    const clericDraft = emptyCharacterDraft("Warpriest 13");
+    clericDraft.ancestryId = dwarf.id;
+    clericDraft.backgroundId = acolyte.id;
+    clericDraft.classId = cleric.id;
+    clericDraft.keyAbility = "wis";
+    clericDraft.level = 13;
+    clericDraft.classChoices[doctrine.key] = [warpriest.id];
+    const clericDerived = computeCharacter(clericDraft, contextForDraft(clericDraft));
+    expect(clericDerived.prof.defenses.light).toBe(2);
+    expect(clericDerived.prof.defenses.medium).toBe(2);
+
+    const kineticist = classes.find((entry) => entry.name === "Kineticist")!;
+    const gate = kineticist.choiceGroups.find(
+      (group) =>
+        group.tag === "kineticist-kinetic-gate" && group.sourceFeature?.name === "Kinetic Gate"
+    )!;
+    const air = gate.options.find((option) => option.name === "Air Gate")!;
+    const earth = gate.options.find((option) => option.name === "Earth Gate")!;
+    const single = emptyCharacterDraft("Single Gate");
+    single.classId = kineticist.id;
+    single.level = 1;
+    single.keyAbility = "con";
+    single.classChoices[gate.key] = [air.id];
+    const singleDerived = computeCharacter(single, contextForDraft(single));
+    expect(
+      singleDerived.validation.some((issue) =>
+        /Select an element|Choose 2 options/.test(issue.message)
+      )
+    ).toBe(false);
+    single.classChoices[gate.key] = [air.id, earth.id];
+    const dualDerived = computeCharacter(single, contextForDraft(single));
+    expect(
+      dualDerived.validation.some((issue) =>
+        /Select an element|Choose 2 options/.test(issue.message)
+      )
+    ).toBe(false);
+  });
+
+  it("detects unconditional save upgrades from feature text", () => {
+    const champion = classes.find((entry) => entry.name === "Champion")!;
+    const fighter = classes.find((entry) => entry.name === "Fighter")!;
+    const ranger = classes.find((entry) => entry.name === "Ranger")!;
+    const features = [
+      champion.features.find((feature) => feature.name === "Divine Will")!,
+      champion.features.find((feature) => feature.name === "Sacred Body")!,
+      fighter.features.find((feature) => feature.name === "Battle Hardened")!,
+      ranger.features.find((feature) => feature.name === "Natural Reflexes")!,
+    ].map((feature) => ({ name: feature.name, description: feature.description }));
+    expect(saveUpgradesFrom(features)).toEqual({
+      fortitude: true,
+      reflex: true,
+      will: true,
+    });
+  });
+
+  it("parses intrinsic magic weapon runes and printed shield stats", () => {
+    const frostBrand = equipment.find((entry) => entry.name === "Frost Brand")!;
+    const acrobatsStaff = equipment.find((entry) => entry.name === "Acrobat's Staff")!;
+    const dragonShield = equipment.find((entry) => entry.name === "Dragon Shield")!;
+    const fighter = classes.find((entry) => entry.name === "Fighter")!;
+    const draft = emptyCharacterDraft("Rune Fighter");
+    draft.classId = fighter.id;
+    draft.level = 16;
+    draft.keyAbility = "str";
+    draft.weaponGroup = "sword";
+    draft.equipment = [
+      { itemId: frostBrand.id, quantity: 1, equipped: true },
+      { itemId: acrobatsStaff.id, quantity: 1, equipped: true },
+      { itemId: dragonShield.id, quantity: 1, equipped: true, raised: true },
+    ];
+    const context = contextForDraft(draft);
+    const derived = computeCharacter(draft, context);
+    const frostAttack = derived.attacks.find((entry) => entry.name === "Frost Brand")!;
+    expect(frostAttack.damageFormula).toMatch(/^3d12/);
+    expect(frostAttack.extraDamage.some((entry) => /Frost/.test(entry.label))).toBe(true);
+    const acrobatAttack = derived.attacks.find((entry) => entry.name === "Acrobat's Staff")!;
+    expect(acrobatAttack.damageFormula).toMatch(/^2d8/);
+    expect(derived.shield?.hardness).toBe(8);
+    expect(derived.shield?.hp).toBe(84);
+  });
+
+  it("stacks status and circumstance initiative bonuses", () => {
+    const human = ancestries.find((entry) => entry.name === "Human")!;
+    const fighter = classes.find((entry) => entry.name === "Fighter")!;
+    const incredibleInitiative = feats.find((entry) => entry.name === "Incredible Initiative")!;
+    const staff = equipment.find((entry) => entry.id === "item:uhsVSBF4f3D5oym0")!;
+    const draft = emptyCharacterDraft("Initiative Fighter");
+    draft.ancestryId = human.id;
+    draft.classId = fighter.id;
+    draft.level = 3;
+    draft.keyAbility = "str";
+    draft.feats.general["3"] = incredibleInitiative.id;
+    draft.equipment = [{ itemId: staff.id, quantity: 1, equipped: true }];
+    const derived = computeCharacter(draft, contextForDraft(draft));
+    expect(derived.initiative).toBe(derived.perception + 3);
+  });
+
+  it("rejects duplicate non-repeatable feats and cross-ancestry ancestry feats", () => {
+    const human = ancestries.find((entry) => entry.name === "Human")!;
+    const fighter = classes.find((entry) => entry.name === "Fighter")!;
+    const suddenCharge = feats.find((entry) => entry.name === "Sudden Charge")!;
+    const elvenWeaponFamiliarity = feats.find(
+      (entry) => entry.name === "Elven Weapon Familiarity"
+    )!;
+    const duplicate = emptyCharacterDraft("Duplicate Fighter");
+    duplicate.ancestryId = human.id;
+    duplicate.classId = fighter.id;
+    duplicate.level = 2;
+    duplicate.keyAbility = "str";
+    duplicate.feats.class["1"] = suddenCharge.id;
+    duplicate.feats.class["2"] = suddenCharge.id;
+    const duplicateDerived = computeCharacter(duplicate, contextForDraft(duplicate));
+    expect(
+      duplicateDerived.validation.some((issue) =>
+        /cannot be selected more than once/.test(issue.message)
+      )
+    ).toBe(true);
+
+    const crossAncestry = emptyCharacterDraft("Human Fighter");
+    crossAncestry.ancestryId = human.id;
+    crossAncestry.classId = fighter.id;
+    crossAncestry.level = 1;
+    crossAncestry.keyAbility = "str";
+    crossAncestry.feats.ancestry["1"] = elvenWeaponFamiliarity.id;
+    const crossDerived = computeCharacter(crossAncestry, contextForDraft(crossAncestry));
+    expect(
+      crossDerived.validation.some((issue) =>
+        /does not have a trait matching your ancestry or heritage/.test(issue.message)
+      )
+    ).toBe(true);
   });
 });

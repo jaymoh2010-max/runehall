@@ -160,6 +160,40 @@ export function tickTokenConditions(conditions: TokenCondition[]): TokenConditio
   return next;
 }
 
+/**
+ * Tick end-of-turn conditions and describe what changed for combat chat.
+ * Round durations are treated as remaining rounds, so a 1-round condition
+ * expires at the end of the current turn.
+ */
+export function tickConditionsWithNotes(conditions: TokenCondition[]): {
+  conditions: TokenCondition[];
+  notes: string[];
+} {
+  const next = tickTokenConditions(conditions);
+  const notes: string[] = [];
+  const nextByName = new Map(
+    next.map((condition) => [conditionBaseName(condition.name), condition])
+  );
+  for (const before of conditions) {
+    const key = conditionBaseName(before.name);
+    const after = nextByName.get(key);
+    if (!after) {
+      notes.push(`${conditionLabel(before)} ends.`);
+      continue;
+    }
+    const beforeValue = conditionNumericValue(before);
+    const afterValue = conditionNumericValue(after);
+    if (beforeValue !== afterValue) {
+      notes.push(`${conditionLabel(before)} → ${conditionLabel(after)}.`);
+      continue;
+    }
+    if (before.duration !== after.duration) {
+      notes.push(`${conditionLabel(before)} → ${conditionLabel(after)}.`);
+    }
+  }
+  return { conditions: next, notes };
+}
+
 /** Put new tokens in the nearest free square around the scene center. */
 export function suggestedTokenPosition(
   scene: Pick<Scene, "id" | "width" | "height" | "gridSize">,

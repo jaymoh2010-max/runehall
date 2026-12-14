@@ -1,6 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
-import { uploadReferencedInUserCampaigns } from "../src/server/uploadAccess";
+import { uploadReferencedInUserCampaigns, canUseUploadReference } from "../src/server/uploadAccess";
 
 function database(): DatabaseSync {
   const db = new DatabaseSync(":memory:");
@@ -10,11 +10,17 @@ function database(): DatabaseSync {
     CREATE TABLE characters (
       id TEXT PRIMARY KEY,
       campaign_id TEXT,
+      user_id TEXT,
       data TEXT NOT NULL,
       summary TEXT
     );
     CREATE TABLE scenes (id TEXT PRIMARY KEY, campaign_id TEXT NOT NULL);
     CREATE TABLE tokens (id TEXT PRIMARY KEY, scene_id TEXT NOT NULL, image_url TEXT);
+    CREATE TABLE uploaded_assets (
+      filename TEXT PRIMARY KEY,
+      campaign_id TEXT,
+      uploaded_by TEXT
+    );
     CREATE TABLE campaign_join_requests (
       id TEXT PRIMARY KEY,
       campaign_id TEXT NOT NULL,
@@ -78,6 +84,18 @@ describe("uploaded portrait access", () => {
 
     expect(uploadReferencedInUserCampaigns(db, "gm", "pending.png")).toBe(true);
     expect(uploadReferencedInUserCampaigns(db, "player", "pending.png")).toBe(false);
+    db.close();
+  });
+
+  it("rejects a new reference to another campaign's upload", () => {
+    const db = database();
+    db.prepare(
+      "INSERT INTO uploaded_assets (filename, campaign_id, uploaded_by) VALUES (?, ?, ?)"
+    ).run("foreign.png", "campaign-a", "gm-a");
+    expect(canUseUploadReference(db, "player-b", "campaign-a", "/uploads/foreign.png")).toBe(true);
+    expect(canUseUploadReference(db, "player-b", "campaign-b", "/uploads/foreign.png")).toBe(false);
+    expect(canUseUploadReference(db, "gm-a", "campaign-b", "/uploads/foreign.png")).toBe(true);
+    expect(canUseUploadReference(db, "player-b", "campaign-b", "/maps/cavern.svg")).toBe(true);
     db.close();
   });
 });

@@ -13,6 +13,7 @@ import {
   cantripLimitFor,
   cantripPreparedLimitFor,
   casterInfo,
+  classChoiceBounds,
   classKeyOptions,
   computeCharacter,
   divineFontInfo,
@@ -29,6 +30,7 @@ import {
   spellRepertoireLimits,
   spellSlotsFor,
   startingWealthCp,
+  wizardHasCurriculum,
 } from "../src/shared/rules";
 import { ANIMIST_APPARITIONS } from "../src/shared/apparitions";
 import { validateFormula } from "../src/shared/dice";
@@ -93,7 +95,7 @@ const spellById = new Map(spells.map((spell) => [spell.id, spell]));
 
 // Automation gap tally across every simulated selection, so the most common
 // "manual" options stay visible to the developer.
-const automationTally = { full: 0, partial: 0, manual: 0 };
+const automationTally = { full: 0, partial: 0, manual: 0, unknown: 0 };
 const manualFeatFrequency = new Map<string, number>();
 const manualItemFrequency = new Map<string, number>();
 const warningFrequency = new Map<string, number>();
@@ -165,22 +167,40 @@ function chooseClassChoices(
     return picks;
   });
   const next: Record<string, string[]> = { ...draft.classChoices };
+  const sharedPicks = new Map<string, Set<string>>();
   for (const group of classData.choiceGroups) {
     if ((group.sourceFeature?.level ?? 0) > draft.level) continue;
-    const existing = next[group.key] ?? [];
-    if (
-      existing.length === group.count &&
-      existing.every((id) => group.options.some((option) => option.id === id))
-    ) {
-      continue;
+    const bounds = classChoiceBounds(group);
+    const sharedTag =
+      group.tag === "kineticist-kinetic-gate" || group.tag === "thaumaturge-implement";
+    const used = sharedTag ? (sharedPicks.get(group.tag) ?? new Set<string>()) : new Set<string>();
+    const existing = (next[group.key] ?? []).filter(
+      (id) => group.options.some((option) => option.id === id) && !used.has(id)
+    );
+    const target = Math.min(
+      bounds.max,
+      group.options.filter((option) => !used.has(option.id)).length
+    );
+    const ids = existing.slice(0, target);
+    const pool = group.options.filter((option) => !used.has(option.id) && !ids.includes(option.id));
+    while (ids.length < target && pool.length) {
+      const index = Math.floor(rng() * pool.length);
+      ids.push(pool.splice(index, 1)[0].id);
     }
-    const options = sample(rng, group.options, group.count);
-    const ids = options.map((option) => option.id);
-    if (forcedChoice?.groupKey === group.key && !ids.includes(forcedChoice.optionId)) {
-      if (ids.length >= group.count) ids[0] = forcedChoice.optionId;
+    if (
+      forcedChoice?.groupKey === group.key &&
+      !ids.includes(forcedChoice.optionId) &&
+      group.options.some((option) => option.id === forcedChoice.optionId) &&
+      !used.has(forcedChoice.optionId)
+    ) {
+      if (ids.length >= target) ids[0] = forcedChoice.optionId;
       else ids.push(forcedChoice.optionId);
     }
     next[group.key] = ids;
+    if (sharedTag) {
+      for (const id of ids) used.add(id);
+      sharedPicks.set(group.tag, used);
+    }
   }
   draft.classChoices = next;
 }
@@ -527,13 +547,18 @@ function chooseSpells(
     const preparedLimit = cantripPreparedLimitFor(classData) ?? cantripLimit;
     draft.spells.preparedCantrips = draft.spells.cantrips.slice(0, preparedLimit);
   }
-  const slots = spellSlotsFor(draft.level, caster.progression, classData.name) ?? [];
+  const classGrantSpells = selectedClassGrants(draft, classData, context.deity).spells;
+  const wizardCurriculum =
+    classData.name.toLowerCase() === "wizard" &&
+    wizardHasCurriculum(draft, classData, classGrantSpells);
+  const slots =
+    spellSlotsFor(draft.level, caster.progression, classData.name, wizardCurriculum) ?? [];
   // Clerics track divine font separately; only ordinary slots may hold
   // non-font preparations.
   const ordinarySlots =
-    ordinarySpellSlotsFor(draft.level, caster.progression, classData.name) ?? slots;
+    ordinarySpellSlotsFor(draft.level, caster.progression, classData.name, wizardCurriculum) ??
+    slots;
   const font = divineFontInfo(draft.level, classData.name);
-  const classGrantSpells = selectedClassGrants(draft, classData, context.deity).spells;
   const grantedByRank = new Map<number, number>();
   if (repertoire?.subtractGranted) {
     for (const spell of classGrantSpells) {
@@ -1098,13 +1123,18 @@ function advanceSpells(
     "wizard",
   ]);
   const prepared = preparedClasses.has(classTrait);
-  const slots = spellSlotsFor(draft.level, caster.progression, classData.name) ?? [];
+  const classGrantSpells = selectedClassGrants(draft, classData, context.deity).spells;
+  const wizardCurriculum =
+    classData.name.toLowerCase() === "wizard" &&
+    wizardHasCurriculum(draft, classData, classGrantSpells);
+  const slots =
+    spellSlotsFor(draft.level, caster.progression, classData.name, wizardCurriculum) ?? [];
   // Clerics track divine font separately; only ordinary slots may hold
   // non-font preparations.
   const ordinarySlots =
-    ordinarySpellSlotsFor(draft.level, caster.progression, classData.name) ?? slots;
+    ordinarySpellSlotsFor(draft.level, caster.progression, classData.name, wizardCurriculum) ??
+    slots;
   const font = divineFontInfo(draft.level, classData.name);
-  const classGrantSpells = selectedClassGrants(draft, classData, context.deity).spells;
   const grantedIds = new Set(classGrantSpells.map((spell) => spell.id));
   const subtractGranted = Boolean(repertoire?.subtractGranted);
   const grantedByRank = new Map<number, number>();
@@ -1720,7 +1750,7 @@ function runCli(): void {
     `Validation warnings: ${warningCount} in ${warningFrequency.size} groups; unknown-prerequisite feat selections: ${unknownPrerequisiteCount} in ${unknownPrerequisiteFrequency.size} groups.`
   );
   console.log(
-    `\nFeat automation across selections: ${automationTally.full} full / ${automationTally.partial} partial / ${automationTally.manual} manual.`
+    `\nFeat automation across selections: ${automationTally.full} full / ${automationTally.partial} partial / ${automationTally.manual} manual / ${automationTally.unknown} unknown.`
   );
   const topManualFeats = [...manualFeatFrequency.entries()]
     .sort((a, b) => b[1] - a[1])

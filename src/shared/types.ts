@@ -447,6 +447,16 @@ export interface RitualData {
   secondaryChecks: string;
 }
 
+export interface SpellDamageRow {
+  formula: string;
+  type: string;
+  persistent?: boolean;
+  splash?: boolean;
+  healing?: boolean;
+  /** Formula is the spell's cast rank (for example Purging Toxins). */
+  rankScaled?: boolean;
+}
+
 export interface Spell extends Publication {
   id: string;
   name: string;
@@ -469,12 +479,12 @@ export interface Spell extends Publication {
   cost: string;
   requirements: string;
   defense: { save: string | null; basic: boolean } | null;
-  damage: { formula: string; type: string }[] | null;
+  damage: SpellDamageRow[] | null;
   damageText: string;
   heightening: {
     type: string | null;
     interval: number | null;
-    damage: { formula: string; type: string }[] | null;
+    damage: SpellDamageRow[] | null;
     area: number | null;
   } | null;
   description: string;
@@ -1063,8 +1073,12 @@ export interface CharacterDraft {
   };
   /** Automatic Bonus Progression: the skill chosen for item-bonus potency. */
   abpSkill?: SkillId | null;
+  /** ABP skill potency slots, aligned with automaticBonusProgression(level).skillSlots. */
+  abpSkills?: (SkillId | null)[];
   /** Automatic Bonus Progression: the ability chosen for the 17th-level apex. */
   abpApex?: AbilityKey | null;
+  /** Fighter Weapon Mastery / Weapon Legend chosen weapon group. */
+  weaponGroup?: string | null;
   feats: {
     ancestry: Record<string, string>;
     class: Record<string, string>;
@@ -1252,6 +1266,19 @@ export interface ValidationIssue {
 
 export type AmmoKind = "arrows" | "bolts" | "sling" | "firearm";
 
+export interface MathPart {
+  label: string;
+  value: number;
+  /** Optional explanation for a capped, conditional, or renamed part. */
+  note?: string;
+}
+
+export interface MathBreakdown {
+  total: number;
+  parts: MathPart[];
+  notes?: string[];
+}
+
 export interface DerivedAttack {
   id: string;
   name: string;
@@ -1275,6 +1302,8 @@ export interface DerivedAttack {
   consumesSource?: boolean;
   /** Ammunition category a ranged weapon uses, when it can be determined. */
   ammoKind?: AmmoKind | null;
+  /** Attack-roll math, when computed from a real character. */
+  math?: MathBreakdown;
 }
 
 export interface CharacterContext {
@@ -1310,6 +1339,8 @@ export interface DerivedSkill {
   rank: number;
   mod: number;
   trained: boolean;
+  /** Skill-check math, when computed from a real character. */
+  math?: MathBreakdown;
 }
 
 export interface DerivedLore {
@@ -1428,6 +1459,17 @@ export interface DerivedCharacter {
   validation: ValidationIssue[];
   /** Condition math already folded into AC, saves, checks, DCs, HP, and Speed. */
   conditionEffects: ConditionModifiers;
+  /** Transparent math for the sheet's "Show the math" view. */
+  math?: {
+    hp: MathBreakdown;
+    ac: MathBreakdown;
+    saves: Record<SaveKey, MathBreakdown>;
+    perception: MathBreakdown;
+    classDc: MathBreakdown;
+    spellDc: MathBreakdown | null;
+    focusSpellDc: MathBreakdown | null;
+    innateSpellDc: MathBreakdown | null;
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -1492,6 +1534,14 @@ export interface CampaignJoinRequest extends PendingJoinRequest {
   validation: ValidationIssue[];
 }
 
+/** Advanced table layers that can be enabled per campaign and overridden per scene. */
+export interface MapLayerSettings {
+  walls: boolean;
+  props: boolean;
+  lighting: boolean;
+  collision: boolean;
+}
+
 export interface CampaignSummary {
   id: string;
   name: string;
@@ -1507,6 +1557,10 @@ export interface CampaignSummary {
   automaticBonusProgression: boolean;
   /** Players may add compendium gear without paying, when the GM allows it. */
   playerItemGrant: boolean;
+  /** Campaign master switch for walls/doors, props, token lighting/vision, and collision. */
+  mapLayersEnabled: boolean;
+  /** Defaults for scenes that do not override the campaign's advanced map layers. */
+  mapLayers: MapLayerSettings;
   memberCount: number;
   characterCount: number;
   /** Pending join requests, shown to the GM only. */
@@ -1710,6 +1764,8 @@ export interface Scene {
   drawings: SceneDrawing[];
   /** When enabled, every prop on the scene blocks token movement. */
   propCollision: boolean;
+  /** Per-scene override; null inherits the campaign defaults. */
+  mapLayers: MapLayerSettings | null;
   /** When false, only the GM receives this scene and its tokens. */
   visible: boolean;
   sortOrder: number;
@@ -1824,6 +1880,14 @@ export interface Token {
   sortOrder: number;
 }
 
+export interface PendingStartChoice {
+  kind: "dying";
+  characterId: string;
+  tokenId: string;
+  heroPoints: number;
+  recoveryDc: number;
+}
+
 export interface InitiativeEntry {
   id: string;
   tokenId: string | null;
@@ -1852,6 +1916,8 @@ export interface InitiativeEntry {
   reactionsUsed?: number;
   /** True while the player still needs to roll initiative during combat setup. */
   pending?: boolean;
+  /** A start-of-turn choice the active combatant must resolve first. */
+  pendingStart?: PendingStartChoice | null;
 }
 
 export type JournalKind = "note" | "handout";
@@ -1946,6 +2012,8 @@ export interface CampaignTable {
     inviteCode: string;
     role: "gm" | "player";
     ruleset: CampaignRuleset;
+    mapLayersEnabled: boolean;
+    mapLayers: MapLayerSettings;
   };
   members: CampaignMember[];
   characters: CharacterRecord[];
@@ -1955,6 +2023,12 @@ export interface CampaignTable {
   initiative: InitiativeEntry[];
   round: number;
   turnIndex: number;
+  /** GM-only one-step undo metadata for the last turn/round advance. */
+  canUndoTurn?: boolean;
+  undoTurnLabel?: string | null;
+  undoTurnKind?: "turn" | "round" | null;
+  /** GM-only one-step general undo label, if any. */
+  undoLabel?: string | null;
   messages: ChatMessage[];
   journal: JournalEntry[];
   audioTracks: CampaignAudioTrack[];
@@ -2061,10 +2135,15 @@ export interface ClientToServerEvents {
       critical?: boolean;
       damageType?: string;
       nonlethal?: boolean;
+      /** Damage came from an area effect (area-damage weaknesses). */
+      area?: boolean;
+      /** Multi-part damage (for example an area spell); amounts are one event. */
+      parts?: { type: string; amount: number }[];
     },
     ack?: (result: { applied: number; notes: string[] }) => void
   ) => void;
   "token:delete": (payload: { campaignId: string; tokenId: string }) => void;
+  "tokens:delete": (payload: { campaignId: string; tokenIds: string[] }) => void;
   "fog:update": (payload: {
     campaignId: string;
     sceneId: string;
@@ -2162,6 +2241,22 @@ export interface ClientToServerEvents {
     payload: { campaignId: string },
     ack?: (result: { ok: boolean; error?: string }) => void
   ) => void;
+  "initiative:undo-turn": (
+    payload: { campaignId: string },
+    ack?: (result: { ok: boolean; error?: string }) => void
+  ) => void;
+  "initiative:end-round": (
+    payload: { campaignId: string },
+    ack?: (result: { ok: boolean; error?: string }) => void
+  ) => void;
+  "initiative:resolve-start": (
+    payload: {
+      campaignId: string;
+      entryId: string;
+      choice: "heroic-recovery" | "recovery-check";
+    },
+    ack?: (result: { ok: boolean; error?: string }) => void
+  ) => void;
   "initiative:end": (
     payload: { campaignId: string },
     ack?: (result: { ok: boolean; error?: string }) => void
@@ -2176,6 +2271,10 @@ export interface ClientToServerEvents {
   "initiative:add": (payload: { campaignId: string; tokenId: string; value?: number }) => void;
   "initiative:reroll": (payload: { campaignId: string; entryId: string }) => void;
   "initiative:remove": (payload: { campaignId: string; entryId: string }) => void;
+  "campaign:undo": (
+    payload: { campaignId: string },
+    ack?: (result: { ok: boolean; label?: string | null; error?: string }) => void
+  ) => void;
   pointer: (payload: { campaignId: string; sceneId: string; x: number; y: number }) => void;
   "pointer:hide": (payload: { campaignId: string; sceneId: string }) => void;
 }
@@ -2207,7 +2306,13 @@ export interface ServerToClientEvents {
     entries: InitiativeEntry[];
     round: number;
     turnIndex: number;
+    /** GM-only one-step undo metadata; omitted for players. */
+    canUndoTurn?: boolean;
+    undoTurnLabel?: string | null;
+    undoTurnKind?: "turn" | "round" | null;
   }) => void;
+  /** GM-only: the current one-step action, or null when the slot is clear. */
+  "campaign:undo-available": (payload: { label: string | null }) => void;
   "pointer:show": (payload: PointerMarker) => void;
   "pointer:hide": (payload: { userId: string; sceneId: string }) => void;
   "character:updated": (payload: {
@@ -2232,6 +2337,7 @@ export interface ServerToClientEvents {
   }) => void;
   "campaign:revision": (payload: { revision: number }) => void;
   "campaign:updated": (campaign: CampaignSummary) => void;
+  "campaign:deleted": (payload: { campaignId: string }) => void;
   "error:toast": (payload: { message: string }) => void;
 }
 

@@ -218,6 +218,21 @@ export function applyMigrationsTo(
     }
   }
 
+  // Migration 58 removes retired session/loot/shop/travel tables. A database
+  // that predates it must keep a verified snapshot until the upgrade is
+  // confirmed, even if an operator disabled routine pre-migration backups.
+  if (options.databaseExisted && newestSchema > 0 && newestSchema < 58 && toVersion >= 58) {
+    if (!backupPath) {
+      throw new Error(
+        "Refusing to cross migration 58 without a pre-migration snapshot. Migration 58 removes retired tables. Set MIGRATION_BACKUP to a writable directory and retry."
+      );
+    }
+    console.warn(
+      `[db] WARNING: this upgrade crosses migration 58, which removes retired session/loot/shop/travel tables. ` +
+        `Keep the pre-migration snapshot at ${backupPath} until the upgrade is verified.`
+    );
+  }
+
   connection.exec(`
     CREATE TABLE IF NOT EXISTS schema_migrations (
       version INTEGER PRIMARY KEY,

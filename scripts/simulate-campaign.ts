@@ -347,7 +347,7 @@ async function runCampaignA(gm: Account, players: Account[]): Promise<void> {
     body: {
       name: campaignName,
       description: "A 1-20 simulation campaign with manual GM advancement.",
-      ruleset: "expanded",
+      ruleset: "legacy",
     },
   });
   const campaign = created.payload.campaign;
@@ -1048,7 +1048,7 @@ async function runCampaignB(gm: Account, players: Account[]): Promise<void> {
     body: {
       name: campaignName,
       description: "A manual-advancement campaign with individual level grants.",
-      ruleset: "core",
+      ruleset: "legacy",
     },
   });
   const campaign = created.payload.campaign;

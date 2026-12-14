@@ -24,6 +24,7 @@ import {
 import type {
   AmbientLight,
   CharacterRecord,
+  MapLayerSettings,
   Monster,
   PartyVisionScope,
   Scene,
@@ -47,6 +48,12 @@ import {
   type MonsterTemplate,
 } from "../../../shared/monsterTemplates";
 import { AMBIENT_LIGHT_OPTIONS, PARTY_VISION_OPTIONS } from "../../../shared/lighting";
+import {
+  effectiveMapLayers,
+  normalizeMapLayers,
+  SIMPLE_MAP_LAYERS,
+  TACTICAL_MAP_LAYERS,
+} from "../../../shared/mapLayers";
 import { stripHtml } from "../../../shared/compendium";
 import { HoverCard } from "../HoverCard";
 import { characterTokenPayload } from "./characterDrag";
@@ -58,6 +65,7 @@ import {
   Avatar,
   Badge,
   Button,
+  Checkbox,
   Field,
   IconButton,
   Input,
@@ -631,6 +639,12 @@ export function SceneManagerModal({
           gridOffsetY: selectedBuiltin?.gridOffsetY ?? 0,
           activate: activateOnCreate,
           visible: visibleOnCreate,
+          // Built-in tactical maps opt in; custom uploads and blank scenes start simple.
+          mapLayers: file
+            ? SIMPLE_MAP_LAYERS
+            : selectedBuiltin
+              ? TACTICAL_MAP_LAYERS
+              : SIMPLE_MAP_LAYERS,
         },
       });
       onCreated(result.scene);
@@ -1016,12 +1030,16 @@ export function SceneEditModal({
   open,
   onClose,
   scene,
+  campaignMapLayersEnabled,
+  campaignMapLayers,
   onSave,
   onDelete,
 }: {
   open: boolean;
   onClose: () => void;
   scene: Scene | null;
+  campaignMapLayersEnabled: boolean;
+  campaignMapLayers: MapLayerSettings;
   onSave: (scene: Scene) => void;
   onDelete: (sceneId: string) => void;
 }) {
@@ -1037,6 +1055,7 @@ export function SceneEditModal({
   const [ambientLight, setAmbientLight] = useState<AmbientLight>("bright");
   const [visionScope, setVisionScope] = useState<PartyVisionScope>("shared");
   const [propCollision, setPropCollision] = useState(false);
+  const [mapLayersOverride, setMapLayersOverride] = useState<MapLayerSettings | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [dimensions, setDimensions] = useState({ width: 1600, height: 1000 });
@@ -1059,6 +1078,9 @@ export function SceneEditModal({
     setAmbientLight(scene.ambientLight ?? "bright");
     setVisionScope(scene.visionScope ?? "shared");
     setPropCollision(Boolean(scene.propCollision));
+    setMapLayersOverride(
+      scene.mapLayers ? normalizeMapLayers(scene.mapLayers, SIMPLE_MAP_LAYERS) : null
+    );
     setFile(null);
     setPreview(null);
     setDimensions({ width: scene.width, height: scene.height });
@@ -1068,6 +1090,21 @@ export function SceneEditModal({
   }, [scene, open]);
 
   if (!scene) return null;
+
+  const effectiveLayers = effectiveMapLayers(
+    campaignMapLayersEnabled,
+    campaignMapLayers,
+    mapLayersOverride
+  );
+  const layerSummary =
+    [
+      effectiveLayers.walls ? "walls/doors" : null,
+      effectiveLayers.props ? "props" : null,
+      effectiveLayers.lighting ? "lighting/vision" : null,
+      effectiveLayers.collision ? "collision" : null,
+    ]
+      .filter(Boolean)
+      .join(", ") || "all off";
 
   const pickFile = (picked: File | null) => {
     setFile(picked);
@@ -1179,6 +1216,7 @@ export function SceneEditModal({
           ambientLight,
           visionScope,
           propCollision,
+          mapLayers: mapLayersOverride,
           imageUrl,
           thumbnailUrl,
           width: dimensions.width,
@@ -1370,6 +1408,69 @@ export function SceneEditModal({
             />
           </Field>
           <Field
+            label="Advanced map layers"
+            hint="Campaign master switch and per-scene override. Turning a layer off hides its rendering and behavior; stored data is kept."
+          >
+            {!campaignMapLayersEnabled ? (
+              <p className="tiny muted">
+                Advanced map layers are disabled for this campaign. Enable them in Campaign →
+                Settings.
+              </p>
+            ) : (
+              <div className="stack" style={{ gap: 6 }}>
+                <Checkbox
+                  label="Use campaign defaults"
+                  checked={mapLayersOverride === null}
+                  onChange={(useDefaults) =>
+                    setMapLayersOverride(useDefaults ? null : { ...effectiveLayers })
+                  }
+                />
+                {mapLayersOverride ? (
+                  <>
+                    <Checkbox
+                      label="Walls and doors"
+                      checked={mapLayersOverride.walls}
+                      onChange={(value) =>
+                        setMapLayersOverride((current) =>
+                          current ? { ...current, walls: value } : current
+                        )
+                      }
+                    />
+                    <Checkbox
+                      label="Props"
+                      checked={mapLayersOverride.props}
+                      onChange={(value) =>
+                        setMapLayersOverride((current) =>
+                          current ? { ...current, props: value } : current
+                        )
+                      }
+                    />
+                    <Checkbox
+                      label="Token lighting and vision"
+                      checked={mapLayersOverride.lighting}
+                      onChange={(value) =>
+                        setMapLayersOverride((current) =>
+                          current ? { ...current, lighting: value } : current
+                        )
+                      }
+                    />
+                    <Checkbox
+                      label="Wall and prop collision"
+                      checked={mapLayersOverride.collision}
+                      onChange={(value) =>
+                        setMapLayersOverride((current) =>
+                          current ? { ...current, collision: value } : current
+                        )
+                      }
+                    />
+                  </>
+                ) : (
+                  <p className="tiny muted">Using campaign defaults: {layerSummary}.</p>
+                )}
+              </div>
+            )}
+          </Field>
+          <Field
             label="Line-of-sight fog"
             hint="Players see from character tokens using each token's vision radius (default 60 ft). Walls and closed doors block sight."
           >
@@ -1377,6 +1478,7 @@ export function SceneEditModal({
               checked={losEnabled}
               onChange={setLosEnabled}
               label={losEnabled ? "Dynamic" : "Manual reveal"}
+              disabled={!campaignMapLayersEnabled || !effectiveLayers.lighting}
             />
           </Field>
           <Field
@@ -1387,12 +1489,16 @@ export function SceneEditModal({
               checked={wallCollision}
               onChange={setWallCollision}
               label={wallCollision ? "Walls block" : "Off"}
+              disabled={
+                !campaignMapLayersEnabled || !effectiveLayers.walls || !effectiveLayers.collision
+              }
             />
           </Field>
           <Field label="Ambient light" hint="Used by token light sources and vision senses.">
             <Select
               value={ambientLight}
               onChange={(event) => setAmbientLight(event.target.value as AmbientLight)}
+              disabled={!campaignMapLayersEnabled || !effectiveLayers.lighting}
             >
               {AMBIENT_LIGHT_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>
@@ -1408,6 +1514,7 @@ export function SceneEditModal({
             <Select
               value={visionScope}
               onChange={(event) => setVisionScope(event.target.value as PartyVisionScope)}
+              disabled={!campaignMapLayersEnabled || !effectiveLayers.lighting}
             >
               {PARTY_VISION_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>
@@ -1424,6 +1531,9 @@ export function SceneEditModal({
               checked={propCollision}
               onChange={setPropCollision}
               label={propCollision ? "All props block" : "Off"}
+              disabled={
+                !campaignMapLayersEnabled || !effectiveLayers.props || !effectiveLayers.collision
+              }
             />
           </Field>
           <Field label="Grid offset X">

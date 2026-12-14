@@ -3,7 +3,7 @@ import { featChoice, featEffect, featGrant, itemEffect } from "./effects";
 import { staffEffectInfo } from "./itemSpellcasting";
 import { isHandwrapsOfMightyBlows } from "./runes";
 
-export type AutomationLevel = "full" | "partial" | "manual";
+export type AutomationLevel = "full" | "partial" | "manual" | "unknown";
 
 export interface AutomationInfo {
   level: AutomationLevel;
@@ -14,12 +14,15 @@ export const AUTOMATION_LABELS: Record<AutomationLevel, string> = {
   full: "Automated",
   partial: "Partly automated",
   manual: "Manual",
+  unknown: "No structured automation known",
 };
 
 export const AUTOMATION_HINTS: Record<AutomationLevel, string> = {
   full: "Runehall applies this option's mechanics to the sheet.",
   partial: "Runehall applies the structured parts; check the description for conditional effects.",
   manual: "Runehall does not apply this effect automatically. Track it yourself during play.",
+  unknown:
+    "Runehall found no structured automation for this option. Read the description and track it manually.",
 };
 
 const MECHANICAL_TEXT =
@@ -74,6 +77,8 @@ export function automationForFeat(feat: Feat): AutomationInfo {
       Boolean(effect.hpPerLevel) ||
       Boolean(effect.speed) ||
       Boolean(effect.initiativeBonus) ||
+      Boolean(effect.initiativeStatus) ||
+      Boolean(effect.initiativeCircumstance) ||
       Boolean(effect.untrainedImprovisation) ||
       Boolean(effect.armorProficiency) ||
       Boolean(effect.weaponProficiency) ||
@@ -115,8 +120,9 @@ export function automationForFeat(feat: Feat): AutomationInfo {
     };
   }
   return {
-    level: "full",
-    reason: "No mechanical effect needs tracking for this feat.",
+    level: "unknown",
+    reason:
+      "Runehall found no structured automation for this feat. Read the description and track it manually.",
   };
 }
 
@@ -131,6 +137,8 @@ export function automationForEquipment(item: Equipment): AutomationInfo {
       Boolean(effect.apexAbilities?.length) ||
       Boolean(effect.hpPerLevel) ||
       Boolean(effect.initiativeBonus) ||
+      Boolean(effect.initiativeStatus) ||
+      Boolean(effect.initiativeCircumstance) ||
       Boolean(effect.speed);
     return numeric
       ? {

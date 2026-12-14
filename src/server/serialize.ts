@@ -25,6 +25,7 @@ import type {
   ValidationIssue,
 } from "../shared/types";
 import { normalizeCampaignRuleset } from "../shared/content";
+import { normalizeMapLayers, SIMPLE_MAP_LAYERS } from "../shared/mapLayers";
 import { normalizeTokenTurnEffects } from "../shared/tokenTurnEffects";
 import { isAudioMood } from "../shared/audio";
 import {
@@ -97,6 +98,12 @@ export function serializeCampaignSummary(
     freeArchetype: Boolean(campaign.free_archetype),
     automaticBonusProgression: Boolean(campaign.automatic_bonus_progression),
     playerItemGrant: Boolean(campaign.player_item_grant),
+    mapLayersEnabled:
+      campaign.map_layers_enabled === undefined ? true : Boolean(campaign.map_layers_enabled),
+    mapLayers: normalizeMapLayers(
+      parseJson(campaign.map_layers, SIMPLE_MAP_LAYERS),
+      SIMPLE_MAP_LAYERS
+    ),
     memberCount: counts.memberCount,
     characterCount: counts.characterCount,
     pendingJoinRequests: role === "gm" ? pendingJoinRequestCount(campaign.id) : undefined,
@@ -293,6 +300,9 @@ export function serializeScene(row: SceneRow): Scene {
     props: normalizeSceneProps(parseJson(row.props, [])),
     drawings: normalizeSceneDrawings(parseJson(row.drawings, []), row.width, row.height),
     propCollision: Boolean(row.prop_collision),
+    mapLayers: row.map_layers
+      ? normalizeMapLayers(parseJson(row.map_layers, SIMPLE_MAP_LAYERS), SIMPLE_MAP_LAYERS)
+      : null,
     visible: row.visible === undefined ? true : Boolean(row.visible),
     sortOrder: row.sort_order,
     createdAt: row.created_at,

@@ -1,0 +1,50 @@
+stages:
+  - verify
+  - e2e
+
+default:
+  image: node:26
+  cache:
+    key:
+      files:
+        - package-lock.json
+    paths:
+      - node_modules/
+  interruptible: true
+
+verify:
+  stage: verify
+  timeout: 30m
+  script:
+    - npm ci
+    - npm run typecheck
+    - npm run lint
+    - npm run format:check
+    - npm test
+    - npm run verify:data
+    - npm run build
+    - npm run check:bundle
+    - npm run smoke
+    - npm run restore-drill
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == "dev"
+    - if: $CI_COMMIT_BRANCH == "master"
+
+e2e:
+  stage: e2e
+  timeout: 30m
+  script:
+    - npm ci
+    - npx playwright install --with-deps chromium
+    - npm run e2e
+  artifacts:
+    when: on_failure
+    expire_in: 7 days
+    paths:
+      - playwright-report/
+      - test-results/
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == "dev"
+    - if: $CI_COMMIT_BRANCH == "master"

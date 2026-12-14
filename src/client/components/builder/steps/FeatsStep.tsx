@@ -60,6 +60,7 @@ import {
 import {
   abilityMod,
   applicableChoiceGroups,
+  automaticBonusProgression,
   casterInfo,
   classKeyOptions,
   computeCharacter,
@@ -156,6 +157,9 @@ export function FeatsStep({
   const commanderFeats = commanderFeatIds(draft);
   const commanderFolioLimitForLevel = commanderFolioLimit(draft.level, commanderFeats);
   const commanderPreparedLimitForLevel = commanderPreparedLimit(draft.level, commanderFeats);
+  const abpSkillSlots = context.automaticBonusProgression
+    ? automaticBonusProgression(draft.level).skillSlots
+    : [];
   const addTactic = (tacticId: string) =>
     update((current) => {
       const limit = commanderFolioLimit(current.level, commanderFeatIds(current));
@@ -450,29 +454,39 @@ export function FeatsStep({
                 <Badge tone="gold">Variant</Badge>
               </div>
               <p className="tiny muted">
-                Choose the skill that receives the automatic item bonus (+1 at 5th, +2 at 11th, +3
-                at 18th).
+                GM Core grants escalating skill potency: +1 to one skill at 3rd, a second +1 at 6th,
+                then larger bonuses to more skills at 9th, 13th, 15th, 17th, and 20th.
               </p>
             </div>
           </div>
-          <Field label="Skill potency">
-            <Select
-              value={draft.abpSkill ?? ""}
-              onChange={(event) =>
-                update((current) => ({
-                  ...current,
-                  abpSkill: (event.target.value || null) as SkillId | null,
-                }))
-              }
-            >
-              <option value="">Choose a skill.</option>
-              {SKILLS.map((skill) => (
-                <option key={skill.id} value={skill.id}>
-                  {skill.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
+          <div className="row wrap" style={{ gap: 12, alignItems: "flex-end" }}>
+            {abpSkillSlots.map((rank, index) => (
+              <Field key={`${rank}-${index}`} label={`Skill potency +${rank} (${index + 1})`}>
+                <Select
+                  value={draft.abpSkills?.[index] ?? ""}
+                  aria-label={`Automatic Bonus Progression skill ${index + 1} at plus ${rank}`}
+                  onChange={(event) => {
+                    const value = event.target.value as SkillId | "";
+                    update((current) => {
+                      const next = [...(current.abpSkills ?? [])];
+                      for (let slot = 0; slot < next.length; slot += 1) {
+                        if (slot !== index && next[slot] === value) next[slot] = null;
+                      }
+                      next[index] = value || null;
+                      return { ...current, abpSkills: next, abpSkill: next[0] ?? null };
+                    });
+                  }}
+                >
+                  <option value="">Choose a skill.</option>
+                  {SKILLS.map((skill) => (
+                    <option key={skill.id} value={skill.id}>
+                      {skill.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            ))}
+          </div>
           {draft.level >= 17 ? (
             <Field
               label="Ability apex"

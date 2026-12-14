@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { contextForDraft } from "./compendium";
 import { db, transaction } from "./db";
+import { clearTurnUndo } from "./turnUndo";
 import { characterSummary, normalizeCharacterDraft } from "../shared/rules";
 import {
   normalizeCampaignRuleset,
@@ -18,6 +19,7 @@ import {
 } from "../shared/people";
 import { normalizeChapterLevel, normalizeChapterStatus } from "../shared/chapters";
 import { normalizeTokenTurnEffects } from "../shared/tokenTurnEffects";
+import { legacySceneMapLayers, normalizeMapLayers, SIMPLE_MAP_LAYERS } from "../shared/mapLayers";
 import {
   normalizeAmbientLight,
   normalizeLightColor,
@@ -30,6 +32,7 @@ import {
   normalizeQuestStatus,
 } from "../shared/journal";
 import { normalizeTokenConditions } from "../shared/tokens";
+import { MAX_SCENE_FOG_CELLS } from "../shared/fog";
 import { normalizeAoeTemplates } from "../shared/templates";
 import { normalizeWalls } from "../shared/walls";
 import { normalizeSceneProps } from "../shared/props";
@@ -45,6 +48,7 @@ import {
   uploadsDir,
 } from "./util";
 import { checkUploadQuota } from "./uploadQuota";
+import { collectUploadUrls, remapMessageRequestId } from "../shared/campaignArchive";
 import {
   MAX_EMBEDDED_ASSET_BYTES,
   MAX_EMBEDDED_TOTAL_BYTES,
@@ -96,12 +100,16 @@ export interface CampaignImportResult {
   stats: CampaignImportStats;
 }
 
-function uniqueAssetFilename(uploadsPath: string, filename: string): string {
+function uniqueAssetFilename(
+  uploadsPath: string,
+  filename: string,
+  isTaken: (candidate: string) => boolean
+): string {
   const extension = path.extname(filename);
   const base = path.basename(filename, extension);
   for (let index = 2; index < 10_000; index += 1) {
     const candidate = `${base}-${index}${extension}`;
-    if (!fs.existsSync(path.join(uploadsPath, candidate))) return candidate;
+    if (!isTaken(candidate) && !fs.existsSync(path.join(uploadsPath, candidate))) return candidate;
   }
   throw new Error("Could not find a free filename for an embedded asset.");
 }
@@ -175,10 +183,20 @@ function uniqueInviteCode(): string {
   return inviteCode();
 }
 
-export function importCampaign(userId: string, raw: unknown): CampaignImportResult {
+export interface CampaignImportOptions {
+  /** Explicitly map matching local usernames to campaign members. */
+  linkMembers?: boolean;
+}
+
+export function importCampaign(
+  userId: string,
+  raw: unknown,
+  options: CampaignImportOptions = {}
+): CampaignImportResult {
   // Validate structure, row limits, and embedded-asset sizes before opening a
   // write transaction or writing files.
   preflightCampaignImport(raw);
+  const linkMembers = options.linkMembers === true;
   let payload = record(raw);
   const campaignData = record(payload.campaign);
   const name = text(campaignData.name, "Imported campaign", 80);
@@ -188,6 +206,8 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
   const freeArchetype = campaignData.freeArchetype === true;
   const automaticBonusProgression = campaignData.automaticBonusProgression === true;
   const playerItemGrant = campaignData.playerItemGrant === true;
+  const mapLayersEnabled = campaignData.mapLayersEnabled !== false;
+  const mapLayers = normalizeMapLayers(campaignData.mapLayers, SIMPLE_MAP_LAYERS);
 
   const stats: CampaignImportStats = {
     characters: 0,
@@ -215,11 +235,13 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
         "INSERT INTO campaigns (id, name, description, gm_id, invite_code, ruleset, created_at, updated_at, last_played_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
       ).run(campaignId, name, description, userId, uniqueInviteCode(), ruleset, ts, ts, ts);
       db.prepare(
-        "UPDATE campaigns SET free_archetype = ?, automatic_bonus_progression = ?, player_item_grant = ? WHERE id = ?"
+        "UPDATE campaigns SET free_archetype = ?, automatic_bonus_progression = ?, player_item_grant = ?, map_layers_enabled = ?, map_layers = ? WHERE id = ?"
       ).run(
         freeArchetype ? 1 : 0,
         automaticBonusProgression ? 1 : 0,
         playerItemGrant ? 1 : 0,
+        mapLayersEnabled ? 1 : 0,
+        JSON.stringify(mapLayers),
         campaignId
       );
       db.prepare(
@@ -244,12 +266,12 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
         }
         // Never overwrite a file that may belong to another campaign. A
         // collision gets a suffix and every URL in the archive is remapped.
-        const existingAsset = db
-          .prepare("SELECT id FROM uploaded_assets WHERE filename = ?")
-          .get(filename) as { id: string } | undefined;
+        const filenameTaken = (candidate: string) =>
+          Boolean(db.prepare("SELECT id FROM uploaded_assets WHERE filename = ?").get(candidate)) ||
+          fs.existsSync(path.join(uploadsDir(), candidate));
         let storedFilename = filename;
-        if (existingAsset || fs.existsSync(path.join(uploadsDir(), filename))) {
-          storedFilename = uniqueAssetFilename(uploadsDir(), filename);
+        if (filenameTaken(filename)) {
+          storedFilename = uniqueAssetFilename(uploadsDir(), filename, filenameTaken);
           assetUrlRemap.set(assetUrl, `/uploads/${storedFilename}`);
         }
         const quota = checkUploadQuota(campaignId, userId, data.length);
@@ -257,7 +279,7 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
         fs.writeFileSync(path.join(uploadsDir(), storedFilename), data);
         writtenAssets.push(storedFilename);
         db.prepare(
-          `INSERT OR IGNORE INTO uploaded_assets
+          `INSERT INTO uploaded_assets
            (id, filename, original_name, mime_type, size, campaign_id, uploaded_by, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
         ).run(
@@ -276,8 +298,97 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
         payload = remapUploadUrls(payload, assetUrlRemap) as RecordValue;
       }
 
+      // Portable archives usually do not embed uploads. If the importer can
+      // already read an asset (same uploader or source-campaign member), copy
+      // it into the new campaign so maps, handouts, and audio keep working.
+      const portableAssetRemap = new Map<string, string>();
+      for (const url of collectUploadUrls(payload)) {
+        if (assetUrlRemap.has(url)) continue;
+        const candidate = embeddedAssetCandidate(url);
+        if (!candidate) continue;
+        const asset = db
+          .prepare(
+            "SELECT filename, original_name, campaign_id, uploaded_by FROM uploaded_assets WHERE filename = ?"
+          )
+          .get(candidate.filename) as
+          | {
+              filename: string;
+              original_name: string;
+              campaign_id: string | null;
+              uploaded_by: string | null;
+            }
+          | undefined;
+        if (!asset) continue;
+        if (asset.campaign_id === campaignId) continue;
+        const accessible =
+          asset.uploaded_by === userId ||
+          Boolean(asset.campaign_id && getMembership(asset.campaign_id, userId));
+        if (!accessible) continue;
+        const source = path.join(uploadsDir(), asset.filename);
+        let size = 0;
+        try {
+          size = fs.statSync(source).size;
+        } catch {
+          continue;
+        }
+        if (!size) continue;
+        const quota = checkUploadQuota(campaignId, userId, size);
+        if (!quota.ok) continue;
+        let storedFilename = asset.filename;
+        if (
+          Boolean(
+            db.prepare("SELECT id FROM uploaded_assets WHERE filename = ?").get(storedFilename)
+          ) ||
+          fs.existsSync(path.join(uploadsDir(), storedFilename))
+        ) {
+          const taken = (name: string) =>
+            Boolean(db.prepare("SELECT id FROM uploaded_assets WHERE filename = ?").get(name)) ||
+            fs.existsSync(path.join(uploadsDir(), name));
+          storedFilename = uniqueAssetFilename(uploadsDir(), storedFilename, taken);
+        }
+        try {
+          fs.copyFileSync(source, path.join(uploadsDir(), storedFilename));
+          // Track the file before the insert so a failed row write does not
+          // leave an untracked copy behind when the import continues.
+          writtenAssets.push(storedFilename);
+          db.prepare(
+            `INSERT INTO uploaded_assets
+             (id, filename, original_name, mime_type, size, campaign_id, uploaded_by, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+          ).run(
+            newId("asset"),
+            storedFilename,
+            asset.original_name || asset.filename,
+            candidate.mimeType,
+            size,
+            campaignId,
+            userId,
+            ts
+          );
+          portableAssetRemap.set(url, `/uploads/${storedFilename}`);
+        } catch {
+          // Leave the original URL if the file cannot be copied; the campaign
+          // still imports and the missing asset is visible to the GM.
+          const trackedIndex = writtenAssets.lastIndexOf(storedFilename);
+          if (trackedIndex >= 0) writtenAssets.splice(trackedIndex, 1);
+          try {
+            fs.rmSync(path.join(uploadsDir(), storedFilename), { force: true });
+          } catch {
+            // Best-effort; cleanup-assets can remove a stuck orphan file.
+          }
+        }
+      }
+      if (portableAssetRemap.size) {
+        payload = remapUploadUrls(payload, portableAssetRemap) as RecordValue;
+      }
+
       const memberUserByExportId = new Map<string, string>();
       const memberIds = new Set<string>([userId]);
+      const mapExportUser = (value: unknown): string | null => {
+        const exportId = text(value, "", 120);
+        if (!exportId) return null;
+        return memberUserByExportId.get(exportId) ?? (memberIds.has(exportId) ? exportId : null);
+      };
       for (const member of records(payload.members, 500, "members")) {
         const exportId = text(member.id, "", 120);
         // The importer becomes the new GM; map the exported GM's IDs so their
@@ -287,6 +398,7 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
           continue;
         }
         if (member.role !== "player") continue;
+        if (!linkMembers) continue;
         const username = text(member.username, "", 80);
         const local = username ? getUserByUsername(username) : null;
         if (!local) continue;
@@ -401,16 +513,38 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
       }
 
       const sceneMap = new Map<string, string>();
+      const pendingSceneTemplates: {
+        sceneId: string;
+        templates: ReturnType<typeof normalizeAoeTemplates>;
+      }[] = [];
+      const legacyLayerScenes = new Set<string>();
       for (const scene of records(payload.scenes, 5_000, "scenes")) {
         const oldId = text(scene.id, "", 120);
         if (!oldId) continue;
         const sceneId = newId("scene");
         const sceneWidth = clamp(numberValue(scene.width, 1600, 100, 10_000), 100, 10_000);
         const sceneHeight = clamp(numberValue(scene.height, 1000, 100, 10_000), 100, 10_000);
+        const legacyLayers = scene.mapLayers === undefined;
+        if (legacyLayers) legacyLayerScenes.add(sceneId);
+        pendingSceneTemplates.push({
+          sceneId,
+          templates: normalizeAoeTemplates(scene.templates),
+        });
+        const sceneMapLayers = legacyLayers
+          ? JSON.stringify(legacySceneMapLayers(scene))
+          : scene.mapLayers === null
+            ? null
+            : JSON.stringify(normalizeMapLayers(scene.mapLayers, SIMPLE_MAP_LAYERS));
+        const sceneDrawings = normalizeSceneDrawings(scene.drawings, sceneWidth, sceneHeight).map(
+          (drawing) => ({
+            ...drawing,
+            ownerId: mapExportUser(drawing.ownerId) ?? "",
+          })
+        );
         db.prepare(
           `INSERT INTO scenes
-          (id, campaign_id, name, image_url, thumbnail_url, width, height, grid_size, grid_offset_x, grid_offset_y, fog_enabled, fog_revealed, templates, walls, los_enabled, wall_collision, ambient_light, vision_scope, props, drawings, prop_collision, visible, sort_order, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          (id, campaign_id, name, image_url, thumbnail_url, width, height, grid_size, grid_offset_x, grid_offset_y, fog_enabled, fog_revealed, templates, walls, los_enabled, wall_collision, ambient_light, vision_scope, props, drawings, prop_collision, map_layers, visible, sort_order, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         ).run(
           sceneId,
           campaignId,
@@ -427,18 +561,19 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
             Array.isArray(scene.revealed)
               ? scene.revealed
                   .filter((cell): cell is string => typeof cell === "string")
-                  .slice(0, 20_000)
+                  .slice(0, MAX_SCENE_FOG_CELLS)
               : []
           ),
-          JSON.stringify(normalizeAoeTemplates(scene.templates)),
+          JSON.stringify([]),
           JSON.stringify(normalizeWalls(scene.walls)),
           scene.losEnabled === true ? 1 : 0,
           scene.wallCollision === true ? 1 : 0,
           normalizeAmbientLight(scene.ambientLight),
           normalizePartyVisionScope(scene.visionScope),
           JSON.stringify(normalizeSceneProps(scene.props)),
-          JSON.stringify(normalizeSceneDrawings(scene.drawings, sceneWidth, sceneHeight)),
+          JSON.stringify(sceneDrawings),
           scene.propCollision === true ? 1 : 0,
+          sceneMapLayers,
           scene.visible === false ? 0 : 1,
           numberValue(scene.sortOrder, sceneMap.size),
           ts,
@@ -532,6 +667,50 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
         }
       }
 
+      for (const pending of pendingSceneTemplates) {
+        const templates = pending.templates.map((template) => ({
+          ...template,
+          casterUserId: template.casterUserId
+            ? mapExportUser(template.casterUserId)
+            : template.casterUserId,
+          casterTokenId: template.casterTokenId
+            ? (tokenMap.get(template.casterTokenId) ?? null)
+            : template.casterTokenId,
+        }));
+        db.prepare("UPDATE scenes SET templates = ? WHERE id = ?").run(
+          JSON.stringify(templates),
+          pending.sceneId
+        );
+      }
+
+      // Old archives predate scene map layers, so token lights and vision
+      // could not be inferred from the scene fields alone. Turn the lighting
+      // layer on when such a token survives the import.
+      for (const sceneId of legacyLayerScenes) {
+        const light = db
+          .prepare(
+            `SELECT 1 FROM tokens WHERE scene_id = ? AND
+             (light_radius > 0 OR vision_radius <> 60 OR vision_mode <> 'normal') LIMIT 1`
+          )
+          .get(sceneId);
+        if (!light) continue;
+        const scene = db.prepare("SELECT map_layers FROM scenes WHERE id = ?").get(sceneId) as
+          { map_layers: string | null } | undefined;
+        if (!scene?.map_layers) continue;
+        let layers;
+        try {
+          layers = normalizeMapLayers(JSON.parse(scene.map_layers), SIMPLE_MAP_LAYERS);
+        } catch {
+          continue;
+        }
+        if (layers.lighting) continue;
+        layers.lighting = true;
+        db.prepare("UPDATE scenes SET map_layers = ? WHERE id = ?").run(
+          JSON.stringify(layers),
+          sceneId
+        );
+      }
+
       const stateData = record(payload.state);
       const oldActiveScene = text(stateData.activeSceneId, "", 120);
       const activeSceneId = sceneMap.get(oldActiveScene) ?? [...sceneMap.values()][0] ?? null;
@@ -544,6 +723,16 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
               const oldScene = text(entry.sceneId, "", 120);
               const oldOwner = text(entry.ownerId, "", 120);
               const oldGroup = text(entry.groupId, "", 80);
+              const pendingStart =
+                entry.pendingStart && typeof entry.pendingStart === "object"
+                  ? (entry.pendingStart as RecordValue)
+                  : null;
+              const pendingCharacterId = pendingStart
+                ? (characterMap.get(text(pendingStart.characterId, "", 120)) ?? null)
+                : null;
+              const pendingTokenId = pendingStart
+                ? (tokenMap.get(text(pendingStart.tokenId, "", 120)) ?? null)
+                : null;
               return {
                 id: text(entry.id, newId("init"), 80),
                 tokenId: oldToken ? (tokenMap.get(oldToken) ?? null) : null,
@@ -568,6 +757,16 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
                 actionsUsed: clamp(numberValue(entry.actionsUsed, 0, 0, 4), 0, 4),
                 reactionsUsed: clamp(numberValue(entry.reactionsUsed, 0, 0, 1), 0, 1),
                 pending: entry.pending === true,
+                pendingStart:
+                  pendingStart?.kind === "dying" && pendingCharacterId && pendingTokenId
+                    ? {
+                        kind: "dying" as const,
+                        characterId: pendingCharacterId,
+                        tokenId: pendingTokenId,
+                        heroPoints: numberValue(pendingStart.heroPoints, 0, 0, 99),
+                        recoveryDc: numberValue(pendingStart.recoveryDc, 0, 0, 100),
+                      }
+                    : null,
               };
             })
         : [];
@@ -583,6 +782,8 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
         numberValue(stateData.turnIndex, 0, 0, 200),
         ts
       );
+      // Imported turn state has no matching undo snapshot.
+      clearTurnUndo(campaignId);
 
       const importedMessages = records(payload.messages, 200_000, "messages").map((message) => ({
         message,
@@ -856,7 +1057,7 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
           `INSERT INTO campaign_sessions
            (id, campaign_id, number, title, summary, status, started_at, ended_at,
             started_by, ended_by, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?)`
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         ).run(
           newId("sess"),
           campaignId,
@@ -866,6 +1067,8 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
           wantsActive ? "active" : "ended",
           startedAt,
           wantsActive ? null : timestamp(session.endedAt, startedAt),
+          mapExportUser(session.startedBy),
+          wantsActive ? null : mapExportUser(session.endedBy),
           startedAt,
           timestamp(session.updatedAt, startedAt)
         );

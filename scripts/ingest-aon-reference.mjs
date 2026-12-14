@@ -14,6 +14,78 @@ import sanitizeHtml from "sanitize-html";
 const API = "https://elasticsearch.aonprd.com/aon/_search";
 const OUT = path.resolve("data", "compendium");
 
+function sourceKey(value) {
+  return String(value ?? "")
+    .replace(/[\r\n]+/g, " ")
+    .replace(/^Pathfinder\s+/i, "")
+    .replace(/\s*\(Remastered\)\s*$/i, "")
+    .trim();
+}
+
+/**
+ * Derive license/remaster metadata from the same source titles already
+ * ingested from Foundry (whose publication records carry the license). This
+ * avoids stamping every OGL trait or affliction as ORC.
+ */
+function loadSourceMeta() {
+  const files = [
+    "feats.json",
+    "spells.json",
+    "equipment.json",
+    "monsters.json",
+    "ancestries.json",
+    "backgrounds.json",
+    "heritages.json",
+    "deities.json",
+    "classes.json",
+    "actions.json",
+  ];
+  const tallies = new Map();
+  for (const file of files) {
+    const target = path.join(OUT, file);
+    if (!fs.existsSync(target)) continue;
+    let items;
+    try {
+      items = JSON.parse(fs.readFileSync(target, "utf8"));
+    } catch {
+      continue;
+    }
+    if (!Array.isArray(items)) continue;
+    for (const item of items) {
+      const key = sourceKey(item?.source);
+      if (!key || key === "Unknown") continue;
+      const tally = tallies.get(key) ?? { ORC: 0, OGL: 0, others: 0, remaster: 0, legacy: 0 };
+      if (item.license === "ORC") tally.ORC += 1;
+      else if (item.license === "OGL") tally.OGL += 1;
+      else tally.others += 1;
+      if (item.remaster) tally.remaster += 1;
+      else tally.legacy += 1;
+      tallies.set(key, tally);
+    }
+  }
+  const meta = new Map();
+  for (const [key, tally] of tallies) {
+    meta.set(key, {
+      license: tally.ORC >= tally.OGL ? "ORC" : "OGL",
+      remaster: tally.remaster > tally.legacy,
+    });
+  }
+  return meta;
+}
+
+const SOURCE_META = loadSourceMeta();
+
+function publicationForSource(source) {
+  const clean =
+    String(source ?? "")
+      .replace(/[\r\n]+/g, " ")
+      .trim() || "Unknown";
+  return {
+    source: clean,
+    ...(SOURCE_META.get(sourceKey(clean)) ?? { license: "ORC", remaster: true }),
+  };
+}
+
 function decodeEntities(value) {
   return String(value ?? "")
     .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(Number.parseInt(hex, 16)))
@@ -302,9 +374,7 @@ const traits = [...traitsByName.values()]
     rarity: entry.rarity ?? "common",
     traits: Array.isArray(entry.trait_raw) ? entry.trait_raw : [],
     description: markdownToHtml(stripSource(entry.markdown)),
-    source: entry.primary_source ?? "Unknown",
-    license: "ORC",
-    remaster: true,
+    ...publicationForSource(entry.primary_source),
     playtest: false,
   }))
   .sort((a, b) => a.name.localeCompare(b.name));
@@ -337,9 +407,7 @@ const afflictions = [...afflictionsByKey.values()]
       usage: cleanText(entry.usage),
       duration: cleanText(entry.duration_raw),
       priceCp: entry.category === "equipment" ? Number(entry.price) || undefined : undefined,
-      source: entry.primary_source ?? "Unknown",
-      license: "ORC",
-      remaster: true,
+      ...publicationForSource(entry.primary_source),
       playtest: false,
     };
   })

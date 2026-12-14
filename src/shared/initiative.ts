@@ -149,8 +149,9 @@ export function renameInitiativeEntries(
 
 /**
  * Remove hidden combatants from the player-facing initiative order without
- * leaking their names. If the hidden combatant is active, players start at the
- * top of the visible order instead of pointing at a missing index.
+ * leaking their names. If the hidden combatant is active, the player view has
+ * no active index (-1) so a different visible combatant is not mistaken for
+ * the current turn.
  */
 export function filterInitiativeForPlayers(
   entries: InitiativeEntry[],
@@ -164,9 +165,9 @@ export function filterInitiativeForPlayers(
       (!entry.sceneId || !hiddenSceneIds.has(entry.sceneId))
   );
   const activeEntryId = entries[turnIndex]?.id;
-  const visibleTurnIndex = Math.max(
-    0,
-    activeEntryId ? visible.findIndex((entry) => entry.id === activeEntryId) : 0
-  );
-  return { entries: visible, turnIndex: visibleTurnIndex };
+  if (!activeEntryId) return { entries: visible, turnIndex: 0 };
+  return {
+    entries: visible,
+    turnIndex: visible.findIndex((entry) => entry.id === activeEntryId),
+  };
 }

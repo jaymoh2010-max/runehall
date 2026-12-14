@@ -59,6 +59,7 @@ export function DashboardPage() {
   const [importOpen, setImportOpen] = useState(false);
   const [characterOpen, setCharacterOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [demoBusy, setDemoBusy] = useState(false);
   const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
   const duplicateInFlightRef = useRef(false);
   const [importPayload, setImportPayload] = useState<Record<string, unknown> | null>(null);
@@ -71,6 +72,7 @@ export function DashboardPage() {
   const [importBusy, setImportBusy] = useState(false);
   const [importError, setImportError] = useState("");
   const [importFileSize, setImportFileSize] = useState(0);
+  const [linkImportMembers, setLinkImportMembers] = useState(false);
   const [pathbuilderOpen, setPathbuilderOpen] = useState(false);
   const [pathbuilderJson, setPathbuilderJson] = useState("");
   const [pathbuilderBusy, setPathbuilderBusy] = useState(false);
@@ -119,6 +121,7 @@ export function DashboardPage() {
     setImportPayload(null);
     setImportPreview(null);
     setImportFileSize(0);
+    setLinkImportMembers(false);
     if (!file) return;
     setImportFileSize(file.size);
     try {
@@ -138,6 +141,7 @@ export function DashboardPage() {
       });
     } catch (error) {
       setImportFileSize(0);
+      setLinkImportMembers(false);
       setImportError(error instanceof Error ? error.message : "That file could not be read.");
     }
   };
@@ -149,12 +153,13 @@ export function DashboardPage() {
     try {
       const result = await api<{ campaign: CampaignSummary }>("/api/campaigns/import", {
         method: "POST",
-        body: importPayload,
+        body: { ...importPayload, linkMembers: linkImportMembers },
       });
       setImportOpen(false);
       setImportPayload(null);
       setImportPreview(null);
       setImportFileSize(0);
+      setLinkImportMembers(false);
       toast(`Imported ${result.campaign.name}.`, "success");
       navigate(`/campaigns/${result.campaign.id}`);
     } catch (error) {
@@ -223,11 +228,26 @@ export function DashboardPage() {
       setCampaignFreeArchetype(false);
       setCampaignAutomaticBonusProgression(false);
       toast("Campaign created. Invite your players when you're ready.", "success");
-      navigate(`/campaigns/${result.campaign.id}`, { state: { invite: true } });
+      navigate(`/campaigns/${result.campaign.id}?tab=party`, { state: { invite: true } });
     } catch (err) {
       setFormError(errorMessage(err));
     } finally {
       setBusy(false);
+    }
+  };
+
+  const startDemo = async () => {
+    setDemoBusy(true);
+    try {
+      const result = await api<{ campaign: CampaignSummary }>("/api/campaigns/demo", {
+        method: "POST",
+      });
+      toast("The Sunken Vault demo is ready. Explore it, then invite your table.", "success");
+      navigate(`/campaigns/${result.campaign.id}`);
+    } catch (err) {
+      toast(errorMessage(err), "error");
+    } finally {
+      setDemoBusy(false);
     }
   };
 
@@ -370,7 +390,7 @@ export function DashboardPage() {
         <EmptyState
           icon={<Swords size={30} />}
           title="No campaigns yet"
-          description="Start a new campaign as the GM, or ask your GM for an invite code and join theirs."
+          description="Start a new campaign as the GM, explore the built-in demo table, or ask your GM for an invite code and join theirs."
           action={
             <div className="row wrap" style={{ justifyContent: "center" }}>
               <Button
@@ -382,6 +402,13 @@ export function DashboardPage() {
                 }}
               >
                 Create a campaign
+              </Button>
+              <Button
+                icon={<Sparkles size={16} />}
+                loading={demoBusy}
+                onClick={() => void startDemo()}
+              >
+                Try the demo campaign
               </Button>
               <Button
                 icon={<UserPlus size={16} />}
@@ -593,6 +620,7 @@ export function DashboardPage() {
           setImportPayload(null);
           setImportPreview(null);
           setImportFileSize(0);
+          setLinkImportMembers(false);
           setImportError("");
         }}
         title="Import a campaign"
@@ -606,6 +634,7 @@ export function DashboardPage() {
                 setImportPayload(null);
                 setImportPreview(null);
                 setImportFileSize(0);
+                setLinkImportMembers(false);
                 setImportError("");
               }}
             >
@@ -649,6 +678,13 @@ export function DashboardPage() {
                 images and audio; standard exports reference files already on this server.
                 Characters owned by players without a local account are assigned to you.
               </p>
+              {importPreview.members > 0 ? (
+                <Checkbox
+                  label="Link matching local accounts by username (only for people you recognize)"
+                  checked={linkImportMembers}
+                  onChange={setLinkImportMembers}
+                />
+              ) : null}
               {importFileSize >= 10 * 1024 * 1024 ? (
                 <p className="tiny muted">
                   Large archives are imported in one pass and may pause the table for a few seconds.
@@ -766,7 +802,7 @@ export function DashboardPage() {
         <form className="stack" onSubmit={joinCampaign}>
           {formError ? <div className="auth-error">{formError}</div> : null}
           <Field
-            label="Invite code or link"
+            label="Campaign invite code or link"
             hint="Paste the code or the full invite link from your GM."
           >
             <Input

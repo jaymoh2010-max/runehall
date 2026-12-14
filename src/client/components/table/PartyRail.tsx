@@ -12,7 +12,7 @@ interface PartyRailProps {
   sceneId: string | null;
   selectedTokenId: string | null;
   onSelectToken: (tokenId: string) => void;
-  onOpenCharacter: (characterId: string) => void;
+  onOpenCharacter?: (characterId: string) => void;
   canDragCharacter?: (character: CharacterRecord) => boolean;
 }
 
@@ -85,9 +85,16 @@ export function PartyRail({
               <button
                 type="button"
                 className={`party-avatar-button ${isSelected ? "is-selected" : ""} ${token ? "is-on-scene" : ""} ${canDrag ? "is-draggable" : ""}`}
-                aria-label={`${character.name}${summary ? `, level ${summary.level} ${summary.className}` : ", unfinished character"}. ${isOnline ? "Online" : "Offline"}. Open character sheet.`}
-                title={canDrag ? "Drag onto the map to place this character" : undefined}
-                draggable={canDrag}
+                aria-label={`${character.name}${summary ? `, level ${summary.level} ${summary.className}` : ", unfinished character"}. ${isOnline ? "Online" : "Offline"}. ${onOpenCharacter ? "Open character sheet." : "Preview only."}`}
+                title={
+                  onOpenCharacter
+                    ? canDrag
+                      ? "Drag onto the map to place this character"
+                      : undefined
+                    : "Exit player preview to open the character sheet"
+                }
+                disabled={!onOpenCharacter}
+                draggable={canDrag && Boolean(onOpenCharacter)}
                 onDragStart={(event) => {
                   if (!canDrag) return;
                   const payload: CharacterDragPayload = { characterId: character.id };
@@ -95,7 +102,7 @@ export function PartyRail({
                   event.dataTransfer.setData("text/plain", character.name);
                   event.dataTransfer.effectAllowed = "copy";
                 }}
-                onClick={() => onOpenCharacter(character.id)}
+                onClick={() => onOpenCharacter?.(character.id)}
               >
                 <Avatar name={character.name} src={summary?.portraitUrl} size={34} />
                 <span className="party-avatar-level">{summary?.level ?? "?"}</span>

@@ -47,8 +47,12 @@ export function adjustDcLabel(label: string, modifier: number): string {
 }
 
 export interface MonsterConditionPenalties {
-  /** Status/circumstance penalty applied to attack rolls. */
+  /** Status/circumstance penalty applied to attack rolls (legacy aggregate). */
   attack: number;
+  /** Penalty applied to Strength-based melee Strike attack rolls. */
+  meleeAttack: number;
+  /** Penalty applied to Dexterity-based ranged Strike attack rolls. */
+  rangedAttack: number;
   perception: number;
   saves: Record<SaveKey, number>;
   /** Penalty applied to spell attack rolls. */
@@ -90,6 +94,10 @@ export function monsterConditionPenalties(
   const mental = Math.min(mods.checks.int, mods.checks.wis, mods.checks.cha);
   return {
     attack: mods.allChecks + mods.attackCircumstance,
+    // Checks include status penalties (Frightened/Sickened) plus the
+    // ability-specific Enfeebled/Clumsy penalty.
+    meleeAttack: mods.checks.str + mods.attackCircumstance,
+    rangedAttack: mods.checks.dex + mods.attackCircumstance,
     perception: mods.perception,
     saves: mods.saves,
     spellAttack: mental + mods.attackCircumstance,

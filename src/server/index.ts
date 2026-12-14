@@ -1,3 +1,4 @@
+import "./instance";
 import fs from "node:fs";
 import path from "node:path";
 import Fastify from "fastify";
@@ -24,15 +25,26 @@ import { setRevisionBroadcaster } from "./revisions";
 import { compendiumCounts, compendiumManifest } from "./compendium";
 import { backfillUploadedAssets } from "./assets";
 import { db } from "./db";
-import { registerSocketServer, type TypedServer } from "./socket";
+import { campaignUserRoom, registerSocketServer, type TypedServer } from "./socket";
 import { uploadReferencedInUserCampaigns } from "./uploadAccess";
 import { uploadsDir } from "./util";
+import { healthReport } from "./health";
 
 // Local-first: the compendium is read from data/compendium at boot.
 const port = Number(process.env.PORT || 3001);
 // Loopback by default for native installs. Docker and reverse-proxy setups
 // set HOST=0.0.0.0 explicitly.
 const host = process.env.HOST || "127.0.0.1";
+const appVersion = (() => {
+  try {
+    const packageJson = JSON.parse(fs.readFileSync(path.resolve("package.json"), "utf8")) as {
+      version?: string;
+    };
+    return packageJson.version ?? "unknown";
+  } catch {
+    return "unknown";
+  }
+})();
 
 const app = Fastify({
   logger: {
@@ -65,7 +77,7 @@ app.decorate(
     campaignId: string,
     event: string,
     payload: unknown,
-    target: "all" | "gm" | "players" = "all"
+    target: "all" | "gm" | "players" | { user: string } = "all"
   ) => {
     const typed = app.io as unknown as TypedServer;
     if (!typed) return;
@@ -79,6 +91,8 @@ app.decorate(
       anyIo.to(`gm:${campaignId}`).emit(event, payload);
     } else if (target === "players") {
       anyIo.to(`campaign:${campaignId}`).except(`gm:${campaignId}`).emit(event, payload);
+    } else if (typeof target === "object") {
+      anyIo.to(campaignUserRoom(campaignId, target.user)).emit(event, payload);
     } else {
       anyIo.to(`campaign:${campaignId}`).emit(event, payload);
     }
@@ -152,19 +166,17 @@ app.addHook("preHandler", async (request, reply) => {
 });
 
 app.get("/api/health", async (_request, reply) => {
-  let database: "ok" | "error" = "ok";
-  try {
-    db.prepare("SELECT 1").get();
-  } catch {
-    database = "error";
-  }
+  const health = healthReport(app);
   const compendiumReady = compendiumCounts.feats > 0 && compendiumCounts.monsters > 0;
-  const ok = database === "ok" && compendiumReady;
+  const ok = health.database === "ok" && compendiumReady;
   return reply.code(ok ? 200 : 503).send({
     ok,
     name: "Runehall",
+    version: appVersion,
+    node: process.version,
     time: Date.now(),
-    database,
+    database: health.database,
+    schemaVersion: health.schemaVersion,
     compendium: compendiumReady ? "ok" : "missing",
     counts: { feats: compendiumCounts.feats, monsters: compendiumCounts.monsters },
     compendiumVersion: {
@@ -172,6 +184,14 @@ app.get("/api/health", async (_request, reply) => {
       sourceCommit: compendiumManifest.sourceCommit ?? null,
       count: compendiumManifest.count ?? null,
     },
+    uploads: health.uploads,
+    disk: health.disk,
+    walBytes: health.walBytes,
+    sockets: health.sockets,
+    pid: health.pid,
+    uptimeSeconds: health.uptimeSeconds,
+    backup: health.backup,
+    degraded: health.degraded || !compendiumReady,
   });
 });
 
@@ -225,7 +245,7 @@ const io = new Server(app.server, {
   },
   maxHttpBufferSize: 1_000_000,
 });
-registerSocketServer(io as TypedServer);
+registerSocketServer(io as TypedServer, app);
 app.io = io as unknown as Server;
 
 app.setNotFoundHandler((request, reply) => {

@@ -389,6 +389,24 @@ test("invite import accepts pasted Pathbuilder JSON and enforces the campaign ru
   await expect(
     playerPage.getByRole("heading", { name: "Paste Hero is waiting for approval." })
   ).toBeVisible({ timeout: 15_000 });
+
+  const pendingResponse = await page.request.get(
+    `/api/campaigns/${created.campaign.id}/join-requests`
+  );
+  expect(pendingResponse.ok(), await pendingResponse.text()).toBe(true);
+  const pendingBody = (await pendingResponse.json()) as {
+    requests: { id: string; characterName: string }[];
+  };
+  const pending = pendingBody.requests.find((entry) => entry.characterName === "Paste Hero");
+  expect(pending).toBeDefined();
+  const approved = await page.request.post(
+    `/api/campaigns/${created.campaign.id}/join-requests/${pending!.id}/approve`
+  );
+  expect(approved.ok(), await approved.text()).toBe(true);
+
+  await expect(
+    playerPage.getByRole("heading", { name: `You're already in Import Ruleset ${runId}.` })
+  ).toBeVisible({ timeout: 15_000 });
   await playerContext.close();
 });
 
@@ -712,4 +730,712 @@ test("dashboard accepts a pasted Pathbuilder JSON export", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Pathbuilder E2E Hero" })).toBeVisible({
     timeout: 15_000,
   });
+});
+
+test("advanced map layers do not leak fog-hidden tokens to players", async ({ page, browser }) => {
+  const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const registered = await page.request.post("/api/auth/register", {
+    data: {
+      username: `layers_gm_${runId}`,
+      displayName: "Layers GM",
+      password: "e2e-password-123",
+      bootstrapToken: "e2e-bootstrap-token",
+    },
+  });
+  expect(registered.ok(), await registered.text()).toBe(true);
+
+  const campaignResponse = await page.request.post("/api/campaigns", {
+    data: { name: `Map Layers ${runId}` },
+  });
+  expect(campaignResponse.ok(), await campaignResponse.text()).toBe(true);
+  const campaign = (await campaignResponse.json()) as {
+    campaign: { id: string; inviteCode: string };
+  };
+  const heroResponse = await page.request.post("/api/characters", {
+    data: { name: "Fog Hero", campaignId: campaign.campaign.id },
+  });
+  expect(heroResponse.ok(), await heroResponse.text()).toBe(true);
+
+  const playerContext = await browser.newContext();
+  const playerPage = await playerContext.newPage();
+  const playerRegistered = await playerContext.request.post("/api/auth/register", {
+    data: {
+      username: `layers_p_${runId}`,
+      displayName: "Layers Player",
+      password: "e2e-password-123",
+    },
+  });
+  expect(playerRegistered.ok(), await playerRegistered.text()).toBe(true);
+  const joined = await playerContext.request.post("/api/campaigns/join", {
+    data: { code: campaign.campaign.inviteCode },
+  });
+  expect(joined.ok(), await joined.text()).toBe(true);
+
+  await page.goto(`/campaigns/${campaign.campaign.id}?tab=table`);
+  await expect(page.locator(".core-connection")).toHaveClass(/is-online/, { timeout: 15_000 });
+  await page.getByRole("button", { name: "Add token", exact: true }).click();
+  const addToken = page.getByRole("dialog", { name: "Add a token" });
+  await expect(addToken).toBeVisible();
+  await addToken
+    .locator(".token-add-row")
+    .filter({ has: page.locator("strong", { hasText: /^Fog Hero$/ }) })
+    .getByRole("button", { name: "Place" })
+    .click();
+  await expect(page.locator(".scene-token").filter({ hasText: "Fog Hero" })).toHaveCount(1, {
+    timeout: 15_000,
+  });
+
+  await playerPage.goto(`/campaigns/${campaign.campaign.id}?tab=table`);
+  await expect(playerPage.locator(".core-connection")).toHaveClass(/is-online/, {
+    timeout: 15_000,
+  });
+  await expect(playerPage.locator(".scene-token").filter({ hasText: "Fog Hero" })).toHaveCount(0);
+
+  const tableResponse = await page.request.get(`/api/campaigns/${campaign.campaign.id}/table`);
+  expect(tableResponse.ok(), await tableResponse.text()).toBe(true);
+  const table = (await tableResponse.json()) as { scenes: { id: string }[] };
+  const sceneId = table.scenes[0]?.id;
+  expect(sceneId).toBeTruthy();
+
+  const campaignPatch = await page.request.patch(`/api/campaigns/${campaign.campaign.id}`, {
+    data: {
+      mapLayersEnabled: true,
+      mapLayers: { walls: false, props: false, lighting: true, collision: false },
+    },
+  });
+  expect(campaignPatch.ok(), await campaignPatch.text()).toBe(true);
+  const scenePatch = await page.request.patch(`/api/scenes/${sceneId}`, {
+    data: {
+      losEnabled: true,
+      visionScope: "per-player",
+      mapLayers: { walls: false, props: false, lighting: true, collision: false },
+    },
+  });
+  expect(scenePatch.ok(), await scenePatch.text()).toBe(true);
+
+  // The player already has the scene open. The scene update must not reveal the
+  // GM-owned token through fog, even though dynamic LOS is now enabled.
+  await playerPage.waitForTimeout(300);
+  await expect(playerPage.locator(".scene-token").filter({ hasText: "Fog Hero" })).toHaveCount(0);
+  await playerContext.close();
+});
+
+test("sheet exposes recovery and turn-effect controls", async ({ page }) => {
+  const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const registered = await page.request.post("/api/auth/register", {
+    data: {
+      username: `play_state_${runId}`,
+      displayName: "Play State GM",
+      password: "e2e-password-123",
+      bootstrapToken: "e2e-bootstrap-token",
+    },
+  });
+  expect(registered.ok(), await registered.text()).toBe(true);
+  const campaignResponse = await page.request.post("/api/campaigns", {
+    data: { name: `Play State ${runId}` },
+  });
+  expect(campaignResponse.ok(), await campaignResponse.text()).toBe(true);
+  const campaignId = ((await campaignResponse.json()) as { campaign: { id: string } }).campaign.id;
+  const heroResponse = await page.request.post("/api/characters", {
+    data: { name: "Play State Hero", campaignId },
+  });
+  expect(heroResponse.ok(), await heroResponse.text()).toBe(true);
+  const heroId = ((await heroResponse.json()) as { character: { id: string } }).character.id;
+
+  const readCharacter = async () => {
+    const response = await page.request.get(`/api/characters/${heroId}`);
+    expect(response.ok(), await response.text()).toBe(true);
+    return (await response.json()) as {
+      character: { data: { play: Record<string, unknown> } };
+    };
+  };
+
+  await page.goto(`/characters/${heroId}`);
+  await expect(page.locator(".pb-sheet-page")).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("button", { name: "Status", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Recovery" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Turn effects" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Treat Wounds", exact: true })).toBeDisabled();
+
+  await page.getByLabel("Temporary hit points").fill("5");
+  await page.getByRole("button", { name: "Set", exact: true }).click();
+  await expect.poll(async () => (await readCharacter()).character.data.play.tempHp).toBe(5);
+
+  const fastHealing = page.getByRole("spinbutton", { name: "Fast healing", exact: true });
+  await fastHealing.fill("2");
+  await fastHealing.press("Tab");
+  await expect.poll(async () => (await readCharacter()).character.data.play.fastHealing).toBe(2);
+
+  await page.getByLabel("Persistent damage formula").fill("1d6");
+  await page.getByLabel("Persistent damage type").selectOption("fire");
+  await page.getByLabel("Persistent damage flat-check DC").fill("15");
+  await page.locator(".turn-effects-add").getByRole("button", { name: "Add" }).click();
+  await expect
+    .poll(async () => {
+      const character = await readCharacter();
+      const instances = character.character.data.play.persistentDamage as
+        { formula: string; type: string }[] | undefined;
+      return instances?.[0]?.formula === "1d6" && instances?.[0]?.type === "fire";
+    })
+    .toBe(true);
+
+  const recoverySheet = await readCharacter();
+  const recoveryDraft = JSON.parse(JSON.stringify(recoverySheet.character.data)) as {
+    skills: { trained: string[] };
+    play: Record<string, unknown>;
+  };
+  recoveryDraft.skills.trained = ["medicine"];
+  recoveryDraft.play.hp = 1;
+  await page.request.put(`/api/characters/${heroId}`, {
+    data: { data: recoveryDraft, force: true },
+  });
+  await page.reload();
+  await expect(page.locator(".pb-sheet-page")).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("button", { name: "Status", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Treat Wounds", exact: true })).toBeEnabled();
+  await page.getByRole("button", { name: "Treat Wounds", exact: true }).click();
+  await page.getByRole("button", { name: "Roll Treat Wounds", exact: true }).click();
+  await expect(page.locator(".pb-recovery-result")).toContainText(
+    "Treat Wounds on Play State Hero",
+    { timeout: 15_000 }
+  );
+  await expect
+    .poll(async () => (await readCharacter()).character.data.play.treatWoundsImmune)
+    .toBe(true);
+});
+
+test("a dying hero with a Hero Point gets an in-table Heroic Recovery prompt", async ({ page }) => {
+  const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const gm = {
+    username: `dying_gm_${runId}`,
+    displayName: "Dying GM",
+    password: "e2e-password-123",
+    bootstrapToken: "e2e-bootstrap-token",
+  };
+  const registered = await page.request.post("/api/auth/register", { data: gm });
+  expect(registered.ok(), await registered.text()).toBe(true);
+
+  const campaignResponse = await page.request.post("/api/campaigns", {
+    data: { name: `Dying Prompt ${runId}` },
+  });
+  expect(campaignResponse.ok(), await campaignResponse.text()).toBe(true);
+  const campaignId = (
+    (await campaignResponse.json()) as {
+      campaign: { id: string };
+    }
+  ).campaign.id;
+
+  const heroResponse = await page.request.post("/api/characters", {
+    data: { name: "Dying Hero", campaignId },
+  });
+  expect(heroResponse.ok(), await heroResponse.text()).toBe(true);
+  const heroId = ((await heroResponse.json()) as { character: { id: string } }).character.id;
+  const sheetResponse = await page.request.get(`/api/characters/${heroId}`);
+  expect(sheetResponse.ok()).toBe(true);
+  const sheet = (await sheetResponse.json()) as {
+    character: { data: Record<string, unknown> };
+  };
+  const draft = JSON.parse(JSON.stringify(sheet.character.data)) as {
+    play: Record<string, unknown>;
+  };
+  draft.play.hp = 0;
+  draft.play.conditions = [{ name: "Dying", value: 1, duration: null }];
+  draft.play.heroPoints = 1;
+  const saved = await page.request.put(`/api/characters/${heroId}`, {
+    data: { data: draft, force: true },
+  });
+  expect(saved.ok(), await saved.text()).toBe(true);
+
+  await page.goto(`/campaigns/${campaignId}?tab=table`);
+  await expect(page.locator(".scene-viewport")).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator(".core-connection")).toHaveClass(/is-online/, { timeout: 15_000 });
+
+  await page.getByRole("button", { name: "Add token", exact: true }).click();
+  const addToken = page.getByRole("dialog", { name: "Add a token" });
+  await expect(addToken).toBeVisible();
+  await addToken
+    .locator(".token-add-row")
+    .filter({ has: page.locator("strong", { hasText: /^Dying Hero$/ }) })
+    .getByRole("button", { name: "Place" })
+    .click();
+  await expect(page.getByRole("button", { name: /Dying Hero, character token/ })).toBeVisible({
+    timeout: 15_000,
+  });
+
+  const initiativeControls = page.locator(".initiative-gm-menu");
+  page.once("dialog", (dialog) => dialog.accept());
+  await initiativeControls.getByRole("button", { name: "GM", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Start combat" }).click();
+  const startCombat = page.getByRole("dialog", { name: "Start combat" });
+  await expect(startCombat).toBeVisible();
+  await startCombat.getByRole("button", { name: /Prompt whole party|Start combat/ }).click();
+  const prompt = page.locator(".initiative-start-choice");
+  const setupBar = page.locator(".combat-setup-bar");
+  await expect(prompt.or(setupBar)).toBeVisible({ timeout: 15_000 });
+  if (await setupBar.isVisible()) {
+    await page.getByRole("button", { name: "Begin combat" }).click();
+  }
+
+  await expect(prompt).toBeVisible({ timeout: 15_000 });
+  await expect(prompt).toContainText("Dying Hero is dying.");
+  await expect(prompt).toContainText("DC 11");
+  await expect(page.getByRole("button", { name: "End turn" })).toHaveCount(0);
+  await prompt.getByRole("button", { name: /Heroic Recovery/ }).click();
+  await expect(prompt).toBeHidden({ timeout: 15_000 });
+  await expect(page.getByRole("button", { name: "End turn" })).toBeVisible({ timeout: 15_000 });
+
+  const stabilized = await page.request.get(`/api/characters/${heroId}`);
+  expect(stabilized.ok()).toBe(true);
+  const stabilizedBody = (await stabilized.json()) as {
+    character: { data: { play: { heroPoints: number; conditions: { name: string }[] } } };
+  };
+  expect(stabilizedBody.character.data.play.heroPoints).toBe(0);
+  expect(
+    stabilizedBody.character.data.play.conditions.some(
+      (condition) => condition.name.toLowerCase() === "dying"
+    )
+  ).toBe(false);
+});
+
+test("GM undo restores a deleted token from the table", async ({ page }) => {
+  const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  await page.request.post("/api/auth/register", {
+    data: {
+      username: `undo_gm_${runId}`,
+      displayName: "Undo GM",
+      password: "e2e-password-123",
+      bootstrapToken: "e2e-bootstrap-token",
+    },
+  });
+  const campaignResponse = await page.request.post("/api/campaigns", {
+    data: { name: `Undo Table ${runId}` },
+  });
+  const campaignId = ((await campaignResponse.json()) as { campaign: { id: string } }).campaign.id;
+  const heroName = `Undo Hero ${runId}`;
+  await page.request.post("/api/characters", {
+    data: { name: heroName, campaignId },
+  });
+
+  await page.goto(`/campaigns/${campaignId}?tab=table`);
+  await expect(page.locator(".core-connection")).toHaveClass(/is-online/, { timeout: 15_000 });
+  await page.getByRole("button", { name: "Add token", exact: true }).click();
+  const addToken = page.getByRole("dialog", { name: "Add a token" });
+  await expect(addToken).toBeVisible();
+  await addToken
+    .locator(".token-add-row")
+    .filter({ has: page.locator("strong", { hasText: new RegExp(`^${heroName}$`) }) })
+    .getByRole("button", { name: "Place" })
+    .click();
+  await page.locator(".scene-token").filter({ hasText: heroName }).click();
+  const panel = page.locator(".core-token-panel");
+  await expect(panel).toBeVisible();
+  await panel.getByRole("button", { name: "Delete token" }).click();
+  await panel.getByRole("button", { name: "Confirm delete" }).click();
+  await expect(page.locator(".undo-bar")).toContainText("token delete", { timeout: 15_000 });
+  await page.locator(".undo-bar").getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(page.locator(".scene-token").filter({ hasText: heroName })).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(page.locator(".undo-bar")).toHaveCount(0);
+});
+
+test("a player without a character gets a create CTA", async ({ page, browser }) => {
+  const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  await page.request.post("/api/auth/register", {
+    data: {
+      username: `cta_gm_${runId}`,
+      displayName: "CTA GM",
+      password: "e2e-password-123",
+      bootstrapToken: "e2e-bootstrap-token",
+    },
+  });
+  const campaignResponse = await page.request.post("/api/campaigns", {
+    data: { name: `CTA Campaign ${runId}` },
+  });
+  const campaign = (await campaignResponse.json()) as {
+    campaign: { id: string; inviteCode: string };
+  };
+
+  const playerContext = await browser.newContext();
+  const playerPage = await playerContext.newPage();
+  await playerContext.request.post("/api/auth/register", {
+    data: {
+      username: `cta_p_${runId}`,
+      displayName: "CTA Player",
+      password: "e2e-password-123",
+    },
+  });
+  const joined = await playerContext.request.post("/api/campaigns/join", {
+    data: { code: campaign.campaign.inviteCode },
+  });
+  expect(joined.ok(), await joined.text()).toBe(true);
+
+  await playerPage.goto(`/campaigns/${campaign.campaign.id}?tab=party`);
+  await expect(playerPage.locator(".campaign-callout")).toContainText("You don't have a character");
+  await playerPage
+    .locator(".campaign-callout")
+    .getByRole("button", { name: "Create a character" })
+    .click();
+  await expect(playerPage).toHaveURL(/\/characters\/.+\/edit/);
+  await expect(playerPage.locator(".builder-page")).toBeVisible({ timeout: 15_000 });
+  await playerContext.close();
+});
+
+test("campaign load failure offers a retry", async ({ page }) => {
+  const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  await page.request.post("/api/auth/register", {
+    data: {
+      username: `retry_gm_${runId}`,
+      displayName: "Retry GM",
+      password: "e2e-password-123",
+      bootstrapToken: "e2e-bootstrap-token",
+    },
+  });
+  const campaignResponse = await page.request.post("/api/campaigns", {
+    data: { name: `Retry Campaign ${runId}` },
+  });
+  const campaignId = ((await campaignResponse.json()) as { campaign: { id: string } }).campaign.id;
+  let failedOnce = false;
+  await page.route(`**/api/campaigns/${campaignId}`, async (route) => {
+    if (!failedOnce) {
+      failedOnce = true;
+      await route.fulfill({
+        status: 500,
+        contentType: "application/json",
+        body: JSON.stringify({ error: "Temporary failure" }),
+      });
+      return;
+    }
+    await route.continue();
+  });
+
+  await page.goto(`/campaigns/${campaignId}`);
+  await expect(page.getByText("Could not open that campaign")).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.locator(".campaign-page")).toBeVisible({ timeout: 15_000 });
+});
+
+test("a new account can start and open the built-in demo campaign", async ({ page }) => {
+  test.setTimeout(60_000);
+  const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const registered = await page.request.post("/api/auth/register", {
+    data: {
+      username: `demo_gm_${runId}`,
+      displayName: "Demo GM",
+      password: "e2e-password-123",
+      bootstrapToken: "e2e-bootstrap-token",
+    },
+  });
+  expect(registered.ok(), await registered.text()).toBe(true);
+
+  const created = await page.request.post("/api/campaigns/demo");
+  expect(created.status(), await created.text()).toBe(201);
+  const body = (await created.json()) as {
+    campaign: { id: string; name: string };
+  };
+  expect(body.campaign.name).toBe("The Sunken Vault (demo)");
+
+  await page.goto(`/campaigns/${body.campaign.id}?tab=party`);
+  await expect(
+    page.getByRole("heading", { name: "The Sunken Vault (demo)", exact: true })
+  ).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator(".party-card")).toHaveCount(4);
+  await expect(page.locator(".campaign-first-run")).toBeVisible();
+  await expect(page.getByText("Alden Voss", { exact: true })).toBeVisible();
+
+  await page
+    .locator(".campaign-tabs")
+    .getByRole("button", { name: /^Table/ })
+    .click();
+  await expect(page.locator(".scene-viewport")).toBeVisible({ timeout: 15_000 });
+  await expect(
+    page.getByRole("heading", { name: "Gloomwater Cavern — The Sunken Vault" })
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "Encounters", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Encounters" });
+  await expect(dialog.getByLabel("Encounter name")).toHaveValue("Cavern Ambush", {
+    timeout: 15_000,
+  });
+  await expect(dialog.getByText("Cavern Troll", { exact: false }).first()).toBeVisible();
+});
+
+test("automation coverage and privacy pages explain the trust layer", async ({ page }) => {
+  const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const registered = await page.request.post("/api/auth/register", {
+    data: {
+      username: `trust_${runId}`,
+      displayName: "Trust Reader",
+      password: "e2e-password-123",
+      bootstrapToken: "e2e-bootstrap-token",
+    },
+  });
+  expect(registered.ok(), await registered.text()).toBe(true);
+
+  await page.goto("/automation");
+  await expect(page.getByRole("heading", { name: "Automation coverage" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: /Feats/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Partly automated" })).toBeVisible();
+  await expect(
+    page.getByText("No structured automation known", { exact: false }).first()
+  ).toBeVisible();
+  await page.locator(".automation-row-title a").first().click();
+  await expect(page.locator(".compendium-entry-page")).toBeVisible();
+  await expect(page.getByText("Automation", { exact: true })).toBeVisible();
+
+  await page.goto("/privacy");
+  await expect(page.getByRole("heading", { name: "Your table stays yours." })).toBeVisible();
+  await expect(page.getByText("No AI processing", { exact: false })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Licensing" })).toBeVisible();
+});
+
+test("player shell exposes map, sheet, chat, and handouts on phone and tablet", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const gm = {
+    username: `shell_gm_${runId}`,
+    displayName: "Shell GM",
+    password: "e2e-password-123",
+    bootstrapToken: "e2e-bootstrap-token",
+  };
+  const registered = await page.request.post("/api/auth/register", { data: gm });
+  expect(registered.ok(), await registered.text()).toBe(true);
+  const campaignResponse = await page.request.post("/api/campaigns", {
+    data: { name: `Shell Table ${runId}` },
+  });
+  expect(campaignResponse.ok(), await campaignResponse.text()).toBe(true);
+  const campaignId = ((await campaignResponse.json()) as { campaign: { id: string } }).campaign.id;
+  const characterResponse = await page.request.post("/api/characters", {
+    data: { name: "Shell Hero", campaignId },
+  });
+  expect(characterResponse.ok(), await characterResponse.text()).toBe(true);
+  const secondCampaignResponse = await page.request.post("/api/campaigns", {
+    data: { name: `Shell Table B ${runId}` },
+  });
+  expect(secondCampaignResponse.ok(), await secondCampaignResponse.text()).toBe(true);
+  const secondCampaignId = ((await secondCampaignResponse.json()) as { campaign: { id: string } })
+    .campaign.id;
+  const secondCharacterResponse = await page.request.post("/api/characters", {
+    data: { name: "Shell Hero B", campaignId: secondCampaignId },
+  });
+  expect(secondCharacterResponse.ok(), await secondCharacterResponse.text()).toBe(true);
+
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto(`/campaigns/${campaignId}`);
+  await expect(page.locator(".scene-viewport")).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator(".core-connection")).toHaveClass(/is-online/, { timeout: 15_000 });
+  const avatar = page.locator(".vtt-party-rail").getByRole("button", { name: /Shell Hero/ });
+  const viewport = page.locator(".scene-viewport");
+  const box = await viewport.boundingBox();
+  expect(box).toBeTruthy();
+  await avatar.dragTo(viewport, {
+    targetPosition: { x: box!.width * 0.5, y: box!.height * 0.5 },
+  });
+  await expect(page.getByRole("button", { name: /Shell Hero, character token/ })).toBeVisible({
+    timeout: 15_000,
+  });
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/play/${campaignId}`);
+  await expect(page.locator(".play-shell")).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator(".play-tabs")).toBeVisible();
+  await expect(page.locator(".scene-viewport")).toBeVisible();
+
+  const tabHeight = await page
+    .locator(".play-tabs button")
+    .first()
+    .evaluate((element) => element.getBoundingClientRect().height);
+  expect(tabHeight).toBeGreaterThanOrEqual(44);
+
+  await page.getByRole("button", { name: /Shell Hero, character token/ }).click();
+  const tokenSheet = page.getByRole("dialog", { name: "Shell Hero details" });
+  await expect(tokenSheet).toBeVisible();
+  await expect(tokenSheet.getByRole("button", { name: "Open sheet" })).toBeVisible();
+  await tokenSheet.getByRole("button", { name: "Close token details" }).click();
+  await expect(tokenSheet).toBeHidden();
+
+  await page.getByRole("button", { name: "Sheet" }).click();
+  await expect(page.getByRole("heading", { name: "Shell Hero" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Open sheet" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Map" }).click();
+
+  const surface = page.locator(".scene-surface");
+  const before = await surface.evaluate((element) => getComputedStyle(element).transform);
+  await page.locator(".scene-viewport").evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    const make = (type: string, pointerId: number, x: number, y: number) =>
+      new PointerEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        pointerId,
+        pointerType: "touch",
+        isPrimary: pointerId === 1,
+        clientX: rect.left + x,
+        clientY: rect.top + y,
+      });
+    element.dispatchEvent(make("pointerdown", 1, rect.width * 0.4, rect.height * 0.5));
+    element.dispatchEvent(make("pointerdown", 2, rect.width * 0.6, rect.height * 0.5));
+    element.dispatchEvent(make("pointermove", 1, rect.width * 0.25, rect.height * 0.5));
+    element.dispatchEvent(make("pointermove", 2, rect.width * 0.75, rect.height * 0.5));
+    element.dispatchEvent(make("pointerup", 1, rect.width * 0.25, rect.height * 0.5));
+    element.dispatchEvent(make("pointerup", 2, rect.width * 0.75, rect.height * 0.5));
+  });
+  const after = await surface.evaluate((element) => getComputedStyle(element).transform);
+  expect(after).not.toBe(before);
+
+  await page.getByRole("button", { name: "Chat" }).click();
+  await expect(page.getByText("Table talk", { exact: false }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Handouts" }).click();
+  await expect(page.getByText("No handouts yet", { exact: false })).toBeVisible();
+
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await expect(page.locator(".play-tabs")).toBeVisible();
+  await expect(page.locator(".play-header")).toBeVisible();
+  await page.getByRole("button", { name: "Sheet" }).click();
+  await expect(page.getByRole("heading", { name: "Shell Hero" })).toBeVisible();
+
+  await page.locator(".play-campaign-select").selectOption(secondCampaignId);
+  await expect(page.locator(".play-header")).toContainText(`Shell Table B ${runId}`, {
+    timeout: 15_000,
+  });
+  await page.getByRole("button", { name: "Sheet" }).click();
+  await expect(page.getByRole("heading", { name: "Shell Hero B" })).toBeVisible();
+});
+
+test("GM authors walls, doors, props, token light, bulk actions, and player preview", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const gm = {
+    username: `author_gm_${runId}`,
+    displayName: "Author GM",
+    password: "e2e-password-123",
+    bootstrapToken: "e2e-bootstrap-token",
+  };
+  const registered = await page.request.post("/api/auth/register", { data: gm });
+  expect(registered.ok(), await registered.text()).toBe(true);
+  const campaignResponse = await page.request.post("/api/campaigns", {
+    data: { name: `Author Table ${runId}` },
+  });
+  expect(campaignResponse.ok(), await campaignResponse.text()).toBe(true);
+  const campaignId = ((await campaignResponse.json()) as { campaign: { id: string } }).campaign.id;
+  const layersResponse = await page.request.patch(`/api/campaigns/${campaignId}`, {
+    data: {
+      mapLayersEnabled: true,
+      mapLayers: { walls: true, props: true, lighting: true, collision: true },
+    },
+  });
+  expect(layersResponse.ok(), await layersResponse.text()).toBe(true);
+  for (const name of ["Author One", "Author Two"]) {
+    const character = await page.request.post("/api/characters", {
+      data: { name, campaignId },
+    });
+    expect(character.ok(), await character.text()).toBe(true);
+  }
+
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto(`/campaigns/${campaignId}`);
+  await expect(page.locator(".scene-viewport")).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator(".core-connection")).toHaveClass(/is-online/, { timeout: 15_000 });
+  await expect(page.locator(".scene-edit-tools")).toBeVisible();
+
+  const viewport = page.locator(".scene-viewport");
+  let box = await viewport.boundingBox();
+  expect(box).toBeTruthy();
+
+  await page.getByRole("button", { name: "Prop palette" }).click();
+  await expect(page.getByRole("dialog", { name: "Prop palette" })).toBeVisible();
+  await page.getByRole("button", { name: "Place Crate" }).click();
+  await page.mouse.click(box!.x + box!.width * 0.5, box!.y + box!.height * 0.55);
+  await expect(page.locator(".scene-prop")).toHaveCount(1);
+  await page.getByRole("button", { name: "Rotate prop" }).click();
+  await expect(page.locator(".scene-prop").first()).toHaveAttribute("style", /rotate\(45deg\)/);
+  await page.getByRole("button", { name: "Grow prop" }).click();
+  await page.getByRole("button", { name: "Hide prop" }).click();
+  await expect(page.locator(".scene-prop").first()).toHaveClass(/is-hidden/);
+
+  await page.getByRole("button", { name: "Preview as player" }).click();
+  await expect(page.getByText("Player preview", { exact: false })).toBeVisible();
+  await expect(page.locator(".scene-edit-tools")).toHaveCount(0);
+  await expect(page.locator(".scene-prop")).toHaveCount(0);
+  await page.getByRole("button", { name: "Exit preview" }).click();
+  await expect(page.locator(".scene-edit-tools")).toBeVisible();
+
+  box = await viewport.boundingBox();
+  expect(box).toBeTruthy();
+  await page.getByRole("button", { name: "Draw walls" }).click();
+  await page.mouse.move(box!.x + box!.width * 0.2, box!.y + box!.height * 0.2);
+  await page.mouse.down();
+  await page.mouse.move(box!.x + box!.width * 0.38, box!.y + box!.height * 0.2, { steps: 8 });
+  await page.mouse.up();
+  await expect(page.locator(".wall-layer .wall-line")).toHaveCount(1);
+  await page.getByRole("button", { name: "Draw doors" }).click();
+  await page.mouse.move(box!.x + box!.width * 0.2, box!.y + box!.height * 0.3);
+  await page.mouse.down();
+  await page.mouse.move(box!.x + box!.width * 0.38, box!.y + box!.height * 0.3, { steps: 8 });
+  await page.mouse.up();
+  await expect(page.locator(".wall-layer .wall-line.door")).toHaveCount(1);
+  await page.getByRole("button", { name: "Draw doors" }).click();
+
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.getByRole("button", { name: "Clear all walls" }).click();
+  await expect(page.locator(".wall-layer .wall-line")).toHaveCount(0);
+
+  const firstAvatar = page.locator(".vtt-party-rail").getByRole("button", { name: /Author One/ });
+  const secondAvatar = page.locator(".vtt-party-rail").getByRole("button", { name: /Author Two/ });
+  await firstAvatar.dragTo(viewport, {
+    targetPosition: { x: box!.width * 0.5, y: box!.height * 0.5 },
+  });
+  await expect(page.getByRole("button", { name: /Author One, character token/ })).toBeVisible({
+    timeout: 15_000,
+  });
+  await secondAvatar.dragTo(viewport, {
+    targetPosition: { x: box!.width * 0.62, y: box!.height * 0.5 },
+  });
+  await expect(page.getByRole("button", { name: /Author Two, character token/ })).toBeVisible({
+    timeout: 15_000,
+  });
+
+  await page.getByRole("button", { name: /Author One, character token/ }).click();
+  await expect(page.getByText("Light and vision", { exact: false })).toBeVisible();
+  await page.getByLabel("Token vision radius").fill("90");
+  await page.getByLabel("Token vision radius").press("Enter");
+  await expect
+    .poll(async () => {
+      const table = (await (
+        await page.request.get(`/api/campaigns/${campaignId}/table`)
+      ).json()) as {
+        tokens: { name: string; visionRadius: number }[];
+      };
+      return table.tokens.find((token) => token.name === "Author One")?.visionRadius;
+    })
+    .toBe(90);
+
+  await page.getByRole("button", { name: /Author One, character token/ }).click();
+  await page
+    .getByRole("button", { name: /Author Two, character token/ })
+    .click({ modifiers: ["Shift"] });
+  await expect(page.getByRole("button", { name: /Bulk actions \(2\)/ })).toBeVisible();
+  await page.getByRole("button", { name: /Bulk actions \(2\)/ }).click();
+  const bulk = page.getByRole("dialog", { name: "Bulk token actions" });
+  await expect(bulk).toBeVisible();
+  await bulk.locator('input[type="number"]').first().fill("0");
+  await bulk.getByRole("button", { name: "Set current HP" }).click();
+  await page.keyboard.press("Escape");
+  await expect
+    .poll(async () => {
+      const table = (await (
+        await page.request.get(`/api/campaigns/${campaignId}/table`)
+      ).json()) as {
+        tokens: { name: string; hpCurrent: number | null }[];
+      };
+      return table.tokens
+        .filter((token) => token.name.startsWith("Author "))
+        .map((token) => token.hpCurrent)
+        .join(",");
+    })
+    .toBe("0,0");
 });

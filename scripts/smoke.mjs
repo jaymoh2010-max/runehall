@@ -136,6 +136,7 @@ async function main() {
       HOST: "127.0.0.1",
       DATA_DIR: tempDir,
       DATABASE_PATH: databasePath,
+      BACKUP_DIR: path.join(tempDir, "backups"),
       COMPENDIUM_DIR: compendiumDir,
       LOG_LEVEL: "error",
       NODE_ENV: "production",
@@ -161,6 +162,40 @@ async function main() {
   log("isolated server is healthy");
 
   const healthResponse = await fetch(`${base}/api/health`);
+  const health = await healthResponse.json();
+  if (healthResponse.status !== 200) {
+    throw new Error(`Health check returned ${healthResponse.status}`);
+  }
+  if (health.schemaVersion !== 67) {
+    throw new Error(`Health schema version was ${health.schemaVersion}, expected 67`);
+  }
+  if (health.uploads?.status !== "ok") {
+    throw new Error(`Health upload check failed: ${health.uploads?.error ?? "unknown"}`);
+  }
+  if (!health.disk || typeof health.disk.freeBytes !== "number") {
+    throw new Error("Health check did not report free disk space");
+  }
+  if (typeof health.sockets !== "number" || typeof health.walBytes !== "number") {
+    throw new Error("Health check did not report table/socket metrics");
+  }
+  if (health.backup !== null && typeof health.backup?.ageSeconds !== "number") {
+    throw new Error("Health check reported an invalid backup age");
+  }
+  if (typeof health.version !== "string" || !health.version) {
+    throw new Error("Health check did not report the running version");
+  }
+  const coverageResponse = await fetch(`${base}/api/compendium/automation-coverage`);
+  const coverage = await coverageResponse.json();
+  if (!coverageResponse.ok) {
+    throw new Error(`Automation coverage returned ${coverageResponse.status}`);
+  }
+  if (!(coverage.feats?.total > 0) || !(coverage.equipment?.total > 0)) {
+    throw new Error("Automation coverage did not count feats and equipment");
+  }
+  if (coverage.feats.partial + coverage.feats.manual + coverage.feats.unknown <= 0) {
+    throw new Error("Automation coverage reported no feat gaps");
+  }
+  log("automation coverage endpoint reports counts");
   if (healthResponse.headers.get("x-content-type-options") !== "nosniff") {
     throw new Error("Security headers are missing");
   }
@@ -564,7 +599,7 @@ async function main() {
   const imported = await api("/api/campaigns/import", {
     method: "POST",
     cookie: gmCookie,
-    body: exported.payload,
+    body: { ...exported.payload, linkMembers: true },
   });
   const importedCampaign = imported.payload.campaign;
   if (!importedCampaign || importedCampaign.id === campaign.id) {
@@ -1144,6 +1179,63 @@ async function main() {
     throw new Error("Wall persistence or lighting/vision/collision settings were not saved");
   }
 
+  const mapLayersUpdate = await api(`/api/campaigns/${campaign.id}`, {
+    method: "PATCH",
+    cookie: gmCookie,
+    body: {
+      mapLayersEnabled: true,
+      mapLayers: { walls: true, props: true, lighting: true, collision: true },
+    },
+  });
+  if (
+    !mapLayersUpdate.payload.campaign.mapLayersEnabled ||
+    !mapLayersUpdate.payload.campaign.mapLayers?.walls ||
+    !mapLayersUpdate.payload.campaign.mapLayers?.collision
+  ) {
+    throw new Error("Campaign advanced map-layer defaults were not saved");
+  }
+  const sceneLayersUpdate = await api(`/api/scenes/${scene.id}`, {
+    method: "PATCH",
+    cookie: gmCookie,
+    body: {
+      mapLayers: { walls: true, props: false, lighting: true, collision: false },
+    },
+  });
+  if (
+    !sceneLayersUpdate.payload.scene.mapLayers?.walls ||
+    sceneLayersUpdate.payload.scene.mapLayers?.props !== false ||
+    !sceneLayersUpdate.payload.scene.mapLayers?.lighting ||
+    sceneLayersUpdate.payload.scene.mapLayers?.collision !== false
+  ) {
+    throw new Error("Scene advanced map-layer override was not saved");
+  }
+  const mapLayersTable = await api(`/api/campaigns/${campaign.id}/table`, {
+    cookie: playerCookie,
+  });
+  const mapLayersScene = mapLayersTable.payload.scenes.find((entry) => entry.id === scene.id);
+  if (
+    !mapLayersTable.payload.campaign.mapLayersEnabled ||
+    !mapLayersTable.payload.campaign.mapLayers?.props ||
+    !mapLayersScene?.mapLayers?.walls ||
+    mapLayersScene?.mapLayers?.props !== false
+  ) {
+    throw new Error("Advanced map-layer settings did not reach the player table snapshot");
+  }
+  await api(`/api/campaigns/${campaign.id}`, {
+    method: "PATCH",
+    cookie: gmCookie,
+    body: {
+      mapLayersEnabled: true,
+      mapLayers: { walls: false, props: false, lighting: false, collision: false },
+    },
+  });
+  await api(`/api/scenes/${scene.id}`, {
+    method: "PATCH",
+    cookie: gmCookie,
+    body: { mapLayers: null },
+  });
+  log("campaign and scene advanced map-layer settings persist and reach players");
+
   const hiddenWall = {
     ...smokeWall,
     id: "wall_smoke_hidden",
@@ -1539,10 +1631,49 @@ async function main() {
   }
   log("duplicated scenes copy and broadcast tokens");
 
+  const fogScene = await emitAck(gmSocket, "scene:create", {
+    campaignId: campaign.id,
+    scene: { name: "Fog Privacy Scene", fogEnabled: true },
+  });
+  if (!fogScene?.id) throw new Error("Could not create the fog privacy scene");
+  const fogToken = await emitAck(gmSocket, "token:create", {
+    campaignId: campaign.id,
+    sceneId: fogScene.id,
+    token: { name: "Fog Hidden Hero", x: 350, y: 350, size: 1 },
+  });
+  if (!fogToken?.id) throw new Error("Could not create the fog privacy token");
+  const playerFogSnapshot = await api(`/api/campaigns/${campaign.id}/table`, {
+    cookie: playerCookie,
+  });
+  if (playerFogSnapshot.payload.tokens.some((entry) => entry.id === fogToken.id)) {
+    throw new Error("A fog-hidden token leaked into the player table snapshot");
+  }
+  gmSocket.emit("fog:update", {
+    campaignId: campaign.id,
+    sceneId: fogScene.id,
+    cells: ["5,5"],
+    mode: "reveal",
+  });
+  await delay(100);
+  const revealedFogSnapshot = await api(`/api/campaigns/${campaign.id}/table`, {
+    cookie: playerCookie,
+  });
+  if (!revealedFogSnapshot.payload.tokens.some((entry) => entry.id === fogToken.id)) {
+    throw new Error("A revealed fog token did not reach the player table snapshot");
+  }
+  log("fog-hidden tokens stay out of the player API until revealed");
+
   const hiddenToken = await emitAck(gmSocket, "token:create", {
     campaignId: campaign.id,
     sceneId: scene.id,
-    token: { name: "Smoke Lurker", x: 500, y: 500, size: 1, hidden: true },
+    token: {
+      name: "Smoke Lurker",
+      x: 500,
+      y: 500,
+      size: 1,
+      hidden: true,
+      ownerId: player.id,
+    },
   });
   if (!hiddenToken?.hidden) throw new Error("Hidden token was not created hidden");
   let playerSawHiddenCreate = false;
@@ -1635,8 +1766,43 @@ async function main() {
   if (resistedRow?.hpCurrent !== 12) {
     throw new Error("Resistant monster token did not lose the reduced damage");
   }
+  gmSocket.emit("token:update", {
+    campaignId: campaign.id,
+    token: {
+      id: resistantToken.id,
+      turnEffects: {
+        regeneration: 5,
+        regenerationActive: true,
+        regenerationDeactivatedBy: ["poison"],
+      },
+    },
+  });
+  await delay(150);
+  const suppressedDamage = await emitAck(gmSocket, "token:damage", {
+    campaignId: campaign.id,
+    tokenId: resistantToken.id,
+    amount: 3,
+    damageType: "poison",
+  });
+  if (
+    suppressedDamage?.applied !== 1 ||
+    !suppressedDamage.notes?.some((note) => /Regeneration suppressed by poison/.test(note))
+  ) {
+    throw new Error("Matching damage did not suppress monster regeneration");
+  }
+  const suppressedTable = await api(`/api/campaigns/${campaign.id}/table`, { cookie: gmCookie });
+  const suppressedRow = suppressedTable.payload.tokens.find(
+    (entry) => entry.id === resistantToken.id
+  );
+  if (
+    !suppressedRow?.conditions?.some(
+      (condition) => condition.name.toLowerCase() === "regeneration suppressed"
+    )
+  ) {
+    throw new Error("Regeneration Suppressed condition was not stored on the token");
+  }
   gmSocket.emit("token:delete", { campaignId: campaign.id, tokenId: resistantToken.id });
-  log("typed damage applies monster resistances and weaknesses");
+  log("typed damage applies monster resistances and weaknesses, and suppresses regeneration");
 
   const hpTable = await api(`/api/campaigns/${campaign.id}/table`, { cookie: gmCookie });
   const linkedToken = hpTable.payload.tokens.find((entry) => entry.id === token.id);
@@ -2335,13 +2501,20 @@ async function main() {
     `/api/campaigns/${importedAudio.payload.campaign.id}/table`,
     { cookie: gmCookie }
   );
+  const importedAudioTrack = importedAudioTable.payload.audioTracks?.[0];
   if (
     importedAudioTable.payload.audioTracks?.length !== 1 ||
-    importedAudioTable.payload.audioTracks[0]?.url !== audioTrack.url ||
-    importedAudioTable.payload.audioTracks[0]?.sortOrder !==
-      audioExport.payload.audioTracks[0]?.sortOrder
+    !String(importedAudioTrack?.url).startsWith("/uploads/") ||
+    importedAudioTrack?.name !== audioTrack.name ||
+    importedAudioTrack?.sortOrder !== audioExport.payload.audioTracks[0]?.sortOrder
   ) {
     throw new Error("Campaign import did not carry the soundtrack metadata");
+  }
+  const importedAudioFile = await fetch(`${base}${importedAudioTrack.url}`, {
+    headers: { cookie: gmCookie },
+  });
+  if (importedAudioFile.status !== 200) {
+    throw new Error("Campaign import did not copy the soundtrack file");
   }
   await api(`/api/campaigns/${importedAudio.payload.campaign.id}`, {
     method: "DELETE",
@@ -2408,6 +2581,23 @@ async function main() {
   await rerollPromise;
   log("initiative roll and individual reroll reached the player");
 
+  // The last pending roll starts combat automatically; the first combatant
+  // must still get its start-of-turn fast healing.
+  const startHealSnapshot = await api(`/api/characters/${character.id}`, {
+    cookie: playerCookie,
+  });
+  const startHealMax = startHealSnapshot.payload.character.summary.hp;
+  const startHealAmount = Math.min(5, Math.max(1, startHealMax - 1));
+  const startHealDraft = JSON.parse(JSON.stringify(startHealSnapshot.payload.character.data));
+  startHealDraft.play.fastHealing = startHealAmount;
+  startHealDraft.play.fastHealingActive = true;
+  startHealDraft.play.hp = startHealMax - startHealAmount;
+  await api(`/api/characters/${character.id}`, {
+    method: "PUT",
+    cookie: playerCookie,
+    body: { data: startHealDraft, force: true },
+  });
+
   const setupPromise = waitForEvent(
     playerSocket,
     "initiative:updated",
@@ -2433,6 +2623,15 @@ async function main() {
       payload.round === 1 &&
       payload.entries.some((item) => item.id === pendingEntry.id && !item.pending)
   );
+  const startHealPromise = waitForEvent(
+    playerSocket,
+    "character:updated",
+    (payload) =>
+      payload.characterId === character.id &&
+      payload.summary.currentHp === startHealMax &&
+      payload.data?.play?.fastHealing === startHealAmount,
+    15_000
+  );
   const submitted = await emitAck(playerSocket, "initiative:submit", {
     campaignId: campaign.id,
     entryId: pendingEntry.id,
@@ -2441,6 +2640,16 @@ async function main() {
   if (!submitted?.ok || typeof submitted.initiative !== "number") {
     throw new Error("Player initiative submission did not produce a roll");
   }
+  await startHealPromise;
+  const clearedStartHeal = JSON.parse(JSON.stringify(startHealDraft));
+  clearedStartHeal.play.fastHealing = 0;
+  clearedStartHeal.play.hp = startHealMax;
+  await api(`/api/characters/${character.id}`, {
+    method: "PUT",
+    cookie: playerCookie,
+    body: { data: clearedStartHeal, force: true },
+  });
+  log("the last initiative submission runs the first start-of-turn healing");
 
   const endedTurnPromise = waitForEvent(
     gmSocket,
@@ -2452,6 +2661,39 @@ async function main() {
   });
   await endedTurnPromise;
   if (!endedTurn?.ok) throw new Error("The active player could not end their turn");
+
+  const endRoundSheet = await api(`/api/characters/${character.id}`, {
+    cookie: playerCookie,
+  });
+  const endRoundDraft = JSON.parse(JSON.stringify(endRoundSheet.payload.character.data));
+  endRoundDraft.play.hp = endRoundSheet.payload.character.summary.hp;
+  endRoundDraft.play.persistentDamage = [
+    { id: "pd_end_round", formula: "1d6", type: "fire", dc: 15 },
+  ];
+  await api(`/api/characters/${character.id}`, {
+    method: "PUT",
+    cookie: playerCookie,
+    body: { data: endRoundDraft, force: true },
+  });
+  const endRoundHpPromise = waitForEvent(
+    playerSocket,
+    "character:updated",
+    (payload) =>
+      payload.characterId === character.id &&
+      payload.summary.currentHp < endRoundSheet.payload.character.summary.hp
+  );
+  const endedRoundPromise = waitForEvent(
+    playerSocket,
+    "initiative:updated",
+    (payload) => payload.round === 3
+  );
+  const endedRound = await emitAck(gmSocket, "initiative:end-round", {
+    campaignId: campaign.id,
+  });
+  await endedRoundPromise;
+  await endRoundHpPromise;
+  if (!endedRound?.ok) throw new Error("The GM could not end the round");
+  log("GM end round advances the round through the turn pipeline");
 
   const endedCombatPromise = waitForEvent(
     playerSocket,
@@ -2471,7 +2713,10 @@ async function main() {
   const automationDraft = JSON.parse(JSON.stringify(automationSheet.payload.character.data));
   automationDraft.play.hp = automationSheet.payload.character.summary.hp;
   automationDraft.play.tempHp = 0;
-  automationDraft.play.conditions = [];
+  automationDraft.play.conditions = [
+    { name: "Frightened", value: 2, duration: null },
+    { name: "Clumsy", value: 1, duration: 2 },
+  ];
   automationDraft.play.persistentDamage = [
     { id: "pd_smoke", formula: "1d6", type: "fire", dc: 15 },
   ];
@@ -2515,6 +2760,11 @@ async function main() {
     "chat:message",
     (message) => message.authorName === "Combat automation" && /end of turn/i.test(message.content)
   );
+  const undoAvailablePromise = waitForEvent(
+    gmSocket,
+    "initiative:updated",
+    (payload) => payload.canUndoTurn === true && payload.undoTurnKind === "turn"
+  );
   const automationHpPromise = waitForEvent(
     playerSocket,
     "character:updated",
@@ -2527,6 +2777,7 @@ async function main() {
   });
   await automationHpPromise;
   await automationChatPromise;
+  await undoAvailablePromise;
   if (!automationTurn?.ok) throw new Error("The active player could not end their turn");
   const automationAfter = await api(`/api/characters/${character.id}`, {
     cookie: playerCookie,
@@ -2537,9 +2788,205 @@ async function main() {
   ) {
     throw new Error("End turn did not apply persistent damage to the linked character");
   }
+  const automationConditions = automationAfter.payload.character.data.play.conditions ?? [];
+  const frightened = automationConditions.find(
+    (condition) => String(condition.name).toLowerCase() === "frightened"
+  );
+  const clumsy = automationConditions.find(
+    (condition) => String(condition.name).toLowerCase() === "clumsy"
+  );
+  if (frightened?.value !== 1 || clumsy?.duration !== 1) {
+    throw new Error("End turn did not tick Frightened and round-based condition durations");
+  }
+
+  const deniedUndo = await emitAck(playerSocket, "initiative:undo-turn", {
+    campaignId: campaign.id,
+  });
+  if (deniedUndo?.ok) throw new Error("A player could undo the last turn");
+  const undoStatePromise = waitForEvent(
+    gmSocket,
+    "initiative:updated",
+    (payload) => payload.round === 1 && payload.canUndoTurn === false
+  );
+  const undoSheetPromise = waitForEvent(
+    playerSocket,
+    "character:updated",
+    (payload) =>
+      payload.characterId === character.id &&
+      payload.summary.currentHp === automationSheet.payload.character.summary.hp
+  );
+  const undoResult = await emitAck(gmSocket, "initiative:undo-turn", {
+    campaignId: campaign.id,
+  });
+  await undoStatePromise;
+  await undoSheetPromise;
+  if (!undoResult?.ok) throw new Error("The GM could not undo the last end of turn");
+  const undoneSheet = await api(`/api/characters/${character.id}`, {
+    cookie: playerCookie,
+  });
+  const undoneConditions = undoneSheet.payload.character.data.play.conditions ?? [];
+  const restoredFrightened = undoneConditions.find(
+    (condition) => String(condition.name).toLowerCase() === "frightened"
+  );
+  const restoredClumsy = undoneConditions.find(
+    (condition) => String(condition.name).toLowerCase() === "clumsy"
+  );
+  if (
+    undoneSheet.payload.character.summary.currentHp !==
+      automationSheet.payload.character.summary.hp ||
+    restoredFrightened?.value !== 2 ||
+    restoredClumsy?.duration !== 2 ||
+    (undoneSheet.payload.character.data.play.persistentDamage ?? []).length !== 1
+  ) {
+    throw new Error("GM undo did not restore HP, conditions, and persistent damage");
+  }
+  const secondUndo = await emitAck(gmSocket, "initiative:undo-turn", {
+    campaignId: campaign.id,
+  });
+  if (secondUndo?.ok) throw new Error("The undo snapshot was reusable");
+  log("GM undo restores end-of-turn HP, conditions, and the turn marker once");
+
+  const staleUndoAvailable = waitForEvent(
+    gmSocket,
+    "initiative:updated",
+    (payload) => payload.canUndoTurn === true && payload.undoTurnKind === "turn"
+  );
+  const staleTurn = await emitAck(playerSocket, "initiative:end-turn", {
+    campaignId: campaign.id,
+  });
+  if (!staleTurn?.ok) throw new Error("Could not start the stale-undo check");
+  await staleUndoAvailable;
+  const staleSheet = await api(`/api/characters/${character.id}`, {
+    cookie: playerCookie,
+  });
+  const staleDraft = JSON.parse(JSON.stringify(staleSheet.payload.character.data));
+  staleDraft.play.hp = 1;
+  await api(`/api/characters/${character.id}`, {
+    method: "PUT",
+    cookie: playerCookie,
+    body: { data: staleDraft, force: true },
+  });
+  const staleUndo = await emitAck(gmSocket, "initiative:undo-turn", {
+    campaignId: campaign.id,
+  });
+  if (staleUndo?.ok) throw new Error("Turn undo overwrote a sheet edit made after the turn ended");
+  const staleAfter = await api(`/api/characters/${character.id}`, {
+    cookie: playerCookie,
+  });
+  if (staleAfter.payload.character.summary.currentHp !== 1) {
+    throw new Error("Refused turn undo still changed the edited sheet");
+  }
+  log("turn undo refuses to overwrite a later sheet edit");
+
   gmSocket.emit("initiative:end", { campaignId: campaign.id });
   await delay(150);
   log("end turn applies persistent damage and posts combat automation");
+
+  const dyingSheet = await api(`/api/characters/${character.id}`, {
+    cookie: playerCookie,
+  });
+  const dyingDraft = JSON.parse(JSON.stringify(dyingSheet.payload.character.data));
+  dyingDraft.play.hp = 0;
+  dyingDraft.play.tempHp = 0;
+  dyingDraft.play.conditions = [{ name: "Dying", value: 1, duration: null }];
+  dyingDraft.play.heroPoints = 1;
+  dyingDraft.play.fastHealing = 0;
+  dyingDraft.play.fastHealingActive = true;
+  dyingDraft.play.regeneration = 0;
+  dyingDraft.play.persistentDamage = [];
+  dyingDraft.play.afflictions = [];
+  await api(`/api/characters/${character.id}`, {
+    method: "PUT",
+    cookie: playerCookie,
+    body: { data: dyingDraft, force: true },
+  });
+
+  const dyingSetupPromise = waitForEvent(
+    playerSocket,
+    "initiative:updated",
+    (payload) =>
+      payload.round === 0 &&
+      payload.entries.some((entry) => entry.tokenId === token.id && entry.pending)
+  );
+  const dyingSetup = await emitAck(gmSocket, "initiative:start", {
+    campaignId: campaign.id,
+    sceneId: scene.id,
+  });
+  const dyingOrder = await dyingSetupPromise;
+  const dyingEntry = dyingOrder.entries.find((entry) => entry.tokenId === token.id);
+  if (!dyingSetup?.ok || !dyingEntry?.pending) {
+    throw new Error("Dying combat setup did not create a pending player roll");
+  }
+  const dyingSubmitPromise = waitForEvent(
+    playerSocket,
+    "initiative:updated",
+    (payload) =>
+      payload.round === 1 &&
+      payload.entries.some((entry) => entry.id === dyingEntry.id && !entry.pending)
+  );
+  const dyingPromptPromise = waitForEvent(playerSocket, "initiative:updated", (payload) =>
+    payload.entries.some(
+      (entry) =>
+        entry.id === dyingEntry.id &&
+        entry.pendingStart?.kind === "dying" &&
+        entry.pendingStart?.recoveryDc === 11
+    )
+  );
+  await emitAck(playerSocket, "initiative:submit", {
+    campaignId: campaign.id,
+    entryId: dyingEntry.id,
+  });
+  await dyingSubmitPromise;
+  const dyingPrompt = await dyingPromptPromise;
+  const dyingPromptEntry = dyingPrompt.entries.find((entry) => entry.id === dyingEntry.id);
+  if (dyingPromptEntry?.pendingStart?.heroPoints !== 1) {
+    throw new Error("Dying start-of-turn prompt did not carry the Hero Point count");
+  }
+
+  const blockedEndTurn = await emitAck(playerSocket, "initiative:end-turn", {
+    campaignId: campaign.id,
+  });
+  if (blockedEndTurn?.ok) {
+    throw new Error("End turn was not blocked by the pending Heroic Recovery choice");
+  }
+
+  const dyingResolvedPromise = waitForEvent(playerSocket, "initiative:updated", (payload) =>
+    payload.entries.some((entry) => entry.id === dyingEntry.id && !entry.pendingStart)
+  );
+  const dyingResolved = await emitAck(playerSocket, "initiative:resolve-start", {
+    campaignId: campaign.id,
+    entryId: dyingEntry.id,
+    choice: "heroic-recovery",
+  });
+  await dyingResolvedPromise;
+  if (!dyingResolved?.ok) throw new Error("The player could not use Heroic Recovery");
+  const stabilized = await api(`/api/characters/${character.id}`, {
+    cookie: playerCookie,
+  });
+  const stabilizedConditions = stabilized.payload.character.data.play.conditions ?? [];
+  if (
+    stabilized.payload.character.data.play.heroPoints !== 0 ||
+    stabilizedConditions.some((condition) => String(condition.name).toLowerCase() === "dying") ||
+    !stabilizedConditions.some(
+      (condition) => String(condition.name).toLowerCase() === "unconscious"
+    )
+  ) {
+    throw new Error("Heroic Recovery did not spend the point and leave the hero unconscious");
+  }
+  gmSocket.emit("initiative:end", { campaignId: campaign.id });
+  await delay(150);
+  log("dying start-of-turn pauses for Heroic Recovery and blocks End turn");
+
+  const restoredDraft = JSON.parse(JSON.stringify(stabilized.payload.character.data));
+  restoredDraft.play.hp = stabilized.payload.character.summary.hp;
+  restoredDraft.play.tempHp = 0;
+  restoredDraft.play.conditions = [];
+  restoredDraft.play.heroPoints = 0;
+  await api(`/api/characters/${character.id}`, {
+    method: "PUT",
+    cookie: playerCookie,
+    body: { data: restoredDraft, force: true },
+  });
 
   const smokeGroup = "grp_smoke";
   const goblinOne = await emitAck(gmSocket, "token:create", {
@@ -2626,6 +3073,254 @@ async function main() {
   }
   reconnectedPlayer.close();
   log("disconnected client caught up from the authoritative snapshot");
+
+  // One-step GM undo for common table and party mistakes.
+  const undoToken = await emitAck(gmSocket, "token:create", {
+    campaignId: campaign.id,
+    sceneId: scene.id,
+    token: { name: "Undo Test Token", x: 120, y: 120 },
+  });
+  if (!undoToken?.id) throw new Error("Could not create the undo test token");
+  const deleteUndoOffer = waitForEvent(
+    gmSocket,
+    "campaign:undo-available",
+    (event) => event.label === "token delete"
+  );
+  gmSocket.emit("token:delete", { campaignId: campaign.id, tokenId: undoToken.id });
+  await deleteUndoOffer;
+  const undoPlayerSocket = await connectSocket(playerCookie);
+  await emitAck(undoPlayerSocket, "campaign:join", { campaignId: campaign.id });
+  const playerUndo = await emitAck(undoPlayerSocket, "campaign:undo", {
+    campaignId: campaign.id,
+  });
+  undoPlayerSocket.close();
+  if (playerUndo?.ok) throw new Error("A player could use the general undo");
+  const restoredTokenEvent = waitForEvent(
+    gmSocket,
+    "token:created",
+    (event) => event.id === undoToken.id
+  );
+  const deleteUndo = await emitAck(gmSocket, "campaign:undo", { campaignId: campaign.id });
+  await restoredTokenEvent;
+  if (!deleteUndo?.ok) throw new Error("The GM could not undo the token delete");
+  const afterDeleteUndo = await api(`/api/campaigns/${campaign.id}/table`, { cookie: gmCookie });
+  if (!afterDeleteUndo.payload.tokens.some((entry) => entry.id === undoToken.id)) {
+    throw new Error("Token delete undo did not restore the token");
+  }
+  log("GM undo restores a deleted token");
+
+  const bulkTokens = [];
+  for (const name of ["Bulk Undo A", "Bulk Undo B", "Bulk Undo C"]) {
+    const created = await emitAck(gmSocket, "token:create", {
+      campaignId: campaign.id,
+      sceneId: scene.id,
+      token: { name, x: 160, y: 160 },
+    });
+    if (!created?.id) throw new Error(`Could not create bulk undo token ${name}`);
+    bulkTokens.push(created.id);
+  }
+  const bulkUndoOffer = waitForEvent(
+    gmSocket,
+    "campaign:undo-available",
+    (event) => event.label === "bulk token delete"
+  );
+  gmSocket.emit("tokens:delete", { campaignId: campaign.id, tokenIds: bulkTokens });
+  await bulkUndoOffer;
+  const bulkUndo = await emitAck(gmSocket, "campaign:undo", { campaignId: campaign.id });
+  if (!bulkUndo?.ok) throw new Error("The GM could not undo the bulk token delete");
+  const afterBulkUndo = await api(`/api/campaigns/${campaign.id}/table`, { cookie: gmCookie });
+  for (const tokenId of bulkTokens) {
+    if (!afterBulkUndo.payload.tokens.some((entry) => entry.id === tokenId)) {
+      throw new Error("Bulk token delete undo did not restore every token");
+    }
+  }
+  log("GM undo restores every token removed by a bulk delete");
+
+  const moveUndoOffer = waitForEvent(
+    gmSocket,
+    "campaign:undo-available",
+    (event) => event.label === "token move"
+  );
+  gmSocket.emit("token:move", {
+    campaignId: campaign.id,
+    sceneId: scene.id,
+    tokenId: undoToken.id,
+    x: 220,
+    y: 220,
+  });
+  await moveUndoOffer;
+  const moveUndo = await emitAck(gmSocket, "campaign:undo", { campaignId: campaign.id });
+  if (!moveUndo?.ok) throw new Error("The GM could not undo the token move");
+  const afterMoveUndo = await api(`/api/campaigns/${campaign.id}/table`, { cookie: gmCookie });
+  const movedBack = afterMoveUndo.payload.tokens.find((entry) => entry.id === undoToken.id);
+  if (!movedBack || movedBack.x !== 120 || movedBack.y !== 120) {
+    throw new Error("Token move undo did not restore the previous position");
+  }
+  log("GM undo restores a token move");
+
+  const undoScene = await emitAck(gmSocket, "scene:create", {
+    campaignId: campaign.id,
+    scene: { name: "Undo Scene", width: 800, height: 600, gridSize: 70, visible: true },
+  });
+  if (!undoScene?.id) throw new Error("Could not create the undo test scene");
+  const sceneUndoOffer = waitForEvent(
+    gmSocket,
+    "campaign:undo-available",
+    (event) => event.label === "scene switch"
+  );
+  const activateAck = await emitAck(gmSocket, "scene:activate", {
+    campaignId: campaign.id,
+    sceneId: undoScene.id,
+  });
+  await sceneUndoOffer;
+  if (!activateAck?.ok) throw new Error("Could not activate the undo test scene");
+  const sceneUndo = await emitAck(gmSocket, "campaign:undo", { campaignId: campaign.id });
+  if (!sceneUndo?.ok) throw new Error("The GM could not undo the scene switch");
+  const afterSceneUndo = await api(`/api/campaigns/${campaign.id}/table`, { cookie: gmCookie });
+  if (afterSceneUndo.payload.activeSceneId !== scene.id) {
+    throw new Error("Scene switch undo did not restore the previous scene");
+  }
+  log("GM undo restores the previous scene");
+
+  const undoDrawing = await emitAck(gmSocket, "drawing:add", {
+    campaignId: campaign.id,
+    sceneId: scene.id,
+    drawing: {
+      points: [20, 20, 120, 120],
+      color: "#ff0000",
+      width: 4,
+    },
+  });
+  if (!undoDrawing?.id) throw new Error("Could not create the undo test drawing");
+  const drawingUndoOffer = waitForEvent(
+    gmSocket,
+    "campaign:undo-available",
+    (event) => event.label === "clear drawings"
+  );
+  gmSocket.emit("drawing:clear", {
+    campaignId: campaign.id,
+    sceneId: scene.id,
+    scope: "all",
+  });
+  await drawingUndoOffer;
+  const drawingRestored = waitForEvent(
+    gmSocket,
+    "scene:drawings",
+    (event) =>
+      event.sceneId === scene.id && event.drawings.some((entry) => entry.id === undoDrawing.id)
+  );
+  const drawingUndo = await emitAck(gmSocket, "campaign:undo", { campaignId: campaign.id });
+  await drawingRestored;
+  if (!drawingUndo?.ok) throw new Error("The GM could not undo the drawing clear");
+  log("GM undo restores cleared drawings");
+
+  const undoAreaLabel = `Undo Area ${Date.now()}`;
+  const areaAdded = waitForEvent(
+    gmSocket,
+    "scene:templates",
+    (event) =>
+      event.sceneId === scene.id && event.templates.some((entry) => entry.label === undoAreaLabel)
+  );
+  gmSocket.emit("template:add", {
+    campaignId: campaign.id,
+    sceneId: scene.id,
+    template: { kind: "burst", size: 20, x: 200, y: 200, label: undoAreaLabel },
+  });
+  const areaEvent = await areaAdded;
+  const areaId = areaEvent.templates.find((entry) => entry.label === undoAreaLabel)?.id;
+  if (!areaId) throw new Error("Could not create the undo test area");
+  const areaUndoOffer = waitForEvent(
+    gmSocket,
+    "campaign:undo-available",
+    (event) => event.label === "clear areas"
+  );
+  gmSocket.emit("template:clear", { campaignId: campaign.id, sceneId: scene.id });
+  await areaUndoOffer;
+  const areaRestored = waitForEvent(
+    gmSocket,
+    "scene:templates",
+    (event) => event.sceneId === scene.id && event.templates.some((entry) => entry.id === areaId)
+  );
+  const areaUndo = await emitAck(gmSocket, "campaign:undo", { campaignId: campaign.id });
+  await areaRestored;
+  if (!areaUndo?.ok) throw new Error("The GM could not undo the area clear");
+  log("GM undo restores cleared areas");
+
+  const beforeLevel = await api(`/api/characters/${character.id}`, { cookie: gmCookie });
+  const levelUndoOffer = waitForEvent(
+    gmSocket,
+    "campaign:undo-available",
+    (event) => event.label === "level grant"
+  );
+  const levelResult = await api(`/api/campaigns/${campaign.id}/level-up`, {
+    method: "POST",
+    cookie: gmCookie,
+    body: { characterId: character.id },
+  });
+  await levelUndoOffer;
+  if (levelResult.payload.leveled !== 1) throw new Error("The undo test level grant did not land");
+  const levelUndo = await emitAck(gmSocket, "campaign:undo", { campaignId: campaign.id });
+  if (!levelUndo?.ok) throw new Error("The GM could not undo the level grant");
+  const afterLevel = await api(`/api/characters/${character.id}`, { cookie: gmCookie });
+  if (
+    afterLevel.payload.character.summary.level !== beforeLevel.payload.character.summary.level ||
+    JSON.stringify(afterLevel.payload.character.data) !==
+      JSON.stringify(beforeLevel.payload.character.data)
+  ) {
+    throw new Error("Level grant undo did not restore the character");
+  }
+  log("GM undo restores a level grant");
+
+  const beforeAward = await api(`/api/characters/${character.id}`, { cookie: gmCookie });
+  const awardUndoOffer = waitForEvent(
+    gmSocket,
+    "campaign:undo-available",
+    (event) => event.label === "gold award"
+  );
+  await api(`/api/campaigns/${campaign.id}/awards`, {
+    method: "POST",
+    cookie: gmCookie,
+    body: {
+      target: "character",
+      characterId: character.id,
+      kind: "gold",
+      currency: { gp: 1, sp: 0, cp: 0 },
+    },
+  });
+  await awardUndoOffer;
+  const awardUndo = await emitAck(gmSocket, "campaign:undo", { campaignId: campaign.id });
+  if (!awardUndo?.ok) throw new Error("The GM could not undo the gold award");
+  const afterAward = await api(`/api/characters/${character.id}`, { cookie: gmCookie });
+  if (
+    JSON.stringify(afterAward.payload.character.data.currency) !==
+    JSON.stringify(beforeAward.payload.character.data.currency)
+  ) {
+    throw new Error("Gold award undo did not restore the purse");
+  }
+  log("GM undo restores a gold award");
+
+  const beforeRest = await api(`/api/characters/${character.id}`, { cookie: gmCookie });
+  const restUndoOffer = waitForEvent(
+    gmSocket,
+    "campaign:undo-available",
+    (event) => event.label === "party long rest"
+  );
+  const restResult = await api(`/api/campaigns/${campaign.id}/long-rest`, {
+    method: "POST",
+    cookie: gmCookie,
+  });
+  await restUndoOffer;
+  if (!restResult.payload.rested) throw new Error("The undo test long rest did not land");
+  const restUndo = await emitAck(gmSocket, "campaign:undo", { campaignId: campaign.id });
+  if (!restUndo?.ok) throw new Error("The GM could not undo the party long rest");
+  const afterRest = await api(`/api/characters/${character.id}`, { cookie: gmCookie });
+  if (
+    JSON.stringify(afterRest.payload.character.data) !==
+    JSON.stringify(beforeRest.payload.character.data)
+  ) {
+    throw new Error("Long rest undo did not restore the character");
+  }
+  log("GM undo restores a party long rest");
 
   // Movement, speed limits, and wall/prop collision are table judgement calls now.
 

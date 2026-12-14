@@ -1,14 +1,21 @@
 # Third-party notices
 
+See [LICENSES.md](LICENSES.md) for the code/data/art license map.
+
 ## Foundry VTT PF2e system
 
 Rules data in `data/compendium/` is primarily generated from:
 
 - https://github.com/foundryvtt/pf2e
 - Copyright the PF2e for Foundry VTT contributors
-- Licensed under the Apache License, Version 2.0: https://www.apache.org/licenses/LICENSE-2.0
 
-The generated compendium preserves `source`, `license`, and `remaster` metadata from the upstream items.
+The upstream project's **code** is licensed under the Apache License, Version 2.0:
+https://www.apache.org/licenses/LICENSE-2.0
+
+The upstream project's **Pathfinder content** is used by Foundry under a separate agreement with
+Paizo Inc. and OGL 1.0a. Runehall's generated compendium is therefore **not blanket-licensed as
+Apache-2.0**; it preserves each entry's source/license metadata and includes OGL/ORC material. This
+notice is under review. See [docs/LICENSING-REVIEW.md](docs/LICENSING-REVIEW.md).
 
 ## Archives of Nethys
 
@@ -72,4 +79,4 @@ responsibility of the uploader and their table.
 
 ## Software
 
-Runehall uses open-source npm packages including React, Vite, Fastify, Socket.IO, Zustand, React Router, Lucide, sanitize-html, and TypeScript. Their licenses remain with their respective authors; see `node_modules/<package>/LICENSE` after installation.
+Runehall uses open-source npm packages including React, Vite, Fastify, Socket.IO, Zustand, React Router, Lucide, sanitize-html, qrcode.react, and TypeScript. Their licenses remain with their respective authors; see `node_modules/<package>/LICENSE` after installation.

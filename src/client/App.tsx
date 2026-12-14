@@ -8,7 +8,20 @@ import { useSession } from "./stores";
 import { LandingPage } from "./pages/LandingPage";
 import { AuthPage } from "./pages/AuthPage";
 import { JoinCampaignPage } from "./pages/JoinCampaignPage";
-import { CompendiumEntryPage } from "./pages/CompendiumEntryPage";
+const CompendiumEntryPage = lazy(() =>
+  import("./pages/CompendiumEntryPage").then((module) => ({
+    default: module.CompendiumEntryPage,
+  }))
+);
+const DemoPage = lazy(() =>
+  import("./pages/DemoPage").then((module) => ({ default: module.DemoPage }))
+);
+const PrivacyPage = lazy(() =>
+  import("./pages/PrivacyPage").then((module) => ({ default: module.PrivacyPage }))
+);
+const PlayerShellPage = lazy(() =>
+  import("./pages/PlayerShellPage").then((module) => ({ default: module.PlayerShellPage }))
+);
 
 const DashboardPage = lazy(() =>
   import("./pages/DashboardPage").then((module) => ({ default: module.DashboardPage }))
@@ -31,6 +44,9 @@ const LibraryPage = lazy(() =>
 );
 const RulesPage = lazy(() =>
   import("./pages/RulesPage").then((module) => ({ default: module.RulesPage }))
+);
+const AutomationPage = lazy(() =>
+  import("./pages/AutomationPage").then((module) => ({ default: module.AutomationPage }))
 );
 const AccountPage = lazy(() =>
   import("./pages/AccountPage").then((module) => ({ default: module.AccountPage }))
@@ -66,6 +82,24 @@ export default function App() {
             <Route path="/login" element={<AuthPage mode="login" />} />
             <Route path="/register" element={<AuthPage mode="register" />} />
             <Route path="/join/:code" element={<JoinCampaignPage />} />
+            <Route path="/demo" element={<DemoPage />} />
+            <Route path="/privacy" element={<PrivacyPage />} />
+            <Route
+              path="/play"
+              element={
+                <RequireAuth>
+                  <PlayerShellPage />
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="/play/:id"
+              element={
+                <RequireAuth>
+                  <PlayerShellPage />
+                </RequireAuth>
+              }
+            />
             <Route
               element={
                 <RequireAuth>
@@ -80,6 +114,7 @@ export default function App() {
               <Route path="/library" element={<LibraryPage />} />
               <Route path="/library/:kind/:id" element={<CompendiumEntryPage />} />
               <Route path="/rules" element={<RulesPage />} />
+              <Route path="/automation" element={<AutomationPage />} />
               <Route path="/account" element={<AccountPage />} />
               <Route path="/admin" element={<AdminPage />} />
             </Route>

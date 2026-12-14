@@ -61,10 +61,16 @@ This is the short checklist for the friend hosting Runehall and for the GM runni
    - **Legacy + Remastered** only if the table intentionally wants older content.
 3. Advancement is manual. The GM grants levels from **Party** when the story calls for it. There is
    no XP tracking mode, XP ledger, or automatic level-up.
-4. Open the invite dialog and copy the **invite link** or seven-character code.
-5. Tell players whether to build a character in Runehall or import a Pathbuilder 2e JSON export.
-   Imported join requests wait in **Campaign → Settings → Join requests** for approval.
-6. Create any registration invite codes your friends need from **Admin → Hall controls**.
+4. Open the invite dialog and copy the **campaign invite link**, QR code, or seven-character code.
+5. If the hall is invite-only, an administrator can create a **single-use hall invite link** in the
+   same dialog (or from **Admin → Hall controls**). Send it with the campaign link; the player
+   creates an account and returns to the campaign automatically.
+6. Tell players whether to build a character in Runehall or import a Pathbuilder 2e JSON export.
+   Imported join requests wait in **Campaign → Settings → Join requests** for approval; the player
+   sees the decision live.
+7. New campaigns open on **Party** with the four-step setup checklist: invite players, create a
+   character, set a mapped scene, and write a handout or session note.
+8. Want to see a populated table first? Use **Try the demo campaign** on an empty My Campaigns page.
 
 ## Player: before session 1
 
@@ -72,10 +78,13 @@ This is the short checklist for the friend hosting Runehall and for the GM runni
    - **Create a new character**, or
    - **Import from Pathbuilder** and submit a JSON file or pasted JSON for GM approval, or
    - **Bring an existing character** if one is already in the library.
-2. Review the character in the builder. The Review step lists missing choices and warnings.
-3. In **Equipment**, spend the 15 gp starting budget on gear, then use **Take remaining as coins** to
+2. On a phone or tablet, open the **Player shell** button from the campaign header (or `/play/:id`).
+   It gives you Map, read-only Sheet, Chat, and Handouts with pinch zoom and touch-sized controls.
+   Use the full desktop sheet for editing.
+3. Review the character in the builder. The Review step lists missing choices and warnings.
+4. In **Equipment**, spend the 15 gp starting budget on gear, then use **Take remaining as coins** to
    carry unspent wealth. Imported characters keep their own purse and are not held to that budget.
-4. If the character was imported, wait for the GM to approve it before play.
+5. If the character was imported, wait for the GM to approve it before play.
 
 ## GM: session 1 checklist
 
@@ -84,30 +93,38 @@ This is the short checklist for the friend hosting Runehall and for the GM runni
    to 1 Hero Point. If a card is marked, the player can open **Edit** and the pinned checklist links
    to every unresolved chapter.
 2. Open **Table**, pick or create a scene, and upload a map if needed.
-3. Add character tokens from **Add token**, then place monsters from the bestiary.
-4. Roll initiative when combat starts. The tracker keeps rounds and the current combatant.
-   **End turn** resolves the outgoing combatant's persistent damage (plus a character's round-based
-   affliction timers), then the incoming combatant's fast healing, regeneration, and dying recovery;
-   rolls post to chat, and hidden-token results stay GM-only. Movement, action economy, condition durations,
-   and affliction stage effects remain manual. A condition applied to a PC token updates that
-   player's sheet automatically.
-5. Use **Table talk** for shared chat, **GM only** for whispered messages, and the dice tray's
+3. In **Scene Edit** (or Campaign Settings for defaults), enable walls/doors, props, lighting/vision,
+   and collision. The GM map toolbar then lets you draw walls and doors, place props from the palette,
+   set token light/vision, and preview the table as a player. Multi-select tokens for bulk HP,
+   conditions, visibility, lock, and delete.
+4. Add character tokens from **Add token**, then place monsters from the bestiary.
+5. Roll initiative when combat starts. The tracker keeps rounds and the current combatant.
+   **End turn** resolves the outgoing combatant's persistent damage, round-based affliction timers,
+   Frightened, and explicit round-duration conditions, then the incoming combatant's fast healing,
+   regeneration, and dying recovery. A dying character with Hero Points pauses for a Heroic Recovery or
+   recovery-check choice before the roll. **End round** uses the same pipeline. If the last advance was
+   a mistake, the GM's initiative menu has **Undo end turn** (or **Undo end round**), which restores
+   the affected HP, conditions, persistent damage, expired areas, and turn marker in one step. Rolls
+   post to chat, and hidden-token results stay GM-only. Movement, action economy, hour/day condition
+   durations, Stunned timing, and affliction stage effects remain manual. A condition applied to a PC
+   token updates that player's sheet automatically.
+6. Use **Table talk** for shared chat, **GM only** for whispered messages, and the dice tray's
    **Secret GM roll** toggle for private rolls. The two toggles are independent. On a character
    sheet, set a target DC/AC to see degrees of success, tick **Secret roll** for private checks, and
    use the attack row's **2nd**, **3rd**, and **Crit ×2** buttons for MAP and critical damage.
-6. Use the **Soundtrack** panel to upload a track or add one from the bundled CC0 music library.
+7. Use the **Soundtrack** panel to upload a track or add one from the bundled CC0 music library.
    Players click **Join audio** once; they can leave audio locally without pausing the table. After
    a reload, the GM also gets **Join audio** when shared playback is already running.
-7. Track HP and conditions on the character sheet. A direct HP correction applies
+8. Track HP and conditions on the character sheet. A direct HP correction applies
    dying/unconscious at 0 and wounded when the character is healed back above 0, without consuming
    temporary HP.
-8. Record notes, handouts, and quests in **Journal**. Quests track status only; there is no quest XP
+9. Record notes, handouts, and quests in **Journal**. Quests track status only; there is no quest XP
    reward. Mark handouts visible when players should see them.
-9. Grant levels from **Party** when the story calls for it: **Grant level to party** advances
+10. Grant levels from **Party** when the story calls for it: **Grant level to party** advances
    everyone, and **Level up** on a card advances one character. No character levels up automatically.
    Players finish their new feat, skill, and spell choices in the builder, which still supports
    planning through level 20.
-10. Before ending the night, open **Party**, click **End session**, write the recap, and take a backup.
+11. Before ending the night, open **Party**, click **End session**, write the recap, and take a backup.
 
 ## Known limits worth telling the table
 
@@ -117,20 +134,20 @@ This is the short checklist for the friend hosting Runehall and for the GM runni
   the current build. Use the session log and table notes for campaign bookkeeping.
 - Spell heightening/cast-time spending and the common Heal/Harm/Force Barrage action variants are
   automated. On **End turn**, Runehall rolls persistent damage, advances round-based affliction
-  onset/interval/maximum durations, and applies fast healing/regeneration and dying recovery for
-  linked characters and unlinked tokens. A dying character with a Hero Point gets a Heroic Recovery
-  reminder instead of an automatic spend. Other action variants, condition-duration ticking,
-  affliction stage effects, non-round affliction intervals, arbitrary turn prose, and forced
-  movement remain manual. The sheet can still roll affliction saves by hand. The builder review
-  shows validation errors it can detect, but not every missing situational bonus.
+  onset/interval/maximum durations, ticks Frightened and explicit round durations, and applies
+  fast healing/regeneration and dying recovery for linked characters and unlinked tokens. A dying
+  character with Hero Points gets an in-table Heroic Recovery or recovery-check prompt before the
+  roll. Other action variants, hour/day condition durations, Stunned timing, affliction stage
+  effects, non-round affliction intervals, arbitrary turn prose, and forced movement remain manual.
+  The sheet can still roll affliction saves by hand. The builder review shows validation errors it
+  can detect, but not every missing situational bonus.
 - Only Pathbuilder imports go through the GM approval queue. A player who joins without a character
   can create one directly in the campaign; the GM should check the Party tab before play.
 - The character sheet autosaves after a short delay. Wait for the saved indicator before immediately
   leaving the sheet.
 - The soundtrack is one shared track list, not per-player playlists. Sync is on play/pause/track
   change and is not sample-accurate.
-- Campaign JSON exports carry metadata; uploaded audio/image files are restored from
-  `data/uploads`, so use the backup archive to move a campaign between machines.
+- Campaign exports are portable. Use **Export with files** for a self-contained archive that embeds uploaded images and audio; a plain JSON export references assets in `data/uploads` instead. For a full machine move including the database, use the backup archive.
 - Password recovery is local-shell only. Use `docker compose exec runehall npm run reset-password --
   --username <name>` if the admin loses access.
 

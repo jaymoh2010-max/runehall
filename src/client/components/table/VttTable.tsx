@@ -4,15 +4,22 @@ import type {
   CampaignTable,
   CharacterRecord,
   InitiativeEntry,
+  MapLayerSettings,
   Monster,
   PublicUser,
   RollResult,
   Scene,
+  SceneProp,
   Token,
+  Wall,
+  WallKind,
 } from "../../../shared/types";
+import type { BuiltinProp } from "../../../shared/builtinProps";
 import { SAVE_LABELS } from "../../../shared/types";
 import { DEGREE_LABELS, rollFormula, signed } from "../../../shared/dice";
 import { suggestedTokenPosition } from "../../../shared/tokens";
+import { effectiveMapLayers } from "../../../shared/mapLayers";
+import { filterInitiativeForPlayers } from "../../../shared/initiative";
 import { GM_POINTER_COLOR, PLAYER_POINTER_COLORS, pointerInitials } from "../../../shared/pointer";
 import { DRAWING_COLORS, DRAWING_WIDTHS } from "../../../shared/drawings";
 import { tokenTurnEffectsFromMonster } from "../../../shared/tokenTurnEffects";
@@ -39,6 +46,9 @@ import { SustainReminder } from "./SustainReminder";
 import { PartyRail } from "./PartyRail";
 import { AddTokenModal, SceneEditModal, SceneManagerModal } from "./TableModals";
 import { BestiaryPalette } from "./BestiaryPalette";
+import { MapAuthoringToolbar } from "./MapAuthoringToolbar";
+import { PropPalette } from "./PropPalette";
+import { BulkTokenPanel } from "./BulkTokenPanel";
 import { CombatStartModal, type CombatPromptGroup } from "./CombatStartModal";
 import { SoundPanel } from "./SoundPanel";
 import { CoreToolbar } from "./CoreToolbar";
@@ -50,7 +60,7 @@ import { useCampaignTable, type LiveRollReveal } from "./useCampaignTable";
 import { characterTokenPayload } from "./characterDrag";
 import { sceneFogCells } from "../../../shared/fog";
 import { clampFogBrushSize, type FogBrushShape, type FogMode, type FogTool } from "./fogBrush";
-import { tokenVisibleInFog } from "./tokenFogVisibility";
+import { tokenVisibleInFog } from "../../../shared/fogVisibility";
 import { enqueueRollReveal } from "./rollHelpers";
 
 interface VttTableProps {
@@ -59,6 +69,10 @@ interface VttTableProps {
   user: PublicUser;
   isGm: boolean;
   active: boolean;
+  campaignSettings: {
+    enabled: boolean;
+    layers: MapLayerSettings;
+  };
 }
 
 interface RollReveal {
@@ -67,7 +81,14 @@ interface RollReveal {
   roller: string;
 }
 
-export function VttTable({ initial, campaignId, user, isGm, active }: VttTableProps) {
+export function VttTable({
+  initial,
+  campaignId,
+  user,
+  isGm,
+  active,
+  campaignSettings,
+}: VttTableProps) {
   const toast = useToasts((state) => state.push);
   const [rollReveals, setRollReveals] = useState<RollReveal[]>([]);
   const queueRollReveal = useCallback(({ messageId, result, roller }: LiveRollReveal) => {
@@ -89,6 +110,9 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
     initiative,
     round,
     turnIndex,
+    canUndoTurn,
+    undoTurnLabel,
+    undoTurnKind,
     audioTracks,
     setAudioTracks,
     audioState,
@@ -107,6 +131,12 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
     presence.find((entry) => entry.userId === user.id)?.color ??
     (isGm ? GM_POINTER_COLOR : PLAYER_POINTER_COLORS[0]);
   const selfPointerLabel = pointerInitials(user.displayName, isGm);
+  const online = connectionStatus === "online";
+  const requireOnline = () => {
+    if (online) return true;
+    toast("You're offline. Reconnect before changing the table.", "error");
+    return false;
+  };
 
   const [fogTool, setFogTool] = useState<FogTool | null>(null);
   const fogBrush: FogMode | null = fogTool === "reveal" || fogTool === "hide" ? fogTool : null;
@@ -117,6 +147,15 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
   const [drawingTool, setDrawingTool] = useState<DrawingTool | null>(null);
   const [drawingColor, setDrawingColor] = useState<string>(DRAWING_COLORS[0]);
   const [drawingWidth, setDrawingWidth] = useState<number>(DRAWING_WIDTHS[1]);
+  const [wallMode, setWallMode] = useState(false);
+  const [wallKind, setWallKind] = useState<WallKind>("wall");
+  const [wallHidden, setWallHidden] = useState(false);
+  const [propMode, setPropMode] = useState(false);
+  const [pendingProp, setPendingProp] = useState<BuiltinProp | null>(null);
+  const [selectedPropId, setSelectedPropId] = useState<string | null>(null);
+  const [propPaletteOpen, setPropPaletteOpen] = useState(false);
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [previewAsPlayer, setPreviewAsPlayer] = useState(false);
   const [sceneManagerOpen, setSceneManagerOpen] = useState(false);
   const [editingScene, setEditingScene] = useState<Scene | null>(null);
   const [addTokenOpen, setAddTokenOpen] = useState(false);
@@ -172,6 +211,15 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
   }, []);
 
   const activeScene = scenes.find((scene) => scene.id === activeSceneId) ?? null;
+  const activeLayers = useMemo(
+    () =>
+      effectiveMapLayers(
+        campaignSettings.enabled,
+        campaignSettings.layers,
+        activeScene?.mapLayers ?? null
+      ),
+    [campaignSettings.enabled, campaignSettings.layers, activeScene?.mapLayers]
+  );
   const resolveArea = activeScene?.templates.find((entry) => entry.id === resolveAreaId) ?? null;
   const activeEntry = initiative[turnIndex] ?? null;
   const activeToken = activeEntry?.tokenId
@@ -187,13 +235,18 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
         if (isGm) return true;
         if (token.hidden) return false;
         // Players always see their own token, even when it stands in fog. Other
-        // tokens still need a revealed cell before they are shown.
-        if (token.ownerId !== user.id && activeScene?.fogEnabled && !activeScene.losEnabled) {
+        // tokens still need a revealed cell before they are shown. Dynamic LOS
+        // only replaces the manual fog check when the lighting layer is enabled.
+        if (
+          token.ownerId !== user.id &&
+          activeScene?.fogEnabled &&
+          !(activeScene.losEnabled && activeLayers.lighting)
+        ) {
           return tokenVisibleInFog(activeScene, token);
         }
         return true;
       }),
-    [tokens, activeSceneId, isGm, activeScene, user.id]
+    [tokens, activeSceneId, isGm, activeScene, user.id, activeLayers.lighting]
   );
   const placedCharacterIds = useMemo(
     () =>
@@ -251,16 +304,72 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
       ? myCharacterChoice
       : null;
   const myCharacterId = chosenCharacter ?? tokenCharacter?.id ?? myCharacters[0]?.id ?? null;
-  const canvasScene = useMemo(
+  const canvasScene = useMemo(() => {
+    if (!activeScene) return null;
+    return {
+      ...activeScene,
+      walls: activeLayers.walls ? activeScene.walls : [],
+      props: activeLayers.props ? activeScene.props : [],
+      wallCollision:
+        activeLayers.collision && activeLayers.walls ? activeScene.wallCollision : false,
+      propCollision:
+        activeLayers.collision && activeLayers.props ? activeScene.propCollision : false,
+      losEnabled: activeLayers.lighting ? activeScene.losEnabled : false,
+    };
+  }, [activeScene, activeLayers]);
+  const canvasTokens = useMemo(
     () =>
-      activeScene
-        ? { ...activeScene, wallCollision: false, propCollision: false, losEnabled: false }
-        : null,
-    [activeScene]
+      activeLayers.lighting
+        ? sceneTokens
+        : sceneTokens.map((token) => ({ ...token, lightRadius: 0, visionRadius: 0 })),
+    [sceneTokens, activeLayers.lighting]
   );
+  const displayScene = useMemo(() => {
+    if (!canvasScene) return null;
+    if (!previewAsPlayer) return canvasScene;
+    return {
+      ...canvasScene,
+      walls: canvasScene.walls.filter((wall) => !wall.hidden),
+      props: canvasScene.props.filter((prop) => prop.visible),
+    };
+  }, [canvasScene, previewAsPlayer]);
+  const displayTokens = useMemo(
+    () => (previewAsPlayer ? canvasTokens.filter((token) => !token.hidden) : canvasTokens),
+    [canvasTokens, previewAsPlayer]
+  );
+  const displayMessages = useMemo(
+    () => (previewAsPlayer ? messages.filter((message) => message.visibility !== "gm") : messages),
+    [messages, previewAsPlayer]
+  );
+  const displayTemplates = useMemo(
+    () =>
+      previewAsPlayer
+        ? (activeScene?.templates ?? []).filter((template) => !template.hidden)
+        : (activeScene?.templates ?? []),
+    [activeScene, previewAsPlayer]
+  );
+  const previewInitiative = useMemo(() => {
+    if (!previewAsPlayer) return { entries: initiative, turnIndex };
+    const hiddenTokenIds = new Set(
+      tokens
+        .filter(
+          (token) =>
+            token.hidden || scenes.some((scene) => scene.id === token.sceneId && !scene.visible)
+        )
+        .map((token) => token.id)
+    );
+    const hiddenSceneIds = new Set(
+      scenes.filter((scene) => !scene.visible).map((scene) => scene.id)
+    );
+    return filterInitiativeForPlayers(initiative, hiddenTokenIds, turnIndex, hiddenSceneIds);
+  }, [initiative, previewAsPlayer, scenes, tokens, turnIndex]);
+  const previewHiddenScene = previewAsPlayer && Boolean(activeScene && !activeScene.visible);
+  const selectedProp = activeScene?.props.find((prop) => prop.id === selectedPropId) ?? null;
+  const selectedTokens = tokens.filter((token) => selectedTokenIds.includes(token.id));
 
   const activateScene = (sceneId: string) => {
     if (!isGm) return;
+    if (!requireOnline()) return;
     const previousSceneId = activeSceneId;
     setActiveSceneId(sceneId);
     setSelectedTokenId(null);
@@ -274,6 +383,7 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
 
   const reorderScenes = (sceneIds: string[]) => {
     if (!isGm) return;
+    if (!requireOnline()) return;
     getSocket().emit("scene:reorder", { campaignId, sceneIds });
   };
 
@@ -301,6 +411,7 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
 
   const deleteScene = (sceneId: string) => {
     if (!isGm) return;
+    if (!requireOnline()) return;
     setScenes((current) => current.filter((scene) => scene.id !== sceneId));
     setActiveSceneId((current) =>
       current === sceneId ? (scenes.find((scene) => scene.id !== sceneId)?.id ?? null) : current
@@ -313,7 +424,126 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
     setEditingScene(null);
   };
 
+  const clearMapTools = (keep?: "wall" | "prop") => {
+    if (keep !== "wall") setWallMode(false);
+    if (keep !== "prop") setPropMode(false);
+    setFogTool(null);
+    setMeasureMode(false);
+    setPointerMode(false);
+    setDrawingTool(null);
+    if (templateKind) cancelAreaPlacement();
+  };
+
+  const chooseWallTool = (kind: WallKind) => {
+    if (wallMode && wallKind === kind) {
+      setWallMode(false);
+      return;
+    }
+    clearMapTools("wall");
+    setWallKind(kind);
+    setWallMode(true);
+  };
+
+  const choosePropTool = (next: boolean) => {
+    if (!next) {
+      setPropMode(false);
+      return;
+    }
+    clearMapTools("prop");
+    setPropMode(true);
+  };
+
+  const saveWalls = (walls: Wall[]) => {
+    if (!activeScene || !requireOnline()) return;
+    setScenes((current) =>
+      current.map((scene) => (scene.id === activeScene.id ? { ...scene, walls } : scene))
+    );
+    getSocket().emit("scene:walls", { campaignId, sceneId: activeScene.id, walls });
+  };
+
+  const saveProps = (props: SceneProp[]) => {
+    if (!activeScene || !requireOnline()) return;
+    setScenes((current) =>
+      current.map((scene) => (scene.id === activeScene.id ? { ...scene, props } : scene))
+    );
+    getSocket().emit("scene:props", { campaignId, sceneId: activeScene.id, props });
+  };
+
+  const placeProp = (x: number, y: number) => {
+    if (!activeScene || !pendingProp || !requireOnline()) return;
+    const id = `prop_${globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2)}`;
+    const prop: SceneProp = {
+      id,
+      name: pendingProp.name,
+      imageUrl: pendingProp.imageUrl,
+      x,
+      y,
+      width: Math.max(8, Math.round(pendingProp.squaresW * activeScene.gridSize)),
+      height: Math.max(8, Math.round(pendingProp.squaresH * activeScene.gridSize)),
+      rotation: 0,
+      layer: "ground",
+      visible: true,
+      locked: false,
+      z: 0,
+    };
+    saveProps([...activeScene.props, prop]);
+    setSelectedPropId(id);
+  };
+
+  const updateSelectedProp = (patch: Partial<SceneProp>) => {
+    if (!activeScene || !selectedProp) return;
+    saveProps(
+      activeScene.props.map((prop) => (prop.id === selectedProp.id ? { ...prop, ...patch } : prop))
+    );
+  };
+
+  const moveProp = (propId: string, x: number, y: number) => {
+    if (!activeScene) return;
+    saveProps(activeScene.props.map((prop) => (prop.id === propId ? { ...prop, x, y } : prop)));
+  };
+
+  const bulkUpdate = (patch: Partial<Token>) => {
+    if (!requireOnline()) return;
+    const ids = new Set(selectedTokenIds);
+    setTokens((current) =>
+      current.map((token) => (ids.has(token.id) ? { ...token, ...patch } : token))
+    );
+    for (const tokenId of ids) {
+      getSocket().emit("token:update", { campaignId, token: { id: tokenId, ...patch } });
+    }
+  };
+
+  const bulkAddCondition = (name: string, value: number | null) => {
+    if (!requireOnline()) return;
+    for (const token of selectedTokens) {
+      const conditions = [
+        ...(token.conditions ?? []).filter((condition) => condition.name !== name),
+        { name, value },
+      ];
+      setTokens((current) =>
+        current.map((entry) => (entry.id === token.id ? { ...entry, conditions } : entry))
+      );
+      getSocket().emit("token:update", {
+        campaignId,
+        token: { id: token.id, conditions },
+      });
+    }
+  };
+
+  const bulkDelete = () => {
+    if (!requireOnline()) return;
+    const ids = new Set(selectedTokenIds);
+    setTokens((current) => current.filter((token) => !ids.has(token.id)));
+    if (ids.size) {
+      getSocket().emit("tokens:delete", { campaignId, tokenIds: [...ids] });
+    }
+    setSelectedTokenId(null);
+    selectTokens([]);
+    setBulkOpen(false);
+  };
+
   const moveToken = (tokenId: string, x: number, y: number) => {
+    if (!requireOnline()) return;
     setTokens((current) =>
       current.map((token) => (token.id === tokenId ? { ...token, x, y } : token))
     );
@@ -321,6 +551,7 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
   };
 
   const mountToken = (riderId: string, mountId: string | null) => {
+    if (!requireOnline()) return;
     const mount = mountId ? (tokens.find((token) => token.id === mountId) ?? null) : null;
     const previousRider = tokens.find((token) => token.id === riderId) ?? null;
     setTokens((current) =>
@@ -347,6 +578,7 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
 
   const applyFog = (cells: string[], mode: FogMode) => {
     if (!activeSceneId) return;
+    if (!requireOnline()) return;
     setScenes((current) =>
       current.map((scene) => {
         if (scene.id !== activeSceneId) return scene;
@@ -363,6 +595,7 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
 
   const revealAllFog = () => {
     if (!activeSceneId || !isGm) return;
+    if (!requireOnline()) return;
     if (!window.confirm("Reveal the entire map for everyone?")) return;
     setFogTool(null);
     setScenes((current) =>
@@ -381,6 +614,7 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
 
   const createToken = (partial: Partial<Token>) => {
     if (!activeSceneId) return;
+    if (!requireOnline()) return;
     getSocket().emit(
       "token:create",
       { campaignId, sceneId: activeSceneId, token: partial },
@@ -411,6 +645,7 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
 
   const createTokens = (partials: Partial<Token>[]) => {
     if (!activeSceneId || !partials.length) return;
+    if (!requireOnline()) return;
     const socket = getSocket();
     Promise.all(
       partials.map(
@@ -476,6 +711,7 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
   };
 
   const updateToken = (tokenId: string, patch: Partial<Token>) => {
+    if (!requireOnline()) return;
     setTokens((current) =>
       current.map((token) => (token.id === tokenId ? { ...token, ...patch } : token))
     );
@@ -488,11 +724,17 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
     damageType: string,
     nonlethal: boolean,
     critical: boolean,
-    onApplied?: (applied: number | null) => void
+    onApplied?: (applied: number | null) => void,
+    parts?: { type: string; amount: number }[],
+    area = false
   ) => {
+    if (!requireOnline()) {
+      onApplied?.(null);
+      return;
+    }
     getSocket().emit(
       "token:damage",
-      { campaignId, tokenId, amount, damageType, nonlethal, critical },
+      { campaignId, tokenId, amount, damageType, nonlethal, critical, area, parts },
       (result) => {
         if (!result) {
           toast("That damage could not be applied.", "error");
@@ -508,12 +750,14 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
   };
 
   const deleteToken = (tokenId: string) => {
+    if (!requireOnline()) return;
     setTokens((current) => current.filter((token) => token.id !== tokenId));
     setSelectedTokenId(null);
     getSocket().emit("token:delete", { campaignId, tokenId });
   };
 
   const sendChat = (content: string, gmOnly: boolean) => {
+    if (!requireOnline()) return;
     getSocket().emit("chat:send", { campaignId, content, visibility: gmOnly ? "gm" : "all" });
   };
 
@@ -564,6 +808,7 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
 
   const placeTemplate = (template: AoeTemplate) => {
     if (!activeScene || !activeSceneId) return;
+    if (!requireOnline()) return;
     const meta = templatePlacement;
     const full: AoeTemplate = {
       ...template,
@@ -609,6 +854,7 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
   const removeTemplate = (template: AoeTemplate) => {
     if (!activeSceneId || !template.id) return;
     if (!isGm && template.casterUserId !== user.id) return;
+    if (!requireOnline()) return;
     setScenes((current) =>
       current.map((scene) =>
         scene.id === activeSceneId
@@ -626,6 +872,7 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
   const sustainTemplate = (template: AoeTemplate) => {
     if (!activeSceneId || !template.id) return;
     if (!isGm && template.casterUserId !== user.id) return;
+    if (!requireOnline()) return;
     getSocket().emit("template:sustain", {
       campaignId,
       sceneId: activeSceneId,
@@ -694,40 +941,40 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
             total: resolveDamageTotal,
           },
         ];
-    const amounts = parts.map((part) => ({
-      type: part.type,
-      amount: Math.max(0, Math.floor(part.total * multiplier)),
-    }));
-    if (!amounts.some((part) => part.amount > 0)) return;
+    // Total parts of the same type before applying IWR and rounding half
+    // damage once; send all types as one damage event so dying updates once.
+    const totalsByType = new globalThis.Map<string, number>();
+    for (const part of parts) {
+      const type = String(part.type ?? "").toLowerCase();
+      totalsByType.set(type, (totalsByType.get(type) ?? 0) + Math.max(0, part.total));
+    }
+    const amounts = [...totalsByType.entries()]
+      .map(([type, total]) => ({ type, amount: Math.max(0, Math.floor(total * multiplier)) }))
+      .filter((part) => part.amount > 0);
+    if (!amounts.length) return;
     resolveApplyingRef.current.add(token.id);
     setResolveApplying((current) => ({ ...current, [token.id]: true }));
-    let remaining = amounts.length;
-    let appliedTotal = 0;
-    let failed = false;
-    const finish = () => {
-      remaining -= 1;
-      if (remaining > 0) return;
-      resolveApplyingRef.current.delete(token.id);
-      setResolveApplying((current) => {
-        const next = { ...current };
-        delete next[token.id];
-        return next;
-      });
-      if (!failed) {
-        setResolveApplied((current) => ({ ...current, [token.id]: appliedTotal }));
-      }
-    };
-    for (const part of amounts) {
-      if (!part.amount) {
-        finish();
-        continue;
-      }
-      damageToken(token.id, part.amount, part.type, false, critical, (applied) => {
-        if (applied === null) failed = true;
-        else appliedTotal += applied;
-        finish();
-      });
-    }
+    const total = amounts.reduce((sum, part) => sum + part.amount, 0);
+    damageToken(
+      token.id,
+      total,
+      amounts[0]?.type ?? "",
+      false,
+      critical,
+      (applied) => {
+        resolveApplyingRef.current.delete(token.id);
+        setResolveApplying((current) => {
+          const next = { ...current };
+          delete next[token.id];
+          return next;
+        });
+        if (applied !== null) {
+          setResolveApplied((current) => ({ ...current, [token.id]: applied }));
+        }
+      },
+      amounts,
+      true
+    );
   };
 
   const rollResolveSave = (
@@ -757,6 +1004,7 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
 
   const clearTemplates = () => {
     if (!activeSceneId || !isGm) return;
+    if (!requireOnline()) return;
     setScenes((current) =>
       current.map((scene) => (scene.id === activeSceneId ? { ...scene, templates: [] } : scene))
     );
@@ -772,6 +1020,7 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
     upgradeSuccess?: boolean,
     onResult?: (result: RollResult) => void
   ) => {
+    if (!requireOnline()) return;
     getSocket().emit(
       "dice:roll",
       {
@@ -801,6 +1050,7 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
 
   const rollInitiative = () => {
     if (!activeSceneId) return;
+    if (!requireOnline()) return;
     if (
       initiative.length &&
       !window.confirm("Reroll initiative? This resets the current order and round.")
@@ -826,6 +1076,7 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
 
   const startCombatNow = (pendingTokenIds: string[]) => {
     if (!activeSceneId) return;
+    if (!requireOnline()) return;
     getSocket().emit(
       "initiative:start",
       { campaignId, sceneId: activeSceneId, pendingTokenIds },
@@ -848,12 +1099,14 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
   };
 
   const submitInitiative = (entryId: string) => {
+    if (!requireOnline()) return;
     getSocket().emit("initiative:submit", { campaignId, entryId }, (result) => {
       if (result?.ok) toast(`Initiative ${result.initiative}.`, "success");
     });
   };
 
   const beginCombat = () => {
+    if (!requireOnline()) return;
     getSocket().emit("initiative:begin", { campaignId }, (result) => {
       if (!result?.ok) {
         toast(result?.error ?? "Could not begin combat.", "error");
@@ -864,11 +1117,45 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
   };
 
   const endTurn = () => {
-    getSocket().emit("initiative:end-turn", { campaignId });
+    if (!requireOnline()) return;
+    getSocket().emit("initiative:end-turn", { campaignId }, (result) => {
+      if (!result?.ok) toast(result?.error ?? "Could not end turn.", "error");
+    });
+  };
+
+  const undoTurn = () => {
+    if (!canUndoTurn) return;
+    if (!requireOnline()) return;
+    const subject = undoTurnKind === "round" ? "end of round" : "end of turn";
+    const detail = undoTurnLabel ? ` (${undoTurnLabel})` : "";
+    if (
+      !window.confirm(
+        `Undo the last ${subject}${detail}? This restores HP, conditions, and the turn marker from before it.`
+      )
+    ) {
+      return;
+    }
+    getSocket().emit("initiative:undo-turn", { campaignId }, (result) => {
+      if (!result?.ok) {
+        toast(result?.error ?? "Could not undo the last turn.", "error");
+        return;
+      }
+      toast(`Undid the last ${subject}.`, "success");
+    });
+  };
+
+  const resolveStartChoice = (entryId: string, choice: "heroic-recovery" | "recovery-check") => {
+    if (!requireOnline()) return;
+    getSocket().emit("initiative:resolve-start", { campaignId, entryId, choice }, (result) => {
+      if (!result?.ok) {
+        toast(result?.error ?? "Could not resolve the start of turn.", "error");
+      }
+    });
   };
 
   const endCombat = () => {
     if (!window.confirm("End combat and clear the initiative order?")) return;
+    if (!requireOnline()) return;
     getSocket().emit("initiative:end", { campaignId }, (result) => {
       if (!result?.ok) {
         toast(result?.error ?? "Could not end combat.", "error");
@@ -879,6 +1166,7 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
   };
 
   const emitInitiative = (entries: InitiativeEntry[], nextRound = round, nextTurn = turnIndex) => {
+    if (!requireOnline()) return;
     getSocket().emit("initiative:update", {
       campaignId,
       entries,
@@ -892,6 +1180,7 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
       toast("Select a token first.", "info");
       return;
     }
+    if (!requireOnline()) return;
     getSocket().emit("initiative:add", { campaignId, tokenId: selectedToken.id });
   };
 
@@ -915,6 +1204,7 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
 
   const sustainTableAreas = (record: CharacterRecord) => {
     if (!activeSceneId) return;
+    if (!requireOnline()) return;
     const areas = (activeScene?.templates ?? []).filter(
       (entry) => entry.sustained && entry.id && entry.casterUserId === record.userId
     );
@@ -932,6 +1222,7 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
 
   const endTableAreas = (record: CharacterRecord, spellId: string) => {
     if (!activeSceneId) return;
+    if (!requireOnline()) return;
     for (const area of activeScene?.templates ?? []) {
       if (!area.id || area.spellId !== spellId || area.casterUserId !== record.userId) continue;
       getSocket().emit("template:remove", {
@@ -1063,11 +1354,12 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
         return;
       }
       if (key === "t") {
+        if (previewAsPlayer) return;
         event.preventDefault();
         setAddTokenOpen(true);
         return;
       }
-      if (!isGm) return;
+      if (!isGm || previewAsPlayer) return;
       if (key === "r" && activeScene?.fogEnabled) {
         event.preventDefault();
         setFogTool((current) => (current === "reveal" ? null : "reveal"));
@@ -1116,6 +1408,7 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
     initiative.length,
     isGm,
     pointerMode,
+    previewAsPlayer,
     setSelectedTokenId,
     toggleFullscreen,
   ]);
@@ -1170,12 +1463,36 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
     );
   }
 
+  const wallsEnabled = Boolean(campaignSettings.enabled && activeLayers.walls);
+  const propsEnabled = Boolean(campaignSettings.enabled && activeLayers.props);
+  const wallCount = activeScene.walls.length;
+
   return (
     <div
-      className={`vtt core-table-vtt ${partyOpen ? "" : "party-collapsed"} ${rightOpen ? "" : "right-collapsed"} ${fullscreenMode ? "is-fullscreen" : ""}`}
+      className={`vtt core-table-vtt ${partyOpen ? "" : "party-collapsed"} ${rightOpen ? "" : "right-collapsed"} ${fullscreenMode ? "is-fullscreen" : ""} ${previewAsPlayer ? "is-preview" : ""} ${connectionStatus === "online" ? "" : "is-offline"}`}
     >
+      {connectionStatus !== "online" ? (
+        <div className="vtt-offline-banner" role="status" aria-live="polite">
+          <span>
+            {connectionStatus === "connecting"
+              ? "Connecting to the live table…"
+              : "Offline — table changes are disabled until the connection returns."}
+          </span>
+        </div>
+      ) : null}
+      {previewAsPlayer ? (
+        <div className="map-preview-banner" role="status">
+          <span>
+            Player preview — hidden tokens, GM-only props and walls, secret chat, and read-only
+            controls.
+          </span>
+          <Button size="sm" variant="secondary" onClick={() => setPreviewAsPlayer(false)}>
+            Exit preview
+          </Button>
+        </div>
+      ) : null}
       <CoreToolbar
-        isGm={isGm}
+        isGm={isGm && !previewAsPlayer}
         activeSceneName={activeScene.name}
         onPreviousScene={previousScene ? () => activateScene(previousScene.id) : undefined}
         onNextScene={nextScene ? () => activateScene(nextScene.id) : undefined}
@@ -1256,38 +1573,111 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
             sceneId={activeSceneId}
             selectedTokenId={selectedTokenId}
             onSelectToken={setSelectedTokenId}
-            onOpenCharacter={setSheetCharacterId}
-            canDragCharacter={(character) => isGm || character.userId === user.id}
+            onOpenCharacter={previewAsPlayer ? undefined : setSheetCharacterId}
+            canDragCharacter={(character) =>
+              !previewAsPlayer && (isGm || character.userId === user.id)
+            }
           />
         ) : null}
 
         <div className={`vtt-center ${bestiaryOpen ? "has-bestiary" : ""}`}>
           <InitiativeBar
-            entries={initiative}
+            entries={previewAsPlayer ? previewInitiative.entries : initiative}
             round={round}
-            turnIndex={turnIndex}
-            isGm={isGm}
+            turnIndex={previewAsPlayer ? previewInitiative.turnIndex : turnIndex}
+            isGm={isGm && !previewAsPlayer}
             myUserId={user.id}
             onStartCombat={startCombat}
             onSubmitInitiative={submitInitiative}
             onBeginCombat={beginCombat}
             onEndTurn={endTurn}
+            onUndoTurn={undoTurn}
+            canUndoTurn={previewAsPlayer ? false : canUndoTurn}
+            undoTurnLabel={undoTurnLabel}
+            undoTurnKind={undoTurnKind}
+            onResolveStart={resolveStartChoice}
             onEndCombat={endCombat}
             onRoll={rollInitiative}
-            onEndRound={() => emitInitiative(initiative, round + 1, 0)}
-            onRemove={(entryId) => getSocket().emit("initiative:remove", { campaignId, entryId })}
-            onReroll={(entryId) => getSocket().emit("initiative:reroll", { campaignId, entryId })}
+            onEndRound={() => {
+              if (!requireOnline()) return;
+              getSocket().emit("initiative:end-round", { campaignId }, (result) => {
+                if (!result?.ok) toast(result?.error ?? "Could not end the round.", "error");
+              });
+            }}
+            onRemove={(entryId) => {
+              if (!requireOnline()) return;
+              getSocket().emit("initiative:remove", { campaignId, entryId });
+            }}
+            onReroll={(entryId) => {
+              if (!requireOnline()) return;
+              getSocket().emit("initiative:reroll", { campaignId, entryId });
+            }}
             onMove={moveInitiativeEntry}
             onSetValue={setInitiativeValue}
             onAddManual={addManualInitiative}
             onSetTurn={(index) => emitInitiative(initiative, round, index)}
+            readOnly={previewAsPlayer}
           />
 
+          {isGm && !previewAsPlayer ? (
+            <MapAuthoringToolbar
+              wallsEnabled={wallsEnabled}
+              propsEnabled={propsEnabled}
+              wallMode={wallMode}
+              wallKind={wallKind}
+              wallHidden={wallHidden}
+              wallCount={wallCount}
+              propMode={propMode}
+              pendingPropName={pendingProp?.name ?? ""}
+              selectedProp={selectedProp}
+              previewMode={previewAsPlayer}
+              onWallTool={chooseWallTool}
+              onWallHidden={setWallHidden}
+              onClearWalls={() => {
+                if (window.confirm("Clear every wall and door on this scene?")) {
+                  saveWalls([]);
+                }
+              }}
+              onOpenPropPalette={() => setPropPaletteOpen(true)}
+              onPropMode={choosePropTool}
+              onRotateProp={() =>
+                updateSelectedProp({ rotation: ((selectedProp?.rotation ?? 0) + 45) % 360 })
+              }
+              onScaleProp={(factor) => {
+                if (!selectedProp) return;
+                updateSelectedProp({
+                  width: Math.max(8, Math.round(selectedProp.width * factor)),
+                  height: Math.max(8, Math.round(selectedProp.height * factor)),
+                });
+              }}
+              onTogglePropLock={() =>
+                updateSelectedProp({ locked: !Boolean(selectedProp?.locked) })
+              }
+              onTogglePropVisible={() =>
+                updateSelectedProp({ visible: !Boolean(selectedProp?.visible) })
+              }
+              onTogglePropLayer={() =>
+                updateSelectedProp({
+                  layer: selectedProp?.layer === "overhead" ? "ground" : "overhead",
+                })
+              }
+              onDeleteProp={() => {
+                if (!activeScene || !selectedProp) return;
+                saveProps(activeScene.props.filter((prop) => prop.id !== selectedProp.id));
+                setSelectedPropId(null);
+              }}
+              onPreview={() => {
+                clearMapTools();
+                setSelectedPropId(null);
+                setPreviewAsPlayer(true);
+              }}
+            />
+          ) : null}
           {activeCharacter ? (
             <SustainReminder
               key={`${activeCharacter.id}:${round}:${turnIndex}`}
               character={activeCharacter}
-              canEnd={isGm || activeCharacter.userId === user.id}
+              canEnd={!previewAsPlayer && (isGm || activeCharacter.userId === user.id)}
               onEnd={(spellId) => {
                 void endTableSustain(activeCharacter, spellId);
                 endTableAreas(activeCharacter, spellId);
@@ -1363,106 +1753,115 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
             </div>
           ) : null}
 
-          <SceneCanvas
-            scene={canvasScene}
-            tokens={sceneTokens}
-            characters={characters}
-            isGm={isGm}
-            userId={user.id}
-            selectedTokenId={selectedTokenId}
-            selectedTokenIds={selectedTokenIds}
-            onSelectToken={selectToken}
-            onSelectTokens={selectTokens}
-            onOpenCharacter={setSheetCharacterId}
-            onMoveToken={moveToken}
-            onResizeToken={(tokenId, size) => updateToken(tokenId, { size })}
-            onMountToken={mountToken}
-            onBlockedMove={(message) => toast(message, "info")}
-            onFog={applyFog}
-            fogBrush={activeScene.fogEnabled ? fogBrush : null}
-            fogDrag={activeScene.fogEnabled && fogTool === "drag"}
-            brushSize={brushSize}
-            brushShape={brushShape}
-            measureMode={measureMode}
-            wallMode={false}
-            wallKind="wall"
-            wallHidden={false}
-            onWalls={() => undefined}
-            previewMode={false}
-            propMode={false}
-            pendingProp={null}
-            selectedPropId={null}
-            onPlaceProp={() => undefined}
-            onSelectProp={() => undefined}
-            onMoveProp={() => undefined}
-            pointerMode={pointerMode}
-            onPointerMode={changePointerMode}
-            pointerColor={selfPointerColor}
-            selfPointerLabel={selfPointerLabel}
-            remotePointers={remotePointers}
-            onPointer={(x, y) =>
-              getSocket().emit("pointer", { campaignId, sceneId: activeScene.id, x, y })
-            }
-            onPointerEnd={() =>
-              getSocket().emit("pointer:hide", { campaignId, sceneId: activeScene.id })
-            }
-            onDropMonster={isGm ? placeMonster : undefined}
-            onDropCharacter={placeCharacterAt}
-            templateKind={templateKind}
-            templateSize={templateSize}
-            templateHidden={false}
-            onTemplate={placeTemplate}
-            drawingTool={drawingTool}
-            drawingColor={drawingColor}
-            drawingWidth={drawingWidth}
-            onDrawingToolChange={(next) => {
-              setDrawingTool(next);
-              if (next) {
-                setFogTool(null);
-                setMeasureMode(false);
-                setPointerMode(false);
+          {previewHiddenScene ? (
+            <div className="vtt-preview-hidden-scene" role="status">
+              <p>This scene is hidden from players.</p>
+              <span>Choose a visible scene or exit preview to keep preparing.</span>
+            </div>
+          ) : (
+            <SceneCanvas
+              scene={displayScene ?? canvasScene}
+              tokens={displayTokens}
+              characters={characters}
+              isGm={isGm && !previewAsPlayer}
+              userId={user.id}
+              selectedTokenId={selectedTokenId}
+              selectedTokenIds={selectedTokenIds}
+              onSelectToken={selectToken}
+              onSelectTokens={selectTokens}
+              onOpenCharacter={previewAsPlayer ? undefined : setSheetCharacterId}
+              onMoveToken={previewAsPlayer ? () => undefined : moveToken}
+              onResizeToken={
+                previewAsPlayer ? undefined : (tokenId, size) => updateToken(tokenId, { size })
               }
-            }}
-            onDrawingColorChange={setDrawingColor}
-            onDrawingWidthChange={setDrawingWidth}
-            onAddDrawing={(points, color, width) =>
-              getSocket().emit("drawing:add", {
-                campaignId,
-                sceneId: activeScene.id,
-                drawing: { points, color, width },
-              })
-            }
-            onEraseDrawing={(drawingId) =>
-              getSocket().emit("drawing:erase", {
-                campaignId,
-                sceneId: activeScene.id,
-                drawingId,
-              })
-            }
-            onClearMyDrawings={() =>
-              getSocket().emit("drawing:clear", {
-                campaignId,
-                sceneId: activeScene.id,
-                scope: "mine",
-              })
-            }
-            onClearAllDrawings={() =>
-              getSocket().emit("drawing:clear", {
-                campaignId,
-                sceneId: activeScene.id,
-                scope: "all",
-              })
-            }
-          />
+              onMountToken={previewAsPlayer ? () => undefined : mountToken}
+              onBlockedMove={(message) => toast(message, "info")}
+              onFog={applyFog}
+              fogBrush={!previewAsPlayer && activeScene.fogEnabled ? fogBrush : null}
+              fogDrag={!previewAsPlayer && activeScene.fogEnabled && fogTool === "drag"}
+              brushSize={brushSize}
+              brushShape={brushShape}
+              measureMode={measureMode}
+              wallMode={wallMode && !previewAsPlayer}
+              wallKind={wallKind}
+              wallHidden={wallHidden}
+              onWalls={saveWalls}
+              previewMode={previewAsPlayer}
+              propMode={propMode && !previewAsPlayer}
+              pendingProp={pendingProp}
+              selectedPropId={selectedPropId}
+              onPlaceProp={placeProp}
+              onSelectProp={setSelectedPropId}
+              onMoveProp={moveProp}
+              pointerMode={pointerMode}
+              onPointerMode={changePointerMode}
+              pointerColor={selfPointerColor}
+              selfPointerLabel={selfPointerLabel}
+              remotePointers={remotePointers}
+              onPointer={(x, y) =>
+                getSocket().emit("pointer", { campaignId, sceneId: activeScene.id, x, y })
+              }
+              onPointerEnd={() =>
+                getSocket().emit("pointer:hide", { campaignId, sceneId: activeScene.id })
+              }
+              onDropMonster={isGm && !previewAsPlayer ? placeMonster : undefined}
+              onDropCharacter={previewAsPlayer ? undefined : placeCharacterAt}
+              templateKind={previewAsPlayer ? null : templateKind}
+              templateSize={templateSize}
+              templateHidden={false}
+              onTemplate={placeTemplate}
+              drawingTool={previewAsPlayer ? null : drawingTool}
+              drawingColor={drawingColor}
+              drawingWidth={drawingWidth}
+              onDrawingToolChange={(next) => {
+                setDrawingTool(next);
+                if (next) {
+                  setFogTool(null);
+                  setMeasureMode(false);
+                  setPointerMode(false);
+                }
+              }}
+              onDrawingColorChange={setDrawingColor}
+              onDrawingWidthChange={setDrawingWidth}
+              onAddDrawing={(points, color, width) =>
+                getSocket().emit("drawing:add", {
+                  campaignId,
+                  sceneId: activeScene.id,
+                  drawing: { points, color, width },
+                })
+              }
+              onEraseDrawing={(drawingId) =>
+                getSocket().emit("drawing:erase", {
+                  campaignId,
+                  sceneId: activeScene.id,
+                  drawingId,
+                })
+              }
+              onClearMyDrawings={() =>
+                getSocket().emit("drawing:clear", {
+                  campaignId,
+                  sceneId: activeScene.id,
+                  scope: "mine",
+                })
+              }
+              onClearAllDrawings={() =>
+                getSocket().emit("drawing:clear", {
+                  campaignId,
+                  sceneId: activeScene.id,
+                  scope: "all",
+                })
+              }
+            />
+          )}
 
-          {activeScene.templates.length ? (
+          {displayTemplates.length ? (
             <div className="aoe-active-panel">
               <div className="aoe-active-title">
                 <strong>Active areas</strong>
-                <span>{activeScene.templates.length}</span>
+                <span>{displayTemplates.length}</span>
               </div>
               <div className="aoe-active-list">
-                {activeScene.templates.map((entry, index) => {
+                {displayTemplates.map((entry, index) => {
                   const remaining = entry.expiresRound
                     ? Math.max(0, entry.expiresRound - round + 1)
                     : null;
@@ -1486,7 +1885,7 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
                           {remaining === null ? "until cleared" : `${remaining} rd`}
                         </span>
                       </div>
-                      {entry.id && (isGm || entry.casterUserId === user.id) ? (
+                      {entry.id && !previewAsPlayer && (isGm || entry.casterUserId === user.id) ? (
                         <div className="aoe-row-actions">
                           {entry.sustained && !sustainedAtMax ? (
                             <button
@@ -1498,7 +1897,7 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
                               Sustain
                             </button>
                           ) : null}
-                          {isGm ? (
+                          {isGm && !previewAsPlayer ? (
                             <button
                               type="button"
                               className="aoe-action"
@@ -1522,7 +1921,7 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
                   );
                 })}
               </div>
-              {isGm ? (
+              {isGm && !previewAsPlayer ? (
                 <Button size="sm" variant="ghost" onClick={clearTemplates}>
                   Clear all
                 </Button>
@@ -1530,14 +1929,14 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
             </div>
           ) : null}
 
-          {isGm && bestiaryOpen ? (
+          {isGm && bestiaryOpen && !previewAsPlayer ? (
             <BestiaryPalette
               onAdd={(monster, count) => placeMonster(monster, count)}
               onClose={() => setBestiaryOpen(false)}
             />
           ) : null}
 
-          {selectedToken ? (
+          {selectedToken && !previewAsPlayer ? (
             <TokenQuickPanel
               key={selectedToken.id}
               token={selectedToken}
@@ -1546,6 +1945,7 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
               isGm={isGm}
               sceneGmOnly={activeScene.visible === false}
               canManage={isGm || selectedToken.ownerId === user.id}
+              lightingEnabled={activeLayers.lighting}
               mount={selectedTokenMount}
               rider={selectedTokenRider}
               onClose={() => setSelectedTokenId(null)}
@@ -1564,29 +1964,74 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
         </div>
 
         <aside className={`vtt-right ${rightOpen ? "" : "vtt-right-hidden"}`}>
-          <details className="core-audio">
-            <summary>
-              <Volume2 size={13} /> Soundtrack
-            </summary>
-            <SoundPanel
-              campaignId={campaignId}
-              isGm={isGm}
-              tracks={audioTracks}
-              state={audioState}
-              onTracksChange={setAudioTracks}
-            />
-          </details>
+          {!previewAsPlayer ? (
+            <details className="core-audio">
+              <summary>
+                <Volume2 size={13} /> Soundtrack
+              </summary>
+              <SoundPanel
+                campaignId={campaignId}
+                isGm={isGm}
+                tracks={audioTracks}
+                state={audioState}
+                onTracksChange={setAudioTracks}
+              />
+            </details>
+          ) : null}
           <ChatPanel
-            messages={messages}
+            messages={displayMessages}
             presence={presence}
             user={user}
-            isGm={isGm}
+            isGm={isGm && !previewAsPlayer}
+            disabled={previewAsPlayer || connectionStatus !== "online"}
             onSend={sendChat}
             onRoll={roll}
             onRequest={requestRoll}
           />
         </aside>
       </div>
+
+      {isGm && !previewAsPlayer && selectedTokenIds.length > 1 ? (
+        <button type="button" className="bulk-token-trigger" onClick={() => setBulkOpen(true)}>
+          Bulk actions ({selectedTokenIds.length})
+        </button>
+      ) : null}
+
+      <PropPalette
+        open={propPaletteOpen}
+        onClose={() => setPropPaletteOpen(false)}
+        onChoose={(prop) => {
+          setPendingProp(prop);
+          setPropPaletteOpen(false);
+          clearMapTools("prop");
+          setPropMode(true);
+        }}
+      />
+
+      <BulkTokenPanel
+        open={bulkOpen}
+        tokens={selectedTokens}
+        onClose={() => setBulkOpen(false)}
+        onSetHp={(hp) => bulkUpdate({ hpCurrent: hp })}
+        onDamage={(amount) => {
+          if (!requireOnline()) return;
+          for (const token of selectedTokens) {
+            getSocket().emit("token:damage", {
+              campaignId,
+              tokenId: token.id,
+              amount,
+              damageType: "untyped",
+              nonlethal: false,
+              critical: false,
+            });
+          }
+        }}
+        onAddCondition={bulkAddCondition}
+        onClearConditions={() => bulkUpdate({ conditions: [] })}
+        onSetHidden={(hidden) => bulkUpdate({ hidden })}
+        onSetLocked={(locked) => bulkUpdate({ locked })}
+        onDelete={bulkDelete}
+      />
 
       <SceneManagerModal
         open={sceneManagerOpen}
@@ -1615,6 +2060,8 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
           open={Boolean(editingScene)}
           onClose={() => setEditingScene(null)}
           scene={editingScene}
+          campaignMapLayersEnabled={campaignSettings.enabled}
+          campaignMapLayers={campaignSettings.layers}
           onSave={updateScene}
           onDelete={deleteScene}
         />
@@ -1627,7 +2074,7 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
         onCreateMany={createTokens}
         defaultPosition={defaultPosition}
         gridSize={activeScene.gridSize}
-        isGm={isGm}
+        isGm={isGm && !previewAsPlayer}
         userId={user.id}
         placedCharacterIds={placedCharacterIds}
       />
@@ -1824,7 +2271,7 @@ export function VttTable({ initial, campaignId, user, isGm, active }: VttTablePr
           </div>
         </Modal>
       ) : null}
-      {sheetCharacterId ? (
+      {sheetCharacterId && !previewAsPlayer ? (
         <CharacterSheetView
           characterId={sheetCharacterId}
           mode="overlay"

@@ -1,10 +1,19 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
-import { ArrowLeft, ChevronRight, Sparkles } from "lucide-react";
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { ArrowLeft, ChevronRight, Sparkles, Users } from "lucide-react";
 import { useSession } from "../stores";
 import { api } from "../api";
 import { Button, Field, Input } from "../components/ui";
 import type { RegistrationStatus } from "../../shared/types";
+
+interface JoinPreview {
+  campaign: {
+    name: string;
+    gmName: string;
+    memberCount: number;
+  };
+  alreadyMember: boolean;
+}
 
 export function AuthPage({ mode }: { mode: "login" | "register" }) {
   const user = useSession((state) => state.user);
@@ -14,16 +23,39 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
   const register = useSession((state) => state.register);
   const navigate = useNavigate();
   const location = useLocation();
+  const [searchParams] = useSearchParams();
   const [username, setUsername] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [inviteCode, setInviteCode] = useState("");
+  const [inviteCode, setInviteCode] = useState(
+    (searchParams.get("invite") ?? "").trim().toUpperCase()
+  );
   const [bootstrapToken, setBootstrapToken] = useState("");
   const [registration, setRegistration] = useState<RegistrationStatus | null>(null);
+  const [joinPreview, setJoinPreview] = useState<JoinPreview | null>(null);
   const [error, setError] = useState("");
   const isRegister = mode === "register";
-  const from = (location.state as { from?: string } | null)?.from || "/campaigns";
+  const requestedFrom =
+    searchParams.get("from") || (location.state as { from?: string } | null)?.from || "/campaigns";
+  const from =
+    requestedFrom.startsWith("/") && !requestedFrom.startsWith("//") ? requestedFrom : "/campaigns";
+  const campaignInviteCode = /^\/join\/([^/?#]+)/.exec(from)?.[1] ?? "";
+
+  useEffect(() => {
+    if (!campaignInviteCode) return;
+    let cancelled = false;
+    api<JoinPreview>(`/api/invites/${encodeURIComponent(campaignInviteCode)}`)
+      .then((result) => {
+        if (!cancelled) setJoinPreview(result);
+      })
+      .catch(() => {
+        // An expired invite is explained on the join page after sign-in.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [campaignInviteCode]);
 
   useEffect(() => {
     document.title = `${isRegister ? "Create account" : "Sign in"} · Runehall`;
@@ -56,6 +88,10 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setError("");
+    if (isRegister && password.length < 8) {
+      setError("Use at least 8 characters for your password.");
+      return;
+    }
     if (isRegister && password !== confirm) {
       setError("Those passwords don't match.");
       return;
@@ -128,6 +164,23 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
                       : "One account covers every campaign, character, and table you share."
               : "Pick up where your party left off."}
           </p>
+
+          {joinPreview ? (
+            <div className="auth-invite-context">
+              <span className="page-eyebrow">
+                <Users size={12} /> You&apos;re invited
+              </span>
+              <strong>{joinPreview.campaign.name}</strong>
+              <span className="tiny muted">
+                GM {joinPreview.campaign.gmName} · {joinPreview.campaign.memberCount} at the table
+              </span>
+              <p className="tiny muted">
+                {isRegister
+                  ? "Create your free account, then choose or build a hero for this table."
+                  : "Sign in, then choose or build a hero for this table."}
+              </p>
+            </div>
+          ) : null}
 
           {registrationClosed ? (
             <div className="auth-closed">
@@ -205,7 +258,10 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
                 </Field>
               ) : null}
               {isRegister && registration?.inviteRequired ? (
-                <Field label="Invite code" hint="Codes are single-use and case-insensitive.">
+                <Field
+                  label="Hall registration invite code"
+                  hint="Single-use code from the host. This is not the campaign invite."
+                >
                   <Input
                     value={inviteCode}
                     onChange={(event) => setInviteCode(event.target.value.toUpperCase())}

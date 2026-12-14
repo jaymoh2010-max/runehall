@@ -1,0 +1,1320 @@
+{
+  "format": "runehall-campaign",
+  "version": 1,
+  "exportedAt": "2026-12-11T02:18:50.926Z",
+  "campaign": {
+    "name": "The Sunken Vault (demo)",
+    "description": "A level-4 demo table: four pregenerated heroes, the drowned Gloomwater Cavern, and a ready-to-run cavern troll encounter. Invite friends or explore it solo. The data is synthetic.",
+    "ruleset": "expanded",
+    "xpMode": "milestone",
+    "freeArchetype": false,
+    "automaticBonusProgression": false,
+    "playerItemGrant": false,
+    "mapLayersEnabled": true
+  },
+  "members": [
+    {
+      "id": "usr_a50dea9af7b6df3016b65316",
+      "username": "demo_gm",
+      "displayName": "Game Master",
+      "role": "gm"
+    }
+  ],
+  "characters": [
+    {
+      "id": "char_10ee2a2b47df2d35d0bea7a6",
+      "userId": "usr_a50dea9af7b6df3016b65316",
+      "campaignId": "camp_129d6a355a62da86799c72f6",
+      "name": "Alden Voss",
+      "data": {
+        "version": 1,
+        "name": "Alden Voss",
+        "level": 4,
+        "contentMode": "expanded",
+        "includeLegacy": false,
+        "ancestryId": "anc:IiG7DgeLWYrSNXuX",
+        "heritageId": "her:hFBwsVcSnNCJoimo",
+        "backgroundId": "bg:r0kYIbN06Cv8eNG3",
+        "classId": "cls:8zn3cD6GSmoo1LW4",
+        "deityId": null,
+        "deitySkill": null,
+        "backgroundFeat": null,
+        "keyAbility": "str",
+        "portraitUrl": null,
+        "boosts": {
+          "ancestry": ["str", "dex"],
+          "background": ["con", "str"],
+          "free": ["str", "con", "dex", "wis"],
+          "levels": {
+            "5": [],
+            "10": [],
+            "15": [],
+            "20": []
+          }
+        },
+        "abpSkill": null,
+        "abpApex": null,
+        "skills": {
+          "trained": ["acrobatics", "athletics", "stealth"],
+          "increases": {
+            "3": "acrobatics"
+          },
+          "lore": [],
+          "background": [],
+          "backgroundLore": []
+        },
+        "feats": {
+          "ancestry": {
+            "1": "feat:EzI59y5268cLH3Fe"
+          },
+          "class": {
+            "1": "feat:2xk4jdwcCfmasYfT",
+            "2": "feat:qQt3CMrhLkUV1wCv",
+            "4": "feat:lkcM4V3VDAtjlR9P"
+          },
+          "skill": {
+            "2": "feat:v7Bt6hjmzYnLFLeG",
+            "4": "feat:BocFD2KV0qgUC76x"
+          },
+          "general": {
+            "3": "feat:aJUXbe9HJVvv0Mxa"
+          },
+          "freeArchetype": {},
+          "extras": []
+        },
+        "classChoices": {},
+        "grantChoices": {},
+        "featChoices": {
+          "her:hFBwsVcSnNCJoimo": ["feat:AmP0qu7c5dlBSath"]
+        },
+        "spells": {
+          "tradition": null,
+          "cantrips": [],
+          "known": [],
+          "prepared": [],
+          "preparedByRank": {},
+          "focus": [],
+          "signature": [],
+          "rituals": [],
+          "innate": [],
+          "innateUsed": {},
+          "divineFontUsed": 0,
+          "fontChoice": null,
+          "slotsUsed": {},
+          "preparedUsed": {},
+          "fontUsed": {},
+          "preparationsPending": false
+        },
+        "equipment": [
+          {
+            "itemId": "item:LJdbVTOZog39EEbi",
+            "quantity": 1,
+            "equipped": true,
+            "invested": false,
+            "usesUsed": 0,
+            "runes": ["item:DKWuJb2rSgiotOG7", "item:DxCuJKynlnMQZHgp"]
+          },
+          {
+            "itemId": "item:Yr9yCuJiAlFh3QEB",
+            "quantity": 1,
+            "equipped": true,
+            "invested": false,
+            "usesUsed": 0,
+            "runes": []
+          },
+          {
+            "itemId": "item:Gq1cZWSKOtJhKd2p",
+            "quantity": 1,
+            "equipped": true,
+            "invested": false,
+            "usesUsed": 0,
+            "runes": []
+          }
+        ],
+        "companions": [],
+        "currency": {
+          "gp": 5,
+          "sp": 0,
+          "cp": 0
+        },
+        "wealthBudgetCp": 14000,
+        "details": {
+          "age": "",
+          "gender": "",
+          "pronouns": "",
+          "height": "",
+          "weight": "",
+          "appearance": "",
+          "personality": "",
+          "beliefs": "",
+          "notes": "",
+          "languages": []
+        },
+        "play": {
+          "hp": 20,
+          "tempHp": 0,
+          "heroPoints": 2,
+          "focusPoints": 1,
+          "downtimeDays": 0,
+          "lifestyle": "subsistence",
+          "downtimeActivities": [],
+          "conditions": [
+            {
+              "name": "Off-Guard",
+              "value": null,
+              "duration": null
+            }
+          ],
+          "afflictions": [],
+          "persistentDamage": [],
+          "fastHealing": 0,
+          "fastHealingActive": true,
+          "fastHealingNote": "",
+          "regeneration": 0,
+          "regenerationActive": true,
+          "regenerationNote": "",
+          "regenerationDeactivatedBy": [],
+          "sustainedSpells": [],
+          "treatWoundsImmune": false,
+          "battleMedicineImmuneBy": [],
+          "xp": 0,
+          "shieldRaised": false
+        }
+      },
+      "summary": {
+        "level": 4,
+        "ancestry": "Human",
+        "heritage": "Versatile Human",
+        "background": "Warrior",
+        "className": "Fighter",
+        "keyAbility": "str",
+        "hp": 60,
+        "currentHp": 20,
+        "tempHp": 0,
+        "ac": 20,
+        "speed": 25,
+        "perception": 9,
+        "initiative": 9,
+        "fortitude": 10,
+        "reflex": 10,
+        "will": 9,
+        "classDc": 20,
+        "spellDc": null,
+        "heroPoints": 2,
+        "focusPoints": 1,
+        "downtimeDays": 0,
+        "xp": 0,
+        "conditions": ["Off-Guard"],
+        "portraitUrl": null,
+        "validationErrors": 0,
+        "validationWarnings": 2
+      },
+      "campaignRuleset": "expanded",
+      "campaignFreeArchetype": false,
+      "campaignAutomaticBonusProgression": false,
+      "campaignPlayerItemGrant": false,
+      "createdAt": 1795365918947,
+      "updatedAt": 1795397675163,
+      "revision": 5,
+      "ownerName": ""
+    },
+    {
+      "id": "char_c46c1fd9b8e1ffa90f435e71",
+      "userId": "usr_a50dea9af7b6df3016b65316",
+      "campaignId": "camp_129d6a355a62da86799c72f6",
+      "name": "Elowen Starfall",
+      "data": {
+        "version": 1,
+        "name": "Elowen Starfall",
+        "level": 4,
+        "contentMode": "expanded",
+        "includeLegacy": false,
+        "ancestryId": "anc:PgKmsA2aKdbLU6O0",
+        "heritageId": "her:1wVDYY9Wue0G5R9Q",
+        "backgroundId": "bg:v0WPfxN6G8XFfFZT",
+        "classId": "cls:RwjIZzIxzPpUglnK",
+        "deityId": null,
+        "deitySkill": null,
+        "backgroundFeat": null,
+        "keyAbility": "int",
+        "portraitUrl": null,
+        "boosts": {
+          "ancestry": ["str"],
+          "background": ["int", "dex"],
+          "free": ["int", "dex", "con", "wis"],
+          "levels": {
+            "5": [],
+            "10": [],
+            "15": [],
+            "20": []
+          }
+        },
+        "abpSkill": null,
+        "abpApex": null,
+        "skills": {
+          "trained": ["acrobatics", "athletics", "stealth", "intimidation", "medicine", "religion"],
+          "increases": {
+            "3": "acrobatics"
+          },
+          "lore": [],
+          "background": ["nature"],
+          "backgroundLore": []
+        },
+        "feats": {
+          "ancestry": {
+            "1": "feat:LvVg83ZDj8mabcWF"
+          },
+          "class": {
+            "2": "feat:BWomK7EVY0WXxWgh",
+            "4": "feat:FoWO4RnHRwfEIC7Q"
+          },
+          "skill": {
+            "2": "feat:09PurtIanNUPfNRq",
+            "4": "feat:f0faBEUPtspdutKx"
+          },
+          "general": {
+            "3": "feat:2kwXTUjYYhoAGySr"
+          },
+          "freeArchetype": {},
+          "extras": []
+        },
+        "classChoices": {
+          "cf:7nbKDBGvwSx9T27G:wizard-arcane-school": ["cf:E4GZDMn4DYk6qSEV"],
+          "cf:M89l9FOnjHe63wD7:wizard-arcane-thesis": ["cf:OAcxS625AXSGrQIC"]
+        },
+        "grantChoices": {},
+        "featChoices": {},
+        "spells": {
+          "tradition": "arcane",
+          "cantrips": [
+            "spell:IxhGEKl63R4QBvkj",
+            "spell:pwzdSlJgYqN7bs2w",
+            "spell:tKF4TwqOFQxlwMvq",
+            "spell:VACvA5VRbddjt5s9",
+            "spell:vJZ83ehQiM906lea"
+          ],
+          "known": [
+            "spell:y6rAdMK6EFlV6U0t",
+            "spell:qTr2oCgIXl703Whb",
+            "spell:i35dpZFI7jZcRoBo",
+            "spell:vUEkyqkjDwBDLMZZ",
+            "spell:QhBlSonRqpfq0F83",
+            "spell:xRgU9rrhmGAgG4Rc",
+            "spell:WfINystwLv9ohYpS",
+            "spell:ddYqkCoMWbuS3lgo"
+          ],
+          "prepared": [
+            "spell:y6rAdMK6EFlV6U0t",
+            "spell:qTr2oCgIXl703Whb",
+            "spell:i35dpZFI7jZcRoBo",
+            "spell:vUEkyqkjDwBDLMZZ",
+            "spell:QhBlSonRqpfq0F83",
+            "spell:xRgU9rrhmGAgG4Rc",
+            "spell:WfINystwLv9ohYpS",
+            "spell:ddYqkCoMWbuS3lgo"
+          ],
+          "preparedByRank": {
+            "1": [
+              "spell:y6rAdMK6EFlV6U0t",
+              "spell:qTr2oCgIXl703Whb",
+              "spell:i35dpZFI7jZcRoBo",
+              "spell:vUEkyqkjDwBDLMZZ"
+            ],
+            "2": [
+              "spell:QhBlSonRqpfq0F83",
+              "spell:xRgU9rrhmGAgG4Rc",
+              "spell:WfINystwLv9ohYpS",
+              "spell:ddYqkCoMWbuS3lgo"
+            ]
+          },
+          "focus": ["spell:lsR3RLEdBG4rcSzd"],
+          "signature": [],
+          "rituals": [],
+          "innate": [],
+          "innateUsed": {},
+          "divineFontUsed": 0,
+          "fontChoice": null,
+          "slotsUsed": {},
+          "preparedUsed": {},
+          "fontUsed": {},
+          "preparationsPending": false
+        },
+        "equipment": [
+          {
+            "itemId": "item:FVjTuBCIefAgloUU",
+            "quantity": 1,
+            "equipped": true,
+            "invested": false,
+            "usesUsed": 0,
+            "runes": []
+          },
+          {
+            "itemId": "item:dDIPA1WE9ESF67EB",
+            "quantity": 1,
+            "equipped": true,
+            "invested": false,
+            "usesUsed": 0,
+            "runes": []
+          },
+          {
+            "itemId": "item:e0vSAQfxhHauiAoD",
+            "quantity": 2,
+            "equipped": false,
+            "invested": false,
+            "usesUsed": 0,
+            "runes": []
+          }
+        ],
+        "companions": [],
+        "currency": {
+          "gp": 12,
+          "sp": 0,
+          "cp": 0
+        },
+        "wealthBudgetCp": 14000,
+        "details": {
+          "age": "",
+          "gender": "",
+          "pronouns": "",
+          "height": "",
+          "weight": "",
+          "appearance": "",
+          "personality": "",
+          "beliefs": "",
+          "notes": "",
+          "languages": []
+        },
+        "play": {
+          "hp": 30,
+          "tempHp": 0,
+          "heroPoints": 2,
+          "focusPoints": 1,
+          "downtimeDays": 0,
+          "lifestyle": "subsistence",
+          "downtimeActivities": [],
+          "conditions": [],
+          "afflictions": [],
+          "persistentDamage": [],
+          "fastHealing": 0,
+          "fastHealingActive": true,
+          "fastHealingNote": "",
+          "regeneration": 0,
+          "regenerationActive": true,
+          "regenerationNote": "",
+          "regenerationDeactivatedBy": [],
+          "sustainedSpells": [],
+          "treatWoundsImmune": false,
+          "battleMedicineImmuneBy": [],
+          "xp": 0,
+          "shieldRaised": false
+        }
+      },
+      "summary": {
+        "level": 4,
+        "ancestry": "Elf",
+        "heritage": "Whisper Elf",
+        "background": "Scholar",
+        "className": "Wizard",
+        "keyAbility": "int",
+        "hp": 30,
+        "currentHp": 30,
+        "tempHp": 0,
+        "ac": 19,
+        "speed": 30,
+        "perception": 7,
+        "initiative": 9,
+        "fortitude": 6,
+        "reflex": 9,
+        "will": 9,
+        "classDc": 20,
+        "spellDc": 20,
+        "heroPoints": 2,
+        "focusPoints": 1,
+        "downtimeDays": 0,
+        "xp": 0,
+        "conditions": [],
+        "portraitUrl": null,
+        "validationErrors": 0,
+        "validationWarnings": 0
+      },
+      "campaignRuleset": "expanded",
+      "campaignFreeArchetype": false,
+      "campaignAutomaticBonusProgression": false,
+      "campaignPlayerItemGrant": false,
+      "createdAt": 1795365919522,
+      "updatedAt": 1795412870192,
+      "revision": 8,
+      "ownerName": ""
+    },
+    {
+      "id": "char_dc174ef9fc285603e002f455",
+      "userId": "usr_a50dea9af7b6df3016b65316",
+      "campaignId": "camp_129d6a355a62da86799c72f6",
+      "name": "Nym Quickstep",
+      "data": {
+        "version": 1,
+        "name": "Nym Quickstep",
+        "level": 4,
+        "contentMode": "expanded",
+        "includeLegacy": false,
+        "ancestryId": "anc:GgZAHbrjnzWOZy2v",
+        "heritageId": "her:Eq42wZ5OTweJLnLU",
+        "backgroundId": "bg:9lVw1JGl5ser6626",
+        "classId": "cls:LO9STvskJemPkiAI",
+        "deityId": null,
+        "deitySkill": null,
+        "backgroundFeat": null,
+        "keyAbility": "dex",
+        "portraitUrl": null,
+        "boosts": {
+          "ancestry": ["str"],
+          "background": ["dex", "con"],
+          "free": ["dex", "con", "cha", "wis"],
+          "levels": {
+            "5": [],
+            "10": [],
+            "15": [],
+            "20": []
+          }
+        },
+        "abpSkill": null,
+        "abpApex": null,
+        "skills": {
+          "trained": [
+            "acrobatics",
+            "athletics",
+            "intimidation",
+            "medicine",
+            "nature",
+            "religion",
+            "arcana"
+          ],
+          "increases": {
+            "2": "occultism",
+            "3": "acrobatics",
+            "4": "athletics"
+          },
+          "lore": [],
+          "background": [],
+          "backgroundLore": []
+        },
+        "feats": {
+          "ancestry": {
+            "1": "feat:EXVHePH8alsTZ5TB"
+          },
+          "class": {
+            "1": "feat:9XALeVNcmlIxf3tJ",
+            "2": "feat:RAymYRO2SLNNzKVk",
+            "4": "feat:dNH8OHEvx3vI9NBQ"
+          },
+          "skill": {
+            "1": "feat:gArdEleFCvUHtdGk",
+            "2": "feat:d2opppdcH19LrAgy",
+            "3": "feat:qvLcZGsV0HP2O0CG",
+            "4": "feat:5XwTj6DBX2a2q97E"
+          },
+          "general": {
+            "3": "feat:AmP0qu7c5dlBSath"
+          },
+          "freeArchetype": {},
+          "extras": []
+        },
+        "classChoices": {
+          "cf:uGuCGQvUmioFV2Bd:rogue-racket": ["cf:wAh2riuFRzz0edPl"]
+        },
+        "grantChoices": {},
+        "featChoices": {},
+        "spells": {
+          "tradition": null,
+          "cantrips": [],
+          "known": [],
+          "prepared": [],
+          "preparedByRank": {},
+          "focus": [],
+          "signature": [],
+          "rituals": [],
+          "innate": [],
+          "innateUsed": {},
+          "divineFontUsed": 0,
+          "fontChoice": null,
+          "slotsUsed": {},
+          "preparedUsed": {},
+          "fontUsed": {},
+          "preparationsPending": false
+        },
+        "equipment": [
+          {
+            "itemId": "item:tH5GirEy7YB3ZgCk",
+            "quantity": 1,
+            "equipped": true,
+            "invested": false,
+            "usesUsed": 0,
+            "runes": ["item:DKWuJb2rSgiotOG7", "item:DxCuJKynlnMQZHgp"]
+          },
+          {
+            "itemId": "item:ewQZ0VeL38v3qFnN",
+            "quantity": 1,
+            "equipped": true,
+            "invested": false,
+            "usesUsed": 0,
+            "runes": []
+          },
+          {
+            "itemId": "item:e0vSAQfxhHauiAoD",
+            "quantity": 2,
+            "equipped": false,
+            "invested": false,
+            "usesUsed": 0,
+            "runes": []
+          }
+        ],
+        "companions": [],
+        "currency": {
+          "gp": 6,
+          "sp": 0,
+          "cp": 0
+        },
+        "wealthBudgetCp": 14000,
+        "details": {
+          "age": "",
+          "gender": "",
+          "pronouns": "",
+          "height": "",
+          "weight": "",
+          "appearance": "",
+          "personality": "",
+          "beliefs": "",
+          "notes": "",
+          "languages": []
+        },
+        "play": {
+          "hp": 23,
+          "tempHp": 0,
+          "heroPoints": 2,
+          "focusPoints": 1,
+          "downtimeDays": 0,
+          "lifestyle": "subsistence",
+          "downtimeActivities": [],
+          "conditions": [
+            {
+              "name": "Frightened",
+              "value": 1,
+              "duration": 2
+            }
+          ],
+          "afflictions": [],
+          "persistentDamage": [],
+          "fastHealing": 0,
+          "fastHealingActive": true,
+          "fastHealingNote": "",
+          "regeneration": 0,
+          "regenerationActive": true,
+          "regenerationNote": "",
+          "regenerationDeactivatedBy": [],
+          "sustainedSpells": [],
+          "treatWoundsImmune": false,
+          "battleMedicineImmuneBy": [],
+          "xp": 0,
+          "shieldRaised": false
+        }
+      },
+      "summary": {
+        "level": 4,
+        "ancestry": "Halfling",
+        "heritage": "Gutsy Halfling",
+        "background": "Criminal",
+        "className": "Rogue",
+        "keyAbility": "dex",
+        "hp": 50,
+        "currentHp": 23,
+        "tempHp": 0,
+        "ac": 20,
+        "speed": 25,
+        "perception": 9,
+        "initiative": 9,
+        "fortitude": 7,
+        "reflex": 11,
+        "will": 9,
+        "classDc": 19,
+        "spellDc": null,
+        "heroPoints": 2,
+        "focusPoints": 1,
+        "downtimeDays": 0,
+        "xp": 0,
+        "conditions": ["Frightened 1 (2r)"],
+        "portraitUrl": null,
+        "validationErrors": 0,
+        "validationWarnings": 2
+      },
+      "campaignRuleset": "expanded",
+      "campaignFreeArchetype": false,
+      "campaignAutomaticBonusProgression": false,
+      "campaignPlayerItemGrant": false,
+      "createdAt": 1795365919262,
+      "updatedAt": 1795365921698,
+      "revision": 4,
+      "ownerName": ""
+    },
+    {
+      "id": "char_f89a0ab992dbbc6bee1028d5",
+      "userId": "usr_a50dea9af7b6df3016b65316",
+      "campaignId": "camp_129d6a355a62da86799c72f6",
+      "name": "Torvald Ironbraid",
+      "data": {
+        "version": 1,
+        "name": "Torvald Ironbraid",
+        "level": 4,
+        "contentMode": "expanded",
+        "includeLegacy": false,
+        "ancestryId": "anc:BYj5ZvlXZdpaEgA6",
+        "heritageId": "her:VSyOvtgJ1ZNpIVgC",
+        "backgroundId": "bg:CAjQrHZZbALE7Qjy",
+        "classId": "cls:EizrWvUPMS67Pahd",
+        "deityId": "deity:sZrdzh0ANQnZGXJb",
+        "deitySkill": null,
+        "backgroundFeat": null,
+        "keyAbility": "wis",
+        "portraitUrl": null,
+        "boosts": {
+          "ancestry": ["str"],
+          "background": ["wis", "str"],
+          "free": ["wis", "con", "str", "cha"],
+          "levels": {
+            "5": [],
+            "10": [],
+            "15": [],
+            "20": []
+          }
+        },
+        "abpSkill": null,
+        "abpApex": null,
+        "skills": {
+          "trained": ["acrobatics", "athletics"],
+          "increases": {
+            "3": "acrobatics"
+          },
+          "lore": [],
+          "background": [],
+          "backgroundLore": []
+        },
+        "feats": {
+          "ancestry": {
+            "1": "feat:D3SuA5MaKucO1flE"
+          },
+          "class": {
+            "2": "feat:BWomK7EVY0WXxWgh",
+            "4": "feat:xCi23uEFef9jhtlM"
+          },
+          "skill": {
+            "2": "feat:LQw0yIMDUJJkq1nD",
+            "4": "feat:CnqMJR8e9jqJR7MM"
+          },
+          "general": {
+            "3": "feat:AmP0qu7c5dlBSath"
+          },
+          "freeArchetype": {},
+          "extras": []
+        },
+        "classChoices": {
+          "cf:tyrBwBTzo5t9Zho7:cleric-doctrine": ["cf:0Aocw3igLwna9cjp"]
+        },
+        "grantChoices": {},
+        "featChoices": {},
+        "spells": {
+          "tradition": "divine",
+          "cantrips": [
+            "spell:TVKNbcgTee19PXZR",
+            "spell:izcxFQFwf3woCnFs",
+            "spell:RA7VKcen3p56rVyZ",
+            "spell:UK349cSOljQVYpcu",
+            "spell:lmHmKGs1N3yNAvln"
+          ],
+          "known": [
+            "spell:4WAib3GichxLjp5p",
+            "spell:8E97SA9KAWCNdXfO",
+            "spell:oK8P3l5VvNKKDkZe",
+            "spell:C0D2eqzTAhiKm4j9",
+            "spell:WPu3UE3kTXSLqO40",
+            "spell:gIdDLrbswTV3OBJy",
+            "spell:rfZpqmj0AIIdkVIs"
+          ],
+          "prepared": [
+            "spell:4WAib3GichxLjp5p",
+            "spell:8E97SA9KAWCNdXfO",
+            "spell:oK8P3l5VvNKKDkZe",
+            "spell:C0D2eqzTAhiKm4j9",
+            "spell:WPu3UE3kTXSLqO40",
+            "spell:gIdDLrbswTV3OBJy",
+            "spell:rfZpqmj0AIIdkVIs",
+            "spell:rfZpqmj0AIIdkVIs",
+            "spell:rfZpqmj0AIIdkVIs",
+            "spell:rfZpqmj0AIIdkVIs"
+          ],
+          "preparedByRank": {
+            "1": ["spell:4WAib3GichxLjp5p", "spell:8E97SA9KAWCNdXfO", "spell:oK8P3l5VvNKKDkZe"],
+            "2": [
+              "spell:C0D2eqzTAhiKm4j9",
+              "spell:WPu3UE3kTXSLqO40",
+              "spell:gIdDLrbswTV3OBJy",
+              "spell:rfZpqmj0AIIdkVIs",
+              "spell:rfZpqmj0AIIdkVIs",
+              "spell:rfZpqmj0AIIdkVIs",
+              "spell:rfZpqmj0AIIdkVIs"
+            ]
+          },
+          "focus": ["spell:jJphHQlENHFlSElH"],
+          "signature": [],
+          "rituals": [],
+          "innate": [],
+          "innateUsed": {},
+          "divineFontUsed": 0,
+          "fontChoice": "heal",
+          "slotsUsed": {},
+          "preparedUsed": {},
+          "fontUsed": {},
+          "preparationsPending": false
+        },
+        "equipment": [
+          {
+            "itemId": "item:rXt4629QSg7KDTgJ",
+            "quantity": 1,
+            "equipped": true,
+            "invested": false,
+            "usesUsed": 0,
+            "runes": ["item:DKWuJb2rSgiotOG7"]
+          },
+          {
+            "itemId": "item:Yr9yCuJiAlFh3QEB",
+            "quantity": 1,
+            "equipped": true,
+            "invested": false,
+            "usesUsed": 0,
+            "runes": []
+          },
+          {
+            "itemId": "item:6AhDKX1dwRwFpQsU",
+            "quantity": 1,
+            "equipped": true,
+            "invested": false,
+            "usesUsed": 0,
+            "runes": []
+          },
+          {
+            "itemId": "item:e0vSAQfxhHauiAoD",
+            "quantity": 2,
+            "equipped": false,
+            "invested": false,
+            "usesUsed": 0,
+            "runes": []
+          }
+        ],
+        "companions": [],
+        "currency": {
+          "gp": 8,
+          "sp": 0,
+          "cp": 0
+        },
+        "wealthBudgetCp": 14000,
+        "details": {
+          "age": "",
+          "gender": "",
+          "pronouns": "",
+          "height": "",
+          "weight": "",
+          "appearance": "",
+          "personality": "",
+          "beliefs": "",
+          "notes": "",
+          "languages": []
+        },
+        "play": {
+          "hp": 32,
+          "tempHp": 0,
+          "heroPoints": 2,
+          "focusPoints": 1,
+          "downtimeDays": 0,
+          "lifestyle": "subsistence",
+          "downtimeActivities": [],
+          "conditions": [
+            {
+              "name": "Clumsy",
+              "value": 1,
+              "duration": 3
+            }
+          ],
+          "afflictions": [],
+          "persistentDamage": [],
+          "fastHealing": 0,
+          "fastHealingActive": true,
+          "fastHealingNote": "",
+          "regeneration": 0,
+          "regenerationActive": true,
+          "regenerationNote": "",
+          "regenerationDeactivatedBy": [],
+          "sustainedSpells": [],
+          "treatWoundsImmune": false,
+          "battleMedicineImmuneBy": [],
+          "xp": 0,
+          "shieldRaised": false
+        }
+      },
+      "summary": {
+        "level": 4,
+        "ancestry": "Dwarf",
+        "heritage": "Rock Dwarf",
+        "background": "Acolyte",
+        "className": "Cleric",
+        "keyAbility": "wis",
+        "hp": 54,
+        "currentHp": 32,
+        "tempHp": 0,
+        "ac": 14,
+        "speed": 20,
+        "perception": 10,
+        "initiative": 10,
+        "fortitude": 10,
+        "reflex": 5,
+        "will": 12,
+        "classDc": 20,
+        "spellDc": 20,
+        "heroPoints": 2,
+        "focusPoints": 1,
+        "downtimeDays": 0,
+        "xp": 0,
+        "conditions": ["Clumsy 1 (3r)"],
+        "portraitUrl": null,
+        "validationErrors": 0,
+        "validationWarnings": 0
+      },
+      "campaignRuleset": "expanded",
+      "campaignFreeArchetype": false,
+      "campaignAutomaticBonusProgression": false,
+      "campaignPlayerItemGrant": false,
+      "createdAt": 1795365919816,
+      "updatedAt": 1795365921769,
+      "revision": 4,
+      "ownerName": ""
+    }
+  ],
+  "scenes": [
+    {
+      "id": "scene_eb342ca492721a20425dc6f",
+      "campaignId": "camp_129d6a355a62da86799c72f6",
+      "name": "Gloomwater Cavern — The Sunken Vault",
+      "imageUrl": "/maps/cavern.svg",
+      "thumbnailUrl": "/maps/cavern.svg",
+      "width": 1536,
+      "height": 1024,
+      "gridSize": 64,
+      "gridOffsetX": 0,
+      "gridOffsetY": 0,
+      "fogEnabled": false,
+      "revealed": [],
+      "templates": [],
+      "walls": [],
+      "losEnabled": false,
+      "wallCollision": false,
+      "ambientLight": "bright",
+      "visionScope": "shared",
+      "props": [],
+      "drawings": [],
+      "propCollision": false,
+      "mapLayers": null,
+      "visible": true,
+      "sortOrder": 0,
+      "createdAt": 1795365919855,
+      "updatedAt": 1795398912869
+    }
+  ],
+  "tokens": [
+    {
+      "id": "tok_f7f0f38c83874b94b0e611a0",
+      "sceneId": "scene_eb342ca492721a20425dc6f",
+      "name": "Alden Voss",
+      "imageUrl": null,
+      "defaultImageUrl": null,
+      "characterId": "char_10ee2a2b47df2d35d0bea7a6",
+      "monsterId": null,
+      "ownerId": "usr_a50dea9af7b6df3016b65316",
+      "x": 928,
+      "y": 672,
+      "size": 1,
+      "visionRadius": 60,
+      "lightRadius": 0,
+      "lightColor": "#ffd27d",
+      "visionMode": "normal",
+      "color": "#d1a14a",
+      "hpCurrent": 60,
+      "hpMax": 60,
+      "ac": 20,
+      "initiativeBonus": 9,
+      "groupId": null,
+      "groupName": null,
+      "mountedOnId": null,
+      "conditions": [
+        {
+          "name": "Off-Guard",
+          "value": null,
+          "duration": null
+        }
+      ],
+      "turnEffects": {
+        "fastHealing": 0,
+        "fastHealingActive": true,
+        "fastHealingNote": "",
+        "regeneration": 0,
+        "regenerationActive": true,
+        "regenerationNote": "",
+        "regenerationDeactivatedBy": [],
+        "persistentDamage": []
+      },
+      "hidden": false,
+      "locked": false,
+      "sortOrder": 0,
+      "encounterId": null
+    },
+    {
+      "id": "tok_3f3873d913685b0a1292ef30",
+      "sceneId": "scene_eb342ca492721a20425dc6f",
+      "name": "Nym Quickstep",
+      "imageUrl": null,
+      "defaultImageUrl": null,
+      "characterId": "char_dc174ef9fc285603e002f455",
+      "monsterId": null,
+      "ownerId": "usr_a50dea9af7b6df3016b65316",
+      "x": 928,
+      "y": 800,
+      "size": 1,
+      "visionRadius": 60,
+      "lightRadius": 0,
+      "lightColor": "#ffd27d",
+      "visionMode": "normal",
+      "color": "#5fa876",
+      "hpCurrent": 50,
+      "hpMax": 50,
+      "ac": 21,
+      "initiativeBonus": 10,
+      "groupId": null,
+      "groupName": null,
+      "mountedOnId": null,
+      "conditions": [
+        {
+          "name": "Frightened",
+          "value": 1,
+          "duration": 2
+        }
+      ],
+      "turnEffects": {
+        "fastHealing": 0,
+        "fastHealingActive": true,
+        "fastHealingNote": "",
+        "regeneration": 0,
+        "regenerationActive": true,
+        "regenerationNote": "",
+        "regenerationDeactivatedBy": [],
+        "persistentDamage": []
+      },
+      "hidden": false,
+      "locked": false,
+      "sortOrder": 1,
+      "encounterId": null
+    },
+    {
+      "id": "tok_5ba00dc25e1fdea388bfa9d0",
+      "sceneId": "scene_eb342ca492721a20425dc6f",
+      "name": "Elowen Starfall",
+      "imageUrl": null,
+      "defaultImageUrl": null,
+      "characterId": "char_c46c1fd9b8e1ffa90f435e71",
+      "monsterId": null,
+      "ownerId": "usr_a50dea9af7b6df3016b65316",
+      "x": 608,
+      "y": 608,
+      "size": 1,
+      "visionRadius": 60,
+      "lightRadius": 0,
+      "lightColor": "#ffd27d",
+      "visionMode": "normal",
+      "color": "#6f8fd1",
+      "hpCurrent": 30,
+      "hpMax": 30,
+      "ac": 19,
+      "initiativeBonus": 7,
+      "groupId": null,
+      "groupName": null,
+      "mountedOnId": null,
+      "conditions": [],
+      "turnEffects": {
+        "fastHealing": 0,
+        "fastHealingActive": true,
+        "fastHealingNote": "",
+        "regeneration": 0,
+        "regenerationActive": true,
+        "regenerationNote": "",
+        "regenerationDeactivatedBy": [],
+        "persistentDamage": []
+      },
+      "hidden": false,
+      "locked": false,
+      "sortOrder": 2,
+      "encounterId": null
+    },
+    {
+      "id": "tok_990c1f2248eff7e383939bbd",
+      "sceneId": "scene_eb342ca492721a20425dc6f",
+      "name": "Torvald Ironbraid",
+      "imageUrl": null,
+      "defaultImageUrl": null,
+      "characterId": "char_f89a0ab992dbbc6bee1028d5",
+      "monsterId": null,
+      "ownerId": "usr_a50dea9af7b6df3016b65316",
+      "x": 800,
+      "y": 672,
+      "size": 1,
+      "visionRadius": 60,
+      "lightRadius": 0,
+      "lightColor": "#ffd27d",
+      "visionMode": "normal",
+      "color": "#d9d2c2",
+      "hpCurrent": 54,
+      "hpMax": 54,
+      "ac": 15,
+      "initiativeBonus": 10,
+      "groupId": null,
+      "groupName": null,
+      "mountedOnId": null,
+      "conditions": [
+        {
+          "name": "Clumsy",
+          "value": 1,
+          "duration": 3
+        }
+      ],
+      "turnEffects": {
+        "fastHealing": 0,
+        "fastHealingActive": true,
+        "fastHealingNote": "",
+        "regeneration": 0,
+        "regenerationActive": true,
+        "regenerationNote": "",
+        "regenerationDeactivatedBy": [],
+        "persistentDamage": []
+      },
+      "hidden": false,
+      "locked": false,
+      "sortOrder": 3,
+      "encounterId": null
+    },
+    {
+      "id": "tok_7f049b5426c305d597a4bf17",
+      "sceneId": "scene_eb342ca492721a20425dc6f",
+      "name": "Cavern Troll",
+      "imageUrl": null,
+      "defaultImageUrl": "/tokens/creature/troll.svg",
+      "characterId": null,
+      "monsterId": "mon:yHduMu4VBVUHnssz",
+      "ownerId": null,
+      "x": 1120,
+      "y": 512,
+      "size": 2,
+      "visionRadius": 60,
+      "lightRadius": 0,
+      "lightColor": "#ffb066",
+      "visionMode": "normal",
+      "color": "#e0783a",
+      "hpCurrent": 135,
+      "hpMax": 135,
+      "ac": 22,
+      "initiativeBonus": 14,
+      "groupId": null,
+      "groupName": null,
+      "mountedOnId": null,
+      "conditions": [
+        {
+          "name": "Frightened",
+          "value": 1,
+          "duration": 1
+        }
+      ],
+      "turnEffects": {
+        "fastHealing": 0,
+        "fastHealingActive": true,
+        "fastHealingNote": "",
+        "regeneration": 20,
+        "regenerationActive": true,
+        "regenerationNote": "Deactivated by Acid or Sonic",
+        "regenerationDeactivatedBy": ["acid", "sonic"],
+        "persistentDamage": [
+          {
+            "id": "pd_fire",
+            "formula": "2d6",
+            "type": "fire",
+            "dc": 15,
+            "notes": "Ignition"
+          }
+        ]
+      },
+      "hidden": false,
+      "locked": false,
+      "sortOrder": 4,
+      "encounterId": null
+    },
+    {
+      "id": "tok_2ab18b653cdcbdc977c02632",
+      "sceneId": "scene_eb342ca492721a20425dc6f",
+      "name": "Giant Bat 1",
+      "imageUrl": null,
+      "defaultImageUrl": "/tokens/creature/bat.svg",
+      "characterId": null,
+      "monsterId": "mon:xnpuGO8jEMba9wy5",
+      "ownerId": null,
+      "x": 1056,
+      "y": 288,
+      "size": 2,
+      "visionRadius": 60,
+      "lightRadius": 0,
+      "lightColor": "#c78aff",
+      "visionMode": "normal",
+      "color": "#c17ae0",
+      "hpCurrent": 30,
+      "hpMax": 30,
+      "ac": 18,
+      "initiativeBonus": 11,
+      "groupId": null,
+      "groupName": null,
+      "mountedOnId": null,
+      "conditions": [],
+      "turnEffects": {
+        "fastHealing": 0,
+        "fastHealingActive": true,
+        "fastHealingNote": "",
+        "regeneration": 0,
+        "regenerationActive": true,
+        "regenerationNote": "",
+        "regenerationDeactivatedBy": [],
+        "persistentDamage": []
+      },
+      "hidden": false,
+      "locked": false,
+      "sortOrder": 5,
+      "encounterId": null
+    },
+    {
+      "id": "tok_5c5bf528b7f6d0b206466c21",
+      "sceneId": "scene_eb342ca492721a20425dc6f",
+      "name": "Giant Bat 2",
+      "imageUrl": null,
+      "defaultImageUrl": "/tokens/creature/bat.svg",
+      "characterId": null,
+      "monsterId": "mon:xnpuGO8jEMba9wy5",
+      "ownerId": null,
+      "x": 1280,
+      "y": 704,
+      "size": 2,
+      "visionRadius": 60,
+      "lightRadius": 0,
+      "lightColor": "#c78aff",
+      "visionMode": "normal",
+      "color": "#c17ae0",
+      "hpCurrent": 30,
+      "hpMax": 30,
+      "ac": 18,
+      "initiativeBonus": 11,
+      "groupId": null,
+      "groupName": null,
+      "mountedOnId": null,
+      "conditions": [],
+      "turnEffects": {
+        "fastHealing": 0,
+        "fastHealingActive": true,
+        "fastHealingNote": "",
+        "regeneration": 0,
+        "regenerationActive": true,
+        "regenerationNote": "",
+        "regenerationDeactivatedBy": [],
+        "persistentDamage": []
+      },
+      "hidden": false,
+      "locked": false,
+      "sortOrder": 6,
+      "encounterId": null
+    }
+  ],
+  "messages": [
+    {
+      "id": "msg_demo_welcome",
+      "sceneId": "scene_eb342ca492721a20425dc6f",
+      "userId": "usr_a50dea9af7b6df3016b65316",
+      "authorName": "Game Master",
+      "type": "chat",
+      "content": "Welcome to The Sunken Vault. This demo campaign is yours to poke at: open the party, inspect a pregen, or launch the Cavern Ambush encounter from the encounter builder.",
+      "visibility": "all",
+      "createdAt": 1796955530926
+    },
+    {
+      "id": "msg_demo_hint",
+      "sceneId": "scene_eb342ca492721a20425dc6f",
+      "userId": "usr_a50dea9af7b6df3016b65316",
+      "authorName": "Game Master",
+      "type": "chat",
+      "content": "The four pregens and the troll are already placed on the map. Open the Journal for a short handout, or invite a friend with the Invite button.",
+      "visibility": "all",
+      "createdAt": 1796955530927
+    }
+  ],
+  "journal": [
+    {
+      "id": "journal_demo_handout",
+      "title": "Handout — The Sunken Vault",
+      "content": "<p>The drowned vault beneath Gloomwater was sealed for a century. Its outer chamber is cold, wet, and lit by faint blue crystals. A cavern troll has made a lair of the inner vault, and its bat swarm nests above the waterline.</p><p>The party is level 4. The troll is a serious threat; the bats harass anyone who stays at range. This handout is visible to players.</p>",
+      "visible": true,
+      "kind": "handout",
+      "questStatus": "none",
+      "createdBy": "usr_a50dea9af7b6df3016b65316",
+      "createdAt": 1796955530926,
+      "updatedAt": 1796955530926
+    }
+  ],
+  "encounters": [
+    {
+      "id": "enc_demo_cavern_ambush",
+      "name": "Cavern Ambush",
+      "description": "A cavern troll and two giant bats defend the drowned vault. Use the placed tokens to run it immediately, or add the combatants from the encounter builder.",
+      "sceneId": "scene_eb342ca492721a20425dc6f",
+      "sortOrder": 0,
+      "combatants": [
+        {
+          "monsterId": "mon:yHduMu4VBVUHnssz",
+          "name": "Cavern Troll",
+          "level": 6,
+          "count": 1,
+          "hp": 135,
+          "ac": 22,
+          "perception": 14,
+          "notes": "Regeneration 20 (deactivated by acid or sonic).",
+          "wave": 1,
+          "sortOrder": 0
+        },
+        {
+          "monsterId": "mon:xnpuGO8jEMba9wy5",
+          "name": "Giant Bat",
+          "level": 2,
+          "count": 2,
+          "hp": 30,
+          "ac": 18,
+          "perception": 11,
+          "notes": "Echolocation; the swarm harasses ranged characters.",
+          "wave": 1,
+          "sortOrder": 1
+        }
+      ]
+    }
+  ],
+  "state": {
+    "activeSceneId": "scene_eb342ca492721a20425dc6f",
+    "initiative": [],
+    "round": 1,
+    "turnIndex": 0
+  },
+  "note": "Generated from data/demo/runehall.db for the built-in demo campaign. Synthetic data only."
+}

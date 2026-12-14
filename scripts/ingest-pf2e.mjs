@@ -19,9 +19,12 @@ import {
   CLASS_OVERRIDES,
   DEITY_OVERRIDES,
   EQUIPMENT_OVERRIDES,
+  FEAT_OVERRIDES,
+  HAZARD_OVERRIDES,
   HERITAGE_OVERRIDES,
   MONSTER_OVERRIDES,
   SPELL_OVERRIDES,
+  VEHICLE_OVERRIDES,
   addProseLoreChoices,
   applyNameOverrides,
   normalizeDeityWeapons,
@@ -2310,7 +2313,7 @@ write(
 );
 write("classes.json", applyNameOverrides(classes, CLASS_OVERRIDES));
 write("classFeatures.json", classFeatures);
-write("feats.json", feats);
+write("feats.json", applyNameOverrides(feats, FEAT_OVERRIDES));
 write("spells.json", applyNameOverrides(spells, SPELL_OVERRIDES));
 writeObject("ritualData.json", ritualData);
 write("equipment.json", applyNameOverrides(equipment, EQUIPMENT_OVERRIDES));
@@ -2319,8 +2322,8 @@ write("domains.json", domains);
 write("conditions.json", conditions);
 write("actions.json", actions);
 write("monsters.json", applyNameOverrides(monsters, MONSTER_OVERRIDES));
-write("hazards.json", hazards);
-write("vehicles.json", vehicles);
+write("hazards.json", applyNameOverrides(hazards, HAZARD_OVERRIDES));
+write("vehicles.json", applyNameOverrides(vehicles, VEHICLE_OVERRIDES));
 write("familiarAbilities.json", familiarAbilities);
 write("boonsAndCurses.json", boonsAndCurses);
 

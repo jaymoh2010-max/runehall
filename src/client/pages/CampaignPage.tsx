@@ -15,6 +15,7 @@ import {
   ScrollText,
   Settings,
   Shield,
+  Smartphone,
   Sparkles,
   Swords,
   Trash2,
@@ -33,10 +34,13 @@ import type {
   JournalAttachment,
   JournalEntry,
   JournalKind,
+  MapLayerSettings,
   QuestStatus,
+  Scene,
 } from "../../shared/types";
 import { CAMPAIGN_RULESET_OPTIONS, rulesetLabel } from "../../shared/content";
 import { QUEST_STATUS_OPTIONS } from "../../shared/journal";
+import { SIMPLE_MAP_LAYERS } from "../../shared/mapLayers";
 import { api, copyText, formatDate, uploadImage } from "../api";
 import { connectSocket, joinCampaign } from "../socket";
 import { errorMessage } from "../stores";
@@ -63,6 +67,8 @@ import { VttTable } from "../components/table/VttTable";
 import { InviteModal } from "../components/campaign/InviteModal";
 import { AwardTreasureModal } from "../components/campaign/AwardTreasureModal";
 import { CorePartyPanel } from "../components/campaign/CorePartyPanel";
+import { FirstRunChecklist } from "../components/campaign/FirstRunChecklist";
+import { UndoBar } from "../components/campaign/UndoBar";
 import { JournalBody } from "../components/JournalBody";
 import { ImportReport } from "../components/ImportReport";
 
@@ -144,10 +150,13 @@ export function CampaignPage() {
   const [settingsFreeArchetype, setSettingsFreeArchetype] = useState(false);
   const [settingsAutomaticBonusProgression, setSettingsAutomaticBonusProgression] = useState(false);
   const [settingsPlayerItemGrant, setSettingsPlayerItemGrant] = useState(false);
+  const [settingsMapLayersEnabled, setSettingsMapLayersEnabled] = useState(true);
+  const [settingsMapLayers, setSettingsMapLayers] = useState<MapLayerSettings>(SIMPLE_MAP_LAYERS);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [awardOpen, setAwardOpen] = useState(false);
   const [levelingId, setLevelingId] = useState<string | null>(null);
   const [restBusy, setRestBusy] = useState(false);
+  const [undoLabel, setUndoLabel] = useState<string | null>(null);
 
   const isGm = campaign?.role === "gm";
   const activeSession = sessions.find((session) => session.status === "active") ?? null;
@@ -171,12 +180,15 @@ export function CampaignPage() {
       setJoinRequests(details.joinRequests ?? []);
       setSessions(details.sessions ?? []);
       setTableData(table);
+      setUndoLabel(table.undoLabel ?? null);
       setSettingsName(details.campaign.name);
       setSettingsDescription(details.campaign.description);
       setSettingsRuleset(details.campaign.ruleset);
       setSettingsFreeArchetype(details.campaign.freeArchetype);
       setSettingsAutomaticBonusProgression(details.campaign.automaticBonusProgression);
       setSettingsPlayerItemGrant(details.campaign.playerItemGrant);
+      setSettingsMapLayersEnabled(details.campaign.mapLayersEnabled ?? true);
+      setSettingsMapLayers(details.campaign.mapLayers ?? SIMPLE_MAP_LAYERS);
       setSelectedJournalId((current) => current ?? table.journal[0]?.id ?? null);
     } catch (err) {
       setError(errorMessage(err));
@@ -238,6 +250,7 @@ export function CampaignPage() {
   // so the shared subscription keeps one socket joined until the page closes.
   useEffect(() => {
     if (!id) return;
+    setUndoLabel(null);
     const socket = connectSocket();
     const applySummary = (summary: CampaignSummary) => {
       if (summary.id !== id) return;
@@ -254,6 +267,25 @@ export function CampaignPage() {
           setCharacters(details.characters);
           setJoinRequests(details.joinRequests ?? []);
           setSessions(details.sessions ?? []);
+        })
+        .catch(() => undefined);
+    };
+    const onConnect = () => {
+      // A reconnect may have missed journal, party, or settings events. Pull the
+      // authoritative details once the socket is back.
+      void refreshDetails();
+      void api<CampaignTable>(`/api/campaigns/${id}/table`)
+        .then((table) => {
+          setTableData((current) =>
+            current
+              ? {
+                  ...current,
+                  campaign: { ...current.campaign, ...table.campaign },
+                  journal: table.journal,
+                }
+              : current
+          );
+          setUndoLabel(table.undoLabel ?? null);
         })
         .catch(() => undefined);
     };
@@ -307,17 +339,53 @@ export function CampaignPage() {
           : current
       );
     };
+    const onSceneCreated = (scene: Scene) => {
+      setTableData((current) =>
+        current && !current.scenes.some((entry) => entry.id === scene.id)
+          ? { ...current, scenes: [...current.scenes, scene] }
+          : current
+      );
+    };
+    const onSceneUpdated = (scene: Scene) => {
+      setTableData((current) =>
+        current
+          ? {
+              ...current,
+              scenes: current.scenes.map((entry) => (entry.id === scene.id ? scene : entry)),
+            }
+          : current
+      );
+    };
+    const onSceneDeleted = ({ sceneId }: { sceneId: string }) => {
+      setTableData((current) =>
+        current
+          ? { ...current, scenes: current.scenes.filter((entry) => entry.id !== sceneId) }
+          : current
+      );
+    };
     socket.on("campaign:updated", applySummary);
     socket.on("character:updated", onCharacterUpdated);
     socket.on("character:created", onCharacterCreated);
     socket.on("character:removed", onCharacterRemoved);
     const onSessionsUpdated = (next: CampaignSession[]) => setSessions(next);
+    const onUndoAvailable = ({ label }: { label: string | null }) => setUndoLabel(label);
+    const onCampaignDeleted = ({ campaignId }: { campaignId?: string }) => {
+      if (campaignId && campaignId !== id) return;
+      toast("That campaign was deleted.", "info");
+      navigate("/campaigns");
+    };
     socket.on("journal:created", upsertJournal);
     socket.on("journal:updated", upsertJournal);
     socket.on("journal:deleted", onJournalDeleted);
+    socket.on("scene:created", onSceneCreated);
+    socket.on("scene:updated", onSceneUpdated);
+    socket.on("scene:deleted", onSceneDeleted);
     socket.on("sessions:updated", onSessionsUpdated);
     socket.on("join-request:created", refreshDetails);
     socket.on("join-request:updated", refreshDetails);
+    socket.on("campaign:undo-available", onUndoAvailable);
+    socket.on("campaign:deleted", onCampaignDeleted);
+    socket.on("connect", onConnect);
     const leaveCampaignRoom = joinCampaign(id);
     return () => {
       socket.off("campaign:updated", applySummary);
@@ -327,12 +395,18 @@ export function CampaignPage() {
       socket.off("journal:created", upsertJournal);
       socket.off("journal:updated", upsertJournal);
       socket.off("journal:deleted", onJournalDeleted);
+      socket.off("scene:created", onSceneCreated);
+      socket.off("scene:updated", onSceneUpdated);
+      socket.off("scene:deleted", onSceneDeleted);
       socket.off("sessions:updated", onSessionsUpdated);
       socket.off("join-request:created", refreshDetails);
       socket.off("join-request:updated", refreshDetails);
+      socket.off("campaign:undo-available", onUndoAvailable);
+      socket.off("campaign:deleted", onCampaignDeleted);
+      socket.off("connect", onConnect);
       leaveCampaignRoom();
     };
-  }, [id, toast]);
+  }, [id, navigate, toast]);
 
   useEffect(() => {
     if (!journalEditor || journalEditor === "new") {
@@ -557,6 +631,8 @@ export function CampaignPage() {
           freeArchetype: settingsFreeArchetype,
           automaticBonusProgression: settingsAutomaticBonusProgression,
           playerItemGrant: settingsPlayerItemGrant,
+          mapLayersEnabled: settingsMapLayersEnabled,
+          mapLayers: settingsMapLayers,
         },
       });
       setCampaign(result.campaign);
@@ -572,6 +648,8 @@ export function CampaignPage() {
                 freeArchetype: result.campaign.freeArchetype,
                 automaticBonusProgression: result.campaign.automaticBonusProgression,
                 playerItemGrant: result.campaign.playerItemGrant,
+                mapLayersEnabled: result.campaign.mapLayersEnabled,
+                mapLayers: result.campaign.mapLayers,
               },
             }
           : current
@@ -887,11 +965,26 @@ export function CampaignPage() {
           icon={<Shield size={28} />}
           title="Could not open that campaign"
           description={error || "The campaign may have been deleted."}
-          action={<Button onClick={() => navigate("/campaigns")}>Back to campaigns</Button>}
+          action={
+            <div className="row wrap" style={{ gap: 8, justifyContent: "center" }}>
+              <Button icon={<RefreshCw size={15} />} onClick={() => void load()}>
+                Try again
+              </Button>
+              <Button onClick={() => navigate("/campaigns")}>Back to campaigns</Button>
+            </div>
+          }
         />
       </div>
     );
   }
+
+  const firstRunData = {
+    playerCount: Math.max(0, campaign.memberCount - 1),
+    characterCount: characters.length,
+    scenes: tableData.scenes,
+    journalCount: tableData.journal.length,
+    sessionSummaryCount: sessions.filter((session) => Boolean(session.summary?.trim())).length,
+  };
 
   return (
     <div className={`campaign-page ${tab === "table" ? "is-table" : ""}`}>
@@ -915,6 +1008,9 @@ export function CampaignPage() {
           </div>
         </div>
         <div className="campaign-top-actions">
+          <Link className="btn btn-secondary btn-md" to={`/play/${campaign.id}`}>
+            <Smartphone size={15} /> Player shell
+          </Link>
           {isGm && campaign.inviteCode ? (
             <button type="button" className="invite-chip large" onClick={() => setInviteOpen(true)}>
               <UserPlus size={14} /> Invite players <strong>{campaign.inviteCode}</strong>{" "}
@@ -929,6 +1025,26 @@ export function CampaignPage() {
           </div>
         </div>
       </div>
+
+      {isGm ? (
+        <UndoBar campaignId={campaign.id} label={undoLabel} onClear={() => setUndoLabel(null)} />
+      ) : null}
+
+      {!isGm && !characters.some((character) => character.userId === user?.id) ? (
+        <div className="campaign-callout is-bar">
+          <div>
+            <strong>You don&apos;t have a character in this campaign yet.</strong>
+            <p>Create a hero to join the party, or ask the GM to approve an imported character.</p>
+          </div>
+          <Button
+            variant="primary"
+            icon={<FilePlus2 size={15} />}
+            onClick={() => void createCharacter()}
+          >
+            Create a character
+          </Button>
+        </div>
+      ) : null}
 
       <nav className="campaign-tabs" aria-label="Campaign sections">
         {primaryTabs.map((entry) => (
@@ -972,6 +1088,10 @@ export function CampaignPage() {
             user={user!}
             isGm={isGm}
             active={tab === "table"}
+            campaignSettings={{
+              enabled: campaign.mapLayersEnabled ?? true,
+              layers: campaign.mapLayers ?? SIMPLE_MAP_LAYERS,
+            }}
           />
         ) : (
           <Spinner label="Lighting the table…" />
@@ -979,6 +1099,18 @@ export function CampaignPage() {
       </div>
 
       <div className="campaign-content" style={{ display: tab === "table" ? "none" : undefined }}>
+        {isGm ? (
+          <div className="page-inner">
+            <FirstRunChecklist
+              campaignId={campaign.id}
+              data={firstRunData}
+              onInvite={() => setInviteOpen(true)}
+              onCreateCharacter={createCharacter}
+              onOpenTable={() => setTab("table")}
+              onOpenJournal={() => setTab("journal")}
+            />
+          </div>
+        ) : null}
         {tab === "party" ? (
           <CorePartyPanel
             characters={characters}
@@ -1255,6 +1387,60 @@ export function CampaignPage() {
                     The GM can always grant gear.
                   </p>
                 </div>
+                <div>
+                  <Checkbox
+                    label="Enable advanced map layers"
+                    checked={settingsMapLayersEnabled}
+                    onChange={setSettingsMapLayersEnabled}
+                    disabled={!isGm}
+                  />
+                  <p className="tiny muted">
+                    Master switch for walls/doors, props, token lighting/vision, and collision. When
+                    off, every scene uses the simple fog/token table. Custom map uploads start with
+                    layers off; built-in tactical maps can start with them on. Override individual
+                    scenes in the scene editor.
+                  </p>
+                </div>
+                {settingsMapLayersEnabled ? (
+                  <div>
+                    <strong className="tiny">Default advanced layers</strong>
+                    <p className="tiny muted">Used by scenes that inherit the campaign defaults.</p>
+                    <div className="stack" style={{ gap: 4, marginTop: 4 }}>
+                      <Checkbox
+                        label="Walls and doors"
+                        checked={settingsMapLayers.walls}
+                        onChange={(value) =>
+                          setSettingsMapLayers((current) => ({ ...current, walls: value }))
+                        }
+                        disabled={!isGm}
+                      />
+                      <Checkbox
+                        label="Props"
+                        checked={settingsMapLayers.props}
+                        onChange={(value) =>
+                          setSettingsMapLayers((current) => ({ ...current, props: value }))
+                        }
+                        disabled={!isGm}
+                      />
+                      <Checkbox
+                        label="Token lighting and vision"
+                        checked={settingsMapLayers.lighting}
+                        onChange={(value) =>
+                          setSettingsMapLayers((current) => ({ ...current, lighting: value }))
+                        }
+                        disabled={!isGm}
+                      />
+                      <Checkbox
+                        label="Wall and prop collision"
+                        checked={settingsMapLayers.collision}
+                        onChange={(value) =>
+                          setSettingsMapLayers((current) => ({ ...current, collision: value }))
+                        }
+                        disabled={!isGm}
+                      />
+                    </div>
+                  </div>
+                ) : null}
                 {isGm ? (
                   <Field
                     label="Transfer GM"

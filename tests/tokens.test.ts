@@ -9,6 +9,7 @@ import {
   sheetConditionsFromToken,
   suggestedTokenPosition,
   syncLifeConditions,
+  tickConditionsWithNotes,
   tickTokenConditions,
   tokenConditionLabel,
 } from "../src/shared/tokens";
@@ -123,6 +124,31 @@ describe("token conditions", () => {
       { name: "Frightened", value: 1, duration: null },
     ]);
     expect(tickTokenConditions([{ name: "Frightened", value: 1, duration: null }])).toEqual([]);
+  });
+
+  it("describes ticked and expired conditions for combat chat", () => {
+    const result = tickConditionsWithNotes([
+      { name: "Frightened", value: 2, duration: null },
+      { name: "Clumsy", value: 1, duration: 2 },
+      { name: "Drained", value: 1, duration: 1 },
+      { name: "Prone", value: null, duration: null },
+    ]);
+    expect(result.conditions).toEqual([
+      { name: "Frightened", value: 1, duration: null },
+      { name: "Clumsy", value: 1, duration: 1 },
+      { name: "Prone", value: null, duration: null },
+    ]);
+    expect(result.notes).toEqual([
+      "Frightened 2 → Frightened 1.",
+      "Clumsy 1 (2r) → Clumsy 1 (1r).",
+      "Drained 1 (1r) ends.",
+    ]);
+  });
+
+  it("returns no notes when nothing ticks", () => {
+    const result = tickConditionsWithNotes([{ name: "Prone", value: null, duration: null }]);
+    expect(result.conditions).toEqual([{ name: "Prone", value: null, duration: null }]);
+    expect(result.notes).toEqual([]);
   });
 });
 

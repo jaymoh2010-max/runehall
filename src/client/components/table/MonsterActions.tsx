@@ -14,6 +14,7 @@ import {
   parseDamageFromText,
   parseSaveDc,
   parseMonsterDamage,
+  spellAttackBonus,
   spellAttackFormula,
   spellSaveLabel,
   spellcastingEntryFor,
@@ -80,8 +81,16 @@ export function MonsterActions({
     .filter((entry) => entry.save || entry.damage.length);
 
   const roll = (formula: string, label: string) => onRoll(formula, label, null, secret);
-  const strikeAttackFormula = (bonus: number, mapPenalty = 0) =>
-    monsterAttackFormula(bonus + conditionPenalties.attack, mapPenalty);
+  const strikeAttackFormula = (bonus: number, attackType: string, mapPenalty = 0) =>
+    monsterAttackFormula(
+      bonus +
+        (attackType === "ranged"
+          ? conditionPenalties.rangedAttack
+          : conditionPenalties.meleeAttack),
+      mapPenalty
+    );
+  const strikePenalty = (attackType: string) =>
+    attackType === "ranged" ? conditionPenalties.rangedAttack : conditionPenalties.meleeAttack;
   const postAbilityUse = (ability: MonsterAbility, save: ReturnType<typeof parseSaveDc>) => {
     const detail = save
       ? ` — DC ${save.dc + conditionPenalties.dc} ${save.basic ? "basic " : ""}${save.save ? SAVE_LABELS[save.save] : ""}`
@@ -152,9 +161,11 @@ export function MonsterActions({
                     variant="secondary"
                     icon={<Dices size={12} />}
                     title={`Roll ${attack.name} attack`}
-                    onClick={() => roll(strikeAttackFormula(attack.bonus), `${label} attack`)}
+                    onClick={() =>
+                      roll(strikeAttackFormula(attack.bonus, attack.type), `${label} attack`)
+                    }
                   >
-                    {signed(attack.bonus + conditionPenalties.attack)}
+                    {signed(attack.bonus + strikePenalty(attack.type))}
                   </Button>
                   <Button
                     size="sm"
@@ -162,7 +173,7 @@ export function MonsterActions({
                     title="Second attack with the multiple attack penalty"
                     onClick={() =>
                       roll(
-                        strikeAttackFormula(attack.bonus, agile ? 4 : 5),
+                        strikeAttackFormula(attack.bonus, attack.type, agile ? 4 : 5),
                         `${label} attack (2nd)`
                       )
                     }
@@ -175,7 +186,7 @@ export function MonsterActions({
                     title="Third attack with the multiple attack penalty"
                     onClick={() =>
                       roll(
-                        strikeAttackFormula(attack.bonus, agile ? 8 : 10),
+                        strikeAttackFormula(attack.bonus, attack.type, agile ? 8 : 10),
                         `${label} attack (3rd)`
                       )
                     }
@@ -270,7 +281,7 @@ export function MonsterActions({
                 </span>
               </summary>
               <div className="monster-spell-list">
-                {entry?.attack != null ? (
+                {spellAttackBonus(entry) !== null ? (
                   <div className="monster-roll-row">
                     <Button
                       size="sm"
@@ -286,7 +297,8 @@ export function MonsterActions({
                         )
                       }
                     >
-                      Spell attack {signed(entry.attack + conditionPenalties.spellAttack)}
+                      Spell attack{" "}
+                      {signed(spellAttackBonus(entry)! + conditionPenalties.spellAttack)}
                     </Button>
                   </div>
                 ) : null}

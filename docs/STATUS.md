@@ -1,0 +1,233 @@
+# Runehall status
+
+**Snapshot:** 14 December 2026, sprint queue complete; all sprints, the Rules-page explainer, the second release-audit follow-ups, and the gameplay/compendium audit applied and merged to `dev`; game and app fixes promoted to `master`. The staged home-server backup/staging/deploy tooling remains on `dev` pending the host production backup.
+**Production:** <https://runehall.cavillis.com>, currently running the pre-tag GitLab `master` build. Tagged production deploys remain the release path once the host backup and deploy tooling are ready.
+**Purpose:** one current source of truth for what is live, partial, retired, or planned. If another document disagrees with this page, this page wins until it is updated.
+
+Historical plans, audits, and readiness reviews are indexed in [docs/README.md](README.md). They are useful evidence, not current specifications.
+
+## How to read this
+
+- **Live** — reachable and usable end-to-end in the current client.
+- **Partial** — backend, data model, or renderer exists, but the normal user has no complete entry point, or the UI is misleading.
+- **Retired / archive-only** — removed from the live UI. Some data still round-trips through campaign export/import or remains inert in old databases.
+- **Planned** — approved product scope. The sprint plan is in [SPRINT-PLAN.md](SPRINT-PLAN.md).
+
+## Sprint 1 delivered (accepted and merged)
+
+- Migration 66 adds campaign master/default map-layer settings and per-scene overrides. Migration 67 backfills explicit overrides for pre-66 scenes that used walls, props, lighting, collision, or non-default ambient light/vision, so upgrading does not silently disable them.
+- Campaign Settings has a master “Enable advanced map layers” switch and defaults for walls/doors, props, token lighting/vision, and collision.
+- Scene Edit inherits campaign defaults or overrides them per scene. Custom uploads and blank scenes start simple; built-in tactical maps can start with layers on.
+- The LOS token leak is fixed: fog-hidden tokens are no longer rendered to players, and token filtering uses the effective lighting layer.
+- Scene Edit hides/disables dead controls when the master switch or the relevant layer is off.
+- `tests/mapLayers.test.ts` covers normalization, inheritance, overrides, and master-off. The smoke test covers persistence/player snapshots. The browser suite has a regression test for the LOS leak.
+
+## Sprint 2 delivered (accepted and merged)
+
+- **Sheet → Status → Recovery** exposes server-rolled Treat Wounds, Battle Medicine, and Stabilize with a self/campaign target selector, Medicine DC ladder, result notes, and a chat summary. The existing `/api/characters/:id/recovery` route and immunity rules are reused.
+- **Sheet → Status → Turn effects** exposes Temp HP, persistent damage (formula/type/DC/notes), fast healing, and regeneration, including active toggles and notes.
+- **Unlinked token panel → Turn effects** exposes the same fast healing, regeneration, and persistent damage controls; linked-character tokens point back to the sheet.
+- The sheet reloads after self-recovery and posts the result to table chat. Target recovery updates the target through the existing server broadcast.
+- Coverage: unit suite, full browser suite, and a dedicated browser test that sets temp HP/fast healing/persistent damage and runs a real Treat Wounds action.
+- **Accepted:** Sprint 2 is merged to `dev`.
+
+## Sprint 3 delivered (accepted and merged)
+
+- **One-step GM undo** is a floating action bar in the campaign view. It is session-local, GM-only, and needs no schema change.
+- Covered actions: token move, token delete (including its initiative entry when combat has not advanced), scene switch, drawing erase/clear, area remove/clear, level grant, gold/item award, and party long rest.
+- Multi-token drags coalesce into one undo step. Character restores verify revisions first, so a later sheet edit cannot be silently overwritten.
+- Undo is audited as `campaign.undo`. The slot is replaced by the next tracked action and cleared on scene delete, combat start, or turn advance.
+- **Offline behavior:** the table shows a blocking offline banner, the map/tool controls stop accepting writes, and buffered socket writes are dropped instead of replayed. Reconnect refetches the authoritative snapshot.
+- **Player recovery:** a player with no character in a campaign sees a create-character CTA; campaign and builder load failures now offer **Try again**.
+- Coverage: unit test for the undo slot; smoke coverage for token delete/move, scene switch, drawing clear, area clear, level grant, gold award, party long rest, and player denial; browser tests for the undo bar, player CTA, and campaign retry.
+- **Accepted:** one-step undo is merged to `dev`; a short undo stack is deferred unless playtesting asks for it.
+
+## Sprint 4 delivered (accepted and merged)
+
+- **Single-instance lock:** `data/runehall.lock` refuses a second server on the same database; stale locks from dead processes are replaced.
+- **Health checks:** `/api/health` now reports schema version, upload writability, free/total disk, WAL size, connected sockets, pid/uptime, last backup age, and a degraded flag.
+- **Migration safety:** upgrades crossing migration 58 refuse to run without a verified pre-migration snapshot, and the snapshot path is logged for the operator.
+- **Asset cleanup:** `cleanup-assets --prune-assets` can include asset-library-only files in the unused set; the default still keeps them.
+- **Reconnect:** campaign details and journal refetch when the socket reconnects; the table already refetches its snapshot.
+- **CI gate:** GitLab CI covers check/smoke/restore-drill/E2E. The pre-deploy release gate and staged home-server deploy tooling remain on `dev` for now.
+- **Safe native default:** `.env.example` now binds native installs to `127.0.0.1`; Docker keeps `0.0.0.0` inside the container and publishes loopback by default.
+- **Accepted policy:** 14 local daily backups, at least one verified off-machine copy weekly, and a restore drill before every production promotion.
+
+## Sprint 5 delivered (accepted and merged)
+
+- **Account-first invites:** the campaign invite modal now shows a scannable QR code, distinguishes the campaign invite from a hall registration invite, and lets an administrator mint a single-use hall invite link for one new player. That link pre-fills the registration code and returns the player to the campaign after signup.
+- **Registration context:** the join page and auth page tell a new player when the hall is invite-only or closed, and the landing/demo calls to action follow the live registration policy instead of always promising an account.
+- **Live approval:** a pending Pathbuilder import updates in place when the GM approves or declines it. The player socket joins an authenticated per-user room, so approval works before campaign membership exists. Withdrawals notify the same user's other tabs.
+- **First-run checklist:** a GM sees invite, first character, first mapped scene, and first handout/session note steps on the Party, Journal, and Settings views. Direct joins and scene/journal changes update the checklist live. New campaigns now open on the Party tab after creation.
+- **Demo campaign:** `POST /api/campaigns/demo` imports a `The Sunken Vault (demo)` campaign from a bundled fixture: four level-4 pregens, the Gloomwater Cavern map, seven tokens at full HP, a visible handout, and a `Cavern Ambush` encounter (cavern troll plus two giant bats). The route is account-only, idempotent per GM, and audit logged.
+- **Public showcase:** `/demo` is a read-only screenshot showcase with no live data or guest access. The landing page links to it and to the self-host repository.
+- **Decision:** the demo is a public static showcase plus an account-gated playable import. Campaign invites never grant guest access.
+- Coverage: `tests/firstRun.test.ts`, `tests/demoCampaign.test.ts`, a browser demo test, a live-approval browser test in the isolated suite, and the QR check in the invite dialog test.
+- **Accepted:** merged to `dev` and pushed to both remotes.
+
+## Sprint 6 delivered (accepted and merged)
+
+- **Show the math:** the sheet has a **Show the math** dialog for HP, AC, Perception, saves, every skill, attacks, class DC, spell DC, focus DC, and innate DC. Each total is built from labelled parts (base, ability, proficiency, item/ABP, shield, conditions, armor penalty, potency) and uses the same rules engine as the rolls.
+- **Remember rail:** the sheet sidebar lists manual and partly automated feats, equipped/invested items, focus/innate/ritual spells, and curated manual notes. Each reminder links to the compendium entry.
+- **Honest automation badge:** feats whose prose is not recognized now read **“No structured automation known”** instead of claiming they are automated. The new `unknown` level is counted separately.
+- **Automation coverage:** `/automation` summarizes automated, partly automated, manual, and unknown feats and equipment. Feat and equipment entries carry an automation card with the reason and a per-entry report link.
+- **Operations in the app:** Hall controls now show a Server health card with version, Node, schema, compendium counts, upload writability, free disk, WAL, sockets, uptime, and the latest local backup. `/api/health` reports the running version.
+- **Privacy and licensing:** `/privacy` explains local data storage, cookies, retention, uploads, security, no-AI/no-telemetry, and licensing. `LICENSES.md` is the code/data/art license map; `THIRD_PARTY_NOTICES.md` links to it.
+- **Decision:** math detail lives in a dedicated sheet dialog; the Remember rail lives in the sheet sidebar; automation coverage gets a dedicated page linked from Rules and entry pages.
+- Coverage: `tests/remember.test.ts`, golden-sheet math assertions, the automation-label test, smoke coverage for `/api/health` version and `/api/compendium/automation-coverage`, and browser coverage for the math dialog, Hall health card, automation page, and privacy page.
+- **Accepted:** merged to `dev` and pushed to both remotes.
+
+## Sprint 7 delivered (accepted and merged)
+
+- **Dedicated player shell:** `/play` and `/play/:id` are a phone/tablet-first layout outside the desktop app shell. Players pick a campaign or switch campaigns in the header.
+- **Four v1 tabs:** **Map**, **Sheet**, **Chat**, and **Handouts**.
+- **Map:** a player-only `SceneCanvas` with owned-token drag, selection, pan, wheel zoom, and two-finger pinch zoom. Remote pointers stay live. There are no GM authoring controls.
+- **Sheet:** a read-only play sheet with HP, AC, speed, Perception, saves, conditions, trained skills, attacks, and spell/class DC. Skills, saves, attacks, and damage roll from large touch targets and post to Chat. Editing still happens on the full desktop sheet.
+- **Chat:** the existing table chat and dice tray, with 44px inputs and buttons.
+- **Handouts:** visible journal notes and handouts with live create/update/delete updates.
+- **Bottom sheet:** selecting a token opens a touch-sized sheet with HP, AC, size, conditions, and a shortcut to the character's sheet.
+- **Touch and layout:** 390px and 768px browser coverage, 44px tab targets, safe-area padding, and pinch-zoom pointer handling in `SceneCanvas`.
+- **Decision:** v1 tabs are Map/Sheet/Chat/Handouts; the shell sheet is read-only with roll actions, and all authoring stays desktop-only.
+- Coverage: a browser test drives a 390×844 phone, checks the token bottom sheet, the read-only sheet, Chat, Handouts, a synthetic two-pointer pinch, and a 768×1024 tablet layout; the accessibility sweep now includes the player shell, automation page, and privacy page.
+- **Accepted:** merged to `dev` and pushed to both remotes.
+
+## Sprint 8 delivered (accepted and merged)
+
+- **Wall and door authoring:** GM map toolbar with wall/door stamp, hidden-wall toggle, and clear-all. Drag to draw; click a door to open/close; shift-click a door or click a wall to hide/reveal; right-click to delete. All wall writes persist through `scene:walls` and respect the walls layer.
+- **Prop authoring:** built-in prop palette (14 props across furniture, nature, dungeon, and camp). Place with a click, drag to move, rotate in 45° steps, grow/shrink, lock, hide/show, move between ground and overhead, and delete. Props persist through `scene:props` and respect the props layer.
+- **Token light and vision:** the GM token panel now exposes vision radius, light radius, light color, and vision mode, with values applied to player LOS/lighting. Controls are disabled with a clear note when the lighting layer is off.
+- **Player-safe preview:** a **Preview as player** mode hides hidden tokens, GM-only props and walls, secret chat, and GM authoring controls. A banner makes the mode obvious and exits back to the GM view.
+- **Bulk token actions:** multi-select two or more tokens to set current HP, apply damage, add or clear conditions, hide/reveal, lock/unlock, or delete in one panel.
+- **Layer gating:** wall, prop, lighting, and collision authoring stays behind the Sprint 1 campaign master switch and per-scene overrides. Stored data remains inert when a layer is off.
+- **Decision:** v1 includes the built-in prop palette; uploaded prop art and a larger asset library are deferred.
+- Coverage: a browser test enables the layers, places/rotates/hides a prop, previews as a player, draws and clears walls and doors, sets token vision, and applies bulk HP to two selected tokens.
+- **Accepted:** merged to `dev` and pushed to both remotes.
+
+## Rules-page explainer delivered (post-queue, accepted and merged)
+
+- The Rules page now has **How it works** and **GM tools** tabs, plus a **Start here** card on Basics.
+- **How it works** covers the manual-first contract, what is automated/partly automated/manual, how to read Show the math, the feature map (Table, Party, Journal, Settings, builder, sheet, library, player shell), hotkeys, and the turn pipeline.
+- **GM tools** covers roles and permissions, server-enforced vs table-trusted rules, visibility/secrets, table/scene/map/encounter/session controls, invites/exports/recovery, and what the GM cannot do by design.
+- The explainer links to automation coverage, privacy, the player shell, and the table.
+- Coverage: the existing Rules route browser test now checks both tabs, and the accessibility sweep covers `/rules?tab=how` and `/rules?tab=gm`.
+- **Accepted:** merged to `dev` in `384acaa`.
+
+## Home-server release path (dev-only for now)
+
+The staged home-server backup/staging/deploy tooling — `docker-compose.staging.yml`, `npm run staging:restore`, `npm run deploy`, `npm run gitlab:configure`, `docs/HOME-SERVER.md`, and the related backup/restore hardening — stays on `dev` until the host supplies the production backup for staging. Production still runs the pre-tag GitLab `master` build; no tagged production deploy has been performed.
+
+## Release-review fixes (11–14 December 2026)
+
+- **Map-layer upgrade safety:** migration 67 backfills per-scene layer overrides for pre-66 scenes that used walls, props, token lighting/vision, collision, or non-default ambient light. Old archives get the same inference at import, including token-light-only scenes.
+- **Archive fidelity:** the fog-reveal import cap now matches the 250,000-cell scene maximum instead of silently truncating at 20,000. Imported session attribution, mid-combat pending start choices, and drawing ownership are remapped to local users.
+- **Handout escaping:** the player shell renders handouts through the escaping journal renderer instead of raw HTML.
+- **Undo safety:** turn undo stamps post-automation token timestamps and character revisions, so a later sheet/token edit makes the undo refuse instead of overwriting it. Bulk token delete is a single snapshot and restores every selected token.
+- **Player shell:** campaign switches remount the shell and reset table state, failed switches show an error, and rolls cannot be started from another player's character.
+- **Preview:** hidden initiative entries, hidden areas, and fog-hidden tokens are filtered; token add, initiative, chat, sheet editing, authoring shortcuts, and End turn/Sustain are disabled/read-only.
+- **Live-data safety:** the instance lock now uses a worker-thread heartbeat and a takeover mutex for stale-lock replacement. The lock lives beside a custom `DATABASE_PATH`, so different `DATA_DIR`s cannot bypass it.
+- **Security:** player table snapshots omit fog-hidden tokens and their initiative entries; token damage requires character edit permission and campaign ownership; hidden/NPC character updates go only to the GM room; portrait and token image changes must use an upload from the same campaign or the uploader. Direct joins now enforce the campaign content ruleset, and registration no longer reveals an existing username when registration is closed or invite-only.
+- **Rules corrections:** heavy armor mastery for Fighter/Champion/Commander, innate spell proficiency independent of class casting, Monk Incredible Movement, Fighter Battlefield Surveyor initiative, and ABP apex item suppression. The simulator now passes the correct Wizard curriculum flag.
+- **E2E diagnostics:** E2E output and reports are port-scoped.
+- **UI/accessibility:** phone tab wrapping, sheet top-bar actions, join-request layout, preview banner placement, invite-field labels, token touch target, token-sheet focus/Escape, account-menu Escape, builder mobile labels, admin audit wrapping, and 24px HP/Hero Point targets.
+- **Weapon mastery:** Fighter Weapon Mastery and Weapon Legend now apply their proficiency to the chosen weapon group instead of every simple, martial, and unarmed weapon. The builder exposes the full weapon-group list from 5th level, independent of the character's inventory, and validates the stored value.
+- **ABP skill potency:** Automatic Bonus Progression stores one skill per escalating potency slot, and the Feats step offers a selector for each slot with duplicate choices cleared. The single `abpSkill` field remains read-compatible.
+- **Runelord:** suppressed Arcane Thesis choices and their Familiar grants no longer linger after a Runelord changes schools.
+- **Fog-hidden live events:** token add/update/move/remove events for fog-hidden tokens stay out of the shared player room; an owned token's events go only to that player's private campaign room so self-placement stays live. Revealing or hiding a token re-emits the event to the correct rooms, and fog brush changes keep owners in sync without leaking hidden tokens.
+- **Portable imports:** accessible uploads are copied into the imported campaign and URLs are remapped; embedded filenames and original names are preserved, missing spell-template caster and token IDs are remapped, and a failed copy removes its partial file. Matching local accounts are linked only when the importer opts in.
+- **Lifecycle cleanup:** leaving or being removed from a campaign through the REST routes clears live presence and the socket's campaign membership.
+
+## Gameplay audit fixes (14 December 2026)
+
+- **Character math:** Weapon Expertise is class-specific (casters no longer gain martial proficiency); save-success upgrades derive from feature text; monk fists use 1d6 plus handwraps/ABP; Fighter Weapon Legend raises all simple/martial/unarmed to master and advanced to expert before the chosen group; Warpriest gains light/medium armor expert at 13; Gunslinger initial firearm/crossbow ranks and Kineticist single/dual gates work; innate spells use the better of innate or class spellcasting proficiency; Animist apparition Lore uses 1/8/16 thresholds; negative Intelligence reduces extra skill picks; Fury agile Rage halves correctly; kickback applies its attack penalty and +1 damage; initiative stacks status and circumstance bonuses; carried armor adds Bulk.
+- **Builder and content access:** focus-spell pickers no longer default to common-only and focus spells are excluded from ordinary, multiclass, and innate lists; missing Ranger/Animist/Commander/Investigators/background skills and fixed class feats are granted; duplicate non-repeatable feats, cross-ancestry ancestry feats, own-class dedications, and repeated Thaumaturge implements are rejected; qualified feat names satisfy prerequisites; Lissala aspects are separated; remaster flags, legacy monster filtering, deity pagination, hazard Stealth display, and override idempotence are fixed.
+- **Combat and spells:** thrown melee weapons get a Strength melee profile alongside the thrown profile; intrinsic magic weapon/shield runes and handwraps Fist runes are applied; weapon healing/persistent flags, Telekinetic Rend, amped Ignition, Purging Toxins, Acid Splash, Heal Animal/Companion, Lay on Hands/Touch of the Void, and three heightening intervals are corrected; damage defenses derive construct/mindless/swarm immunities and support area/critical/material/doubleVs; area damage is aggregated by type and applied as one event; token AC updates immediately after condition edits; monster condition attack penalties, affliction save abbreviations, Snowfall/fence hazards, vehicle stats, monster speeds, and confirmed remastered strikes are corrected; trait/affliction licenses derive from source metadata.
+- **Deferred to later hardening:** monster persistent/splash ingest and missing-strike records, missing legacy feat records, subclass skill-choice grants, Monk Path to Perfection save choices, full two-hand/Fatal Aim grip modes, bomb flat/splash/persistent data model, minimum-damage roll clamp, Drained current-HP loss, alternate initiative skills, class-feature library graph levels/unreferenced features, `af:`/`rune:` lookup prefixes.
+
+## Live
+
+| Area | What works today |
+| --- | --- |
+| **Accounts & access** | Local accounts, scrypt password hashes, HTTP-only sessions, invite codes/links, QR campaign invites, hall registration invites, live join approval, join requests, GM/player roles, campaign membership, password change, device/session controls, admin suspend/restore, audit log with retention/CSV export. |
+| **Campaign lifecycle** | Create/join campaigns, built-in demo campaign, four tabs (Table, Party, Journal, Settings), ruleset choice, invite links/codes, members, join approval, campaign settings, export/import, leave/delete, GM transfer. |
+| **Onboarding & demo** | Four-step GM setup checklist with live progress, account-first invite/registration context, live pending-approval updates, `/demo` screenshot showcase, landing screenshots and self-host link. |
+| **Trust & automation** | Sheet “Show the math” breakdowns for HP, AC, saves, Perception, skills, attacks, class DC, spell DC, focus DC, and innate DC; sidebar Remember rail; honest automation levels including “No structured automation known”; `/automation` coverage page with per-entry reports; `/privacy` no-AI/no-telemetry and licensing page. |
+| **Player shell** | `/play` phone/tablet shell with Map, read-only Sheet, Chat, and Handouts; two-finger pinch zoom; bottom-sheet token details; 44px touch targets; campaign picker and quick switching. GM authoring stays on the desktop table. |
+| **Table core** | Scenes and playlists, built-in maps and uploads, grid calibration, pan/zoom/fit, fog-of-war brush and reveal tools, explored-area memory, tokens (drag/snap, hidden/locked, ownership, player self-service placement), token quick panel (HP/AC, damage, conditions, visibility, lock, delete, monster rolls), bestiary palette, multi-select/group drag, mounted riders, shared drawings, pointers/presence, soundtrack, area templates, inline sheet. |
+| **Map authoring** | GM wall/door stamp with hidden-wall toggle and clear-all; click-to-open doors, click/shift-click hide, right-click delete; built-in prop palette with place/drag/rotate/resize/lock/hide/layer/delete; per-token light/vision controls; player-safe preview; bulk token HP, conditions, visibility, lock, and delete. All gated by campaign/scene layer settings. |
+| **Combat flow** | Encounter builder, saved encounters, waves, launch preview, reinforcement into the current order, grouped monsters, hidden combatants, manual initiative, Begin/End turn and End round, end/start-of-turn automation for persistent damage, afflictions, Frightened/round durations, fast healing/regeneration/dying recovery, and one-step GM undo. |
+| **Character builder** | Level 1–20 builder across 11 chapters: ancestry, heritage, background, class, abilities, skills, feats, spells, gear, details, review. Free Archetype and Automatic Bonus Progression, prerequisite checks, automation badges (automated / partly / manual / no structured automation known), autosave/revision conflicts, Pathbuilder import, character JSON export, portrait upload/crop. |
+| **Character sheet** | Eight tabs (Weapons, Defense, Gear, Spells, Feats, Actions, Details, Status), live PF2e math, Show the math breakdowns, Remember rail, attacks/MAP/crit rolls, saves, skills, spellcasting (prepared/spontaneous/focus/innate/ritual/multiclass), inventory/purse, runes, item activation, afflictions/recovery frame, companions, Commander tactics, Runesmith runes, print, in-table overlay. |
+| **Character play state** | Status tab server-rolled Treat Wounds/Battle Medicine/Stabilize with self/campaign target and DC ladder; Temp HP, persistent damage, fast healing, and regeneration controls; unlinked token turn-effect editor. |
+| **Rules & content** | Local compendium/library across 19 categories, global `Ctrl+K` search, Rules reference, How-it-works and GM-tools explainers, automation coverage page, full bestiary statblocks, hazards/vehicles/familiars/boons/curses/afflictions/traits, encounter budgets, source/license metadata. |
+| **Party & sessions** | Party rail, individual/party level grants, party long rest, treasure awards, session log (start/end, title, recap, Hero Point reset), live presence. |
+| **Undo & recovery** | One-step GM undo for token move/delete, scene switch, drawing/area clear, level grant, award, and long rest; revision guards; audit entry; offline table banner with dropped socket buffer; player no-character CTA; campaign/builder retry states. |
+| **Journal** | GM-authored notes, handouts with attachments, quests with status, visibility control, duplication, export/import. Player writes are not supported. |
+| **Portability & operations** | Campaign JSON export, self-contained archive with embedded assets, campaign import/ID remapping, SQLite backups with manifests, off-machine shipping, restore and restore drill, migration history/checksums, Docker/Compose, CI (GitHub + GitLab), upload validation/quotas, single-instance lock, richer health checks, in-app Server health card with version/schema/backup status. |
+
+## Partial
+
+| Area | What exists | What is missing or misleading | Planned sprint |
+| --- | --- | --- | --- |
+| **Rules automation visibility** | Conservative automation badges, including “No structured automation known”; computed `reflexAlternates` and `twoHandDamageFormula`; deadly/fatal critical helpers. | Two-hand and Reflex alternates are not shown; Encumbered is applied but not visible as a condition. | 9 |
+| **Multiclass spellcasting** | Dedication slots, DC/attack, 12 hardcoded dedications, aggregate rank counters. | Prepared dedications have every ranked spell available in every slot; spontaneous dedications only use printed rank; no daily preparation-by-rank model. | 10 (candidate) |
+| **Journal “shared” notes** | GM notes, handouts, quests, visibility, attachments. | Players cannot write notes; closing an editor discards drafts without warning. | 13 (candidate) |
+| **Licensing review** | `LICENSES.md`, `THIRD_PARTY_NOTICES.md`, per-entry source/license metadata, and the `/privacy` summary. | Counsel review of compendium redistribution, exact ORC/OGL notices, upload terms, takedown contact, and bundled art clearance. | Parallel legal track |
+| **Scheduling/safety** | Session log; retired safety tables remain inert. | No next-session/RSVP/ICS, recap export, or live safety panel. | 13 (candidate) |
+
+## Retired / archive-only
+
+| Surface | Status |
+| --- | --- |
+| NPC/hazard library and one-click NPC token placement | Removed from live UI; `campaign_npcs` still exports/imports. |
+| Campaign Assets tab and in-app asset deletion UI | Removed; journal attachment picker still lists assets, and the server delete route exists without a management UI. |
+| Session zero/safety tools, private lines/veils | Retired; legacy tables may remain inert in old databases. |
+| Calendar, world time, clocks | Retired; legacy date/clock data may remain inert. |
+| Loot parcels, shop, downtime, travel, merchants | Retired; old tables/columns may remain in existing databases. |
+| Factions, chapters, knowledge, player notes, dashboard threads, GM screen | Retired/archive-only; some data still round-trips through campaign export/import. |
+| XP ledger, XP awards, XP-budget toggle | Retired; encounter budgets remain for planning. |
+| Group-check request creation | Retired; response cards remain for old messages. |
+| Guest players, `/display` second-screen mode | Not built. Decision: accounts only, no guest/display. |
+| Desktop launcher / managed hosting | Deferred. Current target is the hosted instance. |
+
+## Known P0/P1 issues
+
+| Severity | Issue | Evidence | Planned |
+| --- | --- | --- | --- |
+| **P0** | Public licensing notice needs counsel review; the wording is corrected in-repo, but the final public notice is not legal sign-off. | `README.md` licensing section, `THIRD_PARTY_NOTICES.md`, `LandingPage.tsx`; upstream Foundry README; [LICENSING-REVIEW.md](LICENSING-REVIEW.md) | Counsel review before promotion |
+| **P1** | Builder can accept duplicate non-repeatable feats and cross-ancestry feats; unmet prerequisites have no GM override. | `rules.ts`/`pickers.tsx` validation paths | Sprint 10 |
+| **P1** | “Reset spell uses” misses studious/multiclass/innate/cast-log state; builder pips and sheet ledger can disagree. | `SpellsStep.tsx:757-768,847-857`; `CharacterSheetView` | Sprint 10 |
+| **P1** | Life-state gaps: drained current HP, Battle Medicine expiry, Stabilize death cleanup, invisible Encumbered. | `rules.ts`, `recovery.ts`, `CharacterSheetView.tsx` | Sprint 9 |
+| **P2** | Portable (non-self-contained) imports copy uploads the importer can already read; archives that reference files the importer cannot access still need a self-contained export. Member linking is opt-in from the import dialog. | `campaignImport.ts`, `uploadAccess.ts` | Later |
+| **P2** | Roll reveal steals focus for ~4.75s; inline sheet closes on every roll; no help/shortcut overlay. | `DiceRollOverlay.tsx`, `CharacterSheetView.tsx` | Later |
+| **P2** | Socket buffer is 1 MB while HTTP accepts 3 MB drafts; large saves may not broadcast. | `index.ts:69,244` | Later |
+| **P2** | Large files and single-author concentration increase regression/bus-factor risk. | `CharacterSheetView.tsx` ~7.1k lines; `rules.ts` ~6.4k; `socket.ts` ~3.6k; 562/564 commits one author | Ongoing refactors |
+
+## Verification baseline
+
+| Check | Snapshot |
+| --- | --- |
+| Unit tests | 1,121 passing in 120 files |
+| Browser E2E | 77 passing |
+| Smoke | Passes, including GM/player sockets, recovery, turn automation, stale turn-undo guard, bulk delete undo, general undo, fog-hidden token filtering, health/version, automation coverage, map-layer settings, and imports |
+| Campaign simulation | 20 passed, 0 failed |
+| Party simulation | 23 passed, 0 failed (7 campaigns, 29 characters, levels 1–20) |
+| Feat audit | 103,008 class/feat combinations classified; 4,511 tested, 0 failures |
+| Restore drill | Pass end-to-end (corrupted archive refused; database, uploads, and compendium restored) |
+| Bundle | 122.1 KB entry JS gzip; 45.8 KB entry CSS gzip (budgets 180/50) |
+| Schema | Migration 67 (`backfill_scene_map_layers`) |
+| Source size | ~45.6k client TS/TSX (~63k with CSS), ~17.6k server, ~29k shared, ~15.5k scripts, ~24.4k test lines |
+| Surface | 123 API routes, 45 inbound socket handlers |
+| Compendium | 29 classes, 547 backgrounds, 6,486 feats, 2,036 spells, 6,005 equipment, 2,384 monsters, 215 afflictions, 571 traits, 53 hazards, 100 vehicles, 240 boons/curses, 44 runes |
+| Compendium pin | `fd0fd918a6b49c0812430db7c5a4662942709c4b` |
+| Repository | 564 commits; 562 by the primary author |
+| Production | <https://runehall.cavillis.com>, pre-tag GitLab `master` build; tagged release pending |
+
+Counts are a snapshot, not a promise. Update this table at each release instead of hard-coding counts across multiple docs.
+
+## Documentation rules
+
+1. **STATUS.md is the current product truth.**
+2. **README.md is the current feature overview.** Fix it when behavior changes.
+3. **PLAN.md, ROADMAP.md, CAMPAIGN-READINESS.md, and AUDIT*.md are historical snapshots.** They may describe removed or partially wired surfaces; keep them as evidence, but banner them as historical.
+4. **Sprint work is governed by [SPRINT-PLAN.md](SPRINT-PLAN.md).**
+5. **Legal/privacy statements are drafts until reviewed.** See [LICENSING-REVIEW.md](LICENSING-REVIEW.md) and [PRIVACY.md](PRIVACY.md).

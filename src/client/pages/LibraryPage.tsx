@@ -169,6 +169,7 @@ const TAB_ROUTES: Partial<Record<Tab, string>> = {
   boonsAndCurses: "/api/compendium/boons-and-curses",
   traits: "/api/compendium/traits",
   afflictions: "/api/compendium/afflictions",
+  deities: "/api/compendium/deities",
 };
 
 function entrySubtitle(item: Entry, tab: Tab): string {
@@ -422,9 +423,7 @@ export function LibraryPage() {
     const timer = window.setTimeout(async () => {
       try {
         let url = "";
-        if (tab === "deities") {
-          url = `/api/compendium/deities?q=${encodeURIComponent(query)}&limit=200`;
-        } else if (tab === "domains") {
+        if (tab === "domains") {
           url = `/api/compendium/domains?q=${encodeURIComponent(query)}&limit=200`;
         } else {
           const params = new URLSearchParams();

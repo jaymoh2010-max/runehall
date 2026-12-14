@@ -4,6 +4,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import { migrations } from "../src/server/migrations";
+import { applyMigrationsTo } from "../src/server/migrate";
 
 const temporaryDirectories: string[] = [];
 
@@ -112,6 +113,88 @@ describe("migrations", () => {
         )
         .get()
     ).toBeTruthy();
+    db.close();
+  });
+
+  it("backfills map layers for scenes created before advanced layers", () => {
+    const { db } = temporaryDatabase();
+    for (const migration of migrations.filter((entry) => entry.version <= 64)) {
+      db.exec(migration.sql);
+    }
+    db.prepare(
+      "INSERT INTO users (id, username, display_name, password_hash, created_at) VALUES (?, ?, ?, ?, ?)"
+    ).run("usr_layers", "layers", "Layers GM", "hash", 1);
+    db.prepare(
+      `INSERT INTO campaigns
+       (id, name, description, gm_id, invite_code, ruleset, xp_mode, advancement_speed,
+        world_year, world_month, world_day, created_at, updated_at, last_played_at)
+       VALUES (?, ?, '', ?, ?, 'core', 'xp', 'fast', 4726, 6, 15, 1, 1, 1)`
+    ).run("camp_layers", "Layer Campaign", "usr_layers", "LAYERS1");
+    db.prepare(
+      `INSERT INTO scenes
+       (id, campaign_id, name, image_url, width, height, grid_size, grid_offset_x, grid_offset_y,
+        fog_enabled, fog_revealed, walls, los_enabled, wall_collision, ambient_light, vision_scope,
+        props, prop_collision, created_at, updated_at)
+       VALUES (?, ?, ?, NULL, 1600, 1000, 70, 0, 0, 1, '[]', ?, 1, 1, 'dim', 'per-player', ?, 1, 1, 1)`
+    ).run(
+      "scene_layers",
+      "camp_layers",
+      "Old vault",
+      '[{"id":"wall1","x1":10,"y1":10,"x2":100,"y2":10,"type":"wall","hidden":false}]',
+      '[{"id":"prop1","name":"Crate","x":300,"y":300,"width":70,"height":70,"rotation":0,"visible":true,"locked":false}]'
+    );
+    db.prepare(
+      `INSERT INTO scenes
+       (id, campaign_id, name, image_url, width, height, grid_size, grid_offset_x, grid_offset_y,
+        fog_enabled, fog_revealed, walls, created_at, updated_at)
+       VALUES (?, ?, ?, NULL, 1600, 1000, 70, 0, 0, 0, '[]', ?, 1, 1)`
+    ).run(
+      "scene_wall_only",
+      "camp_layers",
+      "Wall only",
+      '[{"id":"wall2","x1":20,"y1":20,"x2":80,"y2":20,"type":"wall","hidden":false}]'
+    );
+    db.prepare(
+      `INSERT INTO scenes
+       (id, campaign_id, name, image_url, width, height, grid_size, grid_offset_x, grid_offset_y,
+        fog_enabled, fog_revealed, created_at, updated_at)
+       VALUES (?, ?, ?, NULL, 1600, 1000, 70, 0, 0, 0, '[]', 1, 1)`
+    ).run("scene_simple", "camp_layers", "Simple scene");
+    db.prepare(
+      `INSERT INTO tokens (id, scene_id, name, x, y, light_radius, updated_at, created_at)
+       VALUES ('token_light', 'scene_simple', 'Lantern', 10, 10, 20, 1, 1)`
+    ).run();
+
+    for (const migration of migrations.filter((entry) => entry.version >= 65)) {
+      db.exec(migration.sql);
+    }
+
+    const rows = db
+      .prepare("SELECT id, walls, props, map_layers FROM scenes ORDER BY id")
+      .all() as { id: string; walls: string; props: string; map_layers: string | null }[];
+    const oldVault = rows.find((row) => row.id === "scene_layers")!;
+    const wallOnly = rows.find((row) => row.id === "scene_wall_only")!;
+    const simpleScene = rows.find((row) => row.id === "scene_simple")!;
+    expect(JSON.parse(oldVault.map_layers!)).toEqual({
+      walls: true,
+      props: true,
+      lighting: true,
+      collision: true,
+    });
+    expect(JSON.parse(wallOnly.map_layers!)).toEqual({
+      walls: true,
+      props: false,
+      lighting: true,
+      collision: false,
+    });
+    expect(JSON.parse(oldVault.walls)).toHaveLength(1);
+    expect(JSON.parse(oldVault.props)).toHaveLength(1);
+    expect(JSON.parse(simpleScene.map_layers!)).toEqual({
+      walls: false,
+      props: false,
+      lighting: true,
+      collision: false,
+    });
     db.close();
   });
 
@@ -296,5 +379,32 @@ describe("migrations", () => {
     expect(sessionZeroColumns.map((column) => column.name)).toContain("party_hooks");
 
     db.close();
+  });
+
+  it("refuses to cross migration 58 without a pre-migration snapshot", () => {
+    const { db, file } = temporaryDatabase();
+    const first = migrations.find((migration) => migration.version === 1);
+    expect(first).toBeDefined();
+    db.exec(first!.sql);
+    db.prepare("INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)").run(
+      first!.version,
+      first!.name,
+      1
+    );
+
+    const previous = process.env.MIGRATION_BACKUP;
+    process.env.MIGRATION_BACKUP = "off";
+    try {
+      expect(() =>
+        applyMigrationsTo(db, {
+          databasePath: file,
+          databaseExisted: true,
+        })
+      ).toThrow(/migration 58/);
+    } finally {
+      if (previous === undefined) delete process.env.MIGRATION_BACKUP;
+      else process.env.MIGRATION_BACKUP = previous;
+      db.close();
+    }
   });
 });

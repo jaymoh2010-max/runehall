@@ -15,6 +15,7 @@ import {
   Users,
 } from "lucide-react";
 import { api, copyText } from "../api";
+import { ServerHealthCard } from "../components/admin/ServerHealthCard";
 import { useSession, useToasts, errorMessage } from "../stores";
 import type {
   AdminUser,
@@ -425,6 +426,8 @@ export function AdminPage() {
           tone="blue"
         />
       </div>
+
+      <ServerHealthCard />
 
       <div className="admin-grid">
         <Card className="admin-card">

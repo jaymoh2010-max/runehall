@@ -18,7 +18,11 @@ import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { io, type Socket } from "socket.io-client";
-import { computeCharacter, grantedTrainedSkills } from "../src/shared/rules";
+import {
+  automaticBonusProgression,
+  computeCharacter,
+  grantedTrainedSkills,
+} from "../src/shared/rules";
 import { contextForDraft } from "../src/server/compendium";
 import {
   advanceSimulatedCharacter,
@@ -319,7 +323,10 @@ function advanceForHero(
   });
   build.draft.name = hero.name;
   if (variants?.automaticBonusProgression) {
-    if (build.draft.level >= 3 && !build.draft.abpSkill) build.draft.abpSkill = "athletics";
+    const slots = automaticBonusProgression(build.draft.level).skillSlots.length;
+    const skills = ["athletics", "acrobatics", "stealth", "nature", "society", "medicine"] as const;
+    build.draft.abpSkills = skills.slice(0, slots);
+    build.draft.abpSkill = build.draft.abpSkills[0] ?? null;
     if (build.draft.level >= 17 && !build.draft.abpApex) build.draft.abpApex = "str";
   }
   return build;
@@ -457,7 +464,7 @@ async function runParty(gm: Account, players: Account[], party: Party, index: nu
     body: {
       name: party.name,
       description: `Level 1-20 class-combination simulation: ${party.classes.join(", ")}.`,
-      ruleset: "expanded",
+      ruleset: "legacy",
       freeArchetype: Boolean(party.variants?.freeArchetype),
       automaticBonusProgression: Boolean(party.variants?.automaticBonusProgression),
     },
@@ -658,7 +665,11 @@ async function runParty(gm: Account, players: Account[], party: Party, index: nu
           );
         }
         if (party.variants?.automaticBonusProgression) {
-          assert(draft.abpSkill, `${hero.name} has no ABP skill potency`);
+          assert(
+            (draft.abpSkills?.filter(Boolean).length ?? 0) >=
+              automaticBonusProgression(draft.level).skillSlots.length,
+            `${hero.name} has missing ABP skill potency picks`
+          );
           assert(draft.abpApex, `${hero.name} has no ABP apex`);
         }
       }

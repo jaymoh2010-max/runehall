@@ -88,7 +88,6 @@ export function conditionModifiers(
   const statusAc = Math.max(clumsy, fatigued, statusAll, unconscious ? 4 : 0);
   const offGuard =
     has("off-guard") ||
-    has("blinded") ||
     has("confused") ||
     has("prone") ||
     has("grabbed") ||
@@ -152,7 +151,7 @@ export function conditionModifiers(
   if (has("blinded")) {
     addNote(
       "Blinded",
-      "Off-guard (−2 AC); −4 status penalty to Perception when vision is your only precise sense; normal terrain is difficult terrain."
+      "−4 status penalty to Perception when vision is your only precise sense; automatically critically fail sight-based Perception; normal terrain is difficult terrain."
     );
   }
   if (unconscious) {

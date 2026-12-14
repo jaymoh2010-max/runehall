@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -61,6 +61,7 @@ import {
   abilityMod,
   applicableChoiceGroups,
   casterInfo,
+  classChoiceBounds,
   classKeyOptions,
   computeCharacter,
   deitySkillOptions,
@@ -80,6 +81,7 @@ import {
   titleCase,
   traitLabel,
   weaponDamageLabel,
+  WEAPON_GROUPS,
 } from "../../../../shared/rules";
 import { api, formatCp, uploadImage } from "../../../api";
 import { errorMessage } from "../../../stores";
@@ -186,6 +188,7 @@ export function ClassStep({
       )
     : [];
   const chosen = selected ? selectedChoiceOptions(draft, selected) : [];
+  const weaponGroups = WEAPON_GROUPS;
   const needsDeity = Boolean(
     selected?.features.some((feature) => feature.name.toLowerCase().startsWith("deity (")) ||
     selected?.name.toLowerCase() === "cleric" ||
@@ -256,6 +259,7 @@ export function ClassStep({
                   ...current,
                   classId: cls.id,
                   keyAbility: null,
+                  weaponGroup: null,
                   classChoices: {},
                   grantChoices: {},
                   deityId: null,
@@ -438,6 +442,15 @@ export function ClassStep({
             ) : null}
             {groups.map((group) => {
               const picks = draft.classChoices[group.key] ?? [];
+              const bounds = classChoiceBounds(group);
+              const choicePrompt =
+                bounds.min === bounds.max
+                  ? bounds.min === 1
+                    ? "Choose one"
+                    : `Choose ${bounds.min}`
+                  : bounds.min === 0
+                    ? `Choose up to ${bounds.max}`
+                    : `Choose ${bounds.min}–${bounds.max}`;
               const optionList = group.options.filter((option) => {
                 if (option.level > draft.level) return false;
                 if (expanded || picks.includes(option.id)) return true;
@@ -451,11 +464,15 @@ export function ClassStep({
                       <h3>{group.prompt}</h3>
                       <p className="muted small">
                         {group.sourceFeature?.name ? `${group.sourceFeature.name} · ` : ""}
-                        {group.count === 1 ? "Choose one" : `Choose ${group.count}`}
+                        {choicePrompt}
                       </p>
                     </div>
-                    <Badge tone={picks.length === group.count ? "green" : "gold"}>
-                      {picks.length}/{group.count}
+                    <Badge
+                      tone={
+                        picks.length >= bounds.min && picks.length <= bounds.max ? "green" : "gold"
+                      }
+                    >
+                      {picks.length}/{bounds.max}
                     </Badge>
                   </div>
                   <div className="choice-options">
@@ -473,8 +490,8 @@ export function ClassStep({
                               let nextPicks: string[];
                               if (selectedOption)
                                 nextPicks = currentPicks.filter((id) => id !== option.id);
-                              else if (group.count === 1) nextPicks = [option.id];
-                              else if (currentPicks.length < group.count)
+                              else if (bounds.max === 1) nextPicks = [option.id];
+                              else if (currentPicks.length < bounds.max)
                                 nextPicks = [...currentPicks, option.id];
                               else nextPicks = [...currentPicks.slice(1), option.id];
                               return {
@@ -586,6 +603,42 @@ export function ClassStep({
               <p className="muted small">This class has no choices at your current level.</p>
             ) : null}
           </div>
+
+          {selected.name === "Fighter" && draft.level >= 5 ? (
+            <Card className="choice-group">
+              <div className="choice-group-head">
+                <div>
+                  <h3>Weapon mastery group</h3>
+                  <p className="muted small">
+                    Weapon Mastery and Weapon Legend upgrade this group. Other weapon groups remain
+                    at the Fighter&apos;s base proficiency.
+                  </p>
+                </div>
+                <Badge tone={draft.weaponGroup ? "green" : "gold"}>
+                  {draft.weaponGroup ? "Chosen" : "Automatic"}
+                </Badge>
+              </div>
+              <Field label="Weapon group">
+                <Select
+                  value={draft.weaponGroup ?? ""}
+                  aria-label="Fighter weapon mastery group"
+                  onChange={(event) =>
+                    update((current) => ({
+                      ...current,
+                      weaponGroup: event.target.value || null,
+                    }))
+                  }
+                >
+                  <option value="">Automatic from equipped weapon</option>
+                  {weaponGroups.map((group) => (
+                    <option key={group} value={group}>
+                      {titleCase(group)}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            </Card>
+          ) : null}
 
           <Card className="selection-detail">
             <h3 style={{ marginBottom: 10 }}>Class features</h3>

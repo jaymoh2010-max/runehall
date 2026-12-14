@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { Equipment, Feat } from "../src/shared/types";
-import { automationForEquipment, automationForFeat } from "../src/shared/automation";
+import {
+  AUTOMATION_LABELS,
+  automationForEquipment,
+  automationForFeat,
+} from "../src/shared/automation";
 
 function feat(overrides: Partial<Feat>): Feat {
   return {
@@ -58,10 +62,14 @@ describe("automation labels", () => {
     ).toBe("manual");
   });
 
-  it("marks pure flavor feats as full", () => {
+  it("marks pure flavor feats as unknown rather than automated", () => {
     expect(
       automationForFeat(feat({ description: "You have a knack for local gossip." })).level
-    ).toBe("full");
+    ).toBe("unknown");
+  });
+
+  it("labels the unknown level without claiming automation", () => {
+    expect(AUTOMATION_LABELS.unknown).toBe("No structured automation known");
   });
 
   it("marks base gear as full, magic gear as partial, and other items as manual", () => {

@@ -22,6 +22,8 @@ import {
   type EquipmentContent,
   type Feat,
   type FeatureSummary,
+  type MathBreakdown,
+  type MathPart,
   type ProficiencyRank,
   type SaveKey,
   type Severity,
@@ -40,6 +42,7 @@ import {
 import {
   isHandwrapsOfMightyBlows,
   propertyRuneDamage,
+  propertyRuneDamageByName,
   shieldRuneBonus,
   summarizeRunes,
 } from "./runes";
@@ -392,6 +395,14 @@ export function abilityMod(score: number): number {
 export function proficiencyBonus(rank: number, level: number): number {
   if (rank <= 0) return 0;
   return level + Math.min(4, rank) * 2;
+}
+
+function mathBreakdown(total: number, parts: MathPart[], notes?: string[]): MathBreakdown {
+  return {
+    total,
+    parts: parts.filter((part) => part.value !== 0 || part.label === "Base"),
+    ...(notes?.length ? { notes } : {}),
+  };
 }
 
 export function skillRankCap(level: number): number {
@@ -1778,7 +1789,9 @@ export function emptyCharacterDraft(name = "New Hero"): CharacterDraft {
       backgroundLore: [],
     },
     abpSkill: null,
+    abpSkills: [],
     abpApex: null,
+    weaponGroup: null,
     feats: {
       ancestry: {},
       class: {},
@@ -2064,6 +2077,16 @@ export function normalizeCharacterDraft(input: unknown, fallbackName = "New Hero
     });
   }
 
+  const abpSkill = SKILLS.some((skill) => skill.id === raw.abpSkill)
+    ? (raw.abpSkill as SkillId)
+    : null;
+  const normalizedLevel = Math.max(1, Math.min(20, Math.floor(num(raw.level, 1))));
+  const abpSkills: (SkillId | null)[] = arr<unknown>(raw.abpSkills)
+    .slice(0, 6)
+    .map((value) => (SKILLS.some((skill) => skill.id === value) ? (value as SkillId) : null));
+  if (!abpSkills.some(Boolean) && abpSkill) abpSkills[0] = abpSkill;
+  if (normalizedLevel < 3) abpSkills.length = 0;
+
   return {
     version: 1,
     name: str(raw.name, fallbackName).slice(0, 120) || fallbackName,
@@ -2092,8 +2115,13 @@ export function normalizeCharacterDraft(input: unknown, fallbackName = "New Hero
       }),
       levels,
     },
-    abpSkill: SKILLS.some((skill) => skill.id === raw.abpSkill) ? (raw.abpSkill as SkillId) : null,
+    abpSkill,
+    abpSkills,
     abpApex: ABILITIES.includes(raw.abpApex as AbilityKey) ? (raw.abpApex as AbilityKey) : null,
+    weaponGroup:
+      typeof raw.weaponGroup === "string" && raw.weaponGroup.trim()
+        ? raw.weaponGroup.trim().slice(0, 40)
+        : null,
     skills: {
       trained: arr<string>(skills.trained).filter((x) => typeof x === "string"),
       increases,
@@ -2382,7 +2410,7 @@ export function selectedChoiceOptions(
 ): ClassChoiceOption[] {
   if (!classData) return [];
   const out: ClassChoiceOption[] = [];
-  for (const group of classData.choiceGroups) {
+  for (const group of applicableChoiceGroups(draft, classData)) {
     if ((group.sourceFeature?.level ?? 0) > draft.level) continue;
     for (const id of draft.classChoices[group.key] ?? []) {
       const option = group.options.find((o) => o.id === id);
@@ -2422,6 +2450,21 @@ export function applicableChoiceGroups(
       (group.sourceFeature?.level ?? 0) <= draft.level &&
       !(group.sourceFeature?.name && suppressed.has(group.sourceFeature.name.toLowerCase()))
   );
+}
+
+/**
+ * Selection bounds for a class choice group. Kinetic Gate allows either a
+ * single gate (one element) or a dual gate (two elements); each Gate's
+ * Threshold can be left empty for Expand the Portal or used to fork a new
+ * element.
+ */
+export function classChoiceBounds(
+  group: Pick<ClassChoiceGroup, "tag" | "count" | "sourceFeature">
+): { min: number; max: number } {
+  if (group.tag === "kineticist-kinetic-gate") {
+    return group.sourceFeature?.name === "Kinetic Gate" ? { min: 1, max: 2 } : { min: 0, max: 1 };
+  }
+  return { min: group.count, max: group.count };
 }
 
 export function deitySkillOptions(deity: Deity | null | undefined): SkillId[] {
@@ -2668,9 +2711,11 @@ export function requiredExtraSkills(draft: CharacterDraft, context: CharacterCon
   if (context.automaticBonusProgression && draft.level >= 17 && draft.abpApex === "int") {
     intMod = abilityMod(baseScores.int + 2);
   }
-  const apex = equippedItemEffectModifiers(draft, context).apexAbilities?.[0];
+  const apex =
+    !context.automaticBonusProgression &&
+    equippedItemEffectModifiers(draft, context).apexAbilities?.[0];
   if (apex === "int") intMod = Math.max(intMod + 1, 4);
-  return Math.max(0, classData.trainedSkills.additional + Math.max(0, intMod));
+  return Math.max(0, classData.trainedSkills.additional + intMod);
 }
 
 export interface FeatSlot {
@@ -2691,8 +2736,10 @@ export interface AutomaticBonusProgression {
   saves: number;
   /** Item bonus to Perception. */
   perception: number;
-  /** Item bonus to the skill chosen for ABP potency. */
+  /** Highest ABP skill potency slot (kept for older callers). */
   skill: number;
+  /** Skill potency slots by level; choose one skill for each slot. */
+  skillSlots: number[];
 }
 
 /**
@@ -2701,15 +2748,32 @@ export interface AutomaticBonusProgression {
  */
 export function automaticBonusProgression(level: number): AutomaticBonusProgression {
   const lvl = Math.max(1, Math.min(20, Math.round(level)));
+  const skillSlots =
+    lvl >= 20
+      ? [3, 3, 2, 2, 1, 1]
+      : lvl >= 17
+        ? [3, 2, 2, 1, 1]
+        : lvl >= 15
+          ? [2, 2, 2, 1]
+          : lvl >= 13
+            ? [2, 2, 1]
+            : lvl >= 9
+              ? [2, 1]
+              : lvl >= 6
+                ? [1, 1]
+                : lvl >= 3
+                  ? [1]
+                  : [];
   return {
     attack: lvl >= 16 ? 3 : lvl >= 10 ? 2 : lvl >= 2 ? 1 : 0,
     damageDice: lvl >= 19 ? 4 : lvl >= 12 ? 3 : lvl >= 4 ? 2 : 1,
     // GM Core table 4-11: defense 5/11/18, saves 8/14/20, Perception
-    // 7/13/19, and the first chosen skill's potency 3/9/17.
+    // 7/13/19, and skill potency slots from 3rd level.
     defense: lvl >= 18 ? 3 : lvl >= 11 ? 2 : lvl >= 5 ? 1 : 0,
     saves: lvl >= 20 ? 3 : lvl >= 14 ? 2 : lvl >= 8 ? 1 : 0,
     perception: lvl >= 19 ? 3 : lvl >= 13 ? 2 : lvl >= 7 ? 1 : 0,
-    skill: lvl >= 17 ? 3 : lvl >= 9 ? 2 : lvl >= 3 ? 1 : 0,
+    skill: skillSlots[0] ?? 0,
+    skillSlots,
   };
 }
 
@@ -2964,6 +3028,18 @@ function currentTraits(
   return traits;
 }
 
+function featRepeatable(feat: Pick<Feat, "description">): boolean {
+  return /select this feat (?:more than once|again|multiple times)|can be selected more than once|you can take this feat more than once/i.test(
+    String(feat.description ?? "")
+  );
+}
+
+function featBaseName(name: string): string {
+  return lowerName(name)
+    .replace(/\s*\([^)]*\)\s*$/, "")
+    .trim();
+}
+
 function namedPrerequisite(
   text: string,
   draft: CharacterDraft,
@@ -2971,17 +3047,24 @@ function namedPrerequisite(
   derived: DerivedCharacter
 ): PrerequisiteStatus {
   const name = lowerName(text);
-  const selectedFeatNames = new Set(derived.selectedFeats.map((feat) => lowerName(feat.name)));
-  const grantedFeatNames = new Set(derived.grantedFeats.map((feat) => lowerName(feat.name)));
-  const featureNames = new Set(derived.features.map((feature) => lowerName(feature.name)));
+  const baseName = featBaseName(text);
+  const namesWithBase = (items: { name: string }[]) =>
+    new Set(items.flatMap((item) => [lowerName(item.name), featBaseName(item.name)]));
+  const selectedFeatNames = namesWithBase(derived.selectedFeats);
+  const grantedFeatNames = namesWithBase(derived.grantedFeats);
+  const featureNames = namesWithBase(derived.features);
   const selectedOptions = selectedChoiceOptions(draft, context.classData);
-  const selectedOptionNames = new Set(selectedOptions.map((option) => lowerName(option.name)));
+  const selectedOptionNames = namesWithBase(selectedOptions);
 
   if (
     selectedFeatNames.has(name) ||
+    selectedFeatNames.has(baseName) ||
     grantedFeatNames.has(name) ||
+    grantedFeatNames.has(baseName) ||
     featureNames.has(name) ||
-    selectedOptionNames.has(name)
+    featureNames.has(baseName) ||
+    selectedOptionNames.has(name) ||
+    selectedOptionNames.has(baseName)
   ) {
     return "met";
   }
@@ -3139,6 +3222,8 @@ export function checkFeatPrerequisite(
       .filter((value, index, values) => values.indexOf(value) === index).length;
     return count === 1 ? "met" : "unmet";
   }
+  const named = namedPrerequisite(text, draft, context, derived);
+  if (named !== "unknown") return named;
   if (
     lower.includes("member of") ||
     lower.includes("affiliation") ||
@@ -3270,7 +3355,8 @@ export function featClassAccess(
     return { allowed: false, reason: "Choose a class before selecting class feats." };
   }
   const dedication = multiclassDedicationFor([feat.id]);
-  if (dedication && dedication.className.toLowerCase() === className) {
+  const ownDedicationName = lowerName(feat.name) === `${className} dedication`;
+  if ((dedication && dedication.className.toLowerCase() === className) || ownDedicationName) {
     return {
       allowed: false,
       reason: `${feat.name} is a multiclass dedication for your own class; choose another class.`,
@@ -3290,7 +3376,10 @@ function isOwnClassDedication(feat: Feat, context: CharacterContext): boolean {
   const className = context.classData?.name.trim().toLowerCase() ?? "";
   if (!className) return false;
   const dedication = multiclassDedicationFor([feat.id]);
-  return Boolean(dedication && dedication.className.toLowerCase() === className);
+  return Boolean(
+    (dedication && dedication.className.toLowerCase() === className) ||
+    lowerName(feat.name) === `${className} dedication`
+  );
 }
 
 export function featPrerequisiteStatus(
@@ -3503,6 +3592,43 @@ function applyProficiencyMap(
   }
 }
 
+/**
+ * PF2e weapon groups used by Fighter Weapon Mastery and Weapon Legend. Keep
+ * this independent of the character's inventory so the builder can offer every
+ * group before equipment is chosen.
+ */
+export const WEAPON_GROUPS = [
+  "axe",
+  "bomb",
+  "bow",
+  "brawling",
+  "club",
+  "crossbow",
+  "dart",
+  "firearm",
+  "flail",
+  "hammer",
+  "knife",
+  "pick",
+  "polearm",
+  "shield",
+  "sling",
+  "spear",
+  "sword",
+] as const;
+export type WeaponGroup = (typeof WEAPON_GROUPS)[number];
+const WEAPON_GROUP_SET = new Set<string>(WEAPON_GROUPS);
+
+function fighterWeaponGroupFor(draft: CharacterDraft, context: CharacterContext): string | null {
+  if (draft.weaponGroup) return draft.weaponGroup;
+  for (const entry of draft.equipment) {
+    if (!entry.equipped) continue;
+    const group = context.equipment[entry.itemId]?.weapon?.group;
+    if (group) return group;
+  }
+  return null;
+}
+
 function buildProficiencies(
   draft: CharacterDraft,
   context: CharacterContext
@@ -3510,6 +3636,60 @@ function buildProficiencies(
   const classData = context.classData;
   const className = classData?.name ?? "";
   const caster = casterInfo(classData);
+  const fighterWeaponGroup = className === "Fighter" ? fighterWeaponGroupFor(draft, context) : null;
+  const chosen = classData ? selectedChoiceOptions(draft, classData) : [];
+  const chosenNames = new Set(chosen.map((option) => option.name.toLowerCase()));
+  const applyFeatureProficiencies = (feature: {
+    name: string;
+    level: number;
+    proficiencies?: Record<string, { rank?: number; attribute?: AbilityKey | null }> | null;
+  }) => {
+    if (
+      className === "Fighter" &&
+      (feature.name === "Fighter Weapon Mastery" || feature.name === "Weapon Legend")
+    ) {
+      if (feature.name === "Weapon Legend") {
+        // Weapon Legend first raises all simple/martial/unarmed to master and
+        // advanced to expert; the chosen group is one step higher.
+        prof.attacks.simple = Math.max(prof.attacks.simple, 3);
+        prof.attacks.martial = Math.max(prof.attacks.martial, 3);
+        prof.attacks.unarmed = Math.max(prof.attacks.unarmed, 3);
+        prof.attacks.advanced = Math.max(prof.attacks.advanced, 2);
+      }
+      if (!fighterWeaponGroup) return;
+      const chosen = feature.name === "Weapon Legend" ? 4 : 3;
+      const advanced = feature.name === "Weapon Legend" ? 3 : 2;
+      prof.attacks[`weapon-group-${fighterWeaponGroup}`] = Math.max(
+        prof.attacks[`weapon-group-${fighterWeaponGroup}`] ?? 0,
+        chosen
+      );
+      prof.attacks[`weapon-group-${fighterWeaponGroup}-advanced`] = Math.max(
+        prof.attacks[`weapon-group-${fighterWeaponGroup}-advanced`] ?? 0,
+        advanced
+      );
+      return;
+    }
+    if (
+      className === "Cleric" &&
+      feature.name === "Divine Defense" &&
+      chosenNames.has("warpriest")
+    ) {
+      // The shared Divine Defense feature only names unarmored expert; the
+      // Warpriest doctrine text adds light and medium armor expert at 13th.
+      prof.defenses.light = Math.max(prof.defenses.light, 2);
+      prof.defenses.medium = Math.max(prof.defenses.medium, 2);
+    }
+    if (feature.name === "Weapon Expertise" && feature.proficiencies) {
+      // Casters share this feature ID but their text only upgrades simple
+      // weapons and unarmed attacks, not martial weapons.
+      if (Number(classData?.attacks?.martial ?? 0) === 0) {
+        const { martial: _martial, ...withoutMartial } = feature.proficiencies;
+        applyProficiencyMap(prof, withoutMartial, className);
+        return;
+      }
+    }
+    applyProficiencyMap(prof, feature.proficiencies, className);
+  };
   const prof: DerivedCharacter["prof"] = {
     perception: Number(classData?.perception ?? 0),
     fortitude: Number(classData?.savingThrows?.fortitude ?? 0),
@@ -3533,7 +3713,22 @@ function buildProficiencies(
   };
 
   if (!classData) return prof;
-  const chosen = selectedChoiceOptions(draft, classData);
+  if (className === "Gunslinger") {
+    // Gunslingers begin trained with advanced firearms/crossbows and expert
+    // with simple and martial firearms/crossbows.
+    prof.attacks["simple-firearms-crossbows"] = Math.max(
+      prof.attacks["simple-firearms-crossbows"] ?? 0,
+      2
+    );
+    prof.attacks["martial-firearms-crossbows"] = Math.max(
+      prof.attacks["martial-firearms-crossbows"] ?? 0,
+      2
+    );
+    prof.attacks["advanced-firearms-crossbows"] = Math.max(
+      prof.attacks["advanced-firearms-crossbows"] ?? 0,
+      1
+    );
+  }
   const suppressed = new Set(
     chosen.flatMap((option) => (option.suppressedFeatures ?? []).map(parseClassFeatureUuidName))
   );
@@ -3541,14 +3736,35 @@ function buildProficiencies(
   for (const feature of classData.features) {
     if (feature.level > draft.level) continue;
     if (suppressed.has(feature.name)) continue;
-    applyProficiencyMap(prof, feature.proficiencies, className);
+    applyFeatureProficiencies(feature);
   }
   for (const option of chosen) {
     applyProficiencyMap(prof, option.proficiencies, className);
     for (const feature of option.grantedFeatures ?? []) {
       if (feature.level > draft.level) continue;
       if (suppressed.has(feature.name)) continue;
-      applyProficiencyMap(prof, feature.proficiencies, className);
+      applyFeatureProficiencies(feature);
+    }
+  }
+
+  // The shared Armor Mastery data omits heavy armor because Barbarian does not
+  // gain it. Fighter, Champion, and Commander do.
+  const armorMastery =
+    className === "Fighter" || className === "Champion" || className === "Commander";
+  if (armorMastery) {
+    const features = [
+      ...classData.features,
+      ...chosen.flatMap((option) => option.grantedFeatures ?? []),
+    ];
+    if (
+      features.some(
+        (feature) =>
+          feature.name === "Armor Mastery" &&
+          feature.level <= draft.level &&
+          !suppressed.has(feature.name)
+      )
+    ) {
+      prof.defenses.heavy = Math.max(prof.defenses.heavy, 3);
     }
   }
 
@@ -3623,12 +3839,22 @@ function attackRankFor(
 ): number {
   if (!item.weapon) return 0;
   let rank = prof.attacks[item.weapon.category || "simple"] ?? 0;
-  if (isFirearm(item)) {
+  const firearm = isFirearm(item);
+  const crossbow =
+    item.weapon.group === "crossbow" || item.traits.some((trait) => /crossbow/i.test(trait));
+  if (firearm || crossbow) {
     const category = item.weapon.category || "simple";
     rank = Math.max(rank, prof.attacks[`${category}-firearms-crossbows`] ?? 0);
   }
   const slug = weaponSlug(item.name);
   rank = Math.max(rank, prof.attacks[`weapon-base-${slug}`] ?? 0);
+  const group = item.weapon.group;
+  if (group) {
+    rank = Math.max(rank, prof.attacks[`weapon-group-${group}`] ?? 0);
+    if (item.weapon.category === "advanced") {
+      rank = Math.max(rank, prof.attacks[`weapon-group-${group}-advanced`] ?? 0);
+    }
+  }
   if (isBomb(item)) rank = Math.max(rank, prof.attacks["weapon-base-alchemical-bomb"] ?? 0);
   if (matchesDeityWeapon(item, deity)) {
     rank = Math.max(rank, prof.attacks.favoredWeapon ?? 0);
@@ -3637,8 +3863,18 @@ function attackRankFor(
   if (other && typeof other === "object") {
     const label = String(other.name ?? "").toLowerCase();
     const special = Number(other.rank ?? 0);
-    if (label.includes("firearm") && isFirearm(item)) rank = Math.max(rank, special);
-    if (label.includes("bomb") && isBomb(item)) rank = Math.max(rank, special);
+    const category = item.weapon.category || "simple";
+    const tokens = label
+      .split(",")
+      .map((token) => token.trim())
+      .filter(Boolean);
+    for (const token of tokens) {
+      const matchesCategory = !/simple|martial|advanced/.test(token) || token.includes(category);
+      if (!matchesCategory) continue;
+      if (token.includes("firearm") && firearm) rank = Math.max(rank, special);
+      if (token.includes("crossbow") && crossbow) rank = Math.max(rank, special);
+      if (token.includes("bomb") && isBomb(item)) rank = Math.max(rank, special);
+    }
   }
   return rank;
 }
@@ -3792,7 +4028,7 @@ export function classSituationalDamage(
       bonus = level >= 15 ? 12 : level >= 7 ? 5 : 2;
     } else if (fury) {
       const full = level >= 15 ? 13 : level >= 7 ? 7 : 3;
-      bonus = agile ? Math.max(1, full - 2) : full;
+      bonus = agile ? Math.max(1, Math.floor(full / 2)) : full;
     } else {
       bonus = agile ? 1 : 2;
     }
@@ -3805,12 +4041,12 @@ export function classSituationalDamage(
   return out;
 }
 
-/** Monk unarmed strikes scale with class level. */
-export function monkUnarmedDamage(level: number): string {
-  if (level >= 20) return "4d6";
-  if (level >= 15) return "3d6";
-  if (level >= 10) return "2d6";
-  if (level >= 5) return "1d8";
+/**
+ * Powerful Fist sets the monk's base fist damage to 1d6. Higher damage dice
+ * come from handwraps of mighty blows or Automatic Bonus Progression, not from
+ * class level alone.
+ */
+export function monkUnarmedDamage(_level: number): string {
   return "1d6";
 }
 
@@ -3821,17 +4057,49 @@ export function monkUnarmedDamage(level: number): string {
  * Class features and feats that improve a successful save. Evasion and
  * Juggernaut apply to every save of their type, not only to one hazard.
  */
-export function saveUpgradesFrom(names: string[]): Record<SaveKey, boolean> {
-  const normalized = names.map((name) => name.trim().toLowerCase());
+export function saveUpgradesFrom(
+  entries: Array<string | { name?: string; description?: string }>
+): Record<SaveKey, boolean> {
+  const plain = (value: string | undefined) =>
+    String(value ?? "")
+      .replace(/<[^>]*>/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  const texts = entries.map((entry) =>
+    typeof entry === "string" ? plain(entry) : `${plain(entry.name)} ${plain(entry.description)}`
+  );
+  const normalized = entries.map((entry) =>
+    (typeof entry === "string" ? entry : (entry.name ?? "")).trim().toLowerCase()
+  );
+  const unconditional = (save: "Fortitude" | "Reflex" | "Will") =>
+    texts.some((text) =>
+      new RegExp(
+        `when you roll a success (?:on|at) a ${save} save,? you get a critical success instead`,
+        "i"
+      ).test(text)
+    );
   return {
-    fortitude: normalized.some((name) => /juggernaut\b/.test(name)),
-    reflex: normalized.some((name) => /\bevasion\b/.test(name)),
-    // Will-save success upgrades use several feature names across classes.
-    will: normalized.some((name) =>
-      /\b(resolve|resolute faith|majestic will|performer's heart|indomitable will|agile mind|wild willpower|unbreakable will)\b/.test(
-        name
-      )
-    ),
+    fortitude:
+      unconditional("Fortitude") ||
+      normalized.some((name) =>
+        /\b(juggernaut|sacred body|battle hardened|rogue resilience|chemical hardiness|warden's endurance|lead constitution|spell-tempered body|kinetic durability|anvil's hardness|mortality reforged|unnatural fortitude|twin juggernauts|earned resilience|forged endurance)\b/.test(
+          name
+        )
+      ),
+    reflex:
+      unconditional("Reflex") ||
+      normalized.some((name) =>
+        /\b(evasion|tempered reflexes|evasive reflexes|explosion dodger|natural reflexes|savvy reflexes|blast dodger|kinetic quickness|battlefield intuition|confident evasion)\b/.test(
+          name
+        )
+      ),
+    will:
+      unconditional("Will") ||
+      normalized.some((name) =>
+        /\b(resolve|resolute faith|majestic will|performer's heart|indomitable will|agile mind|wild willpower|unbreakable will|divine will|commanding will|dogged will|twofold will|churning mind|reinforced ego|prodigious will|mysterious resolve|unassailable soul|master of mind and spirit|disciplined mind|perfected mind|will of the pupil|unyielding resolve|shared resolve)\b/.test(
+          name
+        )
+      ),
   };
 }
 
@@ -3874,6 +4142,64 @@ export function intrinsicArmorRunes(item: Equipment | null | undefined): {
     else resilient = 1;
   }
   return { armorPotency, resilient };
+}
+
+const WEAPON_RUNE_DAMAGE_NAMES = [
+  "flaming",
+  "frost",
+  "shock",
+  "thundering",
+  "corrosive",
+  "decaying",
+  "impactful",
+  "astral",
+  "brilliant",
+  "holy",
+  "unholy",
+  "wounding",
+];
+
+/**
+ * Intrinsic fundamental and damage property runes printed in a specific magic
+ * weapon's description (for example "+2 greater striking Frost (Greater)
+ * greatsword"). Attached runes still merge through the normal rune summary.
+ */
+export function intrinsicWeaponRunes(item: Equipment | null | undefined): {
+  weaponPotency: number;
+  strikingDice: number;
+  properties: { formula: string; type: string; label: string }[];
+  names: string[];
+} {
+  const empty = { weaponPotency: 0, strikingDice: 1, properties: [], names: [] };
+  if (!item?.weapon) return empty;
+  // The generic Handwraps entry uses "+1 striking" only as an example.
+  if (/^handwraps of mighty blows$/i.test(String(item.name ?? "").trim())) return empty;
+  const text = String(item.description ?? "")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/\s+/g, " ");
+  const match = /\+(\d+)\s+([^.;]{0,140})/i.exec(text);
+  if (!match) return empty;
+  const descriptors = match[2].toLowerCase();
+  if (!/\bstriking\b/.test(descriptors)) return empty;
+  const rawPotency = Number(match[1]);
+  const weaponPotency =
+    Number.isFinite(rawPotency) && rawPotency >= 1 && rawPotency <= 4 ? rawPotency : 0;
+  let strikingDice = 2;
+  if (/\bmajor\s+striking\b/.test(descriptors)) strikingDice = 4;
+  else if (/\bgreater\s+striking\b/.test(descriptors)) strikingDice = 3;
+  const properties: { formula: string; type: string; label: string }[] = [];
+  const names: string[] = [];
+  for (const name of WEAPON_RUNE_DAMAGE_NAMES) {
+    if (!new RegExp(`\\b${name}\\b`, "i").test(descriptors)) continue;
+    const greater = new RegExp(`\\b${name}\\s*\\(greater\\)`, "i").test(text);
+    const label = greater
+      ? `${name[0].toUpperCase()}${name.slice(1)} (Greater)`
+      : `${name[0].toUpperCase()}${name.slice(1)}`;
+    const damage = propertyRuneDamageByName(name);
+    if (damage) properties.push({ ...damage, label });
+    names.push(label);
+  }
+  return { weaponPotency, strikingDice, properties, names };
 }
 
 function equippedItemEffectModifiers(
@@ -4026,7 +4352,7 @@ export function computeCharacter(
   }
   const itemMods = equippedItemEffectModifiers(draft, context);
   const baseIntMod = abilityMods.int;
-  const apexAbility = itemMods.apexAbilities?.[0];
+  const apexAbility = context.automaticBonusProgression ? null : itemMods.apexAbilities?.[0];
   let apexNote: string | null = null;
   if (apexAbility) {
     // Apex items raise the modifier by 1 or to +4, whichever is higher.
@@ -4059,16 +4385,15 @@ export function computeCharacter(
     );
   const bulkTotal = Math.floor(
     ownedEquipment.reduce((sum, { entry, item }) => {
-      // Only the suit actually worn has its Bulk reduced by 1. The reduction
-      // applies once, not once per item in a stack (Player Core: "If you wear
-      // a suit of armor, its Bulk is reduced by 1").
-      const wornArmorReduction = entry.equipped && item.armor ? 1 : 0;
+      // Worn armor is 1 Bulk lighter; armor carried in a pack is 1 Bulk
+      // heavier. The worn reduction applies once, not per item in a stack.
+      const armorBulkAdjustment = item.armor ? (entry.equipped ? -1 : entry.quantity) : 0;
       // A kit's bundle Bulk covers its contents. Once every bundled item has
       // been unpacked, only the empty container remains and its Bundle no
       // longer contributes weight.
       const emptyKit = item.type === "kit" && entry.kitContents?.length === 0;
       const itemBulk = emptyKit ? 0 : item.bulk || 0;
-      return sum + Math.max(0, itemBulk * entry.quantity - wornArmorReduction);
+      return sum + Math.max(0, itemBulk * entry.quantity + armorBulkAdjustment);
     }, currencyBulk(draft.currency))
   );
   const capacity = 5 + abilityMods.str;
@@ -4084,7 +4409,7 @@ export function computeCharacter(
   const conditionEffects = conditionModifiers(effectiveConditions, { level: draft.level });
   const abp = context.automaticBonusProgression
     ? automaticBonusProgression(draft.level)
-    : { attack: 0, damageDice: 1, defense: 0, saves: 0, perception: 0, skill: 0 };
+    : { attack: 0, damageDice: 1, defense: 0, saves: 0, perception: 0, skill: 0, skillSlots: [] };
   const validation: ValidationIssue[] = [];
   const issue = (severity: Severity, message: string, step?: string) =>
     validation.push({ severity, message, step });
@@ -4103,6 +4428,14 @@ export function computeCharacter(
     issue("error", "Choose your key ability score.", "abilities");
   if (classData && keyOptions.length === 0 && !key)
     issue("warning", "This class needs a key ability score; select one manually.", "abilities");
+  if (classData?.name === "Fighter" && draft.level >= 5) {
+    const inferredGroup = fighterWeaponGroupFor(draft, context);
+    if (!inferredGroup) {
+      issue("warning", "Fighter: choose a weapon group for Weapon Mastery.", "class");
+    } else if (draft.weaponGroup && !WEAPON_GROUP_SET.has(draft.weaponGroup)) {
+      issue("error", "Fighter: choose a valid weapon group.", "class");
+    }
+  }
   if (classData?.name.toLowerCase() === "commander") {
     const commanderFeats = commanderFeatIds(draft);
     const folioLimit = commanderFolioLimit(draft.level, commanderFeats);
@@ -4504,17 +4837,32 @@ export function computeCharacter(
     ? -Math.abs(equippedArmorItem.armor.checkPenalty)
     : 0;
   const armorTraits = new Set(equippedArmorItem?.traits ?? []);
+  const armorIgnoresStrength = /regardless of your Strength/i.test(
+    String(equippedArmorItem?.description ?? "")
+  );
   const armorPenaltyForSkill = (skill: (typeof SKILLS)[number]) => {
     if (!skill.armorPenalty) return 0;
     // Noisy armor applies its check penalty to Stealth even at the required
     // Strength. Flexible armor waives the penalty for Acrobatics and Athletics.
     if (armorTraits.has("noisy") && skill.id === "stealth") return armorCheckPenalty;
-    if (meetsArmorStrength) return 0;
+    if (meetsArmorStrength && !armorIgnoresStrength) return 0;
     if (armorTraits.has("flexible") && (skill.id === "acrobatics" || skill.id === "athletics")) {
       return 0;
     }
     return armorCheckPenalty;
   };
+
+  const abpSkillPotency = new Map<SkillId, number>();
+  if (context.automaticBonusProgression) {
+    for (let index = 0; index < abp.skillSlots.length; index += 1) {
+      const skillId = draft.abpSkills?.[index];
+      if (!skillId) continue;
+      abpSkillPotency.set(
+        skillId,
+        Math.max(abpSkillPotency.get(skillId) ?? 0, abp.skillSlots[index])
+      );
+    }
+  }
 
   const derivedSkills: DerivedSkill[] = SKILLS.map((skill) => {
     const rank = ranks[skill.id] ?? 0;
@@ -4532,11 +4880,14 @@ export function computeCharacter(
       proficiency +
       abilityMods[skill.ability] +
       armorPenaltyForSkill(skill) +
-      Math.max(
-        itemMods.skillItemBonus?.[skill.id] ?? 0,
-        draft.abpSkill === skill.id ? abp.skill : 0
-      ) +
+      Math.max(itemMods.skillItemBonus?.[skill.id] ?? 0, abpSkillPotency.get(skill.id) ?? 0) +
       conditionEffects.checks[skill.ability];
+    const armorPenalty = armorPenaltyForSkill(skill);
+    const itemBonus = Math.max(
+      itemMods.skillItemBonus?.[skill.id] ?? 0,
+      abpSkillPotency.get(skill.id) ?? 0
+    );
+    const condition = conditionEffects.checks[skill.ability];
     return {
       id: skill.id,
       name: skill.name,
@@ -4544,6 +4895,13 @@ export function computeCharacter(
       rank,
       mod,
       trained: rank > 0,
+      math: mathBreakdown(mod, [
+        { label: "Proficiency", value: proficiency, note: rank > 0 ? undefined : "Untrained" },
+        { label: ABILITY_LABELS[skill.ability], value: abilityMods[skill.ability] },
+        ...(armorPenalty ? [{ label: "Armor check penalty", value: armorPenalty }] : []),
+        ...(itemBonus ? [{ label: "Item / ABP bonus", value: itemBonus }] : []),
+        ...(condition ? [{ label: "Conditions", value: condition }] : []),
+      ]),
     };
   });
 
@@ -4593,8 +4951,17 @@ export function computeCharacter(
       });
     }
   }
-  for (const apparition of animistApparitions?.attuned ?? []) {
+  if (context.classData?.name.toLowerCase() === "commander") {
     const rank = draft.level >= 15 ? 4 : draft.level >= 7 ? 3 : draft.level >= 3 ? 2 : 1;
+    lore.push({
+      name: "Warfare Lore",
+      mod: proficiencyBonus(rank, draft.level) + abilityMods.int + conditionEffects.checks.int,
+      rank,
+    });
+  }
+  for (const apparition of animistApparitions?.attuned ?? []) {
+    // Apparition skills are trained, expert at 8th, master at 16th; never legendary.
+    const rank = draft.level >= 16 ? 3 : draft.level >= 8 ? 2 : 1;
     for (const name of apparition.skills) {
       lore.push({
         name,
@@ -4637,6 +5004,22 @@ export function computeCharacter(
   );
   const currentHp =
     draft.play.hp === null ? maxHp : Math.max(0, Math.min(maxHp, Math.round(draft.play.hp)));
+  const hpMath = mathBreakdown(
+    maxHp,
+    [
+      { label: "Ancestry", value: ancestryHp },
+      {
+        label: "Class HP + Constitution per level",
+        value: perLevel * draft.level,
+        note: `${classHp} class HP ${signed(conMod)} Con, × ${draft.level}`,
+      },
+      ...(featMods.hpPerLevel
+        ? [{ label: "Toughness / HP feats", value: featMods.hpPerLevel * draft.level }]
+        : []),
+      ...(conditionEffects.maxHp ? [{ label: "Conditions", value: conditionEffects.maxHp }] : []),
+    ],
+    draft.play.hp === null ? undefined : [`Current HP: ${currentHp} of ${maxHp}.`]
+  );
 
   const armor = equippedArmor(draft, context);
   const armorEntry =
@@ -4651,19 +5034,31 @@ export function computeCharacter(
       (entry) => entry.equipped && Boolean(context.equipment[entry.itemId]?.shield)
     ) ?? null;
   const shieldRunes = shieldRuneBonus(shieldEntry?.runes, context.equipment);
+  const shieldText = String(shield?.description ?? "")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/\s+/g, " ");
+  const shieldPrinted = /Hardness\s*(\d+)[^.]{0,60}?HP\s*(\d+)/i.exec(shieldText);
+  const shieldBaseHardness = Math.max(
+    shield?.shield?.hardness ?? 0,
+    shieldPrinted ? Number(shieldPrinted[1]) : 0
+  );
+  const shieldBaseHp = Math.max(
+    shield?.shield?.hp ?? 0,
+    shieldPrinted ? Number(shieldPrinted[2]) : 0
+  );
   const shieldInfo = shield?.shield
     ? {
         name: shield.name,
         hardness: Math.max(
-          shield.shield.hardness,
+          shieldBaseHardness,
           Math.min(
             shieldRunes.maxHardness ?? Number.POSITIVE_INFINITY,
-            shield.shield.hardness + shieldRunes.hardness
+            shieldBaseHardness + shieldRunes.hardness
           )
         ),
         hp: Math.max(
-          shield.shield.hp,
-          Math.min(shieldRunes.maxHp ?? Number.POSITIVE_INFINITY, shield.shield.hp + shieldRunes.hp)
+          shieldBaseHp,
+          Math.min(shieldRunes.maxHp ?? Number.POSITIVE_INFINITY, shieldBaseHp + shieldRunes.hp)
         ),
         brokenThreshold: 0,
         raised: draft.play.shieldRaised,
@@ -4675,10 +5070,20 @@ export function computeCharacter(
   let ac: number;
   const armorPotency = Math.max(armorRunes.armorPotency, intrinsicArmor.armorPotency, abp.defense);
   const armorResilient = Math.max(armorRunes.resilient, intrinsicArmor.resilient, abp.saves);
+  const treatsAsArmor = (itemMods.notes ?? []).some((note) =>
+    /maximum Dexterity modifier of \+5/i.test(note)
+  );
+  const armorCategory = armor?.armor
+    ? armor.armor.category === "unarmored"
+      ? "unarmored"
+      : armor.armor.category
+    : "unarmored";
   let speed = (context.heritage?.speeds?.base ?? (ancestry?.speed || 25)) + (featMods.speed ?? 0);
+  if (classData?.name === "Monk" && draft.level >= 3 && armorCategory === "unarmored") {
+    speed += 10 + Math.floor((draft.level - 3) / 4) * 5;
+  }
   const speedPenalties: number[] = [];
   if (armor?.armor) {
-    const armorCategory = armor.armor.category === "unarmored" ? "unarmored" : armor.armor.category;
     // Negative Dexterity still applies; only the armor's Dex cap limits it.
     const dex = Math.min(abilityMods.dex, armor.armor.dexCap);
     // Armor potency, intrinsic named-armor runes, and ABP replace the armor's
@@ -4701,9 +5106,6 @@ export function computeCharacter(
   } else {
     // Bands of Force and Assassin's Bracers act as armor with a maximum
     // Dexterity modifier of +5.
-    const treatsAsArmor = (itemMods.notes ?? []).some((note) =>
-      /maximum Dexterity modifier of \+5/i.test(note)
-    );
     const unarmoredDex = treatsAsArmor ? Math.min(abilityMods.dex, 5) : abilityMods.dex;
     ac =
       10 +
@@ -4725,6 +5127,44 @@ export function computeCharacter(
   const speedPenaltyTotal = speedPenalties.reduce((sum, penalty) => sum + penalty, 0);
   speed = Math.max(5, speed + speedPenaltyTotal);
   ac += conditionEffects.ac;
+  const acDex = armor?.armor
+    ? Math.min(abilityMods.dex, armor.armor.dexCap)
+    : treatsAsArmor
+      ? Math.min(abilityMods.dex, 5)
+      : abilityMods.dex;
+  const acItemBonus = armor?.armor
+    ? Math.max(armor.armor.acBonus + armorPotency, itemMods.acItemBonus ?? 0)
+    : Math.max(abp.defense, itemMods.acItemBonus ?? 0);
+  const acProficiency = proficiencyBonus(prof.defenses[armorCategory] ?? 0, draft.level);
+  const acMath = mathBreakdown(
+    ac,
+    [
+      { label: "Base", value: 10 },
+      {
+        label: "Dexterity",
+        value: acDex,
+        note:
+          armor?.armor && abilityMods.dex > armor.armor.dexCap
+            ? `Capped at +${armor.armor.dexCap} by ${armor.name}.`
+            : treatsAsArmor && abilityMods.dex > 5
+              ? "Capped at +5 by the item's maximum Dexterity."
+              : undefined,
+      },
+      {
+        label: armor?.armor ? "Armor item bonus" : "Defense item bonus",
+        value: acItemBonus,
+      },
+      { label: "Proficiency", value: acProficiency },
+      ...(shieldBonus ? [{ label: "Raised shield", value: shieldBonus }] : []),
+      ...(conditionEffects.ac ? [{ label: "Conditions", value: conditionEffects.ac }] : []),
+    ],
+    [
+      ...(armor?.armor ? [`Armor: ${armor.name}.`] : []),
+      ...(shield?.shield
+        ? [`Shield: ${shield.name}${draft.play.shieldRaised ? " (raised)" : " (not raised)"}.`]
+        : []),
+    ]
+  );
 
   const saves: Record<SaveKey, number> = {
     fortitude:
@@ -4748,6 +5188,75 @@ export function computeCharacter(
     abilityMods.wis +
     Math.max(itemMods.perceptionItemBonus ?? 0, abp.perception) +
     conditionEffects.perception;
+  const fighterInitiative = classData?.name === "Fighter" && draft.level >= 7 ? 2 : 0;
+  const initiativeCircumstance = Math.max(
+    fighterInitiative,
+    featMods.initiativeCircumstance ?? 0,
+    itemMods.initiativeCircumstance ?? 0
+  );
+  const initiativeStatus = Math.max(featMods.initiativeStatus ?? 0, itemMods.initiativeStatus ?? 0);
+  // Legacy/generic initiativeBonus only applies when no typed bonus was set.
+  const initiativeUntyped = Math.max(
+    featMods.initiativeStatus || featMods.initiativeCircumstance
+      ? 0
+      : (featMods.initiativeBonus ?? 0),
+    itemMods.initiativeStatus || itemMods.initiativeCircumstance
+      ? 0
+      : (itemMods.initiativeBonus ?? 0)
+  );
+  const initiative = perception + initiativeCircumstance + initiativeStatus + initiativeUntyped;
+  const saveMath: Record<SaveKey, MathBreakdown> = {
+    fortitude: mathBreakdown(saves.fortitude, [
+      { label: "Proficiency", value: proficiencyBonus(prof.fortitude, draft.level) },
+      { label: "Constitution", value: abilityMods.con },
+      {
+        label: "Resilient / item bonus",
+        value: Math.max(armorResilient, itemMods.saveItemBonus?.fortitude ?? 0),
+      },
+      ...(conditionEffects.saves.fortitude
+        ? [{ label: "Conditions", value: conditionEffects.saves.fortitude }]
+        : []),
+    ]),
+    reflex: mathBreakdown(saves.reflex, [
+      { label: "Proficiency", value: proficiencyBonus(prof.reflex, draft.level) },
+      { label: "Dexterity", value: abilityMods.dex },
+      {
+        label: "Resilient / item bonus",
+        value: Math.max(armorResilient, itemMods.saveItemBonus?.reflex ?? 0),
+      },
+      ...(conditionEffects.saves.reflex
+        ? [{ label: "Conditions", value: conditionEffects.saves.reflex }]
+        : []),
+    ]),
+    will: mathBreakdown(saves.will, [
+      { label: "Proficiency", value: proficiencyBonus(prof.will, draft.level) },
+      { label: "Wisdom", value: abilityMods.wis },
+      {
+        label: "Resilient / item bonus",
+        value: Math.max(armorResilient, itemMods.saveItemBonus?.will ?? 0),
+      },
+      ...(conditionEffects.saves.will
+        ? [{ label: "Conditions", value: conditionEffects.saves.will }]
+        : []),
+    ]),
+  };
+  const perceptionMath = mathBreakdown(
+    perception,
+    [
+      { label: "Proficiency", value: proficiencyBonus(prof.perception, draft.level) },
+      { label: "Wisdom", value: abilityMods.wis },
+      {
+        label: "Item / ABP bonus",
+        value: Math.max(itemMods.perceptionItemBonus ?? 0, abp.perception),
+      },
+      ...(conditionEffects.perception
+        ? [{ label: "Conditions", value: conditionEffects.perception }]
+        : []),
+    ],
+    initiative !== perception
+      ? [`Initiative adds ${signed(initiative - perception)} from feats or items.`]
+      : undefined
+  );
   const coverBonus = coverReflexBonusFor(context.coverLevel);
   const bulwarkModifier = bulwarkReflexModifierFor({
     dexModifier: abilityMods.dex,
@@ -4760,20 +5269,46 @@ export function computeCharacter(
     vsDamagingAreaEffect: saves.reflex - abilityMods.dex + bulwarkModifier + coverBonus,
     coverBonus,
   };
-  const initiative = perception + (featMods.initiativeBonus ?? 0) + (itemMods.initiativeBonus ?? 0);
   const classDc = classData
     ? 10 +
       proficiencyBonus(prof.classDc, draft.level) +
       keyMod +
       (key ? conditionEffects.checks[key] : conditionEffects.allChecks)
     : 10 + keyMod;
+  const classDcCondition = key ? conditionEffects.checks[key] : conditionEffects.allChecks;
+  const classDcMath = mathBreakdown(
+    classDc,
+    [
+      { label: "Base", value: 10 },
+      { label: "Proficiency", value: proficiencyBonus(prof.classDc, draft.level) },
+      { label: key ? ABILITY_LABELS[key] : "Key ability", value: keyMod },
+      ...(classDcCondition ? [{ label: "Conditions", value: classDcCondition }] : []),
+    ],
+    classData ? [`Class DC uses ${classData.name}'s key ability.`] : undefined
+  );
+  const spellCondition = spellAbility
+    ? conditionEffects.checks[spellAbility]
+    : conditionEffects.allChecks;
   const spellDc =
     caster.progression === "none"
       ? null
-      : 10 +
-        proficiencyBonus(prof.spellcasting, draft.level) +
-        spellMod +
-        (spellAbility ? conditionEffects.checks[spellAbility] : conditionEffects.allChecks);
+      : 10 + proficiencyBonus(prof.spellcasting, draft.level) + spellMod + spellCondition;
+  const spellDcMath =
+    spellDc === null
+      ? null
+      : mathBreakdown(
+          spellDc,
+          [
+            { label: "Base", value: 10 },
+            { label: "Proficiency", value: proficiencyBonus(prof.spellcasting, draft.level) },
+            {
+              label: spellAbility ? ABILITY_LABELS[spellAbility] : "Spellcasting ability",
+              value: spellMod,
+            },
+            ...(spellCondition ? [{ label: "Conditions", value: spellCondition }] : []),
+          ],
+          [caster.tradition ? `Tradition: ${titleCase(caster.tradition)}.` : ""].filter(Boolean)
+        );
   const spellAttack =
     caster.progression === "none"
       ? null
@@ -4872,17 +5407,27 @@ export function computeCharacter(
       focusCondition +
       conditionEffects.attackCircumstance
     : null;
+  const focusSpellDcMath =
+    focusSpellDc === null
+      ? null
+      : mathBreakdown(
+          focusSpellDc,
+          [
+            { label: "Base", value: 10 },
+            { label: "Proficiency", value: proficiencyBonus(focusRank, draft.level) },
+            {
+              label: focusAbility ? ABILITY_LABELS[focusAbility] : "Focus ability",
+              value: focusMod,
+            },
+            ...(focusCondition ? [{ label: "Conditions", value: focusCondition }] : []),
+          ],
+          ["Focus spells use the class's focus proficiency and ability."]
+        );
 
-  // Innate spells use the better of their own trained (expert at 12th)
-  // Charisma-based proficiency and any higher spellcasting proficiency the
-  // character already has. They never lower an existing proficiency.
+  // Innate spells use Charisma and the better of their own trained/expert
+  // progression and the character's class spellcasting proficiency.
   const hasInnateSpells = draft.spells.innate.length > 0;
-  const innateRank = Math.max(
-    draft.level >= 12 ? 2 : 1,
-    prof.spellcasting,
-    focusRank,
-    multiclassRank
-  );
+  const innateRank = Math.max(draft.level >= 12 ? 2 : 1, prof.spellcasting);
   const innateMod = abilityMods.cha;
   const innateCondition = conditionEffects.checks.cha;
   const innateSpellDc = hasInnateSpells
@@ -4894,6 +5439,19 @@ export function computeCharacter(
       innateCondition +
       conditionEffects.attackCircumstance
     : null;
+  const innateSpellDcMath =
+    innateSpellDc === null
+      ? null
+      : mathBreakdown(
+          innateSpellDc,
+          [
+            { label: "Base", value: 10 },
+            { label: "Proficiency", value: proficiencyBonus(innateRank, draft.level) },
+            { label: "Charisma", value: innateMod },
+            ...(innateCondition ? [{ label: "Conditions", value: innateCondition }] : []),
+          ],
+          ["Innate spells use Charisma and never lower a higher spellcasting proficiency."]
+        );
 
   // --- Equipment -----------------------------------------------------------
   if (bulkTotal > maxBulk) {
@@ -4977,6 +5535,9 @@ export function computeCharacter(
   const attacks: DerivedAttack[] = [];
   for (const { entry, item } of ownedEquipment) {
     if (!entry.equipped || !item.weapon) continue;
+    // Unarmed worn items (handwraps and their named variants) enhance the
+    // single Fist attack rather than adding a second Strike row.
+    if (item.weapon.category === "unarmed") continue;
     const weapon = item.weapon;
     // Some bombs deal only persistent or non-damage effects and have no
     // direct damage die. They still exist as equipment, but aren't strikes.
@@ -4988,7 +5549,9 @@ export function computeCharacter(
     const thrownTrait = item.traits.find(
       (trait) => trait.toLowerCase() === "thrown" || trait.toLowerCase().startsWith("thrown-")
     );
-    const thrownRange = thrownTrait ? Number(/^thrown-(\d+)$/i.exec(thrownTrait)?.[1] ?? 20) : null;
+    const thrownRange = thrownTrait
+      ? Number(/^thrown-(\d+)$/i.exec(thrownTrait)?.[1]) || weapon.range || 20
+      : null;
     const isThrown = thrownRange !== null;
     const ranged = weapon.range !== null || isThrown;
     const finesse = item.traits.includes("finesse");
@@ -5009,14 +5572,29 @@ export function computeCharacter(
       attackAbilityKey = abilityMods.dex > abilityMods.str ? "dex" : "str";
       damageAbility = thief ? Math.max(abilityMods.str, abilityMods.dex) : abilityMods.str;
     }
-    const attackPotency = Math.max(weapon.bonus || 0, runes.weaponPotency, abp.attack);
+    const intrinsic = intrinsicWeaponRunes(item);
+    const attackPotency = Math.max(
+      weapon.bonus || 0,
+      runes.weaponPotency,
+      intrinsic.weaponPotency,
+      abp.attack
+    );
+    const kickback = item.traits.some((trait) => trait.toLowerCase() === "kickback");
+    const kickbackPenalty = kickback && abilityMods.str < 2 ? -2 : 0;
+    const kickbackDamage = kickback ? 1 : 0;
     const attackBonus =
       proficiencyBonus(rank, draft.level) +
       attackAbility +
       attackPotency +
+      kickbackPenalty +
       conditionEffects.checks[attackAbilityKey] +
       conditionEffects.attackCircumstance;
-    const damageDice = Math.max(weapon.damage.dice, runes.strikingDice, abp.damageDice);
+    const damageDice = Math.max(
+      weapon.damage.dice,
+      runes.strikingDice,
+      intrinsic.strikingDice,
+      abp.damageDice
+    );
     const damageBase = `${damageDice}${weapon.damage.die}`;
     // A weapon's +N magic bonus is potency on the attack roll, never a flat
     // damage bonus. Striking dice are already included above.
@@ -5027,6 +5605,7 @@ export function computeCharacter(
     const damageMod =
       damageAbility +
       weaponSpecializationBonus(activeFeatures, rank) +
+      kickbackDamage +
       (strengthBasedDamage ? conditionEffects.damage : 0);
     const damageFormula = damageMod === 0 ? damageBase : `${damageBase}${signed(damageMod)}`;
     const twoHandDie = twoHandDamageDie(item.traits);
@@ -5053,9 +5632,14 @@ export function computeCharacter(
     const criticalMod = damageMod * 2;
     const criticalFormula =
       criticalMod === 0 ? criticalBase : `${criticalBase}${signed(criticalMod)}`;
-    const extraDamage = runes.property
-      .map((rune) => propertyRuneDamage(rune))
-      .filter((entry): entry is { formula: string; type: string; label: string } => Boolean(entry));
+    const extraDamage = [
+      ...runes.property
+        .map((rune) => propertyRuneDamage(rune))
+        .filter((entry): entry is { formula: string; type: string; label: string } =>
+          Boolean(entry)
+        ),
+      ...intrinsic.properties,
+    ];
     extraDamage.push(
       ...classSituationalDamage(classData, draft.level, ranged, {
         weaponTraits: item.traits,
@@ -5067,11 +5651,13 @@ export function computeCharacter(
       isThrown ? `Thrown ${thrownRange} ft` : ranged ? "Ranged" : "",
       finesse ? "Finesse" : "",
       item.traits.includes("propulsive") ? "Propulsive" : "",
+      kickback ? "Kickback (+1 damage; −2 attack if Strength is below +2)" : "",
       attackPotency ? `+${attackPotency} attack potency` : "",
       damageDice > 1 ? `${damageDice} damage dice` : "",
       twoHandDamageFormula ? `Two-handed ${twoHandDamageFormula}` : "",
       ...weaponTraitDamageNotes(item.traits, damageDice),
       ...runes.property.map((rune) => rune.name),
+      ...intrinsic.names,
     ].filter(Boolean);
     attacks.push({
       id: `weapon:${item.id}`,
@@ -5091,7 +5677,116 @@ export function computeCharacter(
       notes: notes.join(" · "),
       consumesSource: isBomb(item),
       ammoKind: ranged && !isBomb(item) ? ammoKindForWeapon(item) : null,
+      math: mathBreakdown(
+        attackBonus,
+        [
+          { label: "Proficiency", value: proficiencyBonus(rank, draft.level) },
+          { label: ABILITY_LABELS[attackAbilityKey], value: attackAbility },
+          ...(attackPotency ? [{ label: "Potency", value: attackPotency }] : []),
+          ...(kickbackPenalty ? [{ label: "Kickback", value: kickbackPenalty }] : []),
+          ...(conditionEffects.checks[attackAbilityKey]
+            ? [{ label: "Conditions", value: conditionEffects.checks[attackAbilityKey] }]
+            : []),
+          ...(conditionEffects.attackCircumstance
+            ? [{ label: "Attack circumstance", value: conditionEffects.attackCircumstance }]
+            : []),
+        ],
+        [`Damage: ${damageFormula} ${weapon.damage.type}.`, `Critical: ${criticalFormula}.`]
+      ),
     });
+
+    // A thrown melee weapon can also be used in melee with Strength (or
+    // finesse Dexterity), where it qualifies for melee-only class damage.
+    const rangedOnlyGroups = new Set(["bow", "crossbow", "firearm", "dart", "sling", "bomb"]);
+    if (isThrown && !rangedOnlyGroups.has(weapon.group ?? "")) {
+      const meleeAttackAbility = finesse
+        ? Math.max(abilityMods.str, abilityMods.dex)
+        : abilityMods.str;
+      const meleeAbilityKey: AbilityKey =
+        finesse && abilityMods.dex > abilityMods.str ? "dex" : "str";
+      const meleeUsesDex = finesse && thief && abilityMods.dex >= abilityMods.str;
+      const meleeDamageAbility = meleeUsesDex
+        ? Math.max(abilityMods.str, abilityMods.dex)
+        : abilityMods.str;
+      const meleeDamageMod =
+        meleeDamageAbility +
+        weaponSpecializationBonus(activeFeatures, rank) +
+        (meleeUsesDex ? 0 : conditionEffects.damage);
+      const meleeAttackBonus =
+        proficiencyBonus(rank, draft.level) +
+        meleeAttackAbility +
+        attackPotency +
+        conditionEffects.checks[meleeAbilityKey] +
+        conditionEffects.attackCircumstance;
+      const meleeDamageFormula =
+        meleeDamageMod === 0 ? damageBase : `${damageBase}${signed(meleeDamageMod)}`;
+      const meleeTwoHandFormula =
+        twoHandDie && weapon.hands === 1
+          ? `${damageDice}${twoHandDie}${meleeDamageMod === 0 ? "" : signed(meleeDamageMod)}`
+          : null;
+      const meleeCriticalMod = meleeDamageMod * 2;
+      const meleeCriticalFormula =
+        meleeCriticalMod === 0 ? criticalBase : `${criticalBase}${signed(meleeCriticalMod)}`;
+      const meleeExtraDamage = [
+        ...runes.property
+          .map((rune) => propertyRuneDamage(rune))
+          .filter((entry): entry is { formula: string; type: string; label: string } =>
+            Boolean(entry)
+          ),
+        ...intrinsic.properties,
+        ...classSituationalDamage(classData, draft.level, false, {
+          weaponTraits: item.traits,
+          thrown: true,
+          choices: chosenOptions.map((option) => option.name),
+        }),
+      ];
+      const meleeNotes = [
+        "Melee",
+        finesse ? "Finesse" : "",
+        attackPotency ? `+${attackPotency} attack potency` : "",
+        damageDice > 1 ? `${damageDice} damage dice` : "",
+        meleeTwoHandFormula ? `Two-handed ${meleeTwoHandFormula}` : "",
+        ...weaponTraitDamageNotes(item.traits, damageDice),
+        ...runes.property.map((rune) => rune.name),
+        ...intrinsic.names,
+      ].filter(Boolean);
+      attacks.push({
+        id: `weapon:${item.id}:melee`,
+        name: `${item.name} (melee)`,
+        sourceItemId: item.id,
+        attackBonus: meleeAttackBonus,
+        attackFormula: `1d20${signed(meleeAttackBonus)}`,
+        damageFormula: meleeDamageFormula,
+        criticalFormula: meleeCriticalFormula,
+        damageType: weapon.damage.type,
+        extraDamage: meleeExtraDamage,
+        traits: item.traits,
+        hands: weapon.hands,
+        ranged: false,
+        ...(meleeTwoHandFormula ? { twoHandDamageFormula: meleeTwoHandFormula } : {}),
+        notes: meleeNotes.join(" · "),
+        consumesSource: false,
+        ammoKind: null,
+        math: mathBreakdown(
+          meleeAttackBonus,
+          [
+            { label: "Proficiency", value: proficiencyBonus(rank, draft.level) },
+            { label: ABILITY_LABELS[meleeAbilityKey], value: meleeAttackAbility },
+            ...(attackPotency ? [{ label: "Potency", value: attackPotency }] : []),
+            ...(conditionEffects.checks[meleeAbilityKey]
+              ? [{ label: "Conditions", value: conditionEffects.checks[meleeAbilityKey] }]
+              : []),
+            ...(conditionEffects.attackCircumstance
+              ? [{ label: "Attack circumstance", value: conditionEffects.attackCircumstance }]
+              : []),
+          ],
+          [
+            `Damage: ${meleeDamageFormula} ${weapon.damage.type}.`,
+            `Critical: ${meleeCriticalFormula}.`,
+          ]
+        ),
+      });
+    }
   }
   const deityFist =
     context.deity?.weapons.some((weapon) => /^(fist|unarmed)/i.test(weapon)) ?? false;
@@ -5102,6 +5797,7 @@ export function computeCharacter(
     }) ?? null;
   const handwrapsRunes = summarizeRunes(handwrapsEntry?.runes, context.equipment);
   const handwrapsItem = handwrapsEntry ? context.equipment[handwrapsEntry.itemId] : null;
+  const handwrapsIntrinsic = intrinsicWeaponRunes(handwrapsItem);
   const fistRank = Math.max(
     prof.attacks.unarmed ?? 0,
     deityFist ? (prof.attacks.favoredWeapon ?? 0) : 0
@@ -5110,6 +5806,7 @@ export function computeCharacter(
   const fistPotency = Math.max(
     handwrapsItem?.weapon?.bonus || 0,
     handwrapsRunes.weaponPotency,
+    handwrapsIntrinsic.weaponPotency,
     abp.attack
   );
   const fistAttack =
@@ -5125,7 +5822,11 @@ export function computeCharacter(
     (fistUsesDex ? abilityMods.dex : abilityMods.str) +
     weaponSpecializationBonus(activeFeatures, fistRank) +
     (fistUsesDex ? 0 : conditionEffects.damage);
-  const unarmedStriking = Math.max(handwrapsRunes.strikingDice, abp.damageDice);
+  const unarmedStriking = Math.max(
+    handwrapsRunes.strikingDice,
+    handwrapsIntrinsic.strikingDice,
+    abp.damageDice
+  );
   const unarmedBase = bumpDamageDice(
     classData?.name.toLowerCase() === "monk" ? monkUnarmedDamage(draft.level) : "1d4",
     unarmedStriking
@@ -5145,11 +5846,13 @@ export function computeCharacter(
     const damage = propertyRuneDamage(rune);
     if (damage) fistExtraDamage.push(damage);
   }
+  fistExtraDamage.push(...handwrapsIntrinsic.properties);
   const fistNotes = [
     "Nonlethal",
     fistPotency ? `+${fistPotency} attack potency` : "",
     unarmedStriking > 1 ? `${unarmedStriking} damage dice` : "",
     ...handwrapsRunes.property.map((rune) => rune.name),
+    ...handwrapsIntrinsic.names,
   ].filter(Boolean);
   attacks.push({
     id: "unarmed:fist",
@@ -5165,6 +5868,27 @@ export function computeCharacter(
     hands: 1,
     ranged: false,
     notes: fistNotes.join(" · "),
+    math: mathBreakdown(
+      fistAttack,
+      [
+        { label: "Proficiency", value: proficiencyBonus(fistRank, draft.level) },
+        {
+          label: ABILITY_LABELS[fistAbilityKey],
+          value: Math.max(abilityMods.str, abilityMods.dex),
+        },
+        ...(fistPotency ? [{ label: "Potency", value: fistPotency }] : []),
+        ...(conditionEffects.checks[fistAbilityKey]
+          ? [{ label: "Conditions", value: conditionEffects.checks[fistAbilityKey] }]
+          : []),
+        ...(conditionEffects.attackCircumstance
+          ? [{ label: "Attack circumstance", value: conditionEffects.attackCircumstance }]
+          : []),
+      ],
+      [
+        `Damage: ${fistDamage === 0 ? unarmedBase : `${unarmedBase}${signed(fistDamage)}`} bludgeoning.`,
+        `Critical: ${fistCriticalFormula}.`,
+      ]
+    ),
   });
 
   // --- Spells --------------------------------------------------------------
@@ -5716,6 +6440,10 @@ export function computeCharacter(
 
   // --- Feats ---------------------------------------------------------------
   const selectedFeatIds: string[] = [];
+  const featSelectionCounts = new Map<string, number>();
+  const ancestryFeatTraits = new Set(
+    heritageFeatTraits(context.heritage, context.ancestry).map((trait) => trait.toLowerCase())
+  );
   const slotsForFeats = featSlotsFor(classData, draft.level, Boolean(context.freeArchetype));
   for (const slot of slotsForFeats) {
     const featId = (slot.freeArchetype ? draft.feats.freeArchetype : draft.feats[slot.category])?.[
@@ -5737,8 +6465,25 @@ export function computeCharacter(
       issue("warning", "A selected feat is missing from the compendium.", "feats");
       continue;
     }
+    const selectionCount = (featSelectionCounts.get(featId) ?? 0) + 1;
+    featSelectionCounts.set(featId, selectionCount);
+    if (selectionCount > 1 && !featRepeatable(feat)) {
+      issue("error", `${feat.name} cannot be selected more than once.`, "feats");
+    }
     if (feat.level > slot.level)
       issue("error", `${feat.name} is above the level ${slot.level} slot.`, "feats");
+    if (
+      slot.category === "ancestry" &&
+      !slot.freeArchetype &&
+      ancestryFeatTraits.size &&
+      !feat.traits.some((trait) => ancestryFeatTraits.has(trait.toLowerCase()))
+    ) {
+      issue(
+        "error",
+        `${feat.name} does not have a trait matching your ancestry or heritage.`,
+        "feats"
+      );
+    }
     const access = featClassAccess(feat, context);
     if (!access.allowed) issue("error", access.reason!, "feats");
     if (slot.freeArchetype) {
@@ -5780,8 +6525,24 @@ export function computeCharacter(
       );
     }
   }
-  if (context.automaticBonusProgression && draft.level >= 3 && !draft.abpSkill) {
-    issue("warning", "Choose a skill for Automatic Bonus Progression skill potency.", "feats");
+  if (context.automaticBonusProgression && draft.level >= 3) {
+    const slots = automaticBonusProgression(draft.level).skillSlots;
+    const picks = (draft.abpSkills ?? []).slice(0, slots.length);
+    if (picks.some((skill) => !skill)) {
+      issue(
+        "warning",
+        "Choose a skill for each Automatic Bonus Progression potency slot.",
+        "feats"
+      );
+    }
+    const chosen = picks.filter((skill): skill is SkillId => Boolean(skill));
+    if (new Set(chosen).size !== chosen.length) {
+      issue(
+        "warning",
+        "Each Automatic Bonus Progression skill potency slot needs a different skill.",
+        "feats"
+      );
+    }
   }
   if (context.automaticBonusProgression && draft.level >= 17 && !draft.abpApex) {
     issue(
@@ -5805,16 +6566,43 @@ export function computeCharacter(
       const selected = (draft.classChoices[group.key] ?? []).filter((id) =>
         group.options.some((option) => option.id === id)
       );
-      if (selected.length !== group.count) {
+      const bounds = classChoiceBounds(group);
+      if (selected.length < bounds.min || selected.length > bounds.max) {
         issue(
           "error",
-          `${group.prompt} Choose ${group.count} option${group.count === 1 ? "" : "s"}.`,
+          bounds.min === bounds.max
+            ? `${group.prompt} Choose ${bounds.min} option${bounds.min === 1 ? "" : "s"}.`
+            : bounds.min === 0
+              ? `${group.prompt} Choose up to ${bounds.max} option${bounds.max === 1 ? "" : "s"}.`
+              : `${group.prompt} Choose ${bounds.min} to ${bounds.max} options.`,
           "class"
         );
       }
       if (new Set(selected).size !== selected.length) {
         issue("error", `${group.prompt} Choose different options.`, "class");
       }
+    }
+    const kineticGroups = applicableChoiceGroups(draft, classData).filter(
+      (group) => group.tag === "kineticist-kinetic-gate"
+    );
+    const kineticPicks = kineticGroups.flatMap((group) =>
+      (draft.classChoices[group.key] ?? []).filter((id) =>
+        group.options.some((option) => option.id === id)
+      )
+    );
+    if (new Set(kineticPicks).size !== kineticPicks.length) {
+      issue("error", "Kinetic Gate: choose each element only once.", "class");
+    }
+    const implementGroups = applicableChoiceGroups(draft, classData).filter(
+      (group) => group.tag === "thaumaturge-implement"
+    );
+    const implementPicks = implementGroups.flatMap((group) =>
+      (draft.classChoices[group.key] ?? []).filter((id) =>
+        group.options.some((option) => option.id === id)
+      )
+    );
+    if (new Set(implementPicks).size !== implementPicks.length) {
+      issue("error", "Thaumaturge: choose a different implement for each implement slot.", "class");
     }
     for (const group of activeGrantChoiceGroups(
       draft,
@@ -5914,8 +6702,8 @@ export function computeCharacter(
   }
 
   const saveUpgrades = saveUpgradesFrom([
-    ...features.map((feature) => feature.name),
-    ...selectedFeats.map((feat) => feat.name),
+    ...features.map((feature) => ({ name: feature.name, description: feature.description })),
+    ...selectedFeats.map((feat) => ({ name: feat.name, description: feat.description })),
     ...grantedFeats.map((feat) => feat.name),
   ]);
 
@@ -6115,6 +6903,16 @@ export function computeCharacter(
     maxSpellRank,
     validation,
     conditionEffects,
+    math: {
+      hp: hpMath,
+      ac: acMath,
+      saves: saveMath,
+      perception: perceptionMath,
+      classDc: classDcMath,
+      spellDc: spellDcMath,
+      focusSpellDc: focusSpellDcMath,
+      innateSpellDc: innateSpellDcMath,
+    },
   } satisfies DerivedCharacter;
 
   const checkedFeatIds = new Set<string>();

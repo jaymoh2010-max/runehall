@@ -93,6 +93,28 @@ describe("golden sheets", () => {
     expect(derived.classDc).toBe(17);
     expect(derived.attacks.find((attack) => attack.name === "Longsword")?.attackBonus).toBe(9);
     expect(derived.skills.find((skill) => skill.id === "athletics")?.mod).toBe(7);
+
+    const sum = (parts: { value: number }[]) =>
+      parts.reduce((total, part) => total + part.value, 0);
+    const math = derived.math!;
+    expect(math.hp.total).toBe(derived.maxHp);
+    expect(sum(math.hp.parts)).toBe(derived.maxHp);
+    expect(math.ac.total).toBe(derived.ac);
+    expect(sum(math.ac.parts)).toBe(derived.ac);
+    for (const save of ["fortitude", "reflex", "will"] as const) {
+      expect(math.saves[save].total).toBe(derived.saves[save]);
+      expect(sum(math.saves[save].parts)).toBe(derived.saves[save]);
+    }
+    expect(math.perception.total).toBe(derived.perception);
+    expect(sum(math.perception.parts)).toBe(derived.perception);
+    expect(math.classDc.total).toBe(derived.classDc);
+    expect(sum(math.classDc.parts)).toBe(derived.classDc);
+    const athletics = derived.skills.find((skill) => skill.id === "athletics")!;
+    expect(athletics.math?.total).toBe(athletics.mod);
+    expect(sum(athletics.math!.parts)).toBe(athletics.mod);
+    const longswordAttack = derived.attacks.find((attack) => attack.name === "Longsword")!;
+    expect(longswordAttack.math?.total).toBe(longswordAttack.attackBonus);
+    expect(sum(longswordAttack.math!.parts)).toBe(longswordAttack.attackBonus);
   });
 
   it("folds status and circumstance conditions into the fighter's math", () => {
@@ -161,6 +183,10 @@ describe("golden sheets", () => {
     expect(derived.spellAttack).toBe(7);
     expect(derived.spellSlots).toEqual([3]);
     expect(derived.skills.find((skill) => skill.id === "arcana")?.mod).toBe(7);
+    const sum = (parts: { value: number }[]) =>
+      parts.reduce((total, part) => total + part.value, 0);
+    expect(derived.math?.spellDc?.total).toBe(17);
+    expect(sum(derived.math!.spellDc!.parts)).toBe(17);
   });
 
   it("level 1 rogue with Dexterity skills", () => {

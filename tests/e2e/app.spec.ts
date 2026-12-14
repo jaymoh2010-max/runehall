@@ -174,6 +174,8 @@ test("first account becomes the administrator and opens Hall controls", async ({
   await expect(page.getByRole("heading", { name: "Hall controls" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Audit retention" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Export CSV" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Server health" })).toBeVisible();
+  await expect(page.getByText("Version", { exact: true }).first()).toBeVisible();
 });
 
 test("administrator updates audit retention, exports CSV, and filters the log", async ({
@@ -230,7 +232,7 @@ test("GM creates a campaign and builds a character through the lazy routes", asy
   await campaignDialog.getByLabel("Premise").fill("A browser test walks into a tavern.");
   await campaignDialog.getByRole("button", { name: "Open the hall" }).click();
 
-  await expect(page).toHaveURL(/\/campaigns\/[^/]+$/);
+  await expect(page).toHaveURL(/\/campaigns\/[^/]+(\?tab=party)?$/);
   campaignPath = new URL(page.url()).pathname;
   await expect(page.getByRole("heading", { name: campaignName })).toBeVisible();
 
@@ -246,9 +248,14 @@ test("GM creates a campaign and builds a character through the lazy routes", asy
   await expect(inviteDialog).toBeVisible();
   inviteCode = await inviteDialog.locator(".invite-code-input").inputValue();
   expect(inviteCode).toMatch(/^[A-Z0-9]{7}$/);
+  await expect(inviteDialog.locator(".invite-qr-art svg")).toBeVisible();
+  await expect(
+    inviteDialog.getByRole("button", { name: "Create a hall invite for one player" })
+  ).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(inviteDialog).toBeHidden();
-  await expect(page.getByRole("heading", { name: "The First Step" })).toBeVisible({
+  await expect(page.locator(".campaign-first-run")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No heroes yet" })).toBeVisible({
     timeout: 15_000,
   });
 
@@ -443,6 +450,13 @@ test("sheet keeps local edits when another save wins the revision race", async (
 
   await page.goto(`/characters/${hero!.id}`);
   await expect(page.locator(".pb-sheet-page")).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("button", { name: "Show the math" }).click();
+  const mathDialog = page.getByRole("dialog", { name: "Show the math" });
+  await expect(mathDialog).toBeVisible();
+  await expect(mathDialog.getByRole("heading", { name: "Vitals" })).toBeVisible();
+  await expect(mathDialog.getByText("Armor Class", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(mathDialog).toBeHidden();
 
   const before = await page.request.get(`/api/characters/${hero!.id}`);
   const record = (await before.json()).character as {
@@ -651,6 +665,23 @@ test("lazy library, compendium entry, rules, and account routes load", async ({ 
 
   await page.goto("/rules");
   await expect(page.getByRole("heading", { name: "Rules at the table" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "How Runehall works" })).toBeVisible();
+  await page.getByRole("tab", { name: "How it works" }).click();
+  await expect(page).toHaveURL(/tab=how/);
+  await expect(
+    page.getByRole("heading", {
+      name: "Runehall does the arithmetic. Your table makes the decisions.",
+    })
+  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Feature map" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Hotkeys and table controls" })).toBeVisible();
+  await page.getByRole("tab", { name: "GM tools" }).click();
+  await expect(page).toHaveURL(/tab=gm/);
+  await expect(
+    page.getByRole("heading", { name: "You run the table. Runehall keeps the record." })
+  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Roles and permissions" })).toBeVisible();
+  await expect(page.getByText("What the GM cannot do (by design)")).toBeVisible();
   await page.getByRole("tab", { name: "Actions" }).click();
   await expect(page).toHaveURL(/tab=actions/);
   await page.getByRole("button", { name: /^Aid/ }).click();
@@ -1605,6 +1636,13 @@ test("GM places a token, chats, rolls, and opens the scenes manager", async ({ p
   await page.getByRole("button", { name: "End turn" }).click();
   await expect(page.locator(".initiative-round strong")).toHaveText("2");
 
+  await initiativeControls.getByRole("button", { name: "GM", exact: true }).click();
+  const undoEndTurn = page.getByRole("menuitem", { name: /Undo end turn · E2E Hero/ });
+  await expect(undoEndTurn).toBeEnabled();
+  page.once("dialog", (dialog) => dialog.accept());
+  await undoEndTurn.click();
+  await expect(page.locator(".initiative-round strong")).toHaveText("1");
+
   page.once("dialog", (dialog) => dialog.accept());
   await initiativeControls.getByRole("button", { name: "GM", exact: true }).click();
   await page.getByRole("menuitem", { name: "End combat" }).click();
@@ -1959,8 +1997,17 @@ test("area templates place on the map and stay listed until cleared", async ({ p
   const viewport = page.locator(".scene-viewport");
   const box = await viewport.boundingBox();
   expect(box).toBeTruthy();
+  const placementBox = await bar.boundingBox();
   const startX = box!.x + box!.width * 0.38;
-  const startY = box!.y + box!.height * 0.52;
+  // The placement panel overlays the top of the map. Keep the drag below it
+  // instead of assuming the panel never covers the 52% mark.
+  const startY = Math.min(
+    box!.y + box!.height - 50,
+    Math.max(
+      box!.y + box!.height * 0.52,
+      (placementBox?.y ?? box!.y) + (placementBox?.height ?? 0) + 30
+    )
+  );
   await page.mouse.move(startX, startY);
   await page.mouse.down();
   await page.mouse.move(startX + 120, startY + 40, { steps: 8 });
@@ -2011,7 +2058,7 @@ test("GM adds an elite monster token from the bestiary", async ({ page }) => {
   const hpField = quickPanel.getByLabel("Current hit points");
   const beforeHp = Number(await hpField.inputValue());
   await quickPanel.getByLabel("Damage amount").fill("4");
-  await quickPanel.getByLabel("Damage type").selectOption("fire");
+  await quickPanel.getByLabel("Damage type", { exact: true }).selectOption("fire");
   await quickPanel.getByRole("button", { name: "Apply", exact: true }).click();
   await expect(hpField).toHaveValue(String(beforeHp - 4), { timeout: 15_000 });
 });
@@ -2662,6 +2709,7 @@ test("builder splits animist prepared and apparition spellcasting", async ({ pag
     .filter({ hasText: "Skilled Human training" })
     .getByRole("combobox")
     .selectOption("stealth");
+  await page.getByLabel("Animist training skill 1").selectOption("nature");
   await trainClassSkills(page, ["Athletics", "Medicine"]);
 
   await goToStep(page, "Feats");
@@ -3543,7 +3591,7 @@ test("administrator suspends an account and revokes its sessions", async ({ page
 test("GM enables Automatic Bonus Progression and a character chooses its skill", async ({
   page,
 }) => {
-  test.setTimeout(45_000);
+  test.setTimeout(60_000);
   await signIn(page, admin);
   await page.goto(`${campaignPath}?tab=settings`);
   await page.getByLabel("Automatic Bonus Progression").check();
@@ -3551,19 +3599,73 @@ test("GM enables Automatic Bonus Progression and a character chooses its skill",
   await expect(page.getByText("Campaign settings saved.")).toBeVisible({ timeout: 15_000 });
 
   const campaignId = campaignPath.split("/").pop();
-  const detailsResponse = await page.request.get(`/api/campaigns/${campaignId}`);
-  const details = (await detailsResponse.json()) as {
-    characters: { id: string; name: string }[];
-  };
-  const hero = details.characters.find((character) => character.name === "E2E Hero");
-  expect(hero).toBeTruthy();
+  const created = await page.request.post("/api/characters", {
+    data: { name: "E2E ABP Hero", campaignId },
+  });
+  expect(created.ok()).toBe(true);
+  const character = (await created.json()) as { character: { id: string } };
+  const draft = emptyCharacterDraft("E2E ABP Hero");
+  draft.level = 3;
+  draft.classId = fighterId;
+  draft.keyAbility = "str";
+  const saved = await page.request.put(`/api/characters/${character.character.id}`, {
+    data: { data: draft, force: true },
+  });
+  expect(saved.ok()).toBe(true);
 
-  await page.goto(`/characters/${hero!.id}/edit`);
-  await expect(page.getByRole("heading", { name: "E2E Hero" })).toBeVisible({ timeout: 15_000 });
+  await page.goto(`/characters/${character.character.id}/edit`);
+  await expect(page.getByRole("heading", { name: "E2E ABP Hero" })).toBeVisible({
+    timeout: 15_000,
+  });
   await goToStep(page, "Feats");
   await expect(page.getByText("Automatic skill potency")).toBeVisible();
-  await page.getByLabel("Skill potency").selectOption("athletics");
-  await expect(page.getByLabel("Skill potency")).toHaveValue("athletics");
+  const potency = page.getByLabel("Automatic Bonus Progression skill 1 at plus 1");
+  await expect(potency).toBeVisible();
+  await potency.selectOption("athletics");
+  await expect(potency).toHaveValue("athletics");
+  await page.request.delete(`/api/characters/${character.character.id}`);
+});
+
+test("Fighter weapon mastery follows the chosen weapon group", async ({ page }) => {
+  test.setTimeout(60_000);
+  await signIn(page, admin);
+  const campaignId = campaignPath.split("/").pop();
+  const created = await page.request.post("/api/characters", {
+    data: { name: "E2E Weapon Master", campaignId },
+  });
+  expect(created.ok()).toBe(true);
+  const character = (await created.json()) as { character: { id: string } };
+  const draft = emptyCharacterDraft("E2E Weapon Master");
+  draft.level = 5;
+  draft.classId = fighterId;
+  draft.keyAbility = "str";
+  const saved = await page.request.put(`/api/characters/${character.character.id}`, {
+    data: { data: draft, force: true },
+  });
+  expect(saved.ok()).toBe(true);
+
+  await page.goto(`/characters/${character.character.id}/edit`);
+  await expect(page.getByRole("heading", { name: "E2E Weapon Master" })).toBeVisible({
+    timeout: 15_000,
+  });
+  await goToStep(page, "Class");
+  const group = page.getByLabel("Fighter weapon mastery group");
+  await expect(group).toBeVisible();
+  await group.selectOption("sword");
+  await expect(group).toHaveValue("sword");
+  await expect
+    .poll(
+      async () => {
+        const response = await page.request.get(`/api/characters/${character.character.id}`);
+        const body = (await response.json()) as {
+          character: { data: { weaponGroup?: string | null } };
+        };
+        return body.character.data.weaponGroup ?? null;
+      },
+      { timeout: 15_000 }
+    )
+    .toBe("sword");
+  await page.request.delete(`/api/characters/${character.character.id}`);
 });
 
 async function accessibleNameIssues(page: Page): Promise<string[]> {
@@ -3637,6 +3739,11 @@ test("key pages give every visible control an accessible name", async ({ page })
     { label: "builder", url: `/characters/${hero!.id}/edit` },
     { label: "library", url: "/library" },
     { label: "rules", url: "/rules" },
+    { label: "rules how", url: "/rules?tab=how" },
+    { label: "rules gm", url: "/rules?tab=gm" },
+    { label: "automation", url: "/automation" },
+    { label: "privacy", url: "/privacy" },
+    { label: "player shell map", url: `/play/${campaignId}` },
     { label: "account", url: "/account" },
     { label: "admin", url: "/admin" },
   ];

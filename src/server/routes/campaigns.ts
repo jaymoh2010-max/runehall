@@ -57,8 +57,15 @@ import {
   touchCampaign,
 } from "../serialize";
 import { tokenEventsFor } from "../tokenEvents";
-import { updateCampaignPresenceRole, type TypedServer } from "../socket";
+import {
+  campaignUserRoom,
+  removeCampaignPresence,
+  updateCampaignPresenceRole,
+  type TypedServer,
+  userRoom,
+} from "../socket";
 import { syncCharacterDraft } from "./characters";
+import { characterUndoSnapshot, clearUndoOffer, offerUndo } from "../undo";
 import { globalAssetReferences } from "../assets";
 import { broadcastCampaignSummary } from "../campaignEvents";
 import {
@@ -76,6 +83,7 @@ import {
   normalizeCharacterDraft,
 } from "../../shared/rules";
 import { levelUpCurrentHp } from "../../shared/levelup";
+import { normalizeMapLayers, SIMPLE_MAP_LAYERS } from "../../shared/mapLayers";
 import { applyLongRest, type LongRestResult } from "../../shared/rest";
 import {
   isJournalKind,
@@ -89,6 +97,7 @@ import { compendiumManifest, contextForDraft } from "../compendium";
 import { contextForCampaign, contextForCharacter } from "../campaignContext";
 import { importCampaign } from "../campaignImport";
 import { campaignImportBodyLimit } from "../campaignImportLimits";
+import demoCampaign from "../demoCampaign.json";
 import { logAudit } from "../audit";
 import {
   inviteCode,
@@ -156,11 +165,17 @@ function ejectUserSockets(
   disconnect = false
 ): void {
   for (const socket of app.io.sockets.sockets.values()) {
-    if ((socket.data as { user?: { id?: string } }).user?.id !== userId) continue;
+    const data = socket.data as { user?: { id?: string }; campaigns?: Set<string> };
+    if (data.user?.id !== userId) continue;
     socket.leave(`campaign:${campaignId}`);
     socket.leave(`gm:${campaignId}`);
+    socket.leave(campaignUserRoom(campaignId, userId));
+    // A REST leave keeps the socket connected, so clear its in-memory
+    // membership too; otherwise the old campaign keeps sending it events.
+    data.campaigns?.delete(campaignId);
     if (disconnect) socket.disconnect(true);
   }
+  removeCampaignPresence(app.io as unknown as TypedServer, campaignId, userId);
 }
 
 /** Keep a connected member's role rooms in step after a GM transfer. */
@@ -174,6 +189,7 @@ function syncUserCampaignRooms(
     const data = socket.data as { user?: { id?: string }; campaigns?: Set<string> };
     if (data.user?.id !== userId) continue;
     socket.join(`campaign:${campaignId}`);
+    socket.join(campaignUserRoom(campaignId, userId));
     if (role === "gm") socket.join(`gm:${campaignId}`);
     else socket.leave(`gm:${campaignId}`);
     data.campaigns?.add(campaignId);
@@ -453,7 +469,10 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
       if (!request.user) return reply.code(401).send({ error: "Sign in to continue." });
       const startedAt = Date.now();
       try {
-        const result = importCampaign(request.user.id, request.body);
+        const body = (request.body ?? {}) as Record<string, unknown>;
+        const result = importCampaign(request.user.id, request.body, {
+          linkMembers: body.linkMembers === true,
+        });
         const durationMs = Date.now() - startedAt;
         const row = getCampaign(result.campaignId);
         if (!row)
@@ -497,6 +516,49 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
     }
   );
 
+  app.post("/api/campaigns/demo", async (request, reply) => {
+    if (!request.user) return reply.code(401).send({ error: "Sign in to continue." });
+    const existing = db
+      .prepare("SELECT * FROM campaigns WHERE gm_id = ? AND name = ? LIMIT 1")
+      .get(request.user.id, "The Sunken Vault (demo)") as CampaignRow | undefined;
+    if (existing) {
+      return reply.send({
+        campaign: serializeCampaignSummary(
+          existing,
+          "gm",
+          campaignCounts(existing),
+          request.user.displayName
+        ),
+      });
+    }
+    try {
+      const result = importCampaign(request.user.id, demoCampaign);
+      const row = getCampaign(result.campaignId);
+      if (!row) return reply.code(500).send({ error: "The demo campaign could not be opened." });
+      logAudit({
+        action: "campaign.demo",
+        actor: request.user,
+        targetType: "campaign",
+        targetId: result.campaignId,
+        detail: row.name,
+        request,
+      });
+      return reply.code(201).send({
+        campaign: serializeCampaignSummary(
+          row,
+          "gm",
+          campaignCounts(row),
+          request.user.displayName
+        ),
+      });
+    } catch (error) {
+      request.log.warn({ err: error }, "demo campaign creation failed");
+      return reply.code(500).send({
+        error: error instanceof Error ? error.message : "The demo campaign could not be created.",
+      });
+    }
+  });
+
   app.post("/api/campaigns/join", async (request, reply) => {
     if (!request.user) return reply.code(401).send({ error: "Sign in to continue." });
     const body = (request.body ?? {}) as Record<string, unknown>;
@@ -526,13 +588,28 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
     }
 
     let preparedData: string | null = null;
+    let preparedSummary: string | null = null;
     if (character && character.campaign_id !== row.id) {
       try {
         const draft = normalizeCharacterDraft(JSON.parse(character.data), character.name);
         const ruleset = normalizeCampaignRuleset(row.ruleset);
         draft.contentMode = rulesetContentMode(ruleset);
         draft.includeLegacy = rulesetIncludesLegacy(ruleset);
+        const violations = characterContentViolations(
+          draft,
+          contextForCampaign(row.id, draft),
+          rulesetContentMode(ruleset),
+          rulesetIncludesLegacy(ruleset)
+        );
+        if (violations.length) {
+          return reply
+            .code(409)
+            .send({ error: characterContentViolationMessage(violations, ruleset) });
+        }
         preparedData = JSON.stringify(draft);
+        preparedSummary = JSON.stringify(
+          characterSummary(draft, contextForCampaign(row.id, draft))
+        );
       } catch {
         // Keep the existing draft if it is malformed; the builder will normalize it.
       }
@@ -553,8 +630,8 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
     if (character && character.campaign_id !== row.id) {
       const data = preparedData ?? character.data;
       db.prepare(
-        "UPDATE characters SET campaign_id = ?, data = ?, updated_at = ? WHERE id = ?"
-      ).run(row.id, data, now(), character.id);
+        "UPDATE characters SET campaign_id = ?, data = ?, summary = COALESCE(?, summary), updated_at = ? WHERE id = ?"
+      ).run(row.id, data, preparedSummary, now(), character.id);
       character = getCharacter(character.id);
       serializedCharacter = character
         ? serializeCharacter(character, request.user.displayName, { canEdit: true, canView: true })
@@ -693,6 +770,9 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
       { requestId: joinRequest.id, status: "approved" },
       "gm"
     );
+    app.io
+      .to(userRoom(joinRequest.user_id))
+      .emit("join-request:updated", { requestId: joinRequest.id, status: "approved" });
     broadcastCampaignSummary(app, campaign);
     logAudit({
       action: "campaign.join_request.approve",
@@ -734,6 +814,9 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
       { requestId: joinRequest.id, status: "declined" },
       "gm"
     );
+    app.io
+      .to(userRoom(joinRequest.user_id))
+      .emit("join-request:updated", { requestId: joinRequest.id, status: "declined" });
     broadcastCampaignSummary(app, campaign);
     logAudit({
       action: "campaign.join_request.decline",
@@ -754,20 +837,34 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
     if (existing) {
       return reply.code(409).send({ error: "You are already a member of this campaign." });
     }
-    const deleted = db
+    const pending = db
       .prepare(
-        "DELETE FROM campaign_join_requests WHERE campaign_id = ? AND user_id = ? AND status = 'pending'"
+        "SELECT id FROM campaign_join_requests WHERE campaign_id = ? AND user_id = ? AND status = 'pending'"
       )
-      .run(id, request.user.id);
-    if (!deleted.changes) {
+      .get(id, request.user.id) as { id: string } | undefined;
+    if (!pending) {
       return reply.code(404).send({ error: "You do not have a pending request." });
     }
+    db.prepare(
+      "DELETE FROM campaign_join_requests WHERE campaign_id = ? AND user_id = ? AND status = 'pending'"
+    ).run(id, request.user.id);
     app.broadcastCampaign(
       id,
       "join-request:updated",
       { requestId: null, status: "withdrawn" },
       "gm"
     );
+    app.io
+      .to(userRoom(request.user.id))
+      .emit("join-request:updated", { requestId: pending.id, status: "withdrawn" });
+    logAudit({
+      action: "campaign.join_request.withdraw",
+      actor: request.user,
+      targetType: "campaign",
+      targetId: id,
+      detail: "join request withdrawn",
+      request,
+    });
     return reply.send({ ok: true });
   });
 
@@ -1028,11 +1125,21 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
       body.playerItemGrant === undefined
         ? Boolean(row.player_item_grant)
         : body.playerItemGrant === true;
+    const mapLayersEnabled =
+      body.mapLayersEnabled === undefined
+        ? row.map_layers_enabled === undefined
+          ? true
+          : Boolean(row.map_layers_enabled)
+        : body.mapLayersEnabled === true;
+    const mapLayers =
+      body.mapLayers === undefined
+        ? normalizeMapLayers(parseJson(row.map_layers, SIMPLE_MAP_LAYERS), SIMPLE_MAP_LAYERS)
+        : normalizeMapLayers(body.mapLayers, SIMPLE_MAP_LAYERS);
     const variantsChanged =
       freeArchetype !== Boolean(row.free_archetype) ||
       automaticBonusProgression !== Boolean(row.automatic_bonus_progression);
     db.prepare(
-      "UPDATE campaigns SET name = ?, description = ?, ruleset = ?, free_archetype = ?, automatic_bonus_progression = ?, player_item_grant = ?, updated_at = ? WHERE id = ?"
+      "UPDATE campaigns SET name = ?, description = ?, ruleset = ?, free_archetype = ?, automatic_bonus_progression = ?, player_item_grant = ?, map_layers_enabled = ?, map_layers = ?, updated_at = ? WHERE id = ?"
     ).run(
       name,
       description,
@@ -1040,6 +1147,8 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
       freeArchetype ? 1 : 0,
       automaticBonusProgression ? 1 : 0,
       playerItemGrant ? 1 : 0,
+      mapLayersEnabled ? 1 : 0,
+      JSON.stringify(mapLayers),
       now(),
       id
     );
@@ -1074,7 +1183,7 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
         freeArchetype ? "on" : "off"
       }; automatic bonus progression ${automaticBonusProgression ? "on" : "off"}; player gear grant ${
         playerItemGrant ? "on" : "off"
-      })`,
+      }; advanced map layers ${mapLayersEnabled ? "on" : "off"})`,
       request,
     });
     return reply.send({
@@ -1104,6 +1213,7 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
     ).map((asset) => asset.filename);
     app.broadcastCampaign(id, "campaign:deleted", { campaignId: id });
     db.prepare("DELETE FROM campaigns WHERE id = ?").run(id);
+    clearUndoOffer(app, id);
     if (campaignAssets.length) {
       const references = globalAssetReferences();
       for (const filename of campaignAssets) {
@@ -1205,6 +1315,9 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
       id,
       request.user.id
     );
+    db.prepare(
+      "DELETE FROM campaign_join_requests WHERE campaign_id = ? AND user_id = ? AND status = 'pending'"
+    ).run(id, request.user.id);
     unassignCampaignCharacters(app, id, request.user.id);
     ejectUserSockets(app, id, request.user.id);
     broadcastCampaignSummary(app, getCampaign(id) ?? row);
@@ -1225,6 +1338,9 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
       id,
       userId
     );
+    db.prepare(
+      "DELETE FROM campaign_join_requests WHERE campaign_id = ? AND user_id = ? AND status = 'pending'"
+    ).run(id, userId);
     unassignCampaignCharacters(app, id, userId);
     ejectUserSockets(app, id, userId, true);
     // The removed player should not be able to reuse the old invite code.
@@ -1272,6 +1388,14 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
     const updated = getCampaign(id)!;
     broadcastCampaignSummary(app, updated);
     touchCampaign(id);
+    logAudit({
+      action: "campaign.invite_regenerate",
+      actor: request.user,
+      targetType: "campaign",
+      targetId: id,
+      detail: "invite code regenerated",
+      request,
+    });
     return reply.send({
       inviteCode: code,
       campaign: serializeCampaignSummary(
@@ -1500,6 +1624,20 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
     }
 
     touchCampaign(id);
+    const afterRevisions = new Map(
+      (
+        db.prepare("SELECT id, revision FROM characters WHERE campaign_id = ?").all(id) as {
+          id: string;
+          revision: number;
+        }[]
+      ).map((entry) => [entry.id, entry.revision])
+    );
+    const undo = characterUndoSnapshot(
+      characterRows,
+      afterRevisions,
+      characterId ? "level grant" : "party level grant"
+    );
+    if (undo) offerUndo(app, id, undo);
     const characters = campaignCharacters(id).map((character) =>
       serializeCharacter(character, character.owner_name, {
         canEdit: true,
@@ -1577,6 +1715,16 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
 
     touchCampaign(id);
     broadcastCampaignSummary(app, getCampaign(id)!);
+    const afterRevisions = new Map(
+      (
+        db.prepare("SELECT id, revision FROM characters WHERE campaign_id = ?").all(id) as {
+          id: string;
+          revision: number;
+        }[]
+      ).map((entry) => [entry.id, entry.revision])
+    );
+    const undo = characterUndoSnapshot(characterRows, afterRevisions, "party long rest");
+    if (undo) offerUndo(app, id, undo);
     const characters = campaignCharacters(id).map((character) =>
       serializeCharacter(character, character.owner_name, {
         canEdit: true,
