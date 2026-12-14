@@ -414,6 +414,17 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
         const ruleset = normalizeCampaignRuleset(campaign.ruleset);
         draft.contentMode = rulesetContentMode(ruleset);
         draft.includeLegacy = rulesetIncludesLegacy(ruleset);
+        const violations = characterContentViolations(
+          draft,
+          contextForCampaign(campaign.id, draft),
+          draft.contentMode,
+          draft.includeLegacy
+        );
+        if (violations.length) {
+          return reply.code(400).send({
+            error: characterContentViolationMessage(violations, ruleset),
+          });
+        }
       }
     }
     const summary = characterSummary(draft, contextForCharacter(row, draft));

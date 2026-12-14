@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Ingest the Apache-2.0 licensed Foundry VTT PF2e system data into Runehall's
+ * Ingest the Foundry VTT PF2e system data into Runehall's
  * local compendium. The source data is fetched separately with a sparse clone.
  *
  * Usage:
@@ -2344,7 +2344,7 @@ const sourceDirty = sourceCommit ? gitOutput(["status", "--porcelain"]).length >
 
 const manifest = {
   generatedAt: new Date().toISOString(),
-  source: "https://github.com/foundryvtt/pf2e (Apache-2.0)",
+  source: "https://github.com/foundryvtt/pf2e",
   sourceCommit,
   sourceRef,
   sourceDirty,

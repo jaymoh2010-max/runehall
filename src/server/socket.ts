@@ -106,6 +106,7 @@ import {
   touchCampaign,
 } from "./serialize";
 import {
+  hiddenTokenIdsForPlayer,
   sceneVisible,
   tokenBroadcaster,
   tokenVisibleToPlayers,
@@ -189,7 +190,7 @@ function socketTokenEvents(io: TypedServer, campaignId: string) {
   );
 }
 
-function emitFogTokenVisibility(
+export function emitFogTokenVisibility(
   io: TypedServer,
   campaignId: string,
   sceneId: string,
@@ -198,15 +199,9 @@ function emitFogTokenVisibility(
   const rows = db
     .prepare("SELECT * FROM tokens WHERE scene_id = ? AND hidden = 0")
     .all(sceneId) as TokenRow[];
-  if (!rows.length) return;
   const players = io.to(room(campaignId)).except(gmRoom(campaignId));
   for (const row of rows) {
-    const visible = tokenVisibleToPlayers({
-      sceneId: row.scene_id,
-      x: row.x,
-      y: row.y,
-      size: row.size,
-    });
+    const visible = tokenVisibleToPlayersByRow(row);
     if (visible && mode !== "hide") {
       players.emit("token:created", redactTokenForPlayers(serializeToken(row)));
     } else if (!visible && mode !== "reveal") {
@@ -217,6 +212,7 @@ function emitFogTokenVisibility(
       recipients.emit("token:deleted", { tokenId: row.id, sceneId: row.scene_id });
     }
   }
+  broadcastInitiative(io, campaignId, ensureState(campaignId));
 }
 
 function presenceList(campaignId: string): PresenceUser[] {
@@ -398,16 +394,6 @@ function broadcastInitiative(
 ): void {
   const fullEntries = serializeInitiative(JSON.parse(state.initiative || "[]"));
   const undo = loadTurnUndo(campaignId);
-  const hiddenTokenIds = new Set(
-    (
-      db
-        .prepare(
-          `SELECT t.id FROM tokens t JOIN scenes s ON s.id = t.scene_id
-           WHERE s.campaign_id = ? AND (t.hidden = 1 OR s.visible = 0)`
-        )
-        .all(campaignId) as { id: string }[]
-    ).map((row) => row.id)
-  );
   const hiddenSceneIds = new Set(
     (
       db.prepare("SELECT id FROM scenes WHERE campaign_id = ? AND visible = 0").all(campaignId) as {
@@ -415,22 +401,29 @@ function broadcastInitiative(
       }[]
     ).map((row) => row.id)
   );
-  const playerOrder = filterInitiativeForPlayers(
-    fullEntries,
-    hiddenTokenIds,
-    state.turn_index,
-    hiddenSceneIds
-  );
-  // Players never see a hidden combatant, even if it was rolled before being
-  // hidden. The GM still receives the authoritative full order.
-  io.to(room(campaignId)).except(gmRoom(campaignId)).emit("initiative:updated", {
-    entries: playerOrder.entries,
-    round: state.round,
-    turnIndex: playerOrder.turnIndex,
-    canUndoTurn: false,
-    undoTurnLabel: null,
-    undoTurnKind: null,
-  });
+  // Players never see a hidden or fog-hidden combatant. Each player gets their
+  // own order so their own token can stay visible inside fog, matching the
+  // table snapshot. The GM still receives the authoritative full order.
+  const members = db
+    .prepare("SELECT user_id, role FROM campaign_members WHERE campaign_id = ?")
+    .all(campaignId) as { user_id: string; role: "gm" | "player" }[];
+  for (const member of members) {
+    if (member.role === "gm") continue;
+    const playerOrder = filterInitiativeForPlayers(
+      fullEntries,
+      hiddenTokenIdsForPlayer(campaignId, member.user_id),
+      state.turn_index,
+      hiddenSceneIds
+    );
+    io.to(campaignUserRoom(campaignId, member.user_id)).emit("initiative:updated", {
+      entries: playerOrder.entries,
+      round: state.round,
+      turnIndex: playerOrder.turnIndex,
+      canUndoTurn: false,
+      undoTurnLabel: null,
+      undoTurnKind: null,
+    });
+  }
   io.to(gmRoom(campaignId)).emit("initiative:updated", {
     entries: fullEntries,
     round: state.round,
@@ -716,7 +709,12 @@ function createToken(
   let character = null as ReturnType<typeof getCharacter>;
   if (typeof incoming.characterId === "string" && incoming.characterId) {
     character = getCharacter(incoming.characterId);
-    if (!character || (character.campaign_id && character.campaign_id !== campaignId)) {
+    if (
+      !character ||
+      (character.campaign_id
+        ? character.campaign_id !== campaignId
+        : character.user_id !== socket.data.user.id)
+    ) {
       sendError(socket, "That character is not part of this campaign.");
       return null;
     }
@@ -969,11 +967,13 @@ function automationRollLines(rolls: RollResult[]): string[] {
   );
 }
 
+type TokenAudience = "all" | "gm" | { ownerId: string };
+
 function postCombatAutomation(
   io: TypedServer,
   campaignId: string,
   lines: string[],
-  gmOnly: boolean
+  audience: TokenAudience
 ): void {
   const content = lines
     .map((line) => String(line).trim())
@@ -983,19 +983,81 @@ function postCombatAutomation(
   if (!content) return;
   const id = newId("msg");
   const ts = now();
-  const visibility = gmOnly ? "gm" : "all";
+  const visibility = audience === "all" ? "all" : "gm";
   db.prepare(
     "INSERT INTO messages (id, campaign_id, scene_id, user_id, author_name, type, content, data, visibility, created_at) VALUES (?, ?, NULL, NULL, ?, 'chat', ?, NULL, ?, ?)"
   ).run(id, campaignId, "Combat automation", content, visibility, ts);
   const row = db.prepare("SELECT * FROM messages WHERE id = ?").get(id) as MessageRow;
   const message = serializeMessage(row);
-  if (gmOnly) io.to(gmRoom(campaignId)).emit("chat:message", message);
-  else io.to(room(campaignId)).emit("chat:message", message);
+  if (audience === "all") {
+    io.to(room(campaignId)).emit("chat:message", message);
+  } else if (audience === "gm") {
+    io.to(gmRoom(campaignId)).emit("chat:message", message);
+  } else {
+    io.to(gmRoom(campaignId)).emit("chat:message", message);
+    io.to(campaignUserRoom(campaignId, audience.ownerId)).emit("chat:message", message);
+  }
 }
 
-/** A token on a GM-only scene is as private as a hidden token. */
-function tokenIsGmOnly(token: Pick<TokenRow, "hidden" | "scene_id">): boolean {
-  return Boolean(token.hidden) || !sceneVisible(token.scene_id);
+/** Who may receive live updates for this token. */
+function tokenAudience(
+  token: Pick<TokenRow, "hidden" | "scene_id" | "x" | "y" | "size" | "owner_id"> | null,
+  fallbackOwnerId?: string | null
+): TokenAudience {
+  if (!token) return "gm";
+  if (token.hidden || !sceneVisible(token.scene_id)) return "gm";
+  if (tokenVisibleToPlayersByRow(token)) return "all";
+  const ownerId = token.owner_id ?? fallbackOwnerId ?? null;
+  return ownerId ? { ownerId } : "gm";
+}
+
+function emitCharacterUpdated(
+  io: TypedServer,
+  campaignId: string,
+  characterId: string,
+  draft: CharacterDraft,
+  summary: CharacterSummary,
+  token: Pick<TokenRow, "hidden" | "scene_id" | "x" | "y" | "size" | "owner_id"> | null,
+  fallbackOwnerId?: string | null
+): void {
+  const payload = characterUpdatedPayload(characterId, draft, summary);
+  const audience = tokenAudience(token, fallbackOwnerId);
+  if (audience === "all") {
+    io.to(room(campaignId)).emit("character:updated", payload);
+  } else if (audience === "gm") {
+    io.to(gmRoom(campaignId)).emit("character:updated", payload);
+  } else {
+    io.to(gmRoom(campaignId)).emit("character:updated", payload);
+    io.to(campaignUserRoom(campaignId, audience.ownerId)).emit("character:updated", payload);
+  }
+}
+
+function notifyTokenMove(
+  events: ReturnType<typeof socketTokenEvents>,
+  io: TypedServer,
+  campaignId: string,
+  oldRow: TokenRow,
+  newRow: TokenRow,
+  payload: { tokenId: string; sceneId: string; x: number; y: number },
+  kind: "moved" | "updated" = "moved"
+): void {
+  const oldVisible = !oldRow.hidden && tokenVisibleToPlayersByRow(oldRow);
+  const newVisible = !newRow.hidden && tokenVisibleToPlayersByRow(newRow);
+  if (oldVisible && !newVisible) {
+    const recipients = newRow.owner_id
+      ? io.to(room(campaignId)).except(gmRoom(campaignId)).except(userRoom(newRow.owner_id))
+      : io.to(room(campaignId)).except(gmRoom(campaignId));
+    recipients.emit("token:deleted", { tokenId: newRow.id, sceneId: newRow.scene_id });
+  }
+  if (!oldVisible && newVisible) {
+    events.created(tokenWithOwner(newRow));
+    return;
+  }
+  if (kind === "updated") {
+    events.updated(tokenWithOwner(newRow), Boolean(newRow.hidden));
+  } else {
+    events.moved(payload, Boolean(newRow.hidden), newVisible, newRow.owner_id);
+  }
 }
 
 function applyCharacterTurnDraft(
@@ -1035,8 +1097,7 @@ function applyCharacterTurnDraft(
       );
     }
   }
-  const target = !token || tokenIsGmOnly(token) ? gmRoom(campaignId) : room(campaignId);
-  io.to(target).emit("character:updated", characterUpdatedPayload(characterId, nextDraft, summary));
+  emitCharacterUpdated(io, campaignId, characterId, nextDraft, summary, token, character.user_id);
 }
 
 function resolveCharacterEndOfTurn(io: TypedServer, campaignId: string, token: TokenRow): void {
@@ -1078,7 +1139,7 @@ function resolveCharacterEndOfTurn(io: TypedServer, campaignId: string, token: T
       ]),
     ];
     if (changed || lines.length > 1) {
-      postCombatAutomation(io, campaignId, lines, tokenIsGmOnly(token));
+      postCombatAutomation(io, campaignId, lines, tokenAudience(token, character.user_id));
     }
   } catch {
     // A malformed draft must not block the turn advance.
@@ -1111,7 +1172,7 @@ function resolveCharacterStartOfTurn(
       ...automationRollLines(start.recovery ? [start.recovery] : []),
     ];
     if (start.changed || lines.length > 1) {
-      postCombatAutomation(io, campaignId, lines, tokenIsGmOnly(token));
+      postCombatAutomation(io, campaignId, lines, tokenAudience(token, character.user_id));
     }
     if (start.pendingRecovery) {
       return {
@@ -1236,7 +1297,7 @@ function resolveUnlinkedTokenEndOfTurn(io: TypedServer, campaignId: string, toke
     }
   }
   if (result.changed || lines.length > 1) {
-    postCombatAutomation(io, campaignId, lines, tokenIsGmOnly(token));
+    postCombatAutomation(io, campaignId, lines, tokenAudience(token));
   }
 }
 
@@ -1312,7 +1373,7 @@ function resolveUnlinkedTokenStartOfTurn(
     ...automationRollLines(start.recovery ? [start.recovery] : []),
   ];
   if (start.changed || lines.length > 1) {
-    postCombatAutomation(io, campaignId, lines, tokenIsGmOnly(token));
+    postCombatAutomation(io, campaignId, lines, tokenAudience(token));
   }
 }
 
@@ -1441,7 +1502,7 @@ function resolvePendingStartChoice(
     }
     applyCharacterTurnDraft(io, campaignId, character.id, pending.tokenId, nextDraft);
     setPendingStart(io, campaignId, entry.id, null);
-    postCombatAutomation(io, campaignId, lines, tokenIsGmOnly(token));
+    postCombatAutomation(io, campaignId, lines, tokenAudience(token, character.user_id));
     return { ok: true };
   } catch {
     return { ok: false, error: "That character's start of turn could not be resolved." };
@@ -1667,10 +1728,15 @@ function restoreTurnUndo(io: TypedServer, campaignId: string): { ok: boolean; er
   }
   for (const update of characterUpdates) {
     const token = update.tokenId ? tokenRow(update.tokenId) : null;
-    const target = !token || tokenIsGmOnly(token) ? gmRoom(campaignId) : room(campaignId);
-    io.to(target).emit(
-      "character:updated",
-      characterUpdatedPayload(update.characterId, update.draft, update.summary)
+    const character = getCharacter(update.characterId);
+    emitCharacterUpdated(
+      io,
+      campaignId,
+      update.characterId,
+      update.draft,
+      update.summary,
+      token,
+      character?.user_id
     );
   }
   for (const sceneId of restoredSceneIds) {
@@ -1693,7 +1759,7 @@ function restoreTurnUndo(io: TypedServer, campaignId: string): { ok: boolean; er
         ? "The GM undid the previous end of round."
         : `The GM undid the previous end of turn${snapshot.label ? ` (${snapshot.label})` : ""}.`,
     ],
-    false
+    "all"
   );
   return { ok: true };
 }
@@ -2122,26 +2188,30 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
         }
       }
       const events = socketTokenEvents(io, campaignId);
-      if (wasMounted) {
-        // token:moved carries no mountedOnId, so send the full token when a
-        // direct rider move clears the link.
-        const updated = tokenRow(tokenId);
-        if (updated) events.updated(tokenWithOwner(updated), Boolean(updated.hidden));
-      } else {
-        events.moved(
-          { tokenId, sceneId, x: targetX, y: targetY },
-          Boolean(row.hidden),
-          tokenVisibleToPlayersByRow(row),
-          row.owner_id
-        );
+      const updatedRow = tokenRow(tokenId);
+      if (updatedRow) {
+        const payload = { tokenId, sceneId, x: targetX, y: targetY };
+        if (wasMounted) {
+          // token:moved carries no mountedOnId, so send the full token when a
+          // direct rider move clears the link.
+          notifyTokenMove(events, io, campaignId, row, updatedRow, payload, "updated");
+        } else {
+          notifyTokenMove(events, io, campaignId, row, updatedRow, payload, "moved");
+        }
       }
       for (const rider of riders) {
-        events.moved(
-          { tokenId: rider.id, sceneId, x: targetX, y: targetY },
-          Boolean(rider.hidden),
-          tokenVisibleToPlayersByRow(rider),
-          rider.owner_id
-        );
+        const updatedRider = tokenRow(rider.id);
+        if (updatedRider) {
+          notifyTokenMove(
+            events,
+            io,
+            campaignId,
+            rider,
+            updatedRider,
+            { tokenId: rider.id, sceneId, x: targetX, y: targetY },
+            "moved"
+          );
+        }
       }
       touchCampaign(campaignId);
     });
@@ -2398,10 +2468,14 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
                 Boolean(synced.hidden)
               );
             }
-            const target = tokenIsGmOnly(row) ? gmRoom(campaignId) : room(campaignId);
-            io.to(target).emit(
-              "character:updated",
-              characterUpdatedPayload(character.id, draft, summary)
+            emitCharacterUpdated(
+              io,
+              campaignId,
+              character.id,
+              draft,
+              summary,
+              updated,
+              character.user_id
             );
           } catch {
             // A malformed draft shouldn't block the token update.
@@ -2454,10 +2528,14 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
                 Boolean(refreshed.hidden)
               );
             }
-            const target = tokenIsGmOnly(updated ?? row) ? gmRoom(campaignId) : room(campaignId);
-            io.to(target).emit(
-              "character:updated",
-              characterUpdatedPayload(character.id, nextDraft, summary)
+            emitCharacterUpdated(
+              io,
+              campaignId,
+              character.id,
+              nextDraft,
+              summary,
+              refreshed ?? updated ?? row,
+              character.user_id
             );
           } catch {
             // A malformed draft shouldn't block the token update.
@@ -2579,10 +2657,14 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
                 Boolean(updated.hidden)
               );
             }
-            const target = tokenIsGmOnly(row) ? gmRoom(campaignId) : room(campaignId);
-            io.to(target).emit(
-              "character:updated",
-              characterUpdatedPayload(character.id, result.draft, summary)
+            emitCharacterUpdated(
+              io,
+              campaignId,
+              character.id,
+              result.draft,
+              summary,
+              updated ?? row,
+              character.user_id
             );
             ack?.({ applied: damage, notes: [] });
             touchCampaign(campaignId);
@@ -2598,6 +2680,7 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
           ? (monsters.find((entry) => entry.id === row.monster_id) ?? null)
           : null;
         let applied = 0;
+        const appliedTypes = new Set<string>();
         const defenseNotes: string[] = [];
         for (const [partType, partAmount] of partTotals) {
           const defenses = applyDamageDefenses({
@@ -2612,6 +2695,7 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
             resistances: monster?.resistances,
           });
           applied += defenses.amount;
+          if (defenses.amount > 0 && partType) appliedTypes.add(partType);
           defenseNotes.push(...defenses.notes);
         }
         if (applied <= 0) {
@@ -2622,7 +2706,7 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
         const suppression = suppressTokenRegeneration(
           effects,
           normalizeTokenConditions(parseJson(row.conditions, [])),
-          damageTypes
+          [...appliedTypes]
         );
         const notes = [
           ...defenseNotes,
@@ -2776,6 +2860,9 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
         io.to(room(campaignId))
           .except(gmRoom(campaignId))
           .emit("scene:updated", serializeSceneForPlayers(updated));
+        if (fogEnabled !== row.fog_enabled || gridSize !== row.grid_size) {
+          emitFogTokenVisibility(io, campaignId, scene.id, "replace");
+        }
       }
       io.to(gmRoom(campaignId)).emit("scene:updated", serializeScene(updated));
       touchCampaign(campaignId);

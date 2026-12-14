@@ -303,8 +303,9 @@ function spellActionAvailable(index: ActionGrantIndex, actionName: string): bool
   const normalizedName = normalizeActionText(actionName);
   if (index.spellNames.has(normalizedName)) return true;
   // Actions such as "Dragon Breath (Dragon Form)" take their base name from a
-  // spell; a parenthetical variant is still the same spell.
-  const baseName = normalizedName.replace(/\s*\([^)]*\)\s*$/, "").trim();
+  // spell; a parenthetical variant is still the same spell. Strip from the raw
+  // name because normalizeActionText removes parentheses.
+  const baseName = normalizeActionText(actionName.replace(/\([^)]*\)\s*$/, ""));
   return Boolean(baseName) && baseName !== normalizedName && index.spellNames.has(baseName);
 }
 

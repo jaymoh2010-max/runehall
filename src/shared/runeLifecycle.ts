@@ -31,10 +31,12 @@ export function availableRuneItems(
   const target = equipment[targetItemId];
   const usage = runeUsageForTarget(target);
   if (!usage) return [];
-  const attached = new Set(draft.equipment.flatMap((entry) => entry.runes ?? []));
+  const attachedToTarget = new Set(
+    draft.equipment.find((entry) => entry.itemId === targetItemId)?.runes ?? []
+  );
   const available: AvailableRuneItem[] = [];
   for (const entry of draft.equipment) {
-    if (entry.quantity < 1 || attached.has(entry.itemId)) continue;
+    if (entry.quantity < 1 || attachedToTarget.has(entry.itemId)) continue;
     const rune = equipment[entry.itemId];
     // runeUsageForItem falls back to the target usage, so require an actual
     // etched-onto usage here rather than treating the target item as a rune.
@@ -104,10 +106,7 @@ export function etchRuneFromInventory(
     };
   }
 
-  const replaced = currentRunes.filter((id) => {
-    const current = equipment[id];
-    return current && runeCategory(current) === category && id !== runeItemId;
-  });
+  const replaced = currentRunes.filter((id) => !nextRunes.includes(id));
 
   let next = removeItemQuantity(draft, runeItemId, 1).draft;
   for (const replacedId of replaced) {

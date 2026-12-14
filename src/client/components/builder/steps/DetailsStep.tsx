@@ -613,6 +613,7 @@ export function DetailsStep({ draft, update, context, setStep, onChoosePortrait 
         onClose={() => setBestiaryFor(null)}
         title="Link a bestiary statblock"
         subtitle="Search the bestiary to prefill this companion's combat basics."
+        elevated
       >
         <div className="stack">
           <Input

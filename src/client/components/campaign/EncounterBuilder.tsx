@@ -324,8 +324,13 @@ export function EncounterBuilder({
     }
   };
 
-  const updateCombatant = async (combatant: EncounterCombatant, patch: Record<string, unknown>) => {
-    if (!selected) return;
+  const [pendingCombatants, setPendingCombatants] = useState<Record<string, boolean>>({});
+  const updateCombatant = async (
+    combatant: EncounterCombatant,
+    patch: Record<string, unknown>
+  ): Promise<boolean> => {
+    if (!selected) return false;
+    setPendingCombatants((current) => ({ ...current, [combatant.id]: true }));
     try {
       const result = await api<{ combatant: EncounterCombatant }>(
         `/api/campaigns/${campaignId}/encounters/${selected.id}/combatants/${combatant.id}`,
@@ -343,8 +348,16 @@ export function EncounterBuilder({
             : encounter
         )
       );
+      return true;
     } catch (err) {
       toast(errorMessage(err), "error");
+      return false;
+    } finally {
+      setPendingCombatants((current) => {
+        const next = { ...current };
+        delete next[combatant.id];
+        return next;
+      });
     }
   };
 
@@ -761,7 +774,10 @@ export function EncounterBuilder({
                                           count: combatant.count - 1,
                                         })
                                       }
-                                      disabled={combatant.count <= 1}
+                                      disabled={
+                                        combatant.count <= 1 ||
+                                        Boolean(pendingCombatants[combatant.id])
+                                      }
                                     >
                                       <Minus size={13} />
                                     </IconButton>
@@ -773,6 +789,7 @@ export function EncounterBuilder({
                                           count: combatant.count + 1,
                                         })
                                       }
+                                      disabled={Boolean(pendingCombatants[combatant.id])}
                                     >
                                       <Plus size={13} />
                                     </IconButton>
@@ -1055,7 +1072,8 @@ export function EncounterBuilder({
         onSave={async (payload) => {
           if (!selected) return;
           if (combatantEditor && combatantEditor !== "new") {
-            await updateCombatant(combatantEditor, payload);
+            const saved = await updateCombatant(combatantEditor, payload);
+            if (!saved) return;
           } else {
             const result = await api<{ combatant: EncounterCombatant }>(
               `/api/campaigns/${campaignId}/encounters/${selected.id}/combatants`,

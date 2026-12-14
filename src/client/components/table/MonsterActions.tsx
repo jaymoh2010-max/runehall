@@ -74,7 +74,7 @@ export function MonsterActions({
       const save = parseSaveDc(ability.description);
       return {
         ability,
-        save: save ? { ...save, dc: save.dc + conditionPenalties.dc } : null,
+        save,
         damage: parseDamageFromText(ability.description),
       };
     })
@@ -305,6 +305,9 @@ export function MonsterActions({
                 {groupSpells.map((spell, spellIndex) => {
                   const entryForSpell = spellcastingEntryFor(monster, spell);
                   const damage = monsterSpellDamage(spell);
+                  const attackFormula = spell.traits.includes("attack")
+                    ? spellAttackFormula(entryForSpell, spell)
+                    : null;
                   const save = spellSaveLabel(entryForSpell, spell);
                   const adjustedSave = save ? adjustDcLabel(save, conditionPenalties.dc) : null;
                   return (
@@ -325,17 +328,14 @@ export function MonsterActions({
                         </span>
                       </div>
                       <div className="monster-roll-row">
-                        {spell.traits.includes("attack") && entryForSpell?.attack != null ? (
+                        {attackFormula ? (
                           <Button
                             size="sm"
                             variant="secondary"
                             icon={<Dices size={12} />}
                             onClick={() =>
                               roll(
-                                addFlatModifier(
-                                  spellAttackFormula(entryForSpell, spell)!,
-                                  conditionPenalties.spellAttack
-                                ),
+                                addFlatModifier(attackFormula, conditionPenalties.spellAttack),
                                 `${tokenName}: ${spell.name} spell attack`
                               )
                             }

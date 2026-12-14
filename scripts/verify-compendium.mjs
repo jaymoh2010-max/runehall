@@ -89,6 +89,14 @@ for (const file of files) {
       `${file.key} count ${items.length} does not match manifest count ${manifest?.count?.[file.key] ?? "missing"}`
     );
   }
+  if (manifest?.remasterOnlyCount?.[file.key] !== undefined) {
+    const remasterCount = items.filter((item) => item?.remaster === true).length;
+    if (manifest.remasterOnlyCount[file.key] !== remasterCount) {
+      fail(
+        `${file.key} remaster count ${remasterCount} does not match manifest remasterOnlyCount ${manifest.remasterOnlyCount[file.key]}`
+      );
+    }
+  }
   const ids = new Set();
   for (const item of items) {
     if (!item || typeof item !== "object") {

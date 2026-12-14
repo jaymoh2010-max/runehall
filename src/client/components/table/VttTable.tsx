@@ -762,27 +762,21 @@ export function VttTable({
   };
 
   const beginAreaPlacement = () => {
+    clearMapTools();
     setTemplatePlacement(null);
     setTemplateKind("burst");
     setTemplateSize(20);
     setTemplateDurationRounds(null);
-    setFogTool(null);
-    setMeasureMode(false);
-    setPointerMode(false);
-    setDrawingTool(null);
   };
 
   const beginSpellArea = (request: CastAreaRequest) => {
     const casterToken =
       sceneTokens.find((token) => token.characterId === request.characterId) ?? null;
+    clearMapTools();
     setSheetCharacterId(null);
     setTemplatePlacement({ ...request, casterTokenId: casterToken?.id ?? null });
     setTemplateKind(request.kind);
     setTemplateSize(request.size);
-    setFogTool(null);
-    setMeasureMode(false);
-    setPointerMode(false);
-    setDrawingTool(null);
     toast(`Choose where ${request.label} lands on the map.`, "info");
   };
 
@@ -1319,6 +1313,7 @@ export function VttTable({
         return;
       }
       if (key === "m") {
+        if (previewAsPlayer) return;
         event.preventDefault();
         setMeasureMode((current) => !current);
         setFogTool(null);
@@ -1327,6 +1322,7 @@ export function VttTable({
         return;
       }
       if (key === "d") {
+        if (previewAsPlayer) return;
         event.preventDefault();
         setDrawingTool((current) => (current === "pen" ? null : "pen"));
         setFogTool(null);
@@ -1335,6 +1331,7 @@ export function VttTable({
         return;
       }
       if (key === "e") {
+        if (previewAsPlayer) return;
         event.preventDefault();
         setDrawingTool((current) => (current === "eraser" ? null : "eraser"));
         setFogTool(null);
@@ -1350,7 +1347,7 @@ export function VttTable({
       if (key === "p") {
         event.preventDefault();
         if (event.shiftKey) setPartyOpen((open) => !open);
-        else changePointerMode(!pointerMode);
+        else if (!previewAsPlayer) changePointerMode(!pointerMode);
         return;
       }
       if (key === "t") {
@@ -1776,7 +1773,7 @@ export function VttTable({
               }
               onMountToken={previewAsPlayer ? () => undefined : mountToken}
               onBlockedMove={(message) => toast(message, "info")}
-              onFog={applyFog}
+              onFog={previewAsPlayer ? () => undefined : applyFog}
               fogBrush={!previewAsPlayer && activeScene.fogEnabled ? fogBrush : null}
               fogDrag={!previewAsPlayer && activeScene.fogEnabled && fogTool === "drag"}
               brushSize={brushSize}
@@ -1793,17 +1790,21 @@ export function VttTable({
               onPlaceProp={placeProp}
               onSelectProp={setSelectedPropId}
               onMoveProp={moveProp}
-              pointerMode={pointerMode}
-              onPointerMode={changePointerMode}
+              pointerMode={previewAsPlayer ? false : pointerMode}
+              onPointerMode={previewAsPlayer ? () => undefined : changePointerMode}
               pointerColor={selfPointerColor}
               selfPointerLabel={selfPointerLabel}
               remotePointers={remotePointers}
-              onPointer={(x, y) =>
-                getSocket().emit("pointer", { campaignId, sceneId: activeScene.id, x, y })
-              }
-              onPointerEnd={() =>
-                getSocket().emit("pointer:hide", { campaignId, sceneId: activeScene.id })
-              }
+              onPointer={(x, y) => {
+                if (!previewAsPlayer) {
+                  getSocket().emit("pointer", { campaignId, sceneId: activeScene.id, x, y });
+                }
+              }}
+              onPointerEnd={() => {
+                if (!previewAsPlayer) {
+                  getSocket().emit("pointer:hide", { campaignId, sceneId: activeScene.id });
+                }
+              }}
               onDropMonster={isGm && !previewAsPlayer ? placeMonster : undefined}
               onDropCharacter={previewAsPlayer ? undefined : placeCharacterAt}
               templateKind={previewAsPlayer ? null : templateKind}

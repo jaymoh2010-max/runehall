@@ -1308,7 +1308,7 @@ export function SceneCanvas({
   };
 
   const onTokenPointerDown = (event: ReactPointerEvent<HTMLDivElement>, token: Token) => {
-    if (pinching.current) return;
+    if (pinching.current || previewMode) return;
     // Let the active map tool receive the gesture; otherwise the token's drag
     // handler would swallow the click before the viewport can start an AoE or
     // measurement on top of a creature.
@@ -1317,7 +1317,8 @@ export function SceneCanvas({
       measureMode ||
       (propMode && isGm) ||
       (wallMode && isGm) ||
-      (fogBrush && isGm)
+      (fogBrush && isGm) ||
+      fogDrag
     ) {
       return;
     }
@@ -2315,21 +2316,23 @@ export function SceneCanvas({
         viewportRef={viewportRef}
       />
 
-      <DrawingToolbar
-        isGm={isGm}
-        tool={drawingTool}
-        pointerMode={pointerMode}
-        color={drawingColor}
-        width={drawingWidth}
-        hasMine={hasMineDrawings}
-        hasAny={drawings.length > 0}
-        onTool={onDrawingToolChange}
-        onPointerMode={onPointerMode}
-        onColor={onDrawingColorChange}
-        onWidth={onDrawingWidthChange}
-        onClearMine={onClearMyDrawings}
-        onClearAll={onClearAllDrawings}
-      />
+      {previewMode ? null : (
+        <DrawingToolbar
+          isGm={isGm}
+          tool={drawingTool}
+          pointerMode={pointerMode}
+          color={drawingColor}
+          width={drawingWidth}
+          hasMine={hasMineDrawings}
+          hasAny={drawings.length > 0}
+          onTool={onDrawingToolChange}
+          onPointerMode={onPointerMode}
+          onColor={onDrawingColorChange}
+          onWidth={onDrawingWidthChange}
+          onClearMine={onClearMyDrawings}
+          onClearAll={onClearAllDrawings}
+        />
+      )}
 
       <div className="scene-zoom" onPointerDown={(event) => event.stopPropagation()}>
         <button
@@ -2368,7 +2371,7 @@ export function SceneCanvas({
         ) : null}
         {pointerMode ? (
           <Tag tone="gold">
-            <Move size={11} /> Hold left or right mouse to point � release to clear
+            <Move size={11} /> Hold left or right mouse to point · release to clear
           </Tag>
         ) : null}
         {templateKind ? (

@@ -26,6 +26,7 @@ import type {
   AbilityKey,
   ActionRef,
   Affliction,
+  AfflictionType,
   CharacterAffliction,
   CharacterCondition,
   CharacterContext,
@@ -512,6 +513,7 @@ export function CharacterSheetView({
   const [conditionDuration, setConditionDuration] = useState("");
   const [afflictionOpen, setAfflictionOpen] = useState(false);
   const [afflictionPresetId, setAfflictionPresetId] = useState(AFFLICTION_PRESETS[0]?.id ?? "");
+  const [afflictionType, setAfflictionType] = useState<AfflictionType>("poison");
   const [afflictionName, setAfflictionName] = useState("");
   const [afflictionDc, setAfflictionDc] = useState("16");
   const [afflictionStageMax, setAfflictionStageMax] = useState(3);
@@ -682,7 +684,7 @@ export function CharacterSheetView({
   useEffect(() => {
     if (mode !== "overlay" || !onClose) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (builderOpen || event.key !== "Escape" || event.defaultPrevented) return;
       const target = event.target as HTMLElement | null;
       if (
         target?.closest("input, textarea, select, [contenteditable='true'], .modal-backdrop") ||
@@ -696,7 +698,7 @@ export function CharacterSheetView({
     };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [mode, onClose, requestClose]);
+  }, [builderOpen, mode, onClose, requestClose]);
 
   // Capture the trigger once when the overlay opens. Changing characters while
   // the sheet stays open must not replace the element focus returns to later.
@@ -713,8 +715,11 @@ export function CharacterSheetView({
 
   useEffect(() => {
     if (mode !== "overlay") return;
-    const container = sheetRef.current;
-    if (!container) return;
+    const sheet = sheetRef.current;
+    if (!sheet) return;
+    const container = builderOpen
+      ? (sheet.querySelector<HTMLElement>(".pb-builder-overlay") ?? sheet)
+      : sheet;
     const frame = window.requestAnimationFrame(() => {
       if (!container.contains(document.activeElement)) container.focus();
     });
@@ -757,7 +762,8 @@ export function CharacterSheetView({
     };
     // The loading branch does not render the sheet container. Re-run once the
     // character and its final container mount, otherwise the trap never arms.
-  }, [mode, character?.id]);
+    // The embedded builder overlay needs its own trap while it is open.
+  }, [mode, character?.id, builderOpen]);
 
   const applyRecord = useCallback(async (record: CharacterRecord, requestGeneration?: number) => {
     const normalized = normalizeCharacterDraft(record.data, record.name);
@@ -1396,6 +1402,7 @@ export function CharacterSheetView({
     setAfflictionSourceId(null);
     const preset = AFFLICTION_PRESETS.find((entry) => entry.id === presetId);
     if (!preset) return;
+    setAfflictionType(preset.type);
     setAfflictionName(preset.label.replace(/ template$/i, ""));
     setAfflictionDc(String(preset.dc));
     setAfflictionStageMax(preset.stageMax);
@@ -1422,6 +1429,7 @@ export function CharacterSheetView({
     if (!entry) return;
     setAfflictionPresetId("");
     setAfflictionSourceId(entry.sourceId ?? null);
+    setAfflictionType(entry.type);
     setAfflictionName(entry.name);
     setAfflictionDc(String(entry.dc));
     setAfflictionStageMax(entry.stageMax);
@@ -1441,7 +1449,7 @@ export function CharacterSheetView({
     const entry = normalizeAffliction({
       id: newAfflictionId(),
       name: afflictionName.trim() || preset?.label.replace(/ template$/i, ""),
-      type: preset?.type ?? "poison",
+      type: afflictionType,
       dc: Number(afflictionDc) || preset?.dc || 15,
       save: afflictionSave,
       stage: 1,
@@ -6408,6 +6416,7 @@ export function CharacterSheetView({
               value={afflictionPresetId}
               onChange={(event) => selectAfflictionPreset(event.target.value)}
             >
+              <option value="">Custom / compendium entry</option>
               {AFFLICTION_PRESETS.map((preset) => (
                 <option key={preset.id} value={preset.id}>
                   {preset.label}
@@ -7234,7 +7243,12 @@ export function CharacterSheetView({
           changes overwrites that newer save.
         </p>
       </Modal>
-      <MathModal open={mathOpen} onClose={() => setMathOpen(false)} derived={derived} />
+      <MathModal
+        open={mathOpen}
+        onClose={() => setMathOpen(false)}
+        derived={derived}
+        elevated={mode === "overlay"}
+      />
       <CompendiumPreviewModal
         href={previewPath}
         elevated={mode === "overlay"}

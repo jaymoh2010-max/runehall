@@ -22,10 +22,16 @@ const EMPTY_EFFECTS: RuneEffects = {
 };
 
 export function isHandwrapsOfMightyBlows(item: Equipment | null | undefined): boolean {
-  const text = `${item?.name ?? ""} ${item?.description ?? ""}`
-    .replace(/<[^>]*>/g, " ")
-    .replace(/\s+/g, " ");
-  return /handwraps of mighty blows/i.test(text);
+  const name = (item?.name ?? "").trim();
+  if (/handwraps of mighty blows/i.test(name)) return true;
+  // Named handwraps are worn unarmed weapons with the worngloves usage. Do not
+  // match other items whose prose merely mentions handwraps (for example
+  // spellhearts or talismans).
+  return (
+    item?.weapon?.category === "unarmed" &&
+    String(item?.usage ?? "") === "worngloves" &&
+    /handwrap/i.test(name)
+  );
 }
 
 export function runeUsageForTarget(item: Equipment | null | undefined): string | null {

@@ -2,7 +2,7 @@
 
 ## Source
 
-Runehall generates its local compendium from the [Foundry VTT PF2e system](https://github.com/foundryvtt/pf2e) repository, which is licensed under the **Apache License 2.0**.
+Runehall generates its local compendium from the [Foundry VTT PF2e system](https://github.com/foundryvtt/pf2e) repository. The upstream project's code is licensed under the **Apache License 2.0**; the Pathfinder content carries per-entry OGL/ORC license metadata rather than a blanket Apache-2.0 license.
 
 The generated files live in `data/compendium/`. They are committed/generated separately from the SQLite database so they can be rebuilt without touching user data. `ritualData.json` holds the structured primary/secondary ritual checks that the spell rows do not carry; the server merges it into spell context at load time.
 
@@ -171,8 +171,8 @@ The verifier checks manifest counts, unique and prefixed IDs, required fields, c
 
 ## Licensing
 
-- Foundry VTT PF2e system: Apache-2.0. Retain the upstream license/attribution when redistributing generated data.
-- Pathfinder Second Edition rules content: ORC License; Pathfinder and related marks are trademarks of Paizo Inc.
+- Foundry VTT PF2e system code: Apache-2.0. Retain the upstream code license/attribution when redistributing.
+- Generated Pathfinder content: per-entry OGL 1.0a / ORC license metadata derived from each source entry; Pathfinder and related marks are trademarks of Paizo Inc.
 - Runehall includes no Paizo artwork. Map/token/portrait uploads are the uploader's responsibility.
 - See `THIRD_PARTY_NOTICES.md` and `data/compendium/manifest.json` for source metadata.
 

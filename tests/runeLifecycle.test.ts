@@ -103,6 +103,19 @@ describe("equipment rune lifecycle", () => {
     expect(result.draft.equipment.find((item) => item.itemId === potencyOne.id)?.quantity).toBe(1);
   });
 
+  it("etches a property rune without duplicating existing property runes", () => {
+    const draft = draftWith([entry(sword.id, [potencyTwo.id, flaming.id]), entry(frost.id)]);
+    const result = etchRuneFromInventory(draft, sword.id, frost.id, equipment);
+    expect(result.error).toBeNull();
+    expect(result.draft.equipment.find((item) => item.itemId === sword.id)?.runes).toEqual([
+      potencyTwo.id,
+      flaming.id,
+      frost.id,
+    ]);
+    expect(result.draft.equipment.some((item) => item.itemId === flaming.id)).toBe(false);
+    expect(result.draft.equipment.some((item) => item.itemId === frost.id)).toBe(false);
+  });
+
   it("blocks property runes when the potency slots are full", () => {
     const draft = draftWith([entry(sword.id, [potencyOne.id, flaming.id]), entry(frost.id)]);
     const result = etchRuneFromInventory(draft, sword.id, frost.id, equipment);

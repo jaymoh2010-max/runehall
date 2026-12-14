@@ -143,6 +143,12 @@ The staged home-server backup/staging/deploy tooling — `docker-compose.staging
 - **Combat and spells:** thrown melee weapons get a Strength melee profile alongside the thrown profile; intrinsic magic weapon/shield runes and handwraps Fist runes are applied; weapon healing/persistent flags, Telekinetic Rend, amped Ignition, Purging Toxins, Acid Splash, Heal Animal/Companion, Lay on Hands/Touch of the Void, and three heightening intervals are corrected; damage defenses derive construct/mindless/swarm immunities and support area/critical/material/doubleVs; area damage is aggregated by type and applied as one event; token AC updates immediately after condition edits; monster condition attack penalties, affliction save abbreviations, Snowfall/fence hazards, vehicle stats, monster speeds, and confirmed remastered strikes are corrected; trait/affliction licenses derive from source metadata.
 - **Deferred to later hardening:** monster persistent/splash ingest and missing-strike records, missing legacy feat records, subclass skill-choice grants, Monk Path to Perfection save choices, full two-hand/Fatal Aim grip modes, bomb flat/splash/persistent data model, minimum-damage roll clamp, Drained current-HP loss, alternate initiative skills, class-feature library graph levels/unreferenced features, `af:`/`rune:` lookup prefixes.
 
+## Master review fixes (14 December 2026)
+
+- **UI and builder:** pickers honor `open` (multiclass spell pickers no longer trap the Spells step), pagination resets on filter changes, disabled chat/dice inputs cannot be triggered with Enter in preview/offline, auth return paths and invite context survive login/register switches, elevated modals render above the sheet drawer, player preview hides drawing/pointer tools and blocks token drags, encounter edits keep the editor open on failure and serialize count changes, the player shell shows fresh sheet context and refreshes handouts after reconnect, mobile table chat no longer reserves the desktop chat column, and reset-spell-uses clears multiclass/innate/studious uses.
+- **Combat and rules:** monster ability DC condition penalties apply once and spell attacks use the DC−8 fallback; compendium diseases/curses keep their type; fog-hidden tokens no longer leak through initiative broadcasts, automation chat, or moves into fog; fog toggles refresh token visibility and initiative; property-rune etching no longer duplicates existing property runes and remaining rune copies stay pickable; ABP apex Intelligence counts extra skills; pathfinding respects `propCollision:false`; archetype dedication ordering uses level order; Summoner multiclass cantrip limits use the basic-spellcasting gate; regeneration suppression clears before dying recovery; `Dragon Breath (Dragon Form)` unlocks; handwrap detection ignores spellhearts/talismans; group HP ignores malformed values; character saves enforce campaign content rules; token creation blocks other users' unassigned characters; migration 58 guard covers schema-0 legacy databases; shutdown closes Socket.IO and Fastify before releasing the instance lock; regeneration suppression only uses damage that actually applied.
+- **Data, docs, and CI:** manifest remaster counts match shipped data and are validated, the Apache-2.0 source label is scoped to Foundry code, music attribution notices and in-app license links are completed, environment examples list rate-limit/import/health/migration controls, README reflects all env variables, and GitLab CI runs the production dependency audit.
+
 ## Live
 
 | Area | What works today |
@@ -193,9 +199,8 @@ The staged home-server backup/staging/deploy tooling — `docker-compose.staging
 
 | Severity | Issue | Evidence | Planned |
 | --- | --- | --- | --- |
-| **P0** | Public licensing notice needs counsel review; the wording is corrected in-repo, but the final public notice is not legal sign-off. | `README.md` licensing section, `THIRD_PARTY_NOTICES.md`, `LandingPage.tsx`; upstream Foundry README; [LICENSING-REVIEW.md](LICENSING-REVIEW.md) | Counsel review before promotion |
-| **P1** | Builder can accept duplicate non-repeatable feats and cross-ancestry feats; unmet prerequisites have no GM override. | `rules.ts`/`pickers.tsx` validation paths | Sprint 10 |
-| **P1** | “Reset spell uses” misses studious/multiclass/innate/cast-log state; builder pips and sheet ledger can disagree. | `SpellsStep.tsx:757-768,847-857`; `CharacterSheetView` | Sprint 10 |
+| **P0** | Public licensing notice needs counsel review; the wording is corrected in-repo, but the final public notice is not legal sign-off. Full OGL 1.0a/ORC license texts and a per-entry license pass for class features/conditions remain before promotion. | `README.md` licensing section, `THIRD_PARTY_NOTICES.md`, `LandingPage.tsx`; upstream Foundry README; [LICENSING-REVIEW.md](LICENSING-REVIEW.md) | Counsel review before promotion |
+| **P1** | Feats with unstructured prerequisites still need manual table verification, and there is no GM override for an unmet prerequisite. | `rules.ts`/`pickers.tsx` validation paths | Sprint 10 |
 | **P1** | Life-state gaps: drained current HP, Battle Medicine expiry, Stabilize death cleanup, invisible Encumbered. | `rules.ts`, `recovery.ts`, `CharacterSheetView.tsx` | Sprint 9 |
 | **P2** | Portable (non-self-contained) imports copy uploads the importer can already read; archives that reference files the importer cannot access still need a self-contained export. Member linking is opt-in from the import dialog. | `campaignImport.ts`, `uploadAccess.ts` | Later |
 | **P2** | Roll reveal steals focus for ~4.75s; inline sheet closes on every roll; no help/shortcut overlay. | `DiceRollOverlay.tsx`, `CharacterSheetView.tsx` | Later |
@@ -206,14 +211,14 @@ The staged home-server backup/staging/deploy tooling — `docker-compose.staging
 
 | Check | Snapshot |
 | --- | --- |
-| Unit tests | 1,121 passing in 120 files |
+| Unit tests | 1,124 passing in 120 files |
 | Browser E2E | 77 passing |
 | Smoke | Passes, including GM/player sockets, recovery, turn automation, stale turn-undo guard, bulk delete undo, general undo, fog-hidden token filtering, health/version, automation coverage, map-layer settings, and imports |
 | Campaign simulation | 20 passed, 0 failed |
 | Party simulation | 23 passed, 0 failed (7 campaigns, 29 characters, levels 1–20) |
 | Feat audit | 103,008 class/feat combinations classified; 4,511 tested, 0 failures |
 | Restore drill | Pass end-to-end (corrupted archive refused; database, uploads, and compendium restored) |
-| Bundle | 122.1 KB entry JS gzip; 45.8 KB entry CSS gzip (budgets 180/50) |
+| Bundle | 122.2 KB entry JS gzip; 45.9 KB entry CSS gzip (budgets 180/50) |
 | Schema | Migration 68 (`expand_audio_library`) |
 | Source size | ~45.6k client TS/TSX (~63k with CSS), ~17.6k server, ~29k shared, ~15.5k scripts, ~24.4k test lines |
 | Surface | 123 API routes, 45 inbound socket handlers |

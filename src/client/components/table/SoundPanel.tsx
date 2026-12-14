@@ -294,7 +294,7 @@ export function SoundPanel({
           ? `${currentTrack.name}${state.playing ? " · playing" : " · paused"}`
           : "No track selected"}
       </p>
-      {currentTrack && (!isGm || (state.playing && !joined)) ? (
+      {currentTrack ? (
         <button
           type="button"
           className={`sound-join ${joined ? "is-on" : ""}`}
@@ -453,7 +453,19 @@ export function SoundPanel({
                     <div className="grow">
                       <strong>{track.title}</strong>
                       <p className="tiny muted">
-                        {track.author} · {track.license} · {audioMoodLabel(track.mood)}
+                        {track.author} ·{" "}
+                        {track.license === "CC BY 4.0" ? (
+                          <a
+                            href="https://creativecommons.org/licenses/by/4.0/"
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            {track.license}
+                          </a>
+                        ) : (
+                          track.license
+                        )}{" "}
+                        · {audioMoodLabel(track.mood)}
                       </p>
                     </div>
                     <a
@@ -485,7 +497,15 @@ export function SoundPanel({
           )}
           <p className="tiny muted" style={{ marginTop: 12 }}>
             Bundled tracks are CC0 1.0 or CC BY 4.0. Author, license, and source links are stored
-            with each track; see THIRD_PARTY_NOTICES.md for the full credits.
+            with each track; see{" "}
+            <a
+              href="https://github.com/jaymoh2010-max/runehall/blob/master/THIRD_PARTY_NOTICES.md"
+              target="_blank"
+              rel="noreferrer"
+            >
+              THIRD_PARTY_NOTICES.md
+            </a>{" "}
+            for the full credits.
           </p>
         </Modal>
       ) : null}
