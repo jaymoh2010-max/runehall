@@ -16,7 +16,6 @@ Output goes to `backups/runehall-<timestamp>/` by default:
 runehall-2026-11-03T19-42-05-738Z/
   runehall.db              consistent SQLite snapshot
   uploads/                 uploaded maps, portraits, token art, and audio
-  compendium/              shipped rules data and manifest
   compendium-manifest.json data version
   backup.json              manifest, per-file SHA-256 hashes, and archive digest
 ```
@@ -28,7 +27,7 @@ npm run backup -- --dir D:\RunehallBackups
 npm run backup -- --keep 14
 ```
 
-`--keep N` keeps the newest N verified `runehall-*` archives in the backup directory and removes older ones after a successful snapshot. Directories without a valid `backup.json`, a `runehall.db`, or a matching manifest digest are not counted or deleted. The fresh snapshot is never pruned.
+`--keep N` keeps the newest N `runehall-*` archives in the backup directory and removes older ones after a successful snapshot. The fresh snapshot is never pruned.
 
 The backup refuses to publish if the database references an upload that is missing from the archive. Restore performs the same reference check before touching live data.
 
@@ -103,8 +102,7 @@ Restore:
 - verifies every database-referenced upload exists in the archive,
 - keeps a safety copy of the current database and uploads under `backups/pre-restore-<timestamp>/`,
 - replaces `data/runehall.db`,
-- replaces `data/uploads/`,
-- replaces `data/compendium/` when the archive contains it.
+- replaces `data/uploads/`.
 
 Legacy archives without checksums require explicit `--allow-unverified`. Use that only after inspecting the archive manually.
 
@@ -227,19 +225,6 @@ npm run cleanup-assets -- --delete --verbose
 ```
 
 Run a full backup before the first cleanup on an established table.
-
-By default, files registered in the asset library are kept even when no scene or
-journal currently references them. To also treat library-only files as unused
-(for example, an upload that failed before it was attached), add
-`--prune-assets`:
-
-```bash
-npm run cleanup-assets -- --prune-assets
-npm run cleanup-assets -- --prune-assets --delete
-```
-
-Review the dry run first. The one-hour grace period and asset-metadata cleanup
-still apply.
 
 ## Hosting later
 

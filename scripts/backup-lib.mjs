@@ -239,8 +239,7 @@ export function newestBackup(directory) {
       (entry) =>
         entry.isDirectory() &&
         entry.name.startsWith("runehall-") &&
-        !entry.name.endsWith(".partial") &&
-        isBackupArchive(path.join(directory, entry.name))
+        !entry.name.endsWith(".partial")
     )
     .map((entry) => entry.name)
     .sort()
@@ -256,20 +255,4 @@ export function readManifest(directory) {
   } catch {
     return null;
   }
-}
-
-/**
- * A directory only counts as a backup when it contains this tool's manifest,
- * the database snapshot, and a manifest digest that matches its file list.
- * Never let retention delete an arbitrary `runehall-*` directory.
- */
-export function isBackupArchive(directory) {
-  const manifest = readManifest(directory);
-  if (!manifest || manifest.format !== "runehall-backup") return false;
-  if (!Array.isArray(manifest.files)) return false;
-  if (!fs.existsSync(path.join(directory, "runehall.db"))) return false;
-  if (Number(manifest.version) >= 2) {
-    if (!manifest.digest || manifestDigest(manifest.files) !== manifest.digest) return false;
-  }
-  return true;
 }

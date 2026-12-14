@@ -1,6 +1,6 @@
 # Runehall sprint plan
 
-**Status:** Sprints 0-8 and the Rules-page explainer are accepted and merged to `dev`; home-server release path delivered and accepted (10 December 2026).
+**Status:** Sprints 0-8 and the Rules-page explainer are accepted and merged to `dev`; home-server release path delivered and accepted (10 December 2026), kept on `dev` until the host supplies the production backup for staging.
 **Production:** <https://runehall.cavillis.com>, deployed from GitLab `master`.
 **Current truth:** [STATUS.md](STATUS.md). If this plan conflicts with STATUS, STATUS wins until both are updated.
 
@@ -205,14 +205,16 @@ The Rules page explainer was delivered after the final sprint and merged to `dev
 - Migration 58 now refuses to run from a pre-58 database without a verified pre-migration snapshot and logs the snapshot path.
 - `cleanup-assets --prune-assets` includes asset-library-only files; the default still keeps them.
 - Campaign details and journal refetch on socket reconnect.
-- Added GitLab CI (`.gitlab-ci.yml`) and `npm run release:gate` (clean `master` only; check, verify:data, smoke, restore drill, E2E).
+- Added GitLab CI (`.gitlab-ci.yml`). The pre-deploy release gate and staged home-server release tooling remain on `dev` for now.
 - `.env.example` now binds native installs to `127.0.0.1`. Docker keeps `TRUST_PROXY_HOPS=1` because the documented host is behind Caddy/Nginx; direct exposure is documented as `0`.
 - **Accepted policy:** keep 14 local daily backup generations, ship a verified copy off-machine at least weekly, and run the restore drill before every production promotion.
 - **Accepted:** Sprint 4 is merged to `dev`. Next: staging compose + home-server release runbook.
 
-## Home-server release path (post-Sprint 4)
+## Home-server release path (post-Sprint 4, dev-only for now)
 
 **Goal:** make the current home-server/GitLab deployment safe without adding another product sprint.
+
+**Master status:** this tooling stays on `dev` until the host supplies the production backup for staging; it is not part of the current `master` promotion.
 
 - `docker-compose.staging.yml` with isolated data, read-only production backups, and loopback port 3002.
 - `npm run staging:restore -- --yes` to restore a production backup into staging.

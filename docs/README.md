@@ -41,7 +41,6 @@ Start with the current status and the active plan. Older plans and audits are ke
 | Document | Purpose |
 | --- | --- |
 | [DEPLOY.md](DEPLOY.md) | Hosting, reverse proxy, security, backup, restore, and production checklist. |
-| [HOME-SERVER.md](HOME-SERVER.md) | Recommended release flow for the current home server: staging restore, tagged deploys, rollback, backups, and monitoring. |
 | [BACKUP.md](BACKUP.md) | Backup, shipping, retention, and restore drill. |
 | [DATA.md](DATA.md) | Compendium data pipeline and source/license metadata. |
 

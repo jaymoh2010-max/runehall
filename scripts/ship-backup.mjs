@@ -14,12 +14,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import {
-  isBackupArchive,
-  newestBackup,
-  readManifest,
-  verifyBackupManifest,
-} from "./backup-lib.mjs";
+import { newestBackup, readManifest, verifyBackupManifest } from "./backup-lib.mjs";
 
 const args = process.argv.slice(2);
 const option = (name) => {
@@ -109,13 +104,7 @@ console.log(`  ${sourceCheck.checked} files matched the manifest digest.`);
 if (keep > 0) {
   const archives = fs
     .readdirSync(destination, { withFileTypes: true })
-    .filter(
-      (entry) =>
-        entry.isDirectory() &&
-        entry.name.startsWith("runehall-") &&
-        !entry.name.includes(".partial") &&
-        isBackupArchive(path.join(destination, entry.name))
-    )
+    .filter((entry) => entry.isDirectory() && entry.name.startsWith("runehall-"))
     .map((entry) => entry.name)
     .sort()
     .reverse();

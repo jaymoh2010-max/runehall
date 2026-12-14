@@ -14,7 +14,6 @@
  */
 import fs from "node:fs";
 import net from "node:net";
-import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import {
@@ -193,64 +192,6 @@ function portIsOpen(host) {
   });
 }
 
-function processAlive(pid) {
-  if (!Number.isInteger(pid) || pid <= 0) return false;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return error?.code === "EPERM";
-  }
-}
-
-// The instance lock is authoritative even when a container port mapping hides
-// the API listener from this host. Refuse to restore under a live instance.
-// The instance lock lives next to the database, so two servers pointed at the
-// same custom DATABASE_PATH cannot bypass it with different DATA_DIRs.
-const lockDir = path.dirname(databasePath);
-const instanceLockPath = path.join(lockDir, "runehall.lock");
-if (fs.existsSync(instanceLockPath)) {
-  let lock = null;
-  try {
-    lock = JSON.parse(fs.readFileSync(instanceLockPath, "utf8"));
-  } catch {
-    // A corrupt lock is stale once its heartbeat has expired.
-  }
-  // Keep in sync with INSTANCE_LOCK_STALE_MS in src/server/instanceLock.ts.
-  const staleMs = 30_000;
-  let ageMs = Number.POSITIVE_INFINITY;
-  try {
-    ageMs = Date.now() - fs.statSync(instanceLockPath).mtimeMs;
-  } catch {
-    // Treat an unreadable lock as live and fail closed.
-  }
-  const differentHost = Boolean(lock?.hostname && lock.hostname !== os.hostname());
-  const sameProcess =
-    lock &&
-    Number(lock.pid) === process.pid &&
-    Number(lock.processStartedAt) > 0 &&
-    Math.abs(Number(lock.processStartedAt) - (Date.now() - Math.round(process.uptime() * 1000))) <
-      5000;
-  // Cross-host PIDs are namespace-local, so a live server is detected by its
-  // fresh heartbeat instead of processAlive(). This prevents a restore
-  // container from ignoring the production container's lock.
-  const live = lock
-    ? differentHost
-      ? ageMs < staleMs
-      : Number(lock.pid) === process.pid
-        ? Boolean(sameProcess)
-        : processAlive(Number(lock.pid))
-    : ageMs < staleMs;
-  if (live) {
-    const where = differentHost && lock?.hostname ? ` on ${lock.hostname}` : "";
-    console.error(
-      `Runehall appears to be running (pid ${lock?.pid ?? "unknown"}${where} holds the instance lock). Stop the server before restoring.`
-    );
-    process.exit(1);
-  }
-  console.warn(`Ignoring stale instance lock at ${instanceLockPath}.`);
-}
-
 // A stopped server can still take a moment to release the listener. Check each
 // host three times before deciding the port is free.
 for (const host of probeHosts) {
@@ -266,90 +207,6 @@ for (const host of probeHosts) {
     `Runehall appears to be running on ${host}:${port}. Stop the server before restoring.`
   );
   process.exit(1);
-}
-
-// Hold a restore marker for the whole operation. The server checks this file
-// before acquiring its own lock, so a server cannot start in the gap between
-// the checks above and the data swap.
-fs.mkdirSync(dataDir, { recursive: true });
-fs.mkdirSync(lockDir, { recursive: true });
-const restoreLockPath = path.join(lockDir, "runehall.restore.lock");
-const restoreLockStaleMs = 30 * 60_000;
-function releaseRestoreLock() {
-  try {
-    fs.unlinkSync(restoreLockPath);
-  } catch (error) {
-    if (error?.code !== "ENOENT") {
-      // Best effort; the process is exiting.
-    }
-  }
-}
-for (let attempt = 0; attempt < 2; attempt += 1) {
-  try {
-    const fd = fs.openSync(restoreLockPath, "wx", 0o600);
-    try {
-      fs.writeSync(fd, JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString() }));
-    } finally {
-      fs.closeSync(fd);
-    }
-    break;
-  } catch (error) {
-    if (error?.code !== "EEXIST") throw error;
-    let ageMs = Number.POSITIVE_INFINITY;
-    try {
-      ageMs = Date.now() - fs.statSync(restoreLockPath).mtimeMs;
-    } catch {
-      // unreadable lock: fail closed
-    }
-    if (ageMs < restoreLockStaleMs) {
-      console.error(
-        "Another Runehall restore is already in progress (or left a recent restore lock). Wait before retrying."
-      );
-      process.exit(1);
-    }
-    try {
-      fs.unlinkSync(restoreLockPath);
-    } catch (unlinkError) {
-      if (unlinkError?.code !== "ENOENT") throw unlinkError;
-    }
-  }
-}
-process.once("exit", releaseRestoreLock);
-
-// Re-check after claiming the restore marker: a server may have acquired its
-// lock in the gap between the first check and this marker.
-if (fs.existsSync(instanceLockPath)) {
-  let lock = null;
-  try {
-    lock = JSON.parse(fs.readFileSync(instanceLockPath, "utf8"));
-  } catch {
-    // Unreadable locks are handled by the age check below.
-  }
-  let ageMs = Number.POSITIVE_INFINITY;
-  try {
-    ageMs = Date.now() - fs.statSync(instanceLockPath).mtimeMs;
-  } catch {
-    // Fail closed.
-  }
-  const differentHost = Boolean(lock?.hostname && lock.hostname !== os.hostname());
-  const sameProcess =
-    lock &&
-    Number(lock.pid) === process.pid &&
-    Number(lock.processStartedAt) > 0 &&
-    Math.abs(Number(lock.processStartedAt) - (Date.now() - Math.round(process.uptime() * 1000))) <
-      5000;
-  const live = lock
-    ? differentHost
-      ? ageMs < 30_000
-      : Number(lock.pid) === process.pid
-        ? Boolean(sameProcess)
-        : processAlive(Number(lock.pid))
-    : ageMs < 30_000;
-  if (live) {
-    releaseRestoreLock();
-    console.error("A Runehall server acquired the data directory while the restore was starting.");
-    process.exit(1);
-  }
 }
 
 const stamp = new Date().toISOString().replace(/[:.]/g, "-");

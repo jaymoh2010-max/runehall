@@ -1,7 +1,7 @@
 # Runehall status
 
-**Snapshot:** 14 December 2026, sprint queue complete; all sprints, the Rules-page explainer, the second release-audit follow-ups, and the gameplay/compendium audit applied and merged to `dev`; release candidate verified, with staging and production promotion pending approval.
-**Production:** <https://runehall.cavillis.com>, currently running the pre-tag GitLab `master` build. Tagged production deploys are the release path.
+**Snapshot:** 14 December 2026, sprint queue complete; all sprints, the Rules-page explainer, the second release-audit follow-ups, and the gameplay/compendium audit applied and merged to `dev`; game and app fixes promoted to `master`. The staged home-server backup/staging/deploy tooling remains on `dev` pending the host production backup.
+**Production:** <https://runehall.cavillis.com>, currently running the pre-tag GitLab `master` build. Tagged production deploys remain the release path once the host backup and deploy tooling are ready.
 **Purpose:** one current source of truth for what is live, partial, retired, or planned. If another document disagrees with this page, this page wins until it is updated.
 
 Historical plans, audits, and readiness reviews are indexed in [docs/README.md](README.md). They are useful evidence, not current specifications.
@@ -44,12 +44,12 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 
 ## Sprint 4 delivered (accepted and merged)
 
-- **Single-instance lock:** `data/runehall.lock` refuses a second server on the same database; stale locks from dead processes are replaced. Restore checks the same lock before touching data.
+- **Single-instance lock:** `data/runehall.lock` refuses a second server on the same database; stale locks from dead processes are replaced.
 - **Health checks:** `/api/health` now reports schema version, upload writability, free/total disk, WAL size, connected sockets, pid/uptime, last backup age, and a degraded flag.
 - **Migration safety:** upgrades crossing migration 58 refuse to run without a verified pre-migration snapshot, and the snapshot path is logged for the operator.
 - **Asset cleanup:** `cleanup-assets --prune-assets` can include asset-library-only files in the unused set; the default still keeps them.
 - **Reconnect:** campaign details and journal refetch when the socket reconnects; the table already refetches its snapshot.
-- **Release gate:** GitLab CI covers check/smoke/restore-drill/E2E, and `npm run release:gate` refuses a dirty or non-`master` tree, then runs the release checks.
+- **CI gate:** GitLab CI covers check/smoke/restore-drill/E2E. The pre-deploy release gate and staged home-server deploy tooling remain on `dev` for now.
 - **Safe native default:** `.env.example` now binds native installs to `127.0.0.1`; Docker keeps `0.0.0.0` inside the container and publishes loopback by default.
 - **Accepted policy:** 14 local daily backups, at least one verified off-machine copy weekly, and a restore drill before every production promotion.
 
@@ -112,15 +112,9 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 - Coverage: the existing Rules route browser test now checks both tabs, and the accessibility sweep covers `/rules?tab=how` and `/rules?tab=gm`.
 - **Accepted:** merged to `dev` in `384acaa`.
 
-## Home-server release path delivered (accepted)
+## Home-server release path (dev-only for now)
 
-- `docker-compose.staging.yml` runs a separate staging copy on loopback port 3002 with isolated data, read-only production backups, and the shipped compendium.
-- `npm run staging:restore -- --yes` restores the newest production backup into staging and waits for health.
-- `npm run deploy -- --tag <tag> --yes` takes a pre-deploy backup, tags the previous image, checks out a release tag, rebuilds, health-checks, and takes a post-deploy backup.
-- `npm run gitlab:configure` applies protected `master`/`dev`, pipeline-gated merges, source-branch cleanup, and `v*` tag protection through the GitLab API.
-- **GitLab configured:** `master` accepts merges only, `dev` permits maintainer pushes with force-push disabled, pipelines must succeed, unresolved threads block merges, and `v*` tags are protected. The latest `dev` pipeline passed.
-- `docs/HOME-SERVER.md` records the full release, rollback, backup, monitoring, and home-server hygiene runbook.
-- **Verified:** staging restored a real backup and the tagged staging deploy reached health at schema 66 with writable uploads. Re-run the staging restore after the schema-67 review fixes. Production still runs the pre-tag GitLab `master` build; no tagged production deploy through the new release path has been performed.
+The staged home-server backup/staging/deploy tooling — `docker-compose.staging.yml`, `npm run staging:restore`, `npm run deploy`, `npm run gitlab:configure`, `docs/HOME-SERVER.md`, and the related backup/restore hardening — stays on `dev` until the host supplies the production backup for staging. Production still runs the pre-tag GitLab `master` build; no tagged production deploy has been performed.
 
 ## Release-review fixes (11–14 December 2026)
 
@@ -130,18 +124,17 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 - **Undo safety:** turn undo stamps post-automation token timestamps and character revisions, so a later sheet/token edit makes the undo refuse instead of overwriting it. Bulk token delete is a single snapshot and restores every selected token.
 - **Player shell:** campaign switches remount the shell and reset table state, failed switches show an error, and rolls cannot be started from another player's character.
 - **Preview:** hidden initiative entries, hidden areas, and fog-hidden tokens are filtered; token add, initiative, chat, sheet editing, authoring shortcuts, and End turn/Sustain are disabled/read-only.
-- **Live-data safety:** the instance lock now uses a worker-thread heartbeat, a takeover mutex for stale-lock replacement, and a restore marker that the server checks. Restore refuses fresh same-host/cross-host locks and reclaims its own marker on exit.
-- **Backup safety:** retention and health only count directories with a valid Runehall manifest and database; partial `.partial` archives and unrelated `runehall-*` folders are ignored. Staging verifies the chosen archive before stopping the staging container.
+- **Live-data safety:** the instance lock now uses a worker-thread heartbeat and a takeover mutex for stale-lock replacement. The lock lives beside a custom `DATABASE_PATH`, so different `DATA_DIR`s cannot bypass it.
 - **Security:** player table snapshots omit fog-hidden tokens and their initiative entries; token damage requires character edit permission and campaign ownership; hidden/NPC character updates go only to the GM room; portrait and token image changes must use an upload from the same campaign or the uploader. Direct joins now enforce the campaign content ruleset, and registration no longer reveals an existing username when registration is closed or invite-only.
 - **Rules corrections:** heavy armor mastery for Fighter/Champion/Commander, innate spell proficiency independent of class casting, Monk Incredible Movement, Fighter Battlefield Surveyor initiative, and ABP apex item suppression. The simulator now passes the correct Wizard curriculum flag.
-- **Release tooling:** production deploys reject tags that are not on `master`, use the published `RUNEHALL_PORT` for health, require healthy uploads and `degraded: false`, preserve the last known-good rollback image across failed retries, and roll back with `--no-build`. E2E output and reports are port-scoped.
+- **E2E diagnostics:** E2E output and reports are port-scoped.
 - **UI/accessibility:** phone tab wrapping, sheet top-bar actions, join-request layout, preview banner placement, invite-field labels, token touch target, token-sheet focus/Escape, account-menu Escape, builder mobile labels, admin audit wrapping, and 24px HP/Hero Point targets.
 - **Weapon mastery:** Fighter Weapon Mastery and Weapon Legend now apply their proficiency to the chosen weapon group instead of every simple, martial, and unarmed weapon. The builder exposes the full weapon-group list from 5th level, independent of the character's inventory, and validates the stored value.
 - **ABP skill potency:** Automatic Bonus Progression stores one skill per escalating potency slot, and the Feats step offers a selector for each slot with duplicate choices cleared. The single `abpSkill` field remains read-compatible.
 - **Runelord:** suppressed Arcane Thesis choices and their Familiar grants no longer linger after a Runelord changes schools.
 - **Fog-hidden live events:** token add/update/move/remove events for fog-hidden tokens stay out of the shared player room; an owned token's events go only to that player's private campaign room so self-placement stays live. Revealing or hiding a token re-emits the event to the correct rooms, and fog brush changes keep owners in sync without leaking hidden tokens.
 - **Portable imports:** accessible uploads are copied into the imported campaign and URLs are remapped; embedded filenames and original names are preserved, missing spell-template caster and token IDs are remapped, and a failed copy removes its partial file. Matching local accounts are linked only when the importer opts in.
-- **Lifecycle cleanup:** leaving or being removed from a campaign through the REST routes clears live presence and the socket's campaign membership. The instance lock and restore lock live beside a custom `DATABASE_PATH`, so different `DATA_DIR`s cannot bypass the single-instance guard.
+- **Lifecycle cleanup:** leaving or being removed from a campaign through the REST routes clears live presence and the socket's campaign membership.
 
 ## Gameplay audit fixes (14 December 2026)
 
@@ -169,7 +162,7 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 | **Party & sessions** | Party rail, individual/party level grants, party long rest, treasure awards, session log (start/end, title, recap, Hero Point reset), live presence. |
 | **Undo & recovery** | One-step GM undo for token move/delete, scene switch, drawing/area clear, level grant, award, and long rest; revision guards; audit entry; offline table banner with dropped socket buffer; player no-character CTA; campaign/builder retry states. |
 | **Journal** | GM-authored notes, handouts with attachments, quests with status, visibility control, duplication, export/import. Player writes are not supported. |
-| **Portability & operations** | Campaign JSON export, self-contained archive with embedded assets, campaign import/ID remapping, SQLite backups with manifests, off-machine shipping, restore and restore drill, migration history/checksums, Docker/Compose, CI (GitHub + GitLab), upload validation/quotas, single-instance lock, richer health checks, in-app Server health card with version/schema/backup status, release gate, staging compose, tagged deploy script, GitLab configuration script. |
+| **Portability & operations** | Campaign JSON export, self-contained archive with embedded assets, campaign import/ID remapping, SQLite backups with manifests, off-machine shipping, restore and restore drill, migration history/checksums, Docker/Compose, CI (GitHub + GitLab), upload validation/quotas, single-instance lock, richer health checks, in-app Server health card with version/schema/backup status. |
 
 ## Partial
 
@@ -213,13 +206,13 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 
 | Check | Snapshot |
 | --- | --- |
-| Unit tests | 1,122 passing in 120 files |
+| Unit tests | 1,121 passing in 120 files |
 | Browser E2E | 77 passing |
 | Smoke | Passes, including GM/player sockets, recovery, turn automation, stale turn-undo guard, bulk delete undo, general undo, fog-hidden token filtering, health/version, automation coverage, map-layer settings, and imports |
 | Campaign simulation | 20 passed, 0 failed |
 | Party simulation | 23 passed, 0 failed (7 campaigns, 29 characters, levels 1–20) |
 | Feat audit | 103,008 class/feat combinations classified; 4,511 tested, 0 failures |
-| Restore drill | Pass end-to-end, including corrupted-archive, same-host, and cross-host live-instance-lock refusal |
+| Restore drill | Pass end-to-end (corrupted archive refused; database, uploads, and compendium restored) |
 | Bundle | 122.1 KB entry JS gzip; 45.8 KB entry CSS gzip (budgets 180/50) |
 | Schema | Migration 67 (`backfill_scene_map_layers`) |
 | Source size | ~45.6k client TS/TSX (~63k with CSS), ~17.6k server, ~29k shared, ~15.5k scripts, ~24.4k test lines |
