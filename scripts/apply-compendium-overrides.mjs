@@ -13,9 +13,12 @@ import {
   CLASS_OVERRIDES,
   DEITY_OVERRIDES,
   EQUIPMENT_OVERRIDES,
+  FEAT_OVERRIDES,
+  HAZARD_OVERRIDES,
   HERITAGE_OVERRIDES,
   MONSTER_OVERRIDES,
   SPELL_OVERRIDES,
+  VEHICLE_OVERRIDES,
   addProseLoreChoices,
   applyNameOverrides,
   normalizeDeityWeapons,
@@ -40,6 +43,7 @@ save(
   addProseLoreChoices(applyNameOverrides(load("backgrounds.json"), BACKGROUND_OVERRIDES))
 );
 save("classes.json", applyNameOverrides(load("classes.json"), CLASS_OVERRIDES));
+save("feats.json", applyNameOverrides(load("feats.json"), FEAT_OVERRIDES));
 save("spells.json", applyNameOverrides(load("spells.json"), SPELL_OVERRIDES));
 const equipment = applyNameOverrides(load("equipment.json"), EQUIPMENT_OVERRIDES);
 save("equipment.json", equipment);
@@ -51,3 +55,5 @@ save(
   "monsters.json",
   applyNameOverrides(normalizeMonsterAttackTypes(load("monsters.json")), MONSTER_OVERRIDES)
 );
+save("hazards.json", applyNameOverrides(load("hazards.json"), HAZARD_OVERRIDES));
+save("vehicles.json", applyNameOverrides(load("vehicles.json"), VEHICLE_OVERRIDES));

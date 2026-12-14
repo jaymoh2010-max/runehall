@@ -161,6 +161,12 @@ export interface PsiAmpDamage {
   /** Rank interval between amp heightening steps. */
   interval: number;
   type: string;
+  /** Second simultaneous damage type (Telekinetic Rend). */
+  secondType?: string;
+  /** Amp adds a splash component of this type. */
+  splash?: boolean;
+  /** Splash increases by this amount per heightening step. */
+  splashStep?: number;
 }
 
 /**
@@ -175,6 +181,14 @@ export const PSI_AMP_DAMAGE: Record<string, PsiAmpDamage> = {
     interval: 1,
     type: "untyped",
   },
+  // Distant Grasp
+  "spell:yyz029C9eqfY38PT": {
+    baseFormula: "1d6",
+    stepFormula: "1d6",
+    interval: 2,
+    type: "bludgeoning",
+    secondType: "slashing",
+  },
   // Oscillating Wave
   "spell:IxhGEKl63R4QBvkj": {
     baseFormula: "3d4",
@@ -183,10 +197,12 @@ export const PSI_AMP_DAMAGE: Record<string, PsiAmpDamage> = {
     type: "cold",
   },
   "spell:6DfLZBl8wKIV03Iq": {
-    baseFormula: "2d10",
+    baseFormula: "1d10",
     stepFormula: "1d10",
     interval: 1,
     type: "fire",
+    splash: true,
+    splashStep: 1,
   },
   // Silent Whisper
   "spell:4gBIw4IDrSfFHik4": {

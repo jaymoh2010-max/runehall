@@ -515,9 +515,9 @@ describe("spell casting", () => {
       reason: "no-base-damage",
       parts: [],
     });
-    expect(spellDamageAtRank(breathOfLife, 9)).toMatchObject({
-      supported: false,
-      reason: "data-conflict",
+    expect(spellDamageAtRank(breathOfLife, 7)).toMatchObject({
+      supported: true,
+      parts: [{ formula: "6d8", type: "untyped" }],
     });
     expect(spellDamageAtRank(shield, 5)).toMatchObject({
       supported: false,
@@ -585,5 +585,68 @@ describe("spell casting", () => {
     ]);
     expect(defaultSpellActions(forceBarrage)).toBe(1);
     expect(spellActionVariants(fireball, 5)).toEqual([]);
+  });
+
+  it("models healing spells, persistent damage, and fixed potency spells", () => {
+    const fatedHealing = byName(spells, "Fated Healing");
+    const heatMetal = byName(spells, "Heat Metal");
+    const purgingToxins = byName(spells, "Purging Toxins");
+    expect(spellRollParts(fatedHealing, 1)[0]).toMatchObject({
+      formula: "1d4",
+      healing: true,
+    });
+    const heatParts = spellRollParts(heatMetal, 2);
+    expect(heatParts[0]).toMatchObject({ formula: "4d6", type: "fire", healing: false });
+    expect(heatParts[1]).toMatchObject({
+      formula: "2d4",
+      type: "fire",
+      persistent: true,
+      label: "2d4 fire persistent",
+    });
+    expect(spellRollParts(purgingToxins, 5)[0]).toMatchObject({ formula: "5", type: "poison" });
+  });
+
+  it("fixes psychic amp and cantrip/focus spell formulas", () => {
+    const telekineticRend = byName(spells, "Telekinetic Rend");
+    const ignition = byName(spells, "Ignition");
+    const acidSplash = byName(spells, "Acid Splash");
+    const healAnimal = byName(spells, "Heal Animal");
+    const healCompanion = byName(spells, "Heal Companion");
+    const layOnHands = byName(spells, "Lay on Hands");
+
+    expect(spellRollParts(telekineticRend, 1)[0]).toMatchObject({
+      formula: "1d6",
+      type: "bludgeoning",
+    });
+    const ampedRend = spellRollParts(telekineticRend, 1, { amped: true });
+    expect(ampedRend.map((part) => part.type)).toEqual(["bludgeoning", "slashing"]);
+    const ampedIgnition = spellRollParts(ignition, 1, { amped: true });
+    expect(ampedIgnition.map((part) => part.formula)).toEqual(["1d10", "1"]);
+    expect(ampedIgnition[1].splash).toBe(true);
+    const acidRank3 = spellRollParts(acidSplash, 3);
+    expect(acidRank3[0]).toMatchObject({ formula: "2d6", type: "acid" });
+    expect(acidRank3[1]).toMatchObject({ formula: "1", splash: true });
+
+    expect(spellActionVariants(healAnimal, 1).map((variant) => variant.formula)).toEqual([
+      "1d8",
+      "1d8+8",
+    ]);
+    expect(spellActionVariants(healAnimal, 3).map((variant) => variant.formula)).toEqual([
+      "3d8",
+      "3d8+24",
+    ]);
+    expect(spellActionVariants(healCompanion, 1).map((variant) => variant.formula)).toEqual([
+      "1d10",
+      "1d10+8",
+    ]);
+    expect(spellRollParts(layOnHands, 1).map((part) => [part.formula, part.healing])).toEqual([
+      ["6", true],
+      ["1d6", false],
+    ]);
+  });
+
+  it("applies corrected heightening intervals", () => {
+    expect(spellDamageAtRank(byName(spells, "Gluttonous Growth"), 7).parts[0]?.formula).toBe("8d6");
+    expect(spellDamageAtRank(byName(spells, "Wall of Ice"), 7).parts[0]?.formula).toBe("3d6");
   });
 });

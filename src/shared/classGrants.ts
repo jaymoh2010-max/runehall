@@ -155,6 +155,34 @@ export const MAGUS_CONFLUX_BY_STUDY: Record<string, { id: string; name: string }
 };
 
 export const CLASS_GRANTS: Record<string, ClassGrant> = {
+  // Fixed feats granted by class features and investigator methodologies.
+  "cf:w3aS3tsvH2Ub6XMn": {
+    feats: [feat("feat:is3Oz9wt11lNq62K", "Alchemical Crafting")],
+  },
+  "cf:JH6um0St37UrjLNG": {
+    feats: [feat("feat:XR95taODq1sq82Du", "Inventor")],
+  },
+  "cf:SQSq8uyENctclqew": {
+    feats: [feat("feat:xWY5omyIcILNR7y1", "Magical Crafting")],
+  },
+  "cf:ln2Y1a4SxlU9sizX": {
+    feats: [feat("feat:is3Oz9wt11lNq62K", "Alchemical Crafting")],
+  },
+  "cf:g3mNzNphtVxyR9Xr": {
+    feats: [feat("feat:pIHjH1x0AVtiX5Tv", "That's Odd")],
+  },
+  "cf:O3IX7rTxXWWvDVM3": {
+    feats: [
+      feat("feat:Ws9JlysHcFoz6WAQ", "Forensic Acumen"),
+      feat("feat:wYerMk6F1RZb0Fwt", "Battle Medicine"),
+    ],
+  },
+  "cf:UIHUNNYZyQ3p4Vmo": {
+    feats: [feat("feat:6ON8DjFXSMITZleX", "No Cause for Alarm")],
+  },
+  "cf:ppGGpc3Iv2NpAhys": {
+    feats: [feat("feat:IlOQuCQIhjJpig3S", "Quick Identification")],
+  },
   // Druid orders
   "cf:POBvoXifa9HaejAg": {
     feats: [feat("feat:f2Pl5dWEL9ZvEyI1", "Animal Companion")],

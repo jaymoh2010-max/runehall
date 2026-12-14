@@ -285,10 +285,16 @@ function stageInterval(stages: string[]): string {
 }
 
 function parseSavingThrow(value: string): { dc: number; save: SaveKey } {
-  const match = String(value ?? "").match(/DC\s*(\d+)\s*(fortitude|reflex|will)/i);
+  const match = String(value ?? "").match(/DC\s*(\d+)\s*(fortitude|fort|reflex|ref|will)/i);
   return {
     dc: match ? clampInt(match[1], 1, 60, 15) : 15,
-    save: normalizeSave(match?.[2]?.toLowerCase()),
+    save: normalizeSave(
+      match?.[2]?.toLowerCase().startsWith("fort")
+        ? "fortitude"
+        : match?.[2]?.toLowerCase().startsWith("ref")
+          ? "reflex"
+          : match?.[2]?.toLowerCase()
+    ),
   };
 }
 

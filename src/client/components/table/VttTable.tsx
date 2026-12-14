@@ -724,7 +724,8 @@ export function VttTable({
     damageType: string,
     nonlethal: boolean,
     critical: boolean,
-    onApplied?: (applied: number | null) => void
+    onApplied?: (applied: number | null) => void,
+    parts?: { type: string; amount: number }[]
   ) => {
     if (!requireOnline()) {
       onApplied?.(null);
@@ -732,7 +733,7 @@ export function VttTable({
     }
     getSocket().emit(
       "token:damage",
-      { campaignId, tokenId, amount, damageType, nonlethal, critical },
+      { campaignId, tokenId, amount, damageType, nonlethal, critical, parts },
       (result) => {
         if (!result) {
           toast("That damage could not be applied.", "error");
@@ -939,40 +940,39 @@ export function VttTable({
             total: resolveDamageTotal,
           },
         ];
-    const amounts = parts.map((part) => ({
-      type: part.type,
-      amount: Math.max(0, Math.floor(part.total * multiplier)),
-    }));
-    if (!amounts.some((part) => part.amount > 0)) return;
+    // Total parts of the same type before applying IWR and rounding half
+    // damage once; send all types as one damage event so dying updates once.
+    const totalsByType = new globalThis.Map<string, number>();
+    for (const part of parts) {
+      const type = String(part.type ?? "").toLowerCase();
+      totalsByType.set(type, (totalsByType.get(type) ?? 0) + Math.max(0, part.total));
+    }
+    const amounts = [...totalsByType.entries()]
+      .map(([type, total]) => ({ type, amount: Math.max(0, Math.floor(total * multiplier)) }))
+      .filter((part) => part.amount > 0);
+    if (!amounts.length) return;
     resolveApplyingRef.current.add(token.id);
     setResolveApplying((current) => ({ ...current, [token.id]: true }));
-    let remaining = amounts.length;
-    let appliedTotal = 0;
-    let failed = false;
-    const finish = () => {
-      remaining -= 1;
-      if (remaining > 0) return;
-      resolveApplyingRef.current.delete(token.id);
-      setResolveApplying((current) => {
-        const next = { ...current };
-        delete next[token.id];
-        return next;
-      });
-      if (!failed) {
-        setResolveApplied((current) => ({ ...current, [token.id]: appliedTotal }));
-      }
-    };
-    for (const part of amounts) {
-      if (!part.amount) {
-        finish();
-        continue;
-      }
-      damageToken(token.id, part.amount, part.type, false, critical, (applied) => {
-        if (applied === null) failed = true;
-        else appliedTotal += applied;
-        finish();
-      });
-    }
+    const total = amounts.reduce((sum, part) => sum + part.amount, 0);
+    damageToken(
+      token.id,
+      total,
+      amounts[0]?.type ?? "",
+      false,
+      critical,
+      (applied) => {
+        resolveApplyingRef.current.delete(token.id);
+        setResolveApplying((current) => {
+          const next = { ...current };
+          delete next[token.id];
+          return next;
+        });
+        if (applied !== null) {
+          setResolveApplied((current) => ({ ...current, [token.id]: applied }));
+        }
+      },
+      amounts
+    );
   };
 
   const rollResolveSave = (

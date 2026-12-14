@@ -56,6 +56,10 @@ export interface SpellCastResult {
 export interface SpellDamagePart {
   formula: string;
   type: string;
+  persistent?: boolean;
+  splash?: boolean;
+  healing?: boolean;
+  rankScaled?: boolean;
 }
 
 export type SpellHeightenReason =
@@ -81,11 +85,7 @@ export interface SpellDamageAtRank {
  * Heightening rows whose structured interval disagrees with the printed
  * "Heightened" prose. Keep them manual until the data is corrected.
  */
-const HEIGHTENING_CONFLICTS = new Set([
-  "spell:Hnc7eGi7vyZenAIm", // Breath of Life
-  "spell:91ZbBll8M7IXQ4yw", // Gluttonous Growth
-  "spell:R5FHRv7VqyRnxg2t", // Wall of Ice
-]);
+const HEIGHTENING_CONFLICTS = new Set<string>();
 
 const SIMPLE_FORMULA = /^(\d*)d(\d+)([+-]\d+)?$/i;
 const FLAT_FORMULA = /^([+-]?\d+)$/;
@@ -135,6 +135,8 @@ export function spellCastOptions(
   } = {}
 ): SpellCastOption[] {
   if (spell.ritual) return [];
+  // Focus spells never spend ordinary, innate, or multiclass slots.
+  if (!opts.focus && spell.traits.includes("focus")) return [];
   const level = clampInt(draft.level, 1, 20);
 
   if (opts.innate) {
@@ -1006,15 +1008,24 @@ export function spellDamageAtRank(spell: Spell, castRank: number): SpellDamageAt
       // heightening rows with the first part's type.
       target.formula = addSpellFormulas(target.formula, scaled);
     } else {
-      parts.push({ formula: scaled, type: extra[index].type });
+      parts.push({ ...extra[index], formula: scaled });
     }
   }
 
   return { rank, baseRank, steps, parts, supported: true, areaDelta };
 }
 
-export function isHealingSpell(spell: Pick<Spell, "traits">): boolean {
-  return spell.traits.includes("healing");
+const HEALING_SPELL_NAMES = new Set([
+  "fated healing",
+  "necromancer's generosity",
+  "nature's bounty",
+  "phoenix ward",
+  "moth's supper",
+]);
+
+export function isHealingSpell(spell: Pick<Spell, "traits"> & { name?: string }): boolean {
+  if (spell.traits.includes("healing")) return true;
+  return Boolean(spell.name && HEALING_SPELL_NAMES.has(spell.name.trim().toLowerCase()));
 }
 
 const SPELL_ATTACK_ROLL = /\b(?:spell attacks?|attack rolls?|attack against)\b/i;
@@ -1068,6 +1079,8 @@ export interface SpellRollPart {
   /** Full chat/reveal label. */
   rollLabel: string;
   healing: boolean;
+  persistent?: boolean;
+  splash?: boolean;
 }
 
 /**
@@ -1089,7 +1102,7 @@ export function spellRollParts(
       const scaled = scaleSpellFormula(amp.stepFormula, steps);
       if (scaled) formula = addSpellFormulas(formula, scaled);
     }
-    return [
+    const parts: SpellRollPart[] = [
       {
         formula,
         type: amp.type,
@@ -1098,6 +1111,27 @@ export function spellRollParts(
         healing: false,
       },
     ];
+    if (amp.secondType) {
+      parts.push({
+        formula,
+        type: amp.secondType,
+        label: `${formula} ${amp.secondType} (amped)`,
+        rollLabel: `${spell.name} amped damage (${amp.secondType})`,
+        healing: false,
+      });
+    }
+    if (amp.splash) {
+      const splash = 1 + steps * (amp.splashStep ?? 1);
+      parts.push({
+        formula: String(splash),
+        type: amp.type,
+        label: `${splash} ${amp.type} splash (amped)`,
+        rollLabel: `${spell.name} amped splash (${amp.type})`,
+        healing: false,
+        splash: true,
+      });
+    }
+    return parts;
   }
   const variants = spellActionVariants(spell, castRank);
   if (variants.length) {
@@ -1110,14 +1144,28 @@ export function spellRollParts(
     }));
   }
   const scaled = spellDamageAtRank(spell, castRank);
-  const healing = isHealingSpell(spell);
-  return scaled.parts.map((part) => ({
-    formula: part.formula,
-    type: part.type,
-    label: `${part.formula} ${part.type}${healing ? " healing" : ""}`,
-    rollLabel: `${spell.name} ${healing ? "healing" : "damage"} (${part.type})`,
-    healing,
-  }));
+  const healingSpell = isHealingSpell(spell);
+  return scaled.parts.map((part) => {
+    const formula = part.rankScaled ? String(scaled.rank) : part.formula;
+    const healing = Boolean(part.healing) || (healingSpell && !part.persistent && !part.splash);
+    const suffix = part.persistent
+      ? " persistent"
+      : part.splash
+        ? " splash"
+        : healing
+          ? " healing"
+          : "";
+    const kind = part.persistent ? "persistent " : part.splash ? "splash " : "";
+    return {
+      formula,
+      type: part.type,
+      label: `${formula} ${part.type}${suffix}`,
+      rollLabel: `${spell.name} ${kind}${healing ? "healing" : "damage"} (${part.type})`,
+      healing,
+      persistent: part.persistent,
+      splash: part.splash,
+    };
+  });
 }
 
 export interface SpellActionVariant {
@@ -1172,6 +1220,61 @@ export function spellActionVariants(
         rollLabel: `${spell.name} · ${actions} action${actions === 1 ? "" : "s"} (${effect})`,
       };
     });
+  }
+
+  if (name === "heal animal" || name === "heal companion") {
+    const die = name === "heal animal" ? "d8" : "d10";
+    const dice = `${rank}${die}`;
+    const bonus = rank * 8;
+    return ([1, 2] as const).map((actions) => {
+      const formula = actions === 2 ? `${dice}+${bonus}` : dice;
+      return {
+        actions,
+        formula,
+        type: "untyped",
+        healing: true,
+        note: actions === 2 ? "30 feet" : "Touch",
+        detail:
+          actions === 2
+            ? `Restores ${formula} Hit Points at 30 feet.`
+            : `Restores ${formula} Hit Points with a touch.`,
+        label: `${actions} action${actions === 1 ? "" : "s"}`,
+        rollLabel: `${spell.name} · ${actions} action${actions === 1 ? "" : "s"} (${formula} healing)`,
+      };
+    });
+  }
+
+  if (name === "lay on hands" || name === "touch of the void") {
+    const healing = name === "lay on hands";
+    const damageType = healing ? "vitality" : "void";
+    const healFormula = String(6 * rank);
+    const damageFormula = `${rank}d6`;
+    return [
+      {
+        actions: 1,
+        formula: healFormula,
+        type: "untyped",
+        healing: true,
+        note: "Touch",
+        detail: healing
+          ? `Restores ${healFormula} Hit Points to a willing living creature.`
+          : `Restores ${healFormula} Hit Points to a willing undead creature.`,
+        label: "Heal",
+        rollLabel: `${spell.name} (${healFormula} healing)`,
+      },
+      {
+        actions: 1,
+        formula: damageFormula,
+        type: damageType,
+        healing: false,
+        note: "Touch",
+        detail: healing
+          ? `Deals ${damageFormula} vitality damage to an undead creature (basic Fortitude).`
+          : `Deals ${damageFormula} void damage to a living creature (basic Fortitude).`,
+        label: "Damage",
+        rollLabel: `${spell.name} (${damageFormula} ${damageType} damage)`,
+      },
+    ];
   }
 
   if (name === "force barrage" || name === "magic missile") {

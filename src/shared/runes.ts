@@ -22,7 +22,10 @@ const EMPTY_EFFECTS: RuneEffects = {
 };
 
 export function isHandwrapsOfMightyBlows(item: Equipment | null | undefined): boolean {
-  return /handwraps of mighty blows/i.test(item?.name ?? "");
+  const text = `${item?.name ?? ""} ${item?.description ?? ""}`
+    .replace(/<[^>]*>/g, " ")
+    .replace(/\s+/g, " ");
+  return /handwraps of mighty blows/i.test(text);
 }
 
 export function runeUsageForTarget(item: Equipment | null | undefined): string | null {
@@ -158,6 +161,13 @@ export function propertyRuneDamage(
   const entry = DAMAGE_RUNES.find((candidate) => candidate.match.test(rune.name));
   if (!entry) return null;
   return { formula: entry.formula, type: entry.type, label: rune.name };
+}
+
+export function propertyRuneDamageByName(
+  name: string
+): { formula: string; type: string; label: string } | null {
+  const entry = DAMAGE_RUNES.find((candidate) => candidate.match.test(name));
+  return entry ? { formula: entry.formula, type: entry.type, label: name } : null;
 }
 
 export interface ShieldRuneBonus {

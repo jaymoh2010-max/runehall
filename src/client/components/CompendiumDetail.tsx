@@ -895,7 +895,13 @@ function renderBody(kind: CompendiumEntryKind, entry: CompendiumEntry): ReactNod
         <>
           <MetaGrid>
             <Meta label="Complexity">{titleCase(hazard.complexity)}</Meta>
-            <Meta label="Stealth">{hazard.stealth ?? "—"}</Meta>
+            <Meta label="Stealth">
+              {hazard.stealth === null
+                ? "—"
+                : hazard.complexity === "simple"
+                  ? `DC ${hazard.stealth + 10}`
+                  : `+${hazard.stealth}`}
+            </Meta>
             <Meta label="AC">{hazard.ac ?? "—"}</Meta>
             <Meta label="Hardness">{hazard.hardness}</Meta>
             <Meta label="HP">{hazard.hp || "—"}</Meta>

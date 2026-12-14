@@ -447,6 +447,16 @@ export interface RitualData {
   secondaryChecks: string;
 }
 
+export interface SpellDamageRow {
+  formula: string;
+  type: string;
+  persistent?: boolean;
+  splash?: boolean;
+  healing?: boolean;
+  /** Formula is the spell's cast rank (for example Purging Toxins). */
+  rankScaled?: boolean;
+}
+
 export interface Spell extends Publication {
   id: string;
   name: string;
@@ -469,12 +479,12 @@ export interface Spell extends Publication {
   cost: string;
   requirements: string;
   defense: { save: string | null; basic: boolean } | null;
-  damage: { formula: string; type: string }[] | null;
+  damage: SpellDamageRow[] | null;
   damageText: string;
   heightening: {
     type: string | null;
     interval: number | null;
-    damage: { formula: string; type: string }[] | null;
+    damage: SpellDamageRow[] | null;
     area: number | null;
   } | null;
   description: string;
@@ -2125,6 +2135,8 @@ export interface ClientToServerEvents {
       critical?: boolean;
       damageType?: string;
       nonlethal?: boolean;
+      /** Multi-part damage (for example an area spell); amounts are one event. */
+      parts?: { type: string; amount: number }[];
     },
     ack?: (result: { applied: number; notes: string[] }) => void
   ) => void;

@@ -266,8 +266,9 @@ export function searchSpells(
     if (opts.coreOnly && !isCoreSource(spell.source)) return false;
     if (opts.recommended && (spell.rarity !== "common" || spell.playtest)) return false;
     if (opts.ritual !== undefined && Boolean(spell.ritual) !== opts.ritual) return false;
-    // Focus spells belong in the focus picker, not the ordinary spell list.
-    if (opts.rank !== undefined && !wantsFocus && spell.traits.includes("focus")) return false;
+    // Focus spells belong in the focus picker, not ordinary, multiclass, or
+    // innate spell lists.
+    if (!wantsFocus && spell.traits.includes("focus")) return false;
     if (opts.rank !== undefined && spell.rank !== opts.rank) return false;
     if (opts.rankMin !== undefined && spell.rank < opts.rankMin) return false;
     if (opts.rankMax !== undefined && spell.rank > opts.rankMax) return false;
@@ -331,6 +332,8 @@ export function searchEquipment(opts: SearchOptions) {
 
 export function searchMonsters(opts: SearchOptions) {
   const filtered = monsters.filter((monster) => {
+    if (!opts.includeLegacy && !monster.remaster) return false;
+    if (opts.coreOnly && !isCoreSource(monster.source)) return false;
     if (opts.recommended && (monster.rarity !== "common" || monster.playtest)) return false;
     if (opts.levelMin !== undefined && monster.level < opts.levelMin) return false;
     if (opts.levelMax !== undefined && monster.level > opts.levelMax) return false;
@@ -454,14 +457,8 @@ export function searchAfflictions(opts: SearchOptions) {
   return searchList(filtered, opts, (affliction) => affliction.level);
 }
 
-export function searchDeities(q?: string, limit = 80) {
-  const filtered = deities.filter((deity) =>
-    matchesText(`${deity.name} ${deity.traits.join(" ")} ${deity.source}`, q)
-  );
-  return {
-    items: filtered.slice(0, Math.max(1, Math.min(500, limit))),
-    total: filtered.length,
-  };
+export function searchDeities(opts: SearchOptions = {}) {
+  return searchList(deities, opts);
 }
 
 export function searchDomains(q?: string, limit = 200) {

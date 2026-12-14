@@ -550,7 +550,7 @@ export function SpellPicker({
   const psychicCantrips = classTrait === "psychic" && rank === 0 && !focus;
   // Psi cantrips are uncommon and have no tradition; do not hide them behind
   // the default "recommended only" filter.
-  const [recommended, setRecommended] = useState(!psychicCantrips && !ritual);
+  const [recommended, setRecommended] = useState(!psychicCantrips && !ritual && !focus);
   const [selected, setSelected] = useState<Spell | null>(null);
 
   useEffect(() => {

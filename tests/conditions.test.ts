@@ -73,10 +73,10 @@ describe("condition modifiers", () => {
     expect(result.attackCircumstance).toBe(-2);
   });
 
-  it("applies blinded as off-guard with a Perception penalty", () => {
+  it("applies blinded as a Perception penalty without off-guard AC", () => {
     const result = conditionModifiers([condition("Blinded")], { level: 5 });
     expect(result.perception).toBe(-4);
-    expect(result.ac).toBe(-2);
+    expect(result.ac).toBe(0);
     expect(result.saves.will).toBe(0);
     expect(result.notes.some((note) => note.startsWith("Blinded:"))).toBe(true);
   });

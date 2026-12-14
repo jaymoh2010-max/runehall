@@ -61,6 +61,7 @@ import {
   abilityMod,
   applicableChoiceGroups,
   casterInfo,
+  classChoiceBounds,
   classKeyOptions,
   computeCharacter,
   deitySkillOptions,
@@ -441,6 +442,15 @@ export function ClassStep({
             ) : null}
             {groups.map((group) => {
               const picks = draft.classChoices[group.key] ?? [];
+              const bounds = classChoiceBounds(group);
+              const choicePrompt =
+                bounds.min === bounds.max
+                  ? bounds.min === 1
+                    ? "Choose one"
+                    : `Choose ${bounds.min}`
+                  : bounds.min === 0
+                    ? `Choose up to ${bounds.max}`
+                    : `Choose ${bounds.min}–${bounds.max}`;
               const optionList = group.options.filter((option) => {
                 if (option.level > draft.level) return false;
                 if (expanded || picks.includes(option.id)) return true;
@@ -454,11 +464,15 @@ export function ClassStep({
                       <h3>{group.prompt}</h3>
                       <p className="muted small">
                         {group.sourceFeature?.name ? `${group.sourceFeature.name} · ` : ""}
-                        {group.count === 1 ? "Choose one" : `Choose ${group.count}`}
+                        {choicePrompt}
                       </p>
                     </div>
-                    <Badge tone={picks.length === group.count ? "green" : "gold"}>
-                      {picks.length}/{group.count}
+                    <Badge
+                      tone={
+                        picks.length >= bounds.min && picks.length <= bounds.max ? "green" : "gold"
+                      }
+                    >
+                      {picks.length}/{bounds.max}
                     </Badge>
                   </div>
                   <div className="choice-options">
@@ -476,8 +490,8 @@ export function ClassStep({
                               let nextPicks: string[];
                               if (selectedOption)
                                 nextPicks = currentPicks.filter((id) => id !== option.id);
-                              else if (group.count === 1) nextPicks = [option.id];
-                              else if (currentPicks.length < group.count)
+                              else if (bounds.max === 1) nextPicks = [option.id];
+                              else if (currentPicks.length < bounds.max)
                                 nextPicks = [...currentPicks, option.id];
                               else nextPicks = [...currentPicks.slice(1), option.id];
                               return {

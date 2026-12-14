@@ -1154,6 +1154,7 @@ function resolveUnlinkedTokenEndOfTurn(io: TypedServer, campaignId: string, toke
             const defenses = applyDamageDefenses({
               amount,
               damageType,
+              traits: monster.traits,
               immunities: monster.immunities,
               weaknesses: monster.weaknesses,
               resistances: monster.resistances,
@@ -2380,6 +2381,23 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
             db.prepare(
               "UPDATE characters SET data = ?, summary = ?, updated_at = ?, revision = revision + 1 WHERE id = ?"
             ).run(JSON.stringify(draft), JSON.stringify(summary), now(), character.id);
+            // Keep the linked token's displayed AC/HP in step with the sheet
+            // immediately; otherwise a condition edit leaves stale AC until
+            // the next unrelated sync.
+            const nextHp =
+              draft.play.hp === null
+                ? summary.hp
+                : Math.max(0, Math.min(summary.hp, draft.play.hp));
+            db.prepare(
+              "UPDATE tokens SET hp_max = ?, hp_current = ?, ac = ?, updated_at = ? WHERE id = ?"
+            ).run(summary.hp, nextHp, summary.ac, now(), updated.id);
+            const synced = tokenRow(updated.id);
+            if (synced) {
+              socketTokenEvents(io, campaignId).updated(
+                tokenWithOwner(synced),
+                Boolean(synced.hidden)
+              );
+            }
             const target = tokenIsGmOnly(row) ? gmRoom(campaignId) : room(campaignId);
             io.to(target).emit(
               "character:updated",
@@ -2478,136 +2496,165 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
       touchCampaign(campaignId);
     });
 
-    on("token:damage", ({ campaignId, tokenId, amount, critical, damageType, nonlethal }, ack) => {
-      const row = tokenRow(tokenId);
-      if (!row) return;
-      const role = getCampaignRole(campaignId, socket.data.user.id);
-      if (!role) return;
-      const scene = sceneBelongs(row.scene_id, campaignId);
-      if (!scene) return;
-      if (role !== "gm" && scene.visible === 0) return;
-      const isOwner = row.owner_id === socket.data.user.id;
-      if (role !== "gm" && !isOwner) {
-        sendError(socket, "You can't damage that token.");
-        return;
-      }
-      const damage = clamp(safeInt(amount, 0, 0, 1_000_000), 0, 1_000_000);
-      if (!damage) return;
-      const ts = now();
-      if (row.character_id) {
-        const character = getCharacter(row.character_id);
-        if (!character) return;
-        if (character.campaign_id !== campaignId) {
-          sendError(socket, "That character is not part of this campaign.");
+    on(
+      "token:damage",
+      ({ campaignId, tokenId, amount, critical, damageType, nonlethal, parts }, ack) => {
+        const row = tokenRow(tokenId);
+        if (!row) return;
+        const role = getCampaignRole(campaignId, socket.data.user.id);
+        if (!role) return;
+        const scene = sceneBelongs(row.scene_id, campaignId);
+        if (!scene) return;
+        if (role !== "gm" && scene.visible === 0) return;
+        const isOwner = row.owner_id === socket.data.user.id;
+        if (role !== "gm" && !isOwner) {
+          sendError(socket, "You can't damage that token.");
           return;
         }
-        if (!canEditCharacter(character, socket.data.user.id)) {
-          sendError(socket, "You can't damage that character.");
+        const normalizedType = safeString(damageType, "", 40).toLowerCase();
+        const partTotals = new Map<string, number>();
+        if (Array.isArray(parts) && parts.length) {
+          for (const part of parts.slice(0, 16)) {
+            if (!part || typeof part !== "object") continue;
+            const partType = safeString(part.type, "", 40).toLowerCase();
+            const partAmount = clamp(safeInt(part.amount, 0, 0, 1_000_000), 0, 1_000_000);
+            if (!partAmount) continue;
+            partTotals.set(partType, (partTotals.get(partType) ?? 0) + partAmount);
+          }
+        }
+        if (!partTotals.size) {
+          const single = clamp(safeInt(amount, 0, 0, 1_000_000), 0, 1_000_000);
+          if (single) partTotals.set(normalizedType, single);
+        }
+        const damage = [...partTotals.values()].reduce((sum, value) => sum + value, 0);
+        if (!damage) return;
+        const damageTypes = [...partTotals.keys()].filter(Boolean);
+        const ts = now();
+        if (row.character_id) {
+          const character = getCharacter(row.character_id);
+          if (!character) return;
+          if (character.campaign_id !== campaignId) {
+            sendError(socket, "That character is not part of this campaign.");
+            return;
+          }
+          if (!canEditCharacter(character, socket.data.user.id)) {
+            sendError(socket, "You can't damage that character.");
+            return;
+          }
+          try {
+            const draft = normalizeCharacterDraft(JSON.parse(character.data), character.name);
+            const derived = computeCharacter(draft, contextForCharacter(character, draft));
+            const result = applyHpEditToDraft(draft, derived.maxHp, {
+              type: "damage",
+              amount: damage,
+              critical: Boolean(critical),
+              nonlethal: Boolean(nonlethal),
+              damageTypes: damageTypes.length ? damageTypes : undefined,
+            });
+            const summary = characterSummary(
+              result.draft,
+              contextForCharacter(character, result.draft)
+            );
+            db.prepare(
+              "UPDATE characters SET data = ?, summary = ?, updated_at = ?, revision = revision + 1 WHERE id = ?"
+            ).run(JSON.stringify(result.draft), JSON.stringify(summary), ts, character.id);
+            const tokenConditions = syncLifeConditions(
+              normalizeTokenConditions(parseJson(row.conditions, [])),
+              result.draft.play.conditions
+            );
+            db.prepare(
+              "UPDATE tokens SET hp_max = ?, hp_current = ?, ac = ?, conditions = ?, updated_at = ? WHERE id = ?"
+            ).run(
+              summary.hp,
+              result.draft.play.hp ?? 0,
+              summary.ac,
+              JSON.stringify(tokenConditions),
+              ts,
+              row.id
+            );
+            const updated = tokenRow(row.id);
+            if (updated) {
+              socketTokenEvents(io, campaignId).updated(
+                tokenWithOwner(updated),
+                Boolean(updated.hidden)
+              );
+            }
+            const target = tokenIsGmOnly(row) ? gmRoom(campaignId) : room(campaignId);
+            io.to(target).emit(
+              "character:updated",
+              characterUpdatedPayload(character.id, result.draft, summary)
+            );
+            ack?.({ applied: damage, notes: [] });
+            touchCampaign(campaignId);
+          } catch {
+            sendError(socket, "That character's sheet could not be updated.");
+          }
           return;
         }
-        try {
-          const draft = normalizeCharacterDraft(JSON.parse(character.data), character.name);
-          const derived = computeCharacter(draft, contextForCharacter(character, draft));
-          const result = applyHpEditToDraft(draft, derived.maxHp, {
+
+        const maxHp = row.hp_max;
+        if (maxHp === null) return;
+        const monster = row.monster_id
+          ? (monsters.find((entry) => entry.id === row.monster_id) ?? null)
+          : null;
+        let applied = 0;
+        const defenseNotes: string[] = [];
+        for (const [partType, partAmount] of partTotals) {
+          const defenses = applyDamageDefenses({
+            amount: partAmount,
+            damageType: partType,
+            nonlethal,
+            traits: monster?.traits,
+            immunities: monster?.immunities,
+            weaknesses: monster?.weaknesses,
+            resistances: monster?.resistances,
+          });
+          applied += defenses.amount;
+          defenseNotes.push(...defenses.notes);
+        }
+        if (applied <= 0) {
+          ack?.({ applied: 0, notes: defenseNotes });
+          return;
+        }
+        const effects = normalizeTokenTurnEffects(parseJson(row.turn_effects, {}));
+        const suppression = suppressTokenRegeneration(
+          effects,
+          normalizeTokenConditions(parseJson(row.conditions, [])),
+          damageTypes
+        );
+        const notes = [
+          ...defenseNotes,
+          ...(suppression.applied
+            ? [`Regeneration suppressed by ${suppression.types.join(", ")}.`]
+            : []),
+        ];
+        const result = applyHpEditToState(
+          {
+            hp: row.hp_current ?? maxHp,
+            conditions: suppression.conditions,
+          },
+          maxHp,
+          {
             type: "damage",
-            amount: damage,
+            amount: applied,
             critical: Boolean(critical),
             nonlethal: Boolean(nonlethal),
-            damageTypes: damageType ? [String(damageType)] : undefined,
-          });
-          const summary = characterSummary(
-            result.draft,
-            contextForCharacter(character, result.draft)
-          );
-          db.prepare(
-            "UPDATE characters SET data = ?, summary = ?, updated_at = ?, revision = revision + 1 WHERE id = ?"
-          ).run(JSON.stringify(result.draft), JSON.stringify(summary), ts, character.id);
-          const tokenConditions = syncLifeConditions(
-            normalizeTokenConditions(parseJson(row.conditions, [])),
-            result.draft.play.conditions
-          );
-          db.prepare(
-            "UPDATE tokens SET hp_max = ?, hp_current = ?, ac = ?, conditions = ?, updated_at = ? WHERE id = ?"
-          ).run(
-            summary.hp,
-            result.draft.play.hp ?? 0,
-            summary.ac,
-            JSON.stringify(tokenConditions),
-            ts,
-            row.id
-          );
-          const updated = tokenRow(row.id);
-          if (updated) {
-            socketTokenEvents(io, campaignId).updated(
-              tokenWithOwner(updated),
-              Boolean(updated.hidden)
-            );
           }
-          const target = tokenIsGmOnly(row) ? gmRoom(campaignId) : room(campaignId);
-          io.to(target).emit(
-            "character:updated",
-            characterUpdatedPayload(character.id, result.draft, summary)
+        );
+        db.prepare(
+          "UPDATE tokens SET hp_current = ?, conditions = ?, updated_at = ? WHERE id = ?"
+        ).run(result.draft.play.hp ?? 0, JSON.stringify(result.draft.play.conditions), ts, row.id);
+        const updated = tokenRow(row.id);
+        if (updated) {
+          socketTokenEvents(io, campaignId).updated(
+            tokenWithOwner(updated),
+            Boolean(updated.hidden)
           );
-          ack?.({ applied: damage, notes: [] });
-          touchCampaign(campaignId);
-        } catch {
-          sendError(socket, "That character's sheet could not be updated.");
         }
-        return;
+        ack?.({ applied, notes });
+        touchCampaign(campaignId);
       }
-
-      const maxHp = row.hp_max;
-      if (maxHp === null) return;
-      const monster = row.monster_id
-        ? (monsters.find((entry) => entry.id === row.monster_id) ?? null)
-        : null;
-      const defenses = applyDamageDefenses({
-        amount: damage,
-        damageType,
-        nonlethal,
-        immunities: monster?.immunities,
-        weaknesses: monster?.weaknesses,
-        resistances: monster?.resistances,
-      });
-      if (defenses.amount <= 0) {
-        ack?.({ applied: 0, notes: defenses.notes });
-        return;
-      }
-      const effects = normalizeTokenTurnEffects(parseJson(row.turn_effects, {}));
-      const suppression = suppressTokenRegeneration(
-        effects,
-        normalizeTokenConditions(parseJson(row.conditions, [])),
-        damageType ? [String(damageType)] : []
-      );
-      const notes = [
-        ...defenses.notes,
-        ...(suppression.applied
-          ? [`Regeneration suppressed by ${suppression.types.join(", ")}.`]
-          : []),
-      ];
-      const result = applyHpEditToState(
-        {
-          hp: row.hp_current ?? maxHp,
-          conditions: suppression.conditions,
-        },
-        maxHp,
-        {
-          type: "damage",
-          amount: defenses.amount,
-          critical: Boolean(critical),
-          nonlethal: Boolean(nonlethal),
-        }
-      );
-      db.prepare(
-        "UPDATE tokens SET hp_current = ?, conditions = ?, updated_at = ? WHERE id = ?"
-      ).run(result.draft.play.hp ?? 0, JSON.stringify(result.draft.play.conditions), ts, row.id);
-      const updated = tokenRow(row.id);
-      if (updated) {
-        socketTokenEvents(io, campaignId).updated(tokenWithOwner(updated), Boolean(updated.hidden));
-      }
-      ack?.({ applied: defenses.amount, notes });
-      touchCampaign(campaignId);
-    });
+    );
 
     on("token:delete", ({ campaignId, tokenId }) => {
       if (!requireGm(socket, campaignId)) return;

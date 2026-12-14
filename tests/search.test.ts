@@ -20,6 +20,7 @@ import {
   searchClasses,
   searchClassFeatures,
   searchConditions,
+  searchDeities,
   searchEquipment,
   searchFeats,
   searchHeritages,
@@ -214,6 +215,43 @@ describe("compendium search", () => {
     expect(result.items.length).toBeLessThanOrEqual(60);
     const kinds = new Set(result.items.map((item) => item.kind));
     expect(kinds.size).toBeGreaterThan(3);
+  });
+
+  it("keeps focus spells out of ordinary, multiclass, and innate searches", () => {
+    const ordinary = searchSpells({ includeLegacy: true, limit: 500 });
+    expect(ordinary.items.every((spell) => !spell.traits.includes("focus"))).toBe(true);
+    const multiclass = searchSpells({
+      tradition: "arcane",
+      rankMax: 1,
+      includeLegacy: true,
+      limit: 500,
+    });
+    expect(multiclass.items.every((spell) => !spell.traits.includes("focus"))).toBe(true);
+    const focus = searchSpells({
+      traits: ["focus", "cleric"],
+      includeLegacy: true,
+      limit: 100,
+    });
+    expect(focus.total).toBeGreaterThan(0);
+    expect(focus.items.every((spell) => spell.traits.includes("focus"))).toBe(true);
+  });
+
+  it("applies legacy filters to monsters and paginates deities", () => {
+    const allMonsters = searchMonsters({ includeLegacy: true, limit: 1 });
+    const remasterMonsters = searchMonsters({ includeLegacy: false, limit: 1 });
+    expect(remasterMonsters.total).toBeLessThan(allMonsters.total);
+    expect(
+      searchMonsters({ includeLegacy: false, limit: 5000 }).items.every(
+        (monster) => monster.remaster !== false
+      )
+    ).toBe(true);
+
+    const page = searchDeities({ includeLegacy: true, limit: 100 });
+    expect(page.items).toHaveLength(100);
+    expect(page.total).toBeGreaterThan(400);
+    expect(page.next).toBe(100);
+    const remasterOnly = searchDeities({ includeLegacy: false, limit: 500 });
+    expect(remasterOnly.items.every((deity) => deity.remaster !== false)).toBe(true);
   });
 
   it("resolves every compendium id through the shared lookup", () => {

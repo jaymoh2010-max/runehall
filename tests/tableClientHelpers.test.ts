@@ -158,6 +158,8 @@ describe("monster condition modifiers", () => {
       5
     );
     expect(penalties.attack).toBe(-2);
+    expect(penalties.meleeAttack).toBe(-2);
+    expect(penalties.rangedAttack).toBe(-2);
     expect(penalties.perception).toBe(-2);
     expect(penalties.saves).toEqual({ fortitude: -2, reflex: -2, will: -2 });
     expect(penalties.spellAttack).toBe(-2);
@@ -178,6 +180,8 @@ describe("monster condition modifiers", () => {
     );
     expect(penalties.saves).toEqual({ fortitude: -1, reflex: -2, will: -3 });
     expect(penalties.attack).toBe(-2);
+    expect(penalties.meleeAttack).toBe(-4);
+    expect(penalties.rangedAttack).toBe(-4);
     expect(penalties.perception).toBe(-3);
     expect(penalties.spellAttack).toBe(-5);
     expect(penalties.dc).toBe(-3);

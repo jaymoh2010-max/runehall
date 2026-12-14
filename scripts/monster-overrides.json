@@ -5,8 +5,90 @@
   "Abrikandilu": {
     "fortitude": 14
   },
+  "Ahuizotl": {
+    "attacks": [
+      {
+        "name": "Jaws",
+        "type": "melee",
+        "bonus": 17,
+        "damage": "2d8+8 piercing",
+        "traits": [
+          "unarmed"
+        ],
+        "range": null,
+        "effects": []
+      },
+      {
+        "name": "Claw",
+        "type": "melee",
+        "bonus": 17,
+        "damage": "2d6+8 slashing",
+        "traits": [
+          "agile",
+          "unarmed"
+        ],
+        "range": null,
+        "effects": []
+      },
+      {
+        "name": "Tail Claw",
+        "type": "melee",
+        "bonus": 15,
+        "damage": "2d4+8 slashing",
+        "traits": [
+          "agile",
+          "reach-10"
+        ],
+        "range": null,
+        "effects": [
+          "improved-grab"
+        ]
+      }
+    ]
+  },
   "Air Scamp": {
     "fortitude": 2
+  },
+  "Allosaurus": {
+    "attacks": [
+      {
+        "name": "Jaws",
+        "type": "melee",
+        "bonus": 18,
+        "damage": "2d10+9 piercing",
+        "traits": [
+          "reach-10"
+        ],
+        "range": null,
+        "effects": [
+          "grab"
+        ]
+      },
+      {
+        "name": "Claw",
+        "type": "melee",
+        "bonus": 18,
+        "damage": "2d8+9 slashing",
+        "traits": [
+          "agile"
+        ],
+        "range": null,
+        "effects": []
+      },
+      {
+        "name": "Tail",
+        "type": "melee",
+        "bonus": 16,
+        "damage": "2d6+9 bludgeoning",
+        "traits": [
+          "reach-15"
+        ],
+        "range": null,
+        "effects": [
+          "knockdown"
+        ]
+      }
+    ]
   },
   "Amphisbaena": {
     "fortitude": 11,
@@ -36,6 +118,51 @@
   "Arboreal Reaper": {
     "ac": 24
   },
+  "Ash Giant": {
+    "attacks": [
+      {
+        "name": "War Flail",
+        "type": "melee",
+        "bonus": 25,
+        "damage": "2d10+13 bludgeoning",
+        "traits": [
+          "disarm",
+          "magical",
+          "reach-10",
+          "sweep",
+          "trip"
+        ],
+        "range": null,
+        "effects": [
+          "gore-grinder"
+        ]
+      },
+      {
+        "name": "Fist",
+        "type": "melee",
+        "bonus": 24,
+        "damage": "2d4+13 bludgeoning",
+        "traits": [
+          "agile",
+          "reach-10",
+          "unarmed"
+        ],
+        "range": null,
+        "effects": []
+      },
+      {
+        "name": "Piggy Clod",
+        "type": "ranged",
+        "bonus": 24,
+        "damage": "2d8+7 slashing plus 5 slashing",
+        "traits": [
+          "brutal"
+        ],
+        "range": 40,
+        "effects": []
+      }
+    ]
+  },
   "Azuretzi": {
     "hp": 65
   },
@@ -61,7 +188,31 @@
       "athletics": {
         "base": 12
       }
-    }
+    },
+    "attacks": [
+      {
+        "name": "Hoof",
+        "type": "melee",
+        "bonus": 14,
+        "damage": "2d6+6 bludgeoning",
+        "traits": [],
+        "range": null,
+        "effects": []
+      },
+      {
+        "name": "Horn",
+        "type": "melee",
+        "bonus": 12,
+        "damage": "2d8+6 piercing",
+        "traits": [
+          "unarmed"
+        ],
+        "range": null,
+        "effects": [
+          "knockdown"
+        ]
+      }
+    ]
   },
   "Bone Prophet": {
     "rarity": "common"
@@ -85,6 +236,31 @@
   "Conspirator Archdragon": {
     "size": "grg"
   },
+  "Crystal Strider": {
+    "attacks": [
+      {
+        "name": "Leg",
+        "type": "melee",
+        "bonus": 23,
+        "damage": "2d10+13 bludgeoning",
+        "traits": [
+          "reach-15",
+          "versatile-p"
+        ],
+        "range": null,
+        "effects": []
+      },
+      {
+        "name": "Crystal Dart",
+        "type": "ranged",
+        "bonus": 21,
+        "damage": "2d10+13 piercing",
+        "traits": [],
+        "range": 30,
+        "effects": []
+      }
+    ]
+  },
   "Deific Vessel of Urgathoa": {
     "rarity": "common"
   },
@@ -102,11 +278,97 @@
       }
     }
   },
+  "Elasmosaurus": {
+    "speeds": {
+      "base": 5,
+      "other": [
+        {
+          "type": "swim",
+          "value": 35
+        }
+      ]
+    }
+  },
+  "Fey Dragonet": {
+    "attacks": [
+      {
+        "name": "Jaws",
+        "type": "melee",
+        "bonus": 8,
+        "damage": "1d8 piercing",
+        "traits": [
+          "finesse",
+          "magical",
+          "reach-0",
+          "unarmed"
+        ],
+        "range": null,
+        "effects": []
+      }
+    ]
+  },
+  "Frost Giant": {
+    "attacks": [
+      {
+        "name": "Greataxe",
+        "type": "melee",
+        "bonus": 21,
+        "damage": "2d12+12 slashing",
+        "traits": [
+          "magical",
+          "reach-10",
+          "sweep"
+        ],
+        "range": null,
+        "effects": []
+      },
+      {
+        "name": "Fist",
+        "type": "melee",
+        "bonus": 21,
+        "damage": "2d8+12 bludgeoning",
+        "traits": [
+          "agile",
+          "reach-10",
+          "unarmed"
+        ],
+        "range": null,
+        "effects": []
+      },
+      {
+        "name": "Icicle",
+        "type": "melee",
+        "bonus": 19,
+        "damage": "3d6 cold plus 2d8 piercing",
+        "traits": [
+          "cold",
+          "primal"
+        ],
+        "range": null,
+        "effects": []
+      }
+    ]
+  },
   "Giant Crab": {
     "will": 7
   },
   "Giant Hippocampus": {
     "rarity": "common"
+  },
+  "Giant Leech": {
+    "attacks": [
+      {
+        "name": "Mouth",
+        "type": "melee",
+        "bonus": 9,
+        "damage": "1d4+6 piercing",
+        "traits": [],
+        "range": null,
+        "effects": [
+          "grab"
+        ]
+      }
+    ]
   },
   "Gliminal": {
     "size": "lg"
@@ -114,12 +376,65 @@
   "Grandmaster": {
     "rarity": "common"
   },
+  "Graveknight": {
+    "attacks": [
+      {
+        "name": "Frost Greatsword",
+        "type": "melee",
+        "bonus": 24,
+        "damage": "2d12+10 slashing",
+        "traits": [
+          "cold",
+          "magical",
+          "versatile-p"
+        ],
+        "range": null,
+        "effects": []
+      },
+      {
+        "name": "Fist",
+        "type": "melee",
+        "bonus": 24,
+        "damage": "2d6+10 bludgeoning",
+        "traits": [
+          "agile",
+          "cold",
+          "magical",
+          "unarmed"
+        ],
+        "range": null,
+        "effects": []
+      },
+      {
+        "name": "Frost Composite Longbow",
+        "type": "ranged",
+        "bonus": 21,
+        "damage": "2d8+6 piercing",
+        "traits": [
+          "cold",
+          "deadly-d10",
+          "magical",
+          "propulsive",
+          "reload-0",
+          "volley-30"
+        ],
+        "range": 100,
+        "effects": []
+      }
+    ]
+  },
   "Great White Shark": {
     "size": "lg"
   },
   "Hadrinnex": {
     "hp": 120,
     "reflex": 13
+  },
+  "Hellcat": {
+    "speeds": {
+      "base": 35,
+      "other": []
+    }
   },
   "Iruxi Masked Mummer": {
     "rarity": "common"
@@ -145,6 +460,34 @@
   },
   "Living Grove": {
     "ac": 24
+  },
+  "Loan Shark": {
+    "attacks": [
+      {
+        "name": "Dragon-Headed Cane",
+        "type": "melee",
+        "bonus": 9,
+        "damage": "1d4+5 bludgeoning",
+        "traits": [
+          "two-hand-d8"
+        ],
+        "range": null,
+        "effects": []
+      },
+      {
+        "name": "Fist",
+        "type": "melee",
+        "bonus": 9,
+        "damage": "1d4+5 bludgeoning",
+        "traits": [
+          "agile",
+          "nonlethal",
+          "unarmed"
+        ],
+        "range": null,
+        "effects": []
+      }
+    ]
   },
   "Maliadi": {
     "rarity": "uncommon"
@@ -203,11 +546,75 @@
   "Peng": {
     "rarity": "common"
   },
+  "Quantium Golem": {
+    "speeds": {
+      "base": 50,
+      "other": []
+    }
+  },
+  "Raja-Krodha": {
+    "attacks": [
+      {
+        "name": "Fangs",
+        "type": "melee",
+        "bonus": 20,
+        "damage": "2d12+10 piercing",
+        "traits": [
+          "agile",
+          "magical",
+          "unholy"
+        ],
+        "range": null,
+        "effects": [
+          "grab"
+        ]
+      },
+      {
+        "name": "Claw",
+        "type": "melee",
+        "bonus": 22,
+        "damage": "2d8+10 slashing",
+        "traits": [
+          "agile",
+          "finesse",
+          "magical",
+          "unarmed",
+          "unholy"
+        ],
+        "range": null,
+        "effects": []
+      },
+      {
+        "name": "Taravari",
+        "type": "melee",
+        "bonus": 23,
+        "damage": "2d6+12 slashing",
+        "traits": [
+          "forceful",
+          "magical",
+          "sweep"
+        ],
+        "range": null,
+        "effects": []
+      }
+    ]
+  },
   "Rancorous Priesthood": {
     "rarity": "common"
   },
   "Ratfolk Grenadier": {
     "size": "med"
+  },
+  "Ravener Husk": {
+    "speeds": {
+      "base": 60,
+      "other": [
+        {
+          "type": "fly",
+          "value": 180
+        }
+      ]
+    }
   },
   "Redcap Brigade": {
     "rarity": "common"
@@ -224,6 +631,25 @@
         "base": 23
       }
     }
+  },
+  "Shoggoth": {
+    "attacks": [
+      {
+        "name": "Pseudopod",
+        "type": "melee",
+        "bonus": 33,
+        "damage": "4d10+18 bludgeoning",
+        "traits": [
+          "magical",
+          "reach-30",
+          "unarmed"
+        ],
+        "range": null,
+        "effects": [
+          "grab"
+        ]
+      }
+    ]
   },
   "Silvanshee": {
     "ac": 16
@@ -292,8 +718,66 @@
     "reflex": 30,
     "will": 36
   },
+  "Wereshark": {
+    "speeds": {
+      "base": 25,
+      "other": [
+        {
+          "type": "swim",
+          "value": 25
+        }
+      ]
+    }
+  },
   "Weretiger": {
     "size": "med"
+  },
+  "Wish Archdragon": {
+    "attacks": [
+      {
+        "name": "Jaws",
+        "type": "melee",
+        "bonus": 41,
+        "damage": "4d8+23 piercing",
+        "traits": [
+          "magical",
+          "reach-20"
+        ],
+        "range": null,
+        "effects": []
+      },
+      {
+        "name": "Tail",
+        "type": "melee",
+        "bonus": 39,
+        "damage": "4d10+23 bludgeoning",
+        "traits": [
+          "magical",
+          "reach-25"
+        ],
+        "range": null,
+        "effects": []
+      },
+      {
+        "name": "Claw",
+        "type": "melee",
+        "bonus": 41,
+        "damage": "4d6+23 slashing",
+        "traits": [
+          "agile",
+          "magical",
+          "reach-15"
+        ],
+        "range": null,
+        "effects": []
+      }
+    ]
+  },
+  "Wyrwood Sneak": {
+    "speeds": {
+      "base": 20,
+      "other": []
+    }
   },
   "Zuhra Shuyookh": {
     "rarity": "rare",

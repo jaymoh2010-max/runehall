@@ -5482,7 +5482,16 @@ export function CharacterSheetView({
                           return [{ ...check, mod: derived.perception }];
                         }
                         const skill = derived.skills.find((entry) => entry.id === check.skill);
-                        return skill ? [{ ...check, mod: skill.mod }] : [];
+                        if (!skill) return [];
+                        // Armor check penalties do not apply to checks with the
+                        // attack trait (Grapple, Shove, Trip, Disarm, Escape...).
+                        const armorPenalty = action.traits.some(
+                          (trait) => trait.toLowerCase() === "attack"
+                        )
+                          ? (skill.math?.parts.find((part) => part.label === "Armor check penalty")
+                              ?.value ?? 0)
+                          : 0;
+                        return [{ ...check, mod: skill.mod - armorPenalty }];
                       });
                       return (
                         <div className="pb-action-row" key={action.id}>

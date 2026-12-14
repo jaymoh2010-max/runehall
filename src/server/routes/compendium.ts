@@ -259,11 +259,7 @@ export async function registerCompendiumRoutes(app: FastifyInstance): Promise<vo
 
   app.get("/api/compendium/deities", async (request, reply) => {
     const query = request.query as Record<string, unknown>;
-    const result = searchDeities(
-      typeof query.q === "string" ? query.q : undefined,
-      num(query.limit) ?? 500
-    );
-    return reply.send(result);
+    return reply.send(searchDeities(parseSearch(query)));
   });
 
   app.get("/api/compendium/domains", async (request, reply) => {
