@@ -43,8 +43,14 @@ This product is an independent, unofficial tool compatible with Pathfinder Secon
 ## Bundled music library
 
 The optional campaign music library in `public/audio-library/` contains tracks released under
-Creative Commons Zero 1.0 (CC0). CC0 does not require attribution; the credits below are kept so
-tables can find the original works. Files were downloaded from OpenGameArt on 2026-11-18.
+Creative Commons Zero 1.0 (CC0) or Creative Commons Attribution 4.0 International (CC BY 4.0).
+The bundled files were downloaded from the creators' sites on 2026-12-14 and transcoded to 96 kbps
+Ogg Vorbis for the web library. Existing CC0 tracks were downloaded from OpenGameArt on
+2026-11-18. CC0 does not require attribution and CC BY 4.0 requires the credits below; per-track
+author, license, and source links are also stored in `audio_library_tracks` and shown in the music
+library dialog.
+
+### CC0 1.0
 
 - **Battle Theme A** — cynicmusic — CC0 1.0 — https://opengameart.org/content/battle-theme-a
 - **JRPG Epic Rock Battle** — HydroGene — CC0 1.0 — https://opengameart.org/content/jrpg-epic-rock-battle-theme-1
@@ -60,6 +66,64 @@ tables can find the original works. Files were downloaded from OpenGameArt on 20
 - **Dark Cavern** — Paul Wortmann — CC0 1.0 — https://opengameart.org/content/dark-cavern-ambient
 - **Dungeon Deep** — Eldritch Grim — CC0 1.0 — https://opengameart.org/content/dungeon-deep-0
 - **Whispers in the Fog** — Ruhinre — CC0 1.0 — https://opengameart.org/content/whispers-in-the-fog
+- **Market Day** — RandomMind — CC0 1.0 — https://opengameart.org/content/medieval-market-day
+- **Minstrel Dance** — RandomMind — CC0 1.0 — https://opengameart.org/content/medieval-minstrel-dance
+- **Harvest Season** — RandomMind — CC0 1.0 — https://opengameart.org/content/medieval-harvest-season
+
+### CC BY 4.0 — Kevin MacLeod
+
+Credits: "Title" Kevin MacLeod (incompetech.com), licensed under Creative Commons: By Attribution
+4.0 License, https://creativecommons.org/licenses/by/4.0/.
+
+- **Five Armies** — https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100875
+- **Volatile Reaction** — https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400039
+- **Curse of the Scarab** — https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1600014
+- **Black Vortex** — https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1300037
+- **The Escalation** — https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400041
+- **Ambush** — https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100334
+- **Sneaky Snitch** — https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100772
+- **Interloper** — https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100401
+- **Call to Adventure** — https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1300022
+- **Lord of the Land** — https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400022
+- **Achaidh Cheide** — https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100340
+- **Skye Cuillin** — https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100346
+- **Morning** — https://incompetech.com/music/royalty-free/index.html?isrc=USUAN2300003
+- **Minstrel Guild** — https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1200098
+- **Thatched Villagers** — https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100720
+- **Mystery Bazaar** — https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1700005
+- **Fiddles McGinty** — https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400051
+- **The Britons** — https://incompetech.com/music/royalty-free/index.html?isrc=USUAN2600004
+- **Eternal Hope** — https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100238
+- **Oppressive Gloom** — https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100885
+- **Gathering Darkness** — https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100849
+- **Ossuary 1 - A Beginning** — https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1500043
+- **Ossuary 6 - Air** — https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1500048
+- **Chee Zee Caves V2** — https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100853
+- **Drums of the Deep** — https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400021
+- **The Descent** — https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1200094
+
+### CC BY 4.0 — Scott Buckley
+
+Credits: "Title" by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au
+
+- **Juggernaut** — https://www.scottbuckley.com.au/library/juggernaut/
+- **Into The Wilds** — https://www.scottbuckley.com.au/library/into-the-wilds/
+- **Titan** — https://www.scottbuckley.com.au/library/titan/
+- **The Legend of Kvothe** — https://www.scottbuckley.com.au/library/the-legend-of-kvothe/
+- **Honour Among Thieves** — https://www.scottbuckley.com.au/library/honour-among-thieves/
+- **This Too Shall Pass** — https://www.scottbuckley.com.au/library/this-too-shall-pass/
+- **The Long Dark** — https://www.scottbuckley.com.au/library/the-long-dark/
+
+### CC BY 4.0 — Alexander Nakarada
+
+Credits: Music by Alexander Nakarada (https://creatorchords.com), licensed under Creative Commons
+Attribution 4.0 International (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/.
+
+- **Gates of Glory** — https://creatorchords.com/music/gates-of-glory/
+- **Tension** — https://creatorchords.com/music/tension/
+- **Adventure** — https://creatorchords.com/music/adventure/
+- **Lively Tavern** — https://creatorchords.com/music/lively-tavern/
+- **Dungeons and Dragons** — https://creatorchords.com/music/dungeons-and-dragons/
 
 The DM/table can remove library tracks from a campaign without deleting the bundled file. Uploaded
 audio remains the responsibility of the uploader.

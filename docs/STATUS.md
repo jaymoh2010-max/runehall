@@ -15,7 +15,7 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 
 ## Sprint 1 delivered (accepted and merged)
 
-- Migration 66 adds campaign master/default map-layer settings and per-scene overrides. Migration 67 backfills explicit overrides for pre-66 scenes that used walls, props, lighting, collision, or non-default ambient light/vision, so upgrading does not silently disable them.
+- Migration 66 adds campaign master/default map-layer settings and per-scene overrides. Migration 67 backfills explicit overrides for pre-66 scenes that used walls, props, lighting, collision, or non-default ambient light/vision, so upgrading does not silently disable them. Migration 68 expands the bundled soundtrack library to ten moods (including intense, ambush, peaceful travel, town, and dark caverns) and adds 41 open-licensed tracks while preserving existing library rows.
 - Campaign Settings has a master “Enable advanced map layers” switch and defaults for walls/doors, props, token lighting/vision, and collision.
 - Scene Edit inherits campaign defaults or overrides them per scene. Custom uploads and blank scenes start simple; built-in tactical maps can start with layers on.
 - The LOS token leak is fixed: fog-hidden tokens are no longer rendered to players, and token filtering uses the effective lighting layer.
@@ -214,7 +214,7 @@ The staged home-server backup/staging/deploy tooling — `docker-compose.staging
 | Feat audit | 103,008 class/feat combinations classified; 4,511 tested, 0 failures |
 | Restore drill | Pass end-to-end (corrupted archive refused; database, uploads, and compendium restored) |
 | Bundle | 122.1 KB entry JS gzip; 45.8 KB entry CSS gzip (budgets 180/50) |
-| Schema | Migration 67 (`backfill_scene_map_layers`) |
+| Schema | Migration 68 (`expand_audio_library`) |
 | Source size | ~45.6k client TS/TSX (~63k with CSS), ~17.6k server, ~29k shared, ~15.5k scripts, ~24.4k test lines |
 | Surface | 123 API routes, 45 inbound socket handlers |
 | Compendium | 29 classes, 547 backgrounds, 6,486 feats, 2,036 spells, 6,005 equipment, 2,384 monsters, 215 afflictions, 571 traits, 53 hazards, 100 vehicles, 240 boons/curses, 44 runes |

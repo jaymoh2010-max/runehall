@@ -112,7 +112,8 @@ This is the short checklist for the friend hosting Runehall and for the GM runni
    **Secret GM roll** toggle for private rolls. The two toggles are independent. On a character
    sheet, set a target DC/AC to see degrees of success, tick **Secret roll** for private checks, and
    use the attack row's **2nd**, **3rd**, and **Crit ×2** buttons for MAP and critical damage.
-7. Use the **Soundtrack** panel to upload a track or add one from the bundled CC0 music library.
+7. Use the **Soundtrack** panel to upload a track or add one from the bundled open-licensed music
+   library (CC0 and CC BY 4.0).
    Players click **Join audio** once; they can leave audio locally without pausing the table. After
    a reload, the GM also gets **Join audio** when shared playback is already running.
 8. Track HP and conditions on the character sheet. A direct HP correction applies

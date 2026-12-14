@@ -1154,4 +1154,101 @@ export const migrations: Migration[] = [
         );
     `,
   },
+  {
+    version: 68,
+    name: "expand_audio_library",
+    sql: `
+      -- The bundled soundtrack grows from five moods to ten. Rebuild the table
+      -- so the mood CHECK accepts intense, ambush, travel, town, and caverns
+      -- while preserving every pre-existing library row.
+      CREATE TABLE audio_library_tracks_v2 (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        mood TEXT NOT NULL CHECK (mood IN (
+          'battle', 'intense', 'ambush', 'exploration', 'travel',
+          'town', 'tavern', 'relaxing', 'mystery', 'caverns'
+        )),
+        url TEXT NOT NULL,
+        mime_type TEXT NOT NULL,
+        size INTEGER NOT NULL DEFAULT 0,
+        author TEXT NOT NULL DEFAULT '',
+        license TEXT NOT NULL DEFAULT 'CC0 1.0',
+        source_url TEXT NOT NULL DEFAULT '',
+        sort_order INTEGER NOT NULL DEFAULT 0
+      );
+
+      INSERT INTO audio_library_tracks_v2
+        (id, title, mood, url, mime_type, size, author, license, source_url, sort_order)
+      SELECT id, title, mood, url, mime_type, size, author, license, source_url, sort_order
+      FROM audio_library_tracks;
+
+      DROP TABLE audio_library_tracks;
+      ALTER TABLE audio_library_tracks_v2 RENAME TO audio_library_tracks;
+
+      CREATE INDEX IF NOT EXISTS idx_audio_library_mood
+        ON audio_library_tracks(mood, sort_order);
+
+      -- Keep existing tracks in the library but move town and dungeon pieces
+      -- to the more specific moods and group every category by sort_order.
+      UPDATE audio_library_tracks SET mood = 'battle', sort_order = 10 WHERE id = 'lib:battle-theme-a';
+      UPDATE audio_library_tracks SET mood = 'battle', sort_order = 20 WHERE id = 'lib:jrpg-epic-rock-battle';
+      UPDATE audio_library_tracks SET mood = 'battle', sort_order = 30 WHERE id = 'lib:fighting-is-not-an-option';
+      UPDATE audio_library_tracks SET mood = 'town', sort_order = 510 WHERE id = 'lib:a-new-town';
+      UPDATE audio_library_tracks SET mood = 'town', sort_order = 520 WHERE id = 'lib:magic-town';
+      UPDATE audio_library_tracks SET mood = 'town', sort_order = 530 WHERE id = 'lib:mystical-town';
+      UPDATE audio_library_tracks SET mood = 'town', sort_order = 540 WHERE id = 'lib:town-theme-rpg';
+      UPDATE audio_library_tracks SET mood = 'tavern', sort_order = 610 WHERE id = 'lib:tavern';
+      UPDATE audio_library_tracks SET mood = 'tavern', sort_order = 620 WHERE id = 'lib:old-tower-inn';
+      UPDATE audio_library_tracks SET mood = 'relaxing', sort_order = 710 WHERE id = 'lib:heavenly-loop';
+      UPDATE audio_library_tracks SET mood = 'relaxing', sort_order = 720 WHERE id = 'lib:ambient-relaxing-loop';
+      UPDATE audio_library_tracks SET mood = 'mystery', sort_order = 810 WHERE id = 'lib:whispers-in-the-fog';
+      UPDATE audio_library_tracks SET mood = 'caverns', sort_order = 910 WHERE id = 'lib:dark-cavern-ambient';
+      UPDATE audio_library_tracks SET mood = 'caverns', sort_order = 920 WHERE id = 'lib:dungeon-deep';
+
+      INSERT OR IGNORE INTO audio_library_tracks
+        (id, title, mood, url, mime_type, size, author, license, source_url, sort_order)
+      VALUES
+        ('lib:five-armies', 'Five Armies', 'battle', '/audio-library/five-armies.ogg', 'audio/ogg', 1734406, 'Kevin MacLeod', 'CC BY 4.0', 'https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100875', 40),
+        ('lib:volatile-reaction', 'Volatile Reaction', 'battle', '/audio-library/volatile-reaction.ogg', 'audio/ogg', 1954885, 'Kevin MacLeod', 'CC BY 4.0', 'https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400039', 50),
+        ('lib:curse-of-the-scarab', 'Curse of the Scarab', 'battle', '/audio-library/curse-of-the-scarab.ogg', 'audio/ogg', 3883673, 'Kevin MacLeod', 'CC BY 4.0', 'https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1600014', 60),
+        ('lib:black-vortex', 'Black Vortex', 'intense', '/audio-library/black-vortex.ogg', 'audio/ogg', 1936949, 'Kevin MacLeod', 'CC BY 4.0', 'https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1300037', 110),
+        ('lib:the-escalation', 'The Escalation', 'intense', '/audio-library/the-escalation.ogg', 'audio/ogg', 3809025, 'Kevin MacLeod', 'CC BY 4.0', 'https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400041', 120),
+        ('lib:juggernaut', 'Juggernaut', 'intense', '/audio-library/juggernaut.ogg', 'audio/ogg', 2658773, 'Scott Buckley', 'CC BY 4.0', 'https://www.scottbuckley.com.au/library/juggernaut/', 130),
+        ('lib:gates-of-glory', 'Gates of Glory', 'intense', '/audio-library/gates-of-glory.ogg', 'audio/ogg', 1750931, 'Alexander Nakarada', 'CC BY 4.0', 'https://creatorchords.com/music/gates-of-glory/', 140),
+        ('lib:ambush', 'Ambush', 'ambush', '/audio-library/ambush.ogg', 'audio/ogg', 368108, 'Kevin MacLeod', 'CC BY 4.0', 'https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100334', 210),
+        ('lib:sneaky-snitch', 'Sneaky Snitch', 'ambush', '/audio-library/sneaky-snitch.ogg', 'audio/ogg', 1522977, 'Kevin MacLeod', 'CC BY 4.0', 'https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100772', 220),
+        ('lib:interloper', 'Interloper', 'ambush', '/audio-library/interloper.ogg', 'audio/ogg', 2568430, 'Kevin MacLeod', 'CC BY 4.0', 'https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100401', 230),
+        ('lib:tension', 'Tension', 'ambush', '/audio-library/tension.ogg', 'audio/ogg', 1943241, 'Alexander Nakarada', 'CC BY 4.0', 'https://creatorchords.com/music/tension/', 240),
+        ('lib:call-to-adventure', 'Call to Adventure', 'exploration', '/audio-library/call-to-adventure.ogg', 'audio/ogg', 2767816, 'Kevin MacLeod', 'CC BY 4.0', 'https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1300022', 310),
+        ('lib:lord-of-the-land', 'Lord of the Land', 'exploration', '/audio-library/lord-of-the-land.ogg', 'audio/ogg', 2065955, 'Kevin MacLeod', 'CC BY 4.0', 'https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400022', 320),
+        ('lib:into-the-wilds', 'Into The Wilds', 'exploration', '/audio-library/into-the-wilds.ogg', 'audio/ogg', 2745750, 'Scott Buckley', 'CC BY 4.0', 'https://www.scottbuckley.com.au/library/into-the-wilds/', 330),
+        ('lib:titan', 'Titan', 'exploration', '/audio-library/titan.ogg', 'audio/ogg', 2003425, 'Scott Buckley', 'CC BY 4.0', 'https://www.scottbuckley.com.au/library/titan/', 340),
+        ('lib:achaidh-cheide', 'Achaidh Cheide', 'travel', '/audio-library/achaidh-cheide.ogg', 'audio/ogg', 1457054, 'Kevin MacLeod', 'CC BY 4.0', 'https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100340', 410),
+        ('lib:skye-cuillin', 'Skye Cuillin', 'travel', '/audio-library/skye-cuillin.ogg', 'audio/ogg', 2046240, 'Kevin MacLeod', 'CC BY 4.0', 'https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100346', 420),
+        ('lib:morning', 'Morning', 'travel', '/audio-library/morning.ogg', 'audio/ogg', 1591534, 'Kevin MacLeod', 'CC BY 4.0', 'https://incompetech.com/music/royalty-free/index.html?isrc=USUAN2300003', 430),
+        ('lib:adventure', 'Adventure', 'travel', '/audio-library/adventure.ogg', 'audio/ogg', 3029932, 'Alexander Nakarada', 'CC BY 4.0', 'https://creatorchords.com/music/adventure/', 440),
+        ('lib:the-legend-of-kvothe', 'The Legend of Kvothe', 'travel', '/audio-library/the-legend-of-kvothe.ogg', 'audio/ogg', 3893540, 'Scott Buckley', 'CC BY 4.0', 'https://www.scottbuckley.com.au/library/the-legend-of-kvothe/', 450),
+        ('lib:thatched-villagers', 'Thatched Villagers', 'town', '/audio-library/thatched-villagers.ogg', 'audio/ogg', 2928378, 'Kevin MacLeod', 'CC BY 4.0', 'https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100720', 550),
+        ('lib:minstrel-guild', 'Minstrel Guild', 'town', '/audio-library/minstrel-guild.ogg', 'audio/ogg', 2284695, 'Kevin MacLeod', 'CC BY 4.0', 'https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1200098', 560),
+        ('lib:mystery-bazaar', 'Mystery Bazaar', 'town', '/audio-library/mystery-bazaar.ogg', 'audio/ogg', 1867084, 'Kevin MacLeod', 'CC BY 4.0', 'https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1700005', 570),
+        ('lib:market-day', 'Market Day', 'town', '/audio-library/market-day.ogg', 'audio/ogg', 1642522, 'RandomMind', 'CC0 1.0', 'https://opengameart.org/content/medieval-market-day', 580),
+        ('lib:fiddles-mcginty', 'Fiddles McGinty', 'tavern', '/audio-library/fiddles-mcginty.ogg', 'audio/ogg', 2353735, 'Kevin MacLeod', 'CC BY 4.0', 'https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400051', 630),
+        ('lib:the-britons', 'The Britons', 'tavern', '/audio-library/the-britons.ogg', 'audio/ogg', 3401020, 'Kevin MacLeod', 'CC BY 4.0', 'https://incompetech.com/music/royalty-free/index.html?isrc=USUAN2600004', 640),
+        ('lib:lively-tavern', 'Lively Tavern', 'tavern', '/audio-library/lively-tavern.ogg', 'audio/ogg', 2583318, 'Alexander Nakarada', 'CC BY 4.0', 'https://creatorchords.com/music/lively-tavern/', 650),
+        ('lib:honour-among-thieves', 'Honour Among Thieves', 'tavern', '/audio-library/honour-among-thieves.ogg', 'audio/ogg', 2828775, 'Scott Buckley', 'CC BY 4.0', 'https://www.scottbuckley.com.au/library/honour-among-thieves/', 660),
+        ('lib:minstrel-dance', 'Minstrel Dance', 'tavern', '/audio-library/minstrel-dance.ogg', 'audio/ogg', 1496749, 'RandomMind', 'CC0 1.0', 'https://opengameart.org/content/medieval-minstrel-dance', 670),
+        ('lib:eternal-hope', 'Eternal Hope', 'relaxing', '/audio-library/eternal-hope.ogg', 'audio/ogg', 2612718, 'Kevin MacLeod', 'CC BY 4.0', 'https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100238', 730),
+        ('lib:this-too-shall-pass', 'This Too Shall Pass', 'relaxing', '/audio-library/this-too-shall-pass.ogg', 'audio/ogg', 4895282, 'Scott Buckley', 'CC BY 4.0', 'https://www.scottbuckley.com.au/library/this-too-shall-pass/', 740),
+        ('lib:harvest-season', 'Harvest Season', 'relaxing', '/audio-library/harvest-season.ogg', 'audio/ogg', 2304058, 'RandomMind', 'CC0 1.0', 'https://opengameart.org/content/medieval-harvest-season', 750),
+        ('lib:oppressive-gloom', 'Oppressive Gloom', 'mystery', '/audio-library/oppressive-gloom.ogg', 'audio/ogg', 2179503, 'Kevin MacLeod', 'CC BY 4.0', 'https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100885', 820),
+        ('lib:gathering-darkness', 'Gathering Darkness', 'mystery', '/audio-library/gathering-darkness.ogg', 'audio/ogg', 2769790, 'Kevin MacLeod', 'CC BY 4.0', 'https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100849', 830),
+        ('lib:the-long-dark', 'The Long Dark', 'mystery', '/audio-library/the-long-dark.ogg', 'audio/ogg', 4565637, 'Scott Buckley', 'CC BY 4.0', 'https://www.scottbuckley.com.au/library/the-long-dark/', 840),
+        ('lib:dungeons-and-dragons', 'Dungeons and Dragons', 'mystery', '/audio-library/dungeons-and-dragons.ogg', 'audio/ogg', 3516937, 'Alexander Nakarada', 'CC BY 4.0', 'https://creatorchords.com/music/dungeons-and-dragons/', 850),
+        ('lib:ossuary-1-a-beginning', 'Ossuary 1 - A Beginning', 'caverns', '/audio-library/ossuary-1-a-beginning.ogg', 'audio/ogg', 1931409, 'Kevin MacLeod', 'CC BY 4.0', 'https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1500043', 930),
+        ('lib:ossuary-6-air', 'Ossuary 6 - Air', 'caverns', '/audio-library/ossuary-6-air.ogg', 'audio/ogg', 2503822, 'Kevin MacLeod', 'CC BY 4.0', 'https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1500048', 940),
+        ('lib:chee-zee-caves-v2', 'Chee Zee Caves V2', 'caverns', '/audio-library/chee-zee-caves-v2.ogg', 'audio/ogg', 2835452, 'Kevin MacLeod', 'CC BY 4.0', 'https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100853', 950),
+        ('lib:drums-of-the-deep', 'Drums of the Deep', 'caverns', '/audio-library/drums-of-the-deep.ogg', 'audio/ogg', 1746420, 'Kevin MacLeod', 'CC BY 4.0', 'https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400021', 960),
+        ('lib:the-descent', 'The Descent', 'caverns', '/audio-library/the-descent.ogg', 'audio/ogg', 2128293, 'Kevin MacLeod', 'CC BY 4.0', 'https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1200094', 970);
+    `,
+  },
 ];
