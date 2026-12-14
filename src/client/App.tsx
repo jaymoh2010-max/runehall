@@ -63,7 +63,15 @@ function RequireAuth({ children }: { children: ReactNode }) {
   const ready = useSession((state) => state.ready);
   const location = useLocation();
   if (!ready) return <LoadingScreen label="Finding your seat…" />;
-  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  if (!user) {
+    return (
+      <Navigate
+        to="/login"
+        replace
+        state={{ from: `${location.pathname}${location.search}${location.hash}` }}
+      />
+    );
+  }
   return <>{children}</>;
 }
 

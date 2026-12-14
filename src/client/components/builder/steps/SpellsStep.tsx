@@ -619,7 +619,7 @@ export function SpellsStep({ draft, update, derived, context, setStep, openPicke
               <strong>{spell.name}</strong>
               <span className="tiny muted">
                 {" "}
-                � granted{spell.rank ? ` � rank ${spell.rank}` : ""}
+                · granted{spell.rank ? ` · rank ${spell.rank}` : ""}
               </span>
             </span>
             <Tag tone="gold">Granted</Tag>
@@ -764,6 +764,9 @@ export function SpellsStep({ draft, update, derived, context, setStep, openPicke
                       preparedUsed: {},
                       fontUsed: {},
                       apparitionUsed: {},
+                      multiclassSlotsUsed: {},
+                      innateUsed: {},
+                      studiousUsed: {},
                     },
                   }))
                 }

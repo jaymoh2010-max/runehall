@@ -73,6 +73,7 @@ export function ChatPanel({
 
   const send = (event: FormEvent) => {
     event.preventDefault();
+    if (disabled) return;
     const clean = text.trim();
     if (!clean) return;
     onSend(clean, chatGmOnly);
@@ -90,13 +91,13 @@ export function ChatPanel({
   };
 
   const roll = () => {
-    if (!validate()) return;
+    if (disabled || !validate()) return;
     onRoll(effectiveFormula, rollLabel, dc.trim() ? Number(dc) : null, rollGmOnly, activeRequestId);
     setActiveRequestId(null);
   };
 
   const requestRoll = () => {
-    if (!validate()) return;
+    if (disabled || !validate()) return;
     onRequest(effectiveFormula, rollLabel, dc.trim() ? Number(dc) : null);
   };
 
@@ -144,6 +145,7 @@ export function ChatPanel({
               onChange={(event) => setFormula(event.target.value)}
               placeholder="1d20+5"
               className="dice-formula-input"
+              disabled={disabled}
               onKeyDown={(event) => {
                 if (event.key === "Enter") roll();
               }}
@@ -310,6 +312,7 @@ export function ChatPanel({
           onChange={(event) => setText(event.target.value)}
           placeholder={tab === "dice" ? "Send a message to the table…" : "Message the table…"}
           aria-label={tab === "dice" ? "Dice log message" : "Table message"}
+          disabled={disabled}
           rows={2}
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.shiftKey) {

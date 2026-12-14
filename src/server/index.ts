@@ -277,10 +277,24 @@ if (!hasClient) {
   app.log.info("Client bundle not found yet — use `npm run dev` and open http://localhost:5173");
 }
 
+let shuttingDown = false;
 const shutdown = async (signal: string) => {
+  if (shuttingDown) return;
+  shuttingDown = true;
   app.log.info(`${signal} received, shutting down...`);
-  await app.close();
-  process.exit(0);
+  try {
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, 2_000);
+      timer.unref();
+      app.io.close(() => {
+        clearTimeout(timer);
+        resolve();
+      });
+    });
+    await app.close();
+  } finally {
+    process.exit(0);
+  }
 };
 process.on("SIGINT", () => void shutdown("SIGINT"));
 process.on("SIGTERM", () => void shutdown("SIGTERM"));

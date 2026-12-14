@@ -124,7 +124,7 @@ export function resolveStartOfTurn(
     healing = applied.healed;
     notes.push(...applied.notes);
   }
-  const regenerationActive = characterRegenerationActive(draft.play);
+  let regenerationActive = characterRegenerationActive(draft.play);
   if (!hasDead(current) && healingParts.suppressed && draft.play.regeneration > 0) {
     current = {
       ...current,
@@ -133,6 +133,7 @@ export function resolveStartOfTurn(
         conditions: clearRegenerationSuppression(current.play.conditions),
       },
     };
+    regenerationActive = characterRegenerationActive(current.play);
   }
 
   const dyingBefore = dyingValue(current);

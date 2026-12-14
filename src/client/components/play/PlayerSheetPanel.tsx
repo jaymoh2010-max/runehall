@@ -29,7 +29,10 @@ export function PlayerSheetPanel({
   character: CharacterRecord | null;
   onRoll: (formula: string, label: string) => void;
 }) {
-  const [context, setContext] = useState<CharacterContext | null>(null);
+  const [context, setContext] = useState<{
+    characterId: string;
+    value: CharacterContext;
+  } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -37,7 +40,12 @@ export function PlayerSheetPanel({
     ? `${character.id}:${character.revision}:${character.updatedAt}`
     : "";
   useEffect(() => {
-    if (!character) return;
+    if (!character) {
+      setContext(null);
+      setLoading(false);
+      setError("");
+      return;
+    }
     let cancelled = false;
     setLoading(true);
     setError("");
@@ -46,10 +54,13 @@ export function PlayerSheetPanel({
       body: { draft: character.data },
     })
       .then((result) => {
-        if (!cancelled) setContext(result.context);
+        if (!cancelled) setContext({ characterId: character.id, value: result.context });
       })
       .catch((err) => {
-        if (!cancelled) setError(err instanceof Error ? err.message : "Could not open the sheet.");
+        if (!cancelled) {
+          setContext(null);
+          setError(err instanceof Error ? err.message : "Could not open the sheet.");
+        }
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -59,9 +70,10 @@ export function PlayerSheetPanel({
     };
   }, [character, revisionKey]);
 
+  const activeContext = character && context?.characterId === character.id ? context.value : null;
   const derived = useMemo(
-    () => (character && context ? computeCharacter(character.data, context) : null),
-    [character, context]
+    () => (character && activeContext ? computeCharacter(character.data, activeContext) : null),
+    [character, activeContext]
   );
 
   if (!character) {

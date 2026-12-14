@@ -15,6 +15,25 @@ interface JoinPreview {
   alreadyMember: boolean;
 }
 
+function safeReturnPath(value: string | null | undefined): string {
+  if (
+    !value ||
+    !value.startsWith("/") ||
+    value.startsWith("//") ||
+    value.includes("\\") ||
+    /[\u0000-\u001f]/.test(value)
+  ) {
+    return "/campaigns";
+  }
+  try {
+    const resolved = new URL(value, window.location.origin);
+    if (resolved.origin !== window.location.origin) return "/campaigns";
+    return `${resolved.pathname}${resolved.search}${resolved.hash}`;
+  } catch {
+    return "/campaigns";
+  }
+}
+
 export function AuthPage({ mode }: { mode: "login" | "register" }) {
   const user = useSession((state) => state.user);
   const ready = useSession((state) => state.ready);
@@ -37,9 +56,12 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
   const [error, setError] = useState("");
   const isRegister = mode === "register";
   const requestedFrom =
-    searchParams.get("from") || (location.state as { from?: string } | null)?.from || "/campaigns";
-  const from =
-    requestedFrom.startsWith("/") && !requestedFrom.startsWith("//") ? requestedFrom : "/campaigns";
+    searchParams.get("from") || (location.state as { from?: string } | null)?.from;
+  const from = safeReturnPath(requestedFrom);
+  const switchTo = {
+    pathname: isRegister ? "/login" : "/register",
+    search: location.search,
+  };
   const campaignInviteCode = /^\/join\/([^/?#]+)/.exec(from)?.[1] ?? "";
 
   useEffect(() => {
@@ -280,13 +302,19 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
           <div className="auth-switch">
             {isRegister ? (
               <>
-                Already have an account? <Link to="/login">Sign in</Link>
+                Already have an account?{" "}
+                <Link to={switchTo} state={location.state}>
+                  Sign in
+                </Link>
               </>
             ) : registration && !registration.canRegister ? (
               <>Registration is closed. Ask the host for an account.</>
             ) : (
               <>
-                New to Runehall? <Link to="/register">Create an account</Link>
+                New to Runehall?{" "}
+                <Link to={switchTo} state={location.state}>
+                  Create an account
+                </Link>
               </>
             )}
           </div>

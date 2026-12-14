@@ -416,10 +416,12 @@ export function findPathAroundProps(input: PathfindingInput): PathfindingResult 
   const goalCell = cellForPoint(grid, to);
   const blocked = new Uint8Array(grid.cols * grid.rows);
   const startBounds = tokenBounds({ size }, from.x, from.y, gridSize);
-  for (const prop of input.props ?? []) {
-    const bounds = propBounds(prop);
-    if (rectsOverlap(startBounds, bounds)) continue;
-    markBlockedCells(blocked, grid, bounds);
+  if (input.propCollision) {
+    for (const prop of input.props ?? []) {
+      const bounds = propBounds(prop);
+      if (rectsOverlap(startBounds, bounds)) continue;
+      markBlockedCells(blocked, grid, bounds);
+    }
   }
 
   if (startCell === goalCell) {

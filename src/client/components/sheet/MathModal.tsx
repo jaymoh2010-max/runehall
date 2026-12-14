@@ -1,5 +1,9 @@
 import { Link } from "react-router-dom";
-import type { DerivedCharacter, MathBreakdown } from "../../../shared/types";
+import {
+  PROFICIENCY_NAMES,
+  type DerivedCharacter,
+  type MathBreakdown,
+} from "../../../shared/types";
 import { Modal } from "../ui";
 
 function signed(value: number): string {
@@ -65,10 +69,12 @@ export function MathModal({
   open,
   onClose,
   derived,
+  elevated,
 }: {
   open: boolean;
   onClose: () => void;
   derived: DerivedCharacter;
+  elevated?: boolean;
 }) {
   const math = derived.math;
   const spellDcs = [
@@ -87,6 +93,7 @@ export function MathModal({
       title="Show the math"
       subtitle="Every number is computed by the same rules engine that rolls it. Conditions are already included."
       extraWide
+      elevated={elevated}
     >
       {math ? (
         <div className="math-modal">
@@ -116,7 +123,7 @@ export function MathModal({
                   <summary>
                     <span>
                       {skill.name}
-                      <em>{skill.rank > 0 ? "Trained" : "Untrained"}</em>
+                      <em>{PROFICIENCY_NAMES[skill.rank] ?? "Untrained"}</em>
                     </span>
                     <strong>{signed(skill.mod)}</strong>
                   </summary>

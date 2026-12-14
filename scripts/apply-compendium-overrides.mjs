@@ -57,3 +57,14 @@ save(
 );
 save("hazards.json", applyNameOverrides(load("hazards.json"), HAZARD_OVERRIDES));
 save("vehicles.json", applyNameOverrides(load("vehicles.json"), VEHICLE_OVERRIDES));
+
+const manifest = load("manifest.json");
+if (manifest?.remasterOnlyCount) {
+  for (const key of Object.keys(manifest.remasterOnlyCount)) {
+    const items = load(`${key}.json`);
+    if (Array.isArray(items)) {
+      manifest.remasterOnlyCount[key] = items.filter((item) => item?.remaster === true).length;
+    }
+  }
+  save("manifest.json", manifest);
+}
