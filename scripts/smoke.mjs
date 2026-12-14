@@ -136,6 +136,7 @@ async function main() {
       HOST: "127.0.0.1",
       DATA_DIR: tempDir,
       DATABASE_PATH: databasePath,
+      BACKUP_DIR: path.join(tempDir, "backups"),
       COMPENDIUM_DIR: compendiumDir,
       LOG_LEVEL: "error",
       NODE_ENV: "production",
@@ -1629,6 +1630,38 @@ async function main() {
     throw new Error("Duplicated scene token did not reach the player snapshot");
   }
   log("duplicated scenes copy and broadcast tokens");
+
+  const fogScene = await emitAck(gmSocket, "scene:create", {
+    campaignId: campaign.id,
+    scene: { name: "Fog Privacy Scene", fogEnabled: true },
+  });
+  if (!fogScene?.id) throw new Error("Could not create the fog privacy scene");
+  const fogToken = await emitAck(gmSocket, "token:create", {
+    campaignId: campaign.id,
+    sceneId: fogScene.id,
+    token: { name: "Fog Hidden Hero", x: 350, y: 350, size: 1 },
+  });
+  if (!fogToken?.id) throw new Error("Could not create the fog privacy token");
+  const playerFogSnapshot = await api(`/api/campaigns/${campaign.id}/table`, {
+    cookie: playerCookie,
+  });
+  if (playerFogSnapshot.payload.tokens.some((entry) => entry.id === fogToken.id)) {
+    throw new Error("A fog-hidden token leaked into the player table snapshot");
+  }
+  gmSocket.emit("fog:update", {
+    campaignId: campaign.id,
+    sceneId: fogScene.id,
+    cells: ["5,5"],
+    mode: "reveal",
+  });
+  await delay(100);
+  const revealedFogSnapshot = await api(`/api/campaigns/${campaign.id}/table`, {
+    cookie: playerCookie,
+  });
+  if (!revealedFogSnapshot.payload.tokens.some((entry) => entry.id === fogToken.id)) {
+    throw new Error("A revealed fog token did not reach the player table snapshot");
+  }
+  log("fog-hidden tokens stay out of the player API until revealed");
 
   const hiddenToken = await emitAck(gmSocket, "token:create", {
     campaignId: campaign.id,

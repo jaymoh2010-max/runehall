@@ -93,6 +93,36 @@ describe("single-instance data-directory lock", () => {
     expect(readInstanceLock(stalePath)?.pid).toBe(process.pid);
   });
 
+  it("does not release a lock owned by another hostname", () => {
+    const foreignPath = path.join(dir, INSTANCE_LOCK_FILE);
+    fs.writeFileSync(
+      foreignPath,
+      JSON.stringify({
+        pid: process.pid,
+        processStartedAt: Date.now() - Math.round(process.uptime() * 1000),
+        startedAt: Date.now(),
+        host: "127.0.0.1",
+        hostname: "other-container-hostname",
+      })
+    );
+    releaseInstanceLock(foreignPath);
+    expect(fs.existsSync(foreignPath)).toBe(true);
+  });
+
+  it("refuses to start while a restore marker is fresh", () => {
+    fs.writeFileSync(path.join(dir, "runehall.restore.lock"), JSON.stringify({ pid: 1 }));
+    expect(() => acquireInstanceLock({ dir })).toThrow(/restore is in progress/i);
+  });
+
+  it("refuses to take over while another starter holds the takeover marker", () => {
+    fs.writeFileSync(
+      path.join(dir, INSTANCE_LOCK_FILE),
+      JSON.stringify({ pid: 999_999_999, startedAt: 1, host: "127.0.0.1" })
+    );
+    fs.writeFileSync(path.join(dir, `${INSTANCE_LOCK_FILE}.takeover`), "{}");
+    expect(() => acquireInstanceLock({ dir })).toThrow(/acquiring this data directory lock/i);
+  });
+
   it("can be disabled for disposable test or development processes", () => {
     process.env.INSTANCE_LOCK = "off";
     expect(acquireInstanceLock({ dir })).toBeNull();

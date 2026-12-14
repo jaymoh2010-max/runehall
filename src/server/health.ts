@@ -80,10 +80,23 @@ function fileSize(filePath: string): number {
 
 function backupHealth(): BackupHealth | null {
   const dir = path.resolve(process.env.BACKUP_DIR || "backups");
+  const isArchive = (entry: fs.Dirent): boolean => {
+    if (!entry.isDirectory() || !entry.name.startsWith("runehall-")) return false;
+    if (entry.name.includes(".partial")) return false;
+    const archive = path.join(dir, entry.name);
+    try {
+      const manifest = JSON.parse(fs.readFileSync(path.join(archive, "backup.json"), "utf8"));
+      return (
+        manifest?.format === "runehall-backup" && fs.existsSync(path.join(archive, "runehall.db"))
+      );
+    } catch {
+      return false;
+    }
+  };
   try {
     const archives = fs
       .readdirSync(dir, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory() && entry.name.startsWith("runehall-"))
+      .filter(isArchive)
       .map((entry) => {
         try {
           return fs.statSync(path.join(dir, entry.name)).mtimeMs;

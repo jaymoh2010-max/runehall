@@ -572,13 +572,28 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
     }
 
     let preparedData: string | null = null;
+    let preparedSummary: string | null = null;
     if (character && character.campaign_id !== row.id) {
       try {
         const draft = normalizeCharacterDraft(JSON.parse(character.data), character.name);
         const ruleset = normalizeCampaignRuleset(row.ruleset);
         draft.contentMode = rulesetContentMode(ruleset);
         draft.includeLegacy = rulesetIncludesLegacy(ruleset);
+        const violations = characterContentViolations(
+          draft,
+          contextForCampaign(row.id, draft),
+          rulesetContentMode(ruleset),
+          rulesetIncludesLegacy(ruleset)
+        );
+        if (violations.length) {
+          return reply
+            .code(409)
+            .send({ error: characterContentViolationMessage(violations, ruleset) });
+        }
         preparedData = JSON.stringify(draft);
+        preparedSummary = JSON.stringify(
+          characterSummary(draft, contextForCampaign(row.id, draft))
+        );
       } catch {
         // Keep the existing draft if it is malformed; the builder will normalize it.
       }
@@ -599,8 +614,8 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
     if (character && character.campaign_id !== row.id) {
       const data = preparedData ?? character.data;
       db.prepare(
-        "UPDATE characters SET campaign_id = ?, data = ?, updated_at = ? WHERE id = ?"
-      ).run(row.id, data, now(), character.id);
+        "UPDATE characters SET campaign_id = ?, data = ?, summary = COALESCE(?, summary), updated_at = ? WHERE id = ?"
+      ).run(row.id, data, preparedSummary, now(), character.id);
       character = getCharacter(character.id);
       serializedCharacter = character
         ? serializeCharacter(character, request.user.displayName, { canEdit: true, canView: true })
@@ -1284,6 +1299,9 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
       id,
       request.user.id
     );
+    db.prepare(
+      "DELETE FROM campaign_join_requests WHERE campaign_id = ? AND user_id = ? AND status = 'pending'"
+    ).run(id, request.user.id);
     unassignCampaignCharacters(app, id, request.user.id);
     ejectUserSockets(app, id, request.user.id);
     broadcastCampaignSummary(app, getCampaign(id) ?? row);
@@ -1304,6 +1322,9 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
       id,
       userId
     );
+    db.prepare(
+      "DELETE FROM campaign_join_requests WHERE campaign_id = ? AND user_id = ? AND status = 'pending'"
+    ).run(id, userId);
     unassignCampaignCharacters(app, id, userId);
     ejectUserSockets(app, id, userId, true);
     // The removed player should not be able to reuse the old invite code.

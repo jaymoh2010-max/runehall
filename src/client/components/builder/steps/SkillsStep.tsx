@@ -212,6 +212,7 @@ export function SkillsStep({ draft, update, derived, context, setStep }: Builder
           </div>
           <Select
             value={heritageSkillId}
+            aria-label={`${heritage.name} training skill`}
             onChange={(event) => {
               const value = event.target.value;
               update((current) => ({
@@ -265,7 +266,11 @@ export function SkillsStep({ draft, update, derived, context, setStep }: Builder
               </div>
               <Badge tone={value ? "green" : "gold"}>{value ? "Chosen" : "Required"}</Badge>
             </div>
-            <Select value={value} onChange={(event) => setClassSkill(event.target.value)}>
+            <Select
+              value={value}
+              aria-label={`${classData?.name ?? "Class"} training skill ${choice.index + 1}`}
+              onChange={(event) => setClassSkill(event.target.value)}
+            >
               <option value="">Choose…</option>
               {choice.options
                 .filter(

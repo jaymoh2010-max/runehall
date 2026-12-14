@@ -29,6 +29,7 @@ import {
   spellRepertoireLimits,
   spellSlotsFor,
   startingWealthCp,
+  wizardHasCurriculum,
 } from "../src/shared/rules";
 import { ANIMIST_APPARITIONS } from "../src/shared/apparitions";
 import { validateFormula } from "../src/shared/dice";
@@ -527,13 +528,18 @@ function chooseSpells(
     const preparedLimit = cantripPreparedLimitFor(classData) ?? cantripLimit;
     draft.spells.preparedCantrips = draft.spells.cantrips.slice(0, preparedLimit);
   }
-  const slots = spellSlotsFor(draft.level, caster.progression, classData.name) ?? [];
+  const classGrantSpells = selectedClassGrants(draft, classData, context.deity).spells;
+  const wizardCurriculum =
+    classData.name.toLowerCase() === "wizard" &&
+    wizardHasCurriculum(draft, classData, classGrantSpells);
+  const slots =
+    spellSlotsFor(draft.level, caster.progression, classData.name, wizardCurriculum) ?? [];
   // Clerics track divine font separately; only ordinary slots may hold
   // non-font preparations.
   const ordinarySlots =
-    ordinarySpellSlotsFor(draft.level, caster.progression, classData.name) ?? slots;
+    ordinarySpellSlotsFor(draft.level, caster.progression, classData.name, wizardCurriculum) ??
+    slots;
   const font = divineFontInfo(draft.level, classData.name);
-  const classGrantSpells = selectedClassGrants(draft, classData, context.deity).spells;
   const grantedByRank = new Map<number, number>();
   if (repertoire?.subtractGranted) {
     for (const spell of classGrantSpells) {
@@ -1098,13 +1104,18 @@ function advanceSpells(
     "wizard",
   ]);
   const prepared = preparedClasses.has(classTrait);
-  const slots = spellSlotsFor(draft.level, caster.progression, classData.name) ?? [];
+  const classGrantSpells = selectedClassGrants(draft, classData, context.deity).spells;
+  const wizardCurriculum =
+    classData.name.toLowerCase() === "wizard" &&
+    wizardHasCurriculum(draft, classData, classGrantSpells);
+  const slots =
+    spellSlotsFor(draft.level, caster.progression, classData.name, wizardCurriculum) ?? [];
   // Clerics track divine font separately; only ordinary slots may hold
   // non-font preparations.
   const ordinarySlots =
-    ordinarySpellSlotsFor(draft.level, caster.progression, classData.name) ?? slots;
+    ordinarySpellSlotsFor(draft.level, caster.progression, classData.name, wizardCurriculum) ??
+    slots;
   const font = divineFontInfo(draft.level, classData.name);
-  const classGrantSpells = selectedClassGrants(draft, classData, context.deity).spells;
   const grantedIds = new Set(classGrantSpells.map((spell) => spell.id));
   const subtractGranted = Boolean(repertoire?.subtractGranted);
   const grantedByRank = new Map<number, number>();

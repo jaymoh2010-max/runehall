@@ -204,7 +204,7 @@ describe("PF2e character rules", () => {
     ).toBe("met");
   });
 
-  it("uses the higher spell proficiency for innate DCs and applies prone to spell attacks", () => {
+  it("keeps innate spell proficiency independent and applies prone to spell attacks", () => {
     const sorcerer = classes.find((entry) => entry.name === "Sorcerer")!;
     const light = spells.find((entry) => entry.name === "Light")!;
     const forceBolt = spells.find((entry) => entry.name === "Force Bolt")!;
@@ -216,14 +216,75 @@ describe("PF2e character rules", () => {
     draft.spells.focus = [forceBolt.id];
     const context = contextForDraft(draft);
     const derived = computeCharacter(draft, context);
-    expect(derived.innateSpellDc).toBe(derived.spellDc);
-    expect(derived.innateSpellAttack).toBe(derived.spellAttack);
+    expect(derived.innateSpellDc).toBe(10 + proficiencyBonus(1, 7) + derived.abilityMods.cha);
+    expect(derived.innateSpellAttack).toBe(proficiencyBonus(1, 7) + derived.abilityMods.cha);
+    expect(derived.spellDc).not.toBe(derived.innateSpellDc);
 
     draft.play.conditions = [{ name: "Prone", value: null, duration: null }];
     const prone = computeCharacter(draft, context);
     expect(prone.spellAttack).toBe((derived.spellAttack ?? 0) - 2);
     expect(prone.innateSpellAttack).toBe((derived.innateSpellAttack ?? 0) - 2);
     expect(prone.focusSpellAttack).toBe((derived.focusSpellAttack ?? 0) - 2);
+  });
+
+  it("applies heavy-armor, Monk speed, Fighter initiative, and ABP apex rules", () => {
+    const fighter = classes.find((entry) => entry.name === "Fighter")!;
+    const champion = classes.find((entry) => entry.name === "Champion")!;
+    const commander = classes.find((entry) => entry.name === "Commander")!;
+    const monk = classes.find((entry) => entry.name === "Monk")!;
+    const fullPlate = equipment.find((entry) => entry.name === "Full Plate")!;
+    const belt = equipment.find((entry) => entry.name === "Belt of Giant Strength")!;
+
+    for (const [classData, level] of [
+      [fighter, 17],
+      [champion, 13],
+      [commander, 17],
+    ] as const) {
+      const draft = emptyCharacterDraft(`Heavy ${classData.name}`);
+      draft.classId = classData.id;
+      draft.keyAbility = "str";
+      draft.level = level;
+      draft.equipment = [{ itemId: fullPlate.id, quantity: 1, equipped: true }];
+      const derived = computeCharacter(draft, contextForDraft(draft));
+      expect(derived.prof.defenses.heavy).toBe(3);
+    }
+
+    const monkDraft = emptyCharacterDraft("Fast Monk");
+    monkDraft.classId = monk.id;
+    monkDraft.keyAbility = "dex";
+    for (const [level, expected] of [
+      [3, 35],
+      [7, 40],
+      [11, 45],
+      [15, 50],
+      [19, 55],
+    ] as const) {
+      monkDraft.level = level;
+      expect(computeCharacter(monkDraft, contextForDraft(monkDraft)).speed).toBe(expected);
+    }
+
+    const surveyor = emptyCharacterDraft("Surveyor");
+    surveyor.classId = fighter.id;
+    surveyor.keyAbility = "str";
+    surveyor.level = 7;
+    const surveyorDerived = computeCharacter(surveyor, contextForDraft(surveyor));
+    expect(surveyorDerived.initiative - surveyorDerived.perception).toBe(2);
+
+    const abpDraft = emptyCharacterDraft("ABP Apex");
+    abpDraft.classId = fighter.id;
+    abpDraft.keyAbility = "str";
+    abpDraft.level = 17;
+    abpDraft.abpApex = "int";
+    abpDraft.equipment = [{ itemId: belt.id, quantity: 1, equipped: true, invested: true }];
+    const withoutBelt = computeCharacter(
+      { ...abpDraft, equipment: [] },
+      { ...contextForDraft(abpDraft), automaticBonusProgression: true }
+    );
+    const withBelt = computeCharacter(abpDraft, {
+      ...contextForDraft(abpDraft),
+      automaticBonusProgression: true,
+    });
+    expect(withBelt.abilityMods.str).toBe(withoutBelt.abilityMods.str);
   });
 
   it("reduces max HP and caps current HP for drained", () => {

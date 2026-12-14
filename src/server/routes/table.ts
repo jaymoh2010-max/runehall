@@ -33,10 +33,11 @@ import {
 } from "../serialize";
 import { redactTokenForPlayers } from "../../shared/tokenVisibility";
 import { tokenEventsFor } from "../tokenEvents";
-import { clamp, now, safeInt, safeString } from "../util";
+import { clamp, now, parseJson, safeInt, safeString } from "../util";
 import { normalizeAmbientLight, normalizePartyVisionScope } from "../../shared/lighting";
 import { filterInitiativeForPlayers } from "../../shared/initiative";
 import { normalizeMapLayers, SIMPLE_MAP_LAYERS } from "../../shared/mapLayers";
+import { tokenVisibleInFog } from "../../shared/fogVisibility";
 import { loadTurnUndo } from "../turnUndo";
 import { clearUndoOffer, loadUndo } from "../undo";
 
@@ -129,6 +130,29 @@ export async function registerTableRoutes(app: FastifyInstance): Promise<void> {
           )
           .all(...scenes.map((scene) => scene.id)) as (TokenRow & { owner_name: string | null })[])
       : [];
+    const sceneById = new Map(scenes.map((scene) => [scene.id, scene]));
+    const playerHiddenTokenIds = new Set<string>();
+    const visibleTokenRows =
+      role === "player"
+        ? tokenRows.filter((token) => {
+            // Players always see their own token, even inside fog.
+            if (token.owner_id === request.user!.id) return true;
+            const scene = sceneById.get(token.scene_id);
+            if (!scene || scene.fog_enabled === 0) return true;
+            const visible = tokenVisibleInFog(
+              {
+                fogEnabled: true,
+                revealed: parseJson(scene.fog_revealed, []),
+                gridSize: scene.grid_size,
+                gridOffsetX: scene.grid_offset_x,
+                gridOffsetY: scene.grid_offset_y,
+              },
+              token
+            );
+            if (!visible) playerHiddenTokenIds.add(token.id);
+            return visible;
+          })
+        : tokenRows;
     const messageRows = db
       .prepare(
         `SELECT * FROM messages WHERE campaign_id = ?
@@ -158,21 +182,19 @@ export async function registerTableRoutes(app: FastifyInstance): Promise<void> {
     );
 
     // A token can be rolled into initiative and then hidden. Players must not
-    // receive its entry (or its name) in the table snapshot.
-    const hiddenTokenIds =
-      role === "player" && scenes.length
-        ? new Set(
-            (
-              db
-                .prepare(
-                  `SELECT id FROM tokens WHERE hidden = 1 AND scene_id IN (${scenes
-                    .map(() => "?")
-                    .join(",")})`
-                )
-                .all(...scenes.map((scene) => scene.id)) as { id: string }[]
-            ).map((row) => row.id)
-          )
-        : new Set<string>();
+    // receive its entry (or its name) in the table snapshot. Fog-hidden tokens
+    // are added by the visibility filter above.
+    const hiddenTokenIds = new Set<string>(playerHiddenTokenIds);
+    if (role === "player" && scenes.length) {
+      const rows = db
+        .prepare(
+          `SELECT id FROM tokens WHERE hidden = 1 AND scene_id IN (${scenes
+            .map(() => "?")
+            .join(",")})`
+        )
+        .all(...scenes.map((scene) => scene.id)) as { id: string }[];
+      for (const row of rows) hiddenTokenIds.add(row.id);
+    }
     const fullInitiative = serializeInitiative(JSON.parse(state.initiative || "[]"));
     const hiddenSceneIds =
       role === "player"
@@ -199,7 +221,7 @@ export async function registerTableRoutes(app: FastifyInstance): Promise<void> {
       ),
       characters: memberCharacters,
       scenes: scenes.map(role === "player" ? serializeSceneForPlayers : serializeScene),
-      tokens: tokenRows.map((token) => {
+      tokens: visibleTokenRows.map((token) => {
         const serialized = serializeToken(token, token.owner_name ?? undefined);
         return role === "player" ? redactTokenForPlayers(serialized) : serialized;
       }),

@@ -72,6 +72,7 @@ export function InitiativeBar({
   onSetValue,
   onAddManual,
   onSetTurn,
+  readOnly = false,
 }: {
   entries: InitiativeEntry[];
   round: number;
@@ -96,6 +97,7 @@ export function InitiativeBar({
   onSetValue: (entryId: string, value: number) => void;
   onAddManual: (name: string, value: number) => void;
   onSetTurn: (index: number) => void;
+  readOnly?: boolean;
 }) {
   const [adding, setAdding] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -112,9 +114,11 @@ export function InitiativeBar({
   const pendingEntries = entries.filter((entry) => entry.pending);
   const myPendingEntries = pendingEntries.filter((entry) => entry.ownerId === myUserId);
   const canEndTurn = Boolean(
-    active && !active.pendingStart && (isGm || active.ownerId === myUserId)
+    !readOnly && active && !active.pendingStart && (isGm || active.ownerId === myUserId)
   );
-  const canResolveStart = Boolean(active?.pendingStart && (isGm || active.ownerId === myUserId));
+  const canResolveStart = Boolean(
+    !readOnly && active?.pendingStart && (isGm || active.ownerId === myUserId)
+  );
 
   // Re-enable the controls when the authoritative turn changes. A short
   // timeout also recovers them if the socket update never arrives.
@@ -443,6 +447,7 @@ export function InitiativeBar({
                 variant="primary"
                 icon={<Dices size={14} />}
                 onClick={() => onSubmitInitiative(entry.id)}
+                disabled={readOnly}
               >
                 Roll {entry.name}
               </Button>

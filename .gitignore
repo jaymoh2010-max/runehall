@@ -8,6 +8,7 @@ data/demo/
 scripts/_demo-*.ts
 .cache/
 .deployed-release*
+.deployed-image*
 backups/
 data-staging/
 backups-staging/

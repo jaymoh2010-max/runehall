@@ -149,7 +149,7 @@ Set `COOKIE_SECURE=1` behind HTTPS and remove `BOOTSTRAP_TOKEN` after creating t
 ```bash
 npm run check        # types, lint, format, unit tests, build, bundle budget
 npm run smoke        # GM/player API + socket smoke test
-npx playwright install chromium
+npx playwright install --with-deps chromium
 npm run e2e          # browser flows
 npm run verify:data  # compendium and SQLite integrity
 ```

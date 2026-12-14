@@ -2678,7 +2678,9 @@ export function requiredExtraSkills(draft: CharacterDraft, context: CharacterCon
   if (context.automaticBonusProgression && draft.level >= 17 && draft.abpApex === "int") {
     intMod = abilityMod(baseScores.int + 2);
   }
-  const apex = equippedItemEffectModifiers(draft, context).apexAbilities?.[0];
+  const apex =
+    !context.automaticBonusProgression &&
+    equippedItemEffectModifiers(draft, context).apexAbilities?.[0];
   if (apex === "int") intMod = Math.max(intMod + 1, 4);
   return Math.max(0, classData.trainedSkills.additional + Math.max(0, intMod));
 }
@@ -3562,6 +3564,27 @@ function buildProficiencies(
     }
   }
 
+  // The shared Armor Mastery data omits heavy armor because Barbarian does not
+  // gain it. Fighter, Champion, and Commander do.
+  const armorMastery =
+    className === "Fighter" || className === "Champion" || className === "Commander";
+  if (armorMastery) {
+    const features = [
+      ...classData.features,
+      ...chosen.flatMap((option) => option.grantedFeatures ?? []),
+    ];
+    if (
+      features.some(
+        (feature) =>
+          feature.name === "Armor Mastery" &&
+          feature.level <= draft.level &&
+          !suppressed.has(feature.name)
+      )
+    ) {
+      prof.defenses.heavy = Math.max(prof.defenses.heavy, 3);
+    }
+  }
+
   // Clerics and champions are trained in their deity's favored weapon. The
   // base rank comes from the class (or the Deity feature), and doctrine
   // features can upgrade it.
@@ -4036,7 +4059,7 @@ export function computeCharacter(
   }
   const itemMods = equippedItemEffectModifiers(draft, context);
   const baseIntMod = abilityMods.int;
-  const apexAbility = itemMods.apexAbilities?.[0];
+  const apexAbility = context.automaticBonusProgression ? null : itemMods.apexAbilities?.[0];
   let apexNote: string | null = null;
   if (apexAbility) {
     // Apex items raise the modifier by 1 or to +4, whichever is higher.
@@ -4723,6 +4746,9 @@ export function computeCharacter(
       : armor.armor.category
     : "unarmored";
   let speed = (context.heritage?.speeds?.base ?? (ancestry?.speed || 25)) + (featMods.speed ?? 0);
+  if (classData?.name === "Monk" && draft.level >= 3 && armorCategory === "unarmored") {
+    speed += 10 + Math.floor((draft.level - 3) / 4) * 5;
+  }
   const speedPenalties: number[] = [];
   if (armor?.armor) {
     // Negative Dexterity still applies; only the armor's Dex cap limits it.
@@ -4829,7 +4855,13 @@ export function computeCharacter(
     abilityMods.wis +
     Math.max(itemMods.perceptionItemBonus ?? 0, abp.perception) +
     conditionEffects.perception;
-  const initiative = perception + (featMods.initiativeBonus ?? 0) + (itemMods.initiativeBonus ?? 0);
+  const initiative =
+    perception +
+    Math.max(
+      classData?.name === "Fighter" && draft.level >= 7 ? 2 : 0,
+      featMods.initiativeBonus ?? 0,
+      itemMods.initiativeBonus ?? 0
+    );
   const saveMath: Record<SaveKey, MathBreakdown> = {
     fortitude: mathBreakdown(saves.fortitude, [
       { label: "Proficiency", value: proficiencyBonus(prof.fortitude, draft.level) },
@@ -5049,16 +5081,11 @@ export function computeCharacter(
           ["Focus spells use the class's focus proficiency and ability."]
         );
 
-  // Innate spells use the better of their own trained (expert at 12th)
-  // Charisma-based proficiency and any higher spellcasting proficiency the
-  // character already has. They never lower an existing proficiency.
+  // Innate spells use their own Charisma-based proficiency: trained, then
+  // expert at 12th level. A class's spellcasting/focus proficiency does not
+  // upgrade them.
   const hasInnateSpells = draft.spells.innate.length > 0;
-  const innateRank = Math.max(
-    draft.level >= 12 ? 2 : 1,
-    prof.spellcasting,
-    focusRank,
-    multiclassRank
-  );
+  const innateRank = draft.level >= 12 ? 2 : 1;
   const innateMod = abilityMods.cha;
   const innateCondition = conditionEffects.checks.cha;
   const innateSpellDc = hasInnateSpells

@@ -16,9 +16,10 @@ feature branch -> dev -> CI gates -> release-candidate tag
                                   final tag -> production deploy
 ```
 
-`master` is a promotion branch, not a rolling deploy branch. Production runs a
-release tag such as `v2026.12.11-1`, so a new commit does not go live until it is
-tagged, tested against a restored production backup, and deployed in a window.
+`master` is a promotion branch, not a rolling deploy branch. The intended path is
+that production runs an immutable release tag such as `v2026.12.11-1`; currently
+the live server still runs the pre-tag GitLab `master` build until the first
+tagged release is approved and deployed.
 
 ## One-time GitLab setup
 
@@ -290,8 +291,9 @@ docker compose exec runehall ps -fp <pid>
 The lock is a heartbeat file. A same-host dead PID is replaced immediately; a
 lock from another container hostname is only treated as stale after 30 seconds
 without a heartbeat. Restore never ignores a fresh cross-host lock, even when
-the PID is not visible on the host. If a live process truly owns the data
-directory, stop it instead of deleting the lock.
+the PID is not visible on the host, and holds its own `runehall.restore.lock`
+marker while replacing data. If a live process truly owns the data directory,
+stop it instead of deleting the lock.
 
 ## What not to do
 

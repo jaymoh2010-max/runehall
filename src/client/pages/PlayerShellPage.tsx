@@ -247,15 +247,22 @@ function PlayerShell({
     const remove = ({ entryId }: { entryId: string }) => {
       setJournal((current) => current.filter((entry) => entry.id !== entryId));
     };
+    const onDeleted = ({ campaignId }: { campaignId: string }) => {
+      if (campaignId !== initial.campaign.id) return;
+      toast("That campaign was deleted.", "info");
+      navigate("/play");
+    };
     socket.on("journal:created", upsert);
     socket.on("journal:updated", upsert);
     socket.on("journal:deleted", remove);
+    socket.on("campaign:deleted", onDeleted);
     return () => {
       socket.off("journal:created", upsert);
       socket.off("journal:updated", upsert);
       socket.off("journal:deleted", remove);
+      socket.off("campaign:deleted", onDeleted);
     };
-  }, []);
+  }, [initial.campaign.id, navigate, toast]);
 
   const sendChat = (content: string, gmOnly: boolean) => {
     if (!online) {
@@ -544,7 +551,9 @@ function TokenSheet({
           )
         )
       : [];
-    focusable[0]?.focus();
+    // The pointer event that opened the sheet can focus the token after this
+    // effect runs. Focus on the next frame so keyboard users land inside.
+    const frame = requestAnimationFrame(() => focusable[0]?.focus());
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
@@ -564,6 +573,7 @@ function TokenSheet({
     };
     document.addEventListener("keydown", onKeyDown);
     return () => {
+      cancelAnimationFrame(frame);
       document.removeEventListener("keydown", onKeyDown);
       previous?.focus?.();
     };

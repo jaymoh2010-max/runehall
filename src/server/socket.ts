@@ -117,6 +117,7 @@ import {
   type TurnUndoTokenSnapshot,
 } from "./turnUndo";
 import { applyUndo } from "./undoApply";
+import { canUseUploadReference } from "./uploadAccess";
 import { clearUndo, clearUndoOffer, loadUndo, offerUndo, type TokenMoveRow } from "./undo";
 import { logAudit } from "./audit";
 
@@ -1333,16 +1334,33 @@ function resolvePendingStartChoice(
     return { ok: false, error: "You can't resolve that combatant's turn." };
   }
   const character = getCharacter(pending.characterId);
-  if (!character) return { ok: false, error: "That character no longer exists." };
+  if (!character) {
+    setPendingStart(io, campaignId, entry.id, null);
+    return {
+      ok: false,
+      error:
+        "That character no longer exists. The start-of-turn choice was cleared; end the turn again.",
+    };
+  }
   if (character.campaign_id && character.campaign_id !== campaignId) {
-    return { ok: false, error: "That character is not part of this campaign." };
+    setPendingStart(io, campaignId, entry.id, null);
+    return {
+      ok: false,
+      error:
+        "That character is not part of this campaign. The start-of-turn choice was cleared; end the turn again.",
+    };
   }
   if (role !== "gm" && !canEditCharacter(character, userId)) {
     return { ok: false, error: "You can't resolve that character's turn." };
   }
   const token = tokenRow(pending.tokenId);
   if (!token || token.character_id !== character.id) {
-    return { ok: false, error: "That combatant is no longer on the table." };
+    setPendingStart(io, campaignId, entry.id, null);
+    return {
+      ok: false,
+      error:
+        "That combatant is no longer on the table. The start-of-turn choice was cleared; end the turn again.",
+    };
   }
   try {
     const draft = normalizeCharacterDraft(JSON.parse(character.data), character.name);
@@ -1658,13 +1676,19 @@ function deleteCampaignTokens(
 
   const ids = new Set(tokens.map((row) => row.id));
   const placeholders = tokens.map(() => "?").join(", ");
-  const groupRemaining = new Map<string, boolean>();
+  const groupSurvivors = new Map<string, string>();
   for (const row of tokens) {
-    if (!row.group_id || groupRemaining.has(row.group_id)) continue;
+    if (!row.group_id) continue;
+    const key = `${row.scene_id}:${row.group_id}`;
+    if (groupSurvivors.has(key)) continue;
     const remaining = db
-      .prepare(`SELECT id FROM tokens WHERE group_id = ? AND id NOT IN (${placeholders}) LIMIT 1`)
-      .get(row.group_id, ...ids) as { id: string } | undefined;
-    groupRemaining.set(row.group_id, Boolean(remaining));
+      .prepare(
+        `SELECT id FROM tokens
+         WHERE group_id = ? AND scene_id = ? AND id NOT IN (${placeholders})
+         ORDER BY sort_order ASC, created_at ASC LIMIT 1`
+      )
+      .get(row.group_id, row.scene_id, ...ids) as { id: string } | undefined;
+    if (remaining) groupSurvivors.set(key, remaining.id);
   }
 
   const riders = new Map<string, { id: string; mountedOnId: string | null }>();
@@ -1688,18 +1712,34 @@ function deleteCampaignTokens(
 
   const state = ensureState(campaignId);
   const allEntries = serializeInitiative(JSON.parse(state.initiative || "[]"));
+  let entriesChanged = false;
+  for (const entry of allEntries) {
+    if (entry.pendingStart && ids.has(entry.pendingStart.tokenId)) {
+      entry.pendingStart = null;
+      entriesChanged = true;
+    }
+  }
   const activeId = allEntries[state.turn_index]?.id ?? null;
   const entries = allEntries.filter((entry) => {
     if (!entry.tokenId || !ids.has(entry.tokenId)) return true;
-    return Boolean(entry.groupId && groupRemaining.get(entry.groupId));
+    const survivor = entry.groupId
+      ? groupSurvivors.get(`${entry.sceneId ?? ""}:${entry.groupId}`)
+      : undefined;
+    if (survivor) {
+      entry.tokenId = survivor;
+      entriesChanged = true;
+      return true;
+    }
+    return false;
   });
+  if (entries.length !== allEntries.length) entriesChanged = true;
   let initiativeUndo: {
     before: string;
     beforeTurnIndex: number;
     after: string;
     afterTurnIndex: number;
   } | null = null;
-  if (entries.length !== allEntries.length) {
+  if (entriesChanged) {
     const nextTurn = activeId
       ? Math.max(
           0,
@@ -2210,6 +2250,16 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
           // Players may point a token at an uploaded asset, but arbitrary
           // remote URLs can leak the table's IPs to a third party.
           if (imageUrl && (role === "gm" || imageUrl.startsWith("/uploads/"))) {
+            if (
+              imageUrl !== row.image_url &&
+              !canUseUploadReference(db, socket.data.user.id, campaignId, imageUrl)
+            ) {
+              sendError(
+                socket,
+                "That token image belongs to another campaign. Upload it here first."
+              );
+              return;
+            }
             add("image_url", imageUrl);
           } else if (role !== "gm") {
             sendError(socket, "Use the Upload image button for token art.");
@@ -2267,7 +2317,8 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
             db.prepare(
               "UPDATE characters SET data = ?, summary = ?, updated_at = ?, revision = revision + 1 WHERE id = ?"
             ).run(JSON.stringify(draft), JSON.stringify(summary), now(), character.id);
-            io.to(room(campaignId)).emit(
+            const target = tokenIsGmOnly(row) ? gmRoom(campaignId) : room(campaignId);
+            io.to(target).emit(
               "character:updated",
               characterUpdatedPayload(character.id, draft, summary)
             );
@@ -2322,7 +2373,8 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
                 Boolean(refreshed.hidden)
               );
             }
-            io.to(room(campaignId)).emit(
+            const target = tokenIsGmOnly(updated ?? row) ? gmRoom(campaignId) : room(campaignId);
+            io.to(target).emit(
               "character:updated",
               characterUpdatedPayload(character.id, nextDraft, summary)
             );
@@ -2382,8 +2434,12 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
       if (row.character_id) {
         const character = getCharacter(row.character_id);
         if (!character) return;
-        if (character.campaign_id && character.campaign_id !== campaignId) {
+        if (character.campaign_id !== campaignId) {
           sendError(socket, "That character is not part of this campaign.");
+          return;
+        }
+        if (!canEditCharacter(character, socket.data.user.id)) {
+          sendError(socket, "You can't damage that character.");
           return;
         }
         try {
@@ -2424,7 +2480,8 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
               Boolean(updated.hidden)
             );
           }
-          io.to(room(campaignId)).emit(
+          const target = tokenIsGmOnly(row) ? gmRoom(campaignId) : room(campaignId);
+          io.to(target).emit(
             "character:updated",
             characterUpdatedPayload(character.id, result.draft, summary)
           );

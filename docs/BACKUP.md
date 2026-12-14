@@ -28,7 +28,7 @@ npm run backup -- --dir D:\RunehallBackups
 npm run backup -- --keep 14
 ```
 
-`--keep N` keeps the newest N `runehall-*` archives in the backup directory and removes older ones after a successful snapshot. The fresh snapshot is never pruned.
+`--keep N` keeps the newest N verified `runehall-*` archives in the backup directory and removes older ones after a successful snapshot. Directories without a valid `backup.json`, a `runehall.db`, or a matching manifest digest are not counted or deleted. The fresh snapshot is never pruned.
 
 The backup refuses to publish if the database references an upload that is missing from the archive. Restore performs the same reference check before touching live data.
 

@@ -34,6 +34,7 @@ import { serializeCharacter, serializeToken, touchCampaign } from "../serialize"
 import { broadcastCampaignSummary } from "../campaignEvents";
 import { sendGmChatNotice } from "../chatNotices";
 import { tokenEventsFor } from "../tokenEvents";
+import { canUseUploadReference } from "../uploadAccess";
 import { characterUndoSnapshot, offerUndo } from "../undo";
 import {
   addCurrency,
@@ -394,6 +395,14 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
     }
     const existingDraft = parseDraft(parseJson(row.data, {}), row.name);
     const draft = parseDraft(body.data, row.name);
+    if (
+      draft.portraitUrl !== existingDraft.portraitUrl &&
+      !canUseUploadReference(db, request.user.id, row.campaign_id, draft.portraitUrl)
+    ) {
+      return reply.code(400).send({
+        error: "That portrait belongs to another campaign. Upload it here first.",
+      });
+    }
     if (draft.level !== existingDraft.level && !canAdvanceCharacter(row, request.user.id)) {
       return reply
         .code(403)

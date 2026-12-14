@@ -17,6 +17,7 @@ process.env.PORT = String(port);
 process.env.HOST = "127.0.0.1";
 process.env.DATA_DIR = dataDir;
 process.env.DATABASE_PATH = path.join(dataDir, "runehall.db");
+process.env.BACKUP_DIR = path.join(dataDir, "backups");
 process.env.COMPENDIUM_DIR = compendiumDir;
 process.env.NODE_ENV = "production";
 process.env.ENABLE_CSP = "0";

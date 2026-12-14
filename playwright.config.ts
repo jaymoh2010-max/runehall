@@ -5,16 +5,19 @@ import { defineConfig, devices } from "@playwright/test";
 // matches the historical value; each port gets its own data directory.
 const port = Number(process.env.E2E_PORT || 5199);
 const dataDir = path.resolve("test-results", `e2e-data-${port}`);
+const outputDir = path.resolve("test-results", `e2e-output-${port}`);
+const reportDir = path.resolve("playwright-report", `port-${port}`);
 
 export default defineConfig({
   testDir: "./tests/e2e",
   fullyParallel: false,
   workers: 1,
+  outputDir,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI
-    ? [["github"], ["html", { open: "never" }]]
-    : [["list"], ["html", { open: "never" }]],
+    ? [["github"], ["html", { open: "never", outputFolder: reportDir }]]
+    : [["list"], ["html", { open: "never", outputFolder: reportDir }]],
   use: {
     baseURL: `http://127.0.0.1:${port}`,
     trace: "retain-on-failure",

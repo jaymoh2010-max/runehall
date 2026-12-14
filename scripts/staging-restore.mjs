@@ -13,6 +13,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { newestBackup, readManifest, verifyBackupManifest } from "./backup-lib.mjs";
 
 const args = process.argv.slice(2);
 const assumeYes = args.includes("--yes");
@@ -43,16 +44,8 @@ function docker(args, { allowFailure = false } = {}) {
 }
 
 function newestArchive() {
-  if (!fs.existsSync(backupsDir)) return null;
-  return (
-    fs
-      .readdirSync(backupsDir, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory() && entry.name.startsWith("runehall-"))
-      .map((entry) => entry.name)
-      .sort()
-      .reverse()
-      .find((name) => fs.existsSync(path.join(backupsDir, name, "runehall.db"))) ?? null
-  );
+  const newest = newestBackup(backupsDir);
+  return newest ? path.basename(newest) : null;
 }
 
 if (!assumeYes) {
@@ -73,6 +66,11 @@ if (!archiveName) {
 const archivePath = path.join(backupsDir, archiveName);
 if (!fs.existsSync(path.join(archivePath, "runehall.db"))) {
   fail(`No runehall.db found in ${archivePath}.`);
+}
+const manifest = readManifest(archivePath);
+const verification = verifyBackupManifest(archivePath, manifest);
+if (!verification.ok) {
+  fail(`Backup verification failed for ${archivePath}:\n  ${verification.errors.join("\n  ")}`);
 }
 
 console.log(`Staging restore source: ${archivePath}`);

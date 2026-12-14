@@ -23,7 +23,7 @@ COPY --from=build /app/src ./src
 COPY --from=build /app/scripts ./scripts
 COPY --from=build /app/tsconfig.json ./
 COPY --from=build /app/data/compendium ./data/compendium
-COPY --from=build /app/LICENSE /app/THIRD_PARTY_NOTICES.md /app/README.md ./
+COPY --from=build /app/LICENSE /app/LICENSES.md /app/THIRD_PARTY_NOTICES.md /app/README.md ./
 RUN mkdir -p /app/data/uploads /app/backups /app/shipped \
     && chown node:node /app/data /app/data/uploads /app/backups /app/shipped
 USER node

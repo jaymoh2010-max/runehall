@@ -43,7 +43,7 @@ import {
   type FogBrushShape,
   type FogMode,
 } from "./fogBrush";
-import { tokenFootprintCells, tokenVisibleInFog } from "./tokenFogVisibility";
+import { tokenFootprintCells, tokenVisibleInFog } from "../../../shared/fogVisibility";
 import { initialsForName, Tag } from "../ui";
 import { HoverCard } from "../HoverCard";
 import { DrawingToolbar, type DrawingTool } from "./DrawingToolbar";
@@ -78,7 +78,7 @@ interface SceneCanvasProps {
   selectedTokenIds: string[];
   onSelectToken: (id: string | null, additive?: boolean) => void;
   onSelectTokens: (ids: string[], additive?: boolean) => void;
-  onOpenCharacter: (id: string) => void;
+  onOpenCharacter?: (id: string) => void;
   onMoveToken: (tokenId: string, x: number, y: number) => void;
   /** GM-only: change a token's square footprint without opening the editor. */
   onResizeToken?: (tokenId: string, size: number) => void;
@@ -1962,7 +1962,7 @@ export function SceneCanvas({
                 onDoubleClick={
                   fogHidden || !token.characterId
                     ? undefined
-                    : () => onOpenCharacter(token.characterId!)
+                    : () => onOpenCharacter?.(token.characterId!)
                 }
                 onKeyDown={
                   fogHidden

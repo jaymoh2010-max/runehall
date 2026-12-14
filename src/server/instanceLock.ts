@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { Worker } from "node:worker_threads";
 import { dataDir } from "./util";
 
 /**
@@ -13,6 +14,8 @@ import { dataDir } from "./util";
  */
 
 export const INSTANCE_LOCK_FILE = "runehall.lock";
+export const RESTORE_LOCK_FILE = "runehall.restore.lock";
+const RESTORE_LOCK_STALE_MS = 30 * 60_000;
 
 /** How often a running server refreshes the lock file's mtime. */
 export const INSTANCE_LOCK_HEARTBEAT_MS = 5_000;
@@ -23,40 +26,52 @@ export const INSTANCE_LOCK_HEARTBEAT_MS = 5_000;
  */
 export const INSTANCE_LOCK_STALE_MS = 30_000;
 
-let heartbeatTimer: NodeJS.Timeout | null = null;
-let heartbeatPath: string | null = null;
-let heartbeatStartedAt = 0;
+let heartbeatWorker: Worker | null = null;
 
 function stopHeartbeat(): void {
-  if (heartbeatTimer) clearInterval(heartbeatTimer);
-  heartbeatTimer = null;
-  heartbeatPath = null;
-  heartbeatStartedAt = 0;
+  if (heartbeatWorker) {
+    void heartbeatWorker.terminate().catch(() => undefined);
+  }
+  heartbeatWorker = null;
 }
 
+/**
+ * Refresh the lock from a worker thread, not the main event loop. A large
+ * synchronous campaign import or migration must not make a live server look
+ * abandoned to a restore container.
+ */
 function startHeartbeat(lockPath: string, processStartedAt: number): void {
   stopHeartbeat();
-  heartbeatPath = lockPath;
-  heartbeatStartedAt = processStartedAt;
-  heartbeatTimer = setInterval(() => {
-    if (!heartbeatPath) return;
-    const current = readInstanceLock(heartbeatPath);
-    if (
-      !current ||
-      current.pid !== process.pid ||
-      Math.abs(current.processStartedAt - heartbeatStartedAt) >= 5000
-    ) {
-      stopHeartbeat();
-      return;
-    }
-    try {
-      const now = new Date();
-      fs.utimesSync(heartbeatPath, now, now);
-    } catch {
-      stopHeartbeat();
-    }
-  }, INSTANCE_LOCK_HEARTBEAT_MS);
-  heartbeatTimer.unref();
+  const source = `
+    const fs = require("node:fs");
+    const { workerData } = require("node:worker_threads");
+    const interval = setInterval(() => {
+      try {
+        const current = JSON.parse(fs.readFileSync(workerData.lockPath, "utf8"));
+        if (
+          current.pid !== workerData.pid ||
+          Math.abs(Number(current.processStartedAt) - workerData.processStartedAt) >= 5000
+        ) {
+          clearInterval(interval);
+          return;
+        }
+        const now = new Date();
+        fs.utimesSync(workerData.lockPath, now, now);
+      } catch {
+        clearInterval(interval);
+      }
+    }, workerData.intervalMs);
+  `;
+  heartbeatWorker = new Worker(source, {
+    eval: true,
+    workerData: {
+      lockPath,
+      pid: process.pid,
+      processStartedAt,
+      intervalMs: INSTANCE_LOCK_HEARTBEAT_MS,
+    },
+  });
+  heartbeatWorker.unref();
 }
 
 function lockAgeMs(lockPath: string): number {
@@ -64,6 +79,38 @@ function lockAgeMs(lockPath: string): number {
     return Date.now() - fs.statSync(lockPath).mtimeMs;
   } catch {
     return Number.POSITIVE_INFINITY;
+  }
+}
+
+function acquireTakeover(lockPath: string): boolean {
+  const takeoverPath = `${lockPath}.takeover`;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const fd = fs.openSync(takeoverPath, "wx", 0o600);
+      try {
+        fs.writeSync(fd, JSON.stringify({ pid: process.pid, at: Date.now() }));
+      } finally {
+        fs.closeSync(fd);
+      }
+      return true;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      if (lockAgeMs(takeoverPath) < INSTANCE_LOCK_STALE_MS) return false;
+      try {
+        fs.unlinkSync(takeoverPath);
+      } catch (unlinkError) {
+        if ((unlinkError as NodeJS.ErrnoException).code !== "ENOENT") throw unlinkError;
+      }
+    }
+  }
+  return false;
+}
+
+function releaseTakeover(lockPath: string): void {
+  try {
+    fs.unlinkSync(`${lockPath}.takeover`);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
 }
 
@@ -118,6 +165,12 @@ export function readInstanceLock(lockPath: string): InstanceLockInfo | null {
 export function acquireInstanceLock(options: { dir?: string } = {}): string | null {
   if (instanceLockDisabled()) return null;
   const lockPath = instanceLockPath(options.dir);
+  const restorePath = path.join(path.dirname(lockPath), RESTORE_LOCK_FILE);
+  if (fs.existsSync(restorePath) && lockAgeMs(restorePath) < RESTORE_LOCK_STALE_MS) {
+    throw new Error(
+      "A Runehall restore is in progress. Wait for it to finish before starting the server."
+    );
+  }
   const info: InstanceLockInfo = {
     pid: process.pid,
     processStartedAt: Date.now() - Math.round(process.uptime() * 1000),
@@ -168,11 +221,42 @@ export function acquireInstanceLock(options: { dir?: string } = {}): string | nu
             )} seconds or remove ${lockPath} after confirming no server is running.`
         );
       }
-      // Stale, unreadable, or from a replaced container. Remove it and retry once.
+      // Stale, unreadable, or from a replaced container. Take the takeover
+      // mutex first so two starters cannot both unlink the old lock and then
+      // unlink each other's fresh lock.
+      if (!acquireTakeover(lockPath)) {
+        throw new Error(
+          "Another Runehall instance is currently acquiring this data directory lock. Retry in a moment."
+        );
+      }
       try {
-        fs.unlinkSync(lockPath);
-      } catch (unlinkError) {
-        if ((unlinkError as NodeJS.ErrnoException).code !== "ENOENT") throw unlinkError;
+        const rechecked = readInstanceLock(lockPath);
+        const recheckedDifferentHost = Boolean(
+          rechecked?.hostname && rechecked.hostname !== info.hostname
+        );
+        const recheckedSameProcess =
+          rechecked?.pid === process.pid &&
+          rechecked.processStartedAt > 0 &&
+          Math.abs(rechecked.processStartedAt - info.processStartedAt) < 5000;
+        const recheckedLive = rechecked
+          ? recheckedDifferentHost
+            ? lockAgeMs(lockPath) < INSTANCE_LOCK_STALE_MS
+            : rechecked.pid === process.pid
+              ? recheckedSameProcess
+              : isProcessAlive(rechecked.pid)
+          : lockAgeMs(lockPath) < INSTANCE_LOCK_STALE_MS;
+        if (recheckedLive) {
+          throw new Error(
+            "Another Runehall instance acquired this data directory lock while this one was starting."
+          );
+        }
+        try {
+          fs.unlinkSync(lockPath);
+        } catch (unlinkError) {
+          if ((unlinkError as NodeJS.ErrnoException).code !== "ENOENT") throw unlinkError;
+        }
+      } finally {
+        releaseTakeover(lockPath);
       }
     }
   }
@@ -182,7 +266,12 @@ export function acquireInstanceLock(options: { dir?: string } = {}): string | nu
 export function releaseInstanceLock(lockPath: string | null): void {
   if (!lockPath) return;
   const existing = readInstanceLock(lockPath);
-  if (existing && existing.pid !== process.pid) return;
+  const own =
+    existing &&
+    existing.pid === process.pid &&
+    existing.hostname === os.hostname() &&
+    Math.abs(existing.processStartedAt - (Date.now() - Math.round(process.uptime() * 1000))) < 5000;
+  if (!own) return;
   stopHeartbeat();
   try {
     fs.unlinkSync(lockPath);

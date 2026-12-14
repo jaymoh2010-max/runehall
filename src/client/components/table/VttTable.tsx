@@ -60,7 +60,7 @@ import { useCampaignTable, type LiveRollReveal } from "./useCampaignTable";
 import { characterTokenPayload } from "./characterDrag";
 import { sceneFogCells } from "../../../shared/fog";
 import { clampFogBrushSize, type FogBrushShape, type FogMode, type FogTool } from "./fogBrush";
-import { tokenVisibleInFog } from "./tokenFogVisibility";
+import { tokenVisibleInFog } from "../../../shared/fogVisibility";
 import { enqueueRollReveal } from "./rollHelpers";
 
 interface VttTableProps {
@@ -1571,8 +1571,10 @@ export function VttTable({
             sceneId={activeSceneId}
             selectedTokenId={selectedTokenId}
             onSelectToken={setSelectedTokenId}
-            onOpenCharacter={setSheetCharacterId}
-            canDragCharacter={(character) => isGm || character.userId === user.id}
+            onOpenCharacter={previewAsPlayer ? undefined : setSheetCharacterId}
+            canDragCharacter={(character) =>
+              !previewAsPlayer && (isGm || character.userId === user.id)
+            }
           />
         ) : null}
 
@@ -1612,9 +1614,10 @@ export function VttTable({
             onSetValue={setInitiativeValue}
             onAddManual={addManualInitiative}
             onSetTurn={(index) => emitInitiative(initiative, round, index)}
+            readOnly={previewAsPlayer}
           />
 
-          {isGm && !previewAsPlayer && (wallsEnabled || propsEnabled || activeLayers.lighting) ? (
+          {isGm && !previewAsPlayer ? (
             <MapAuthoringToolbar
               wallsEnabled={wallsEnabled}
               propsEnabled={propsEnabled}
@@ -1764,7 +1767,7 @@ export function VttTable({
               selectedTokenIds={selectedTokenIds}
               onSelectToken={selectToken}
               onSelectTokens={selectTokens}
-              onOpenCharacter={setSheetCharacterId}
+              onOpenCharacter={previewAsPlayer ? undefined : setSheetCharacterId}
               onMoveToken={previewAsPlayer ? () => undefined : moveToken}
               onResizeToken={
                 previewAsPlayer ? undefined : (tokenId, size) => updateToken(tokenId, { size })

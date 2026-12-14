@@ -99,12 +99,16 @@ export interface CampaignImportResult {
   stats: CampaignImportStats;
 }
 
-function uniqueAssetFilename(uploadsPath: string, filename: string): string {
+function uniqueAssetFilename(
+  uploadsPath: string,
+  filename: string,
+  isTaken: (candidate: string) => boolean
+): string {
   const extension = path.extname(filename);
   const base = path.basename(filename, extension);
   for (let index = 2; index < 10_000; index += 1) {
     const candidate = `${base}-${index}${extension}`;
-    if (!fs.existsSync(path.join(uploadsPath, candidate))) return candidate;
+    if (!isTaken(candidate) && !fs.existsSync(path.join(uploadsPath, candidate))) return candidate;
   }
   throw new Error("Could not find a free filename for an embedded asset.");
 }
@@ -251,12 +255,12 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
         }
         // Never overwrite a file that may belong to another campaign. A
         // collision gets a suffix and every URL in the archive is remapped.
-        const existingAsset = db
-          .prepare("SELECT id FROM uploaded_assets WHERE filename = ?")
-          .get(filename) as { id: string } | undefined;
+        const filenameTaken = (candidate: string) =>
+          Boolean(db.prepare("SELECT id FROM uploaded_assets WHERE filename = ?").get(candidate)) ||
+          fs.existsSync(path.join(uploadsDir(), candidate));
         let storedFilename = filename;
-        if (existingAsset || fs.existsSync(path.join(uploadsDir(), filename))) {
-          storedFilename = uniqueAssetFilename(uploadsDir(), filename);
+        if (filenameTaken(filename)) {
+          storedFilename = uniqueAssetFilename(uploadsDir(), filename, filenameTaken);
           assetUrlRemap.set(assetUrl, `/uploads/${storedFilename}`);
         }
         const quota = checkUploadQuota(campaignId, userId, data.length);
@@ -264,7 +268,7 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
         fs.writeFileSync(path.join(uploadsDir(), storedFilename), data);
         writtenAssets.push(storedFilename);
         db.prepare(
-          `INSERT OR IGNORE INTO uploaded_assets
+          `INSERT INTO uploaded_assets
            (id, filename, original_name, mime_type, size, campaign_id, uploaded_by, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
         ).run(

@@ -2319,6 +2319,7 @@ export interface ServerToClientEvents {
   }) => void;
   "campaign:revision": (payload: { revision: number }) => void;
   "campaign:updated": (campaign: CampaignSummary) => void;
+  "campaign:deleted": (payload: { campaignId: string }) => void;
   "error:toast": (payload: { message: string }) => void;
 }
 

@@ -952,6 +952,7 @@ export function CharacterBuilderPage({
               onChange={(event) => applyLevel(Number(event.target.value))}
               className="level-select"
               disabled={!canAdvance}
+              aria-label="Level"
             >
               {Array.from({ length: 20 }, (_, index) => index + 1).map((level) => (
                 <option key={level} value={level}>
@@ -964,6 +965,7 @@ export function CharacterBuilderPage({
             variant="secondary"
             size="sm"
             icon={<TrendingUp size={15} />}
+            aria-label="Level up"
             onClick={() => {
               setLevelUpStep(0);
               setLevelUpOpen(true);
@@ -982,7 +984,13 @@ export function CharacterBuilderPage({
           <Link to={`/characters/${id}`} className="btn btn-secondary btn-sm" onClick={openSheet}>
             <ScrollText size={15} /> Sheet
           </Link>
-          <Button variant="ghost" size="sm" icon={<FileUp size={15} />} onClick={openImport}>
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={<FileUp size={15} />}
+            onClick={openImport}
+            aria-label="Import character"
+          >
             Import
           </Button>
         </div>

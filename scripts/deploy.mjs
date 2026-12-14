@@ -30,7 +30,7 @@ const healthUrl =
   process.env.DEPLOY_HEALTH_URL ||
   (staging
     ? `http://127.0.0.1:${process.env.STAGING_PORT || 3002}/api/health`
-    : `http://127.0.0.1:${process.env.PORT || 3001}/api/health`);
+    : `http://127.0.0.1:${process.env.RUNEHALL_PORT || process.env.PORT || 3001}/api/health`);
 const healthTimeoutMs = Math.max(
   30_000,
   Number(process.env.DEPLOY_HEALTH_TIMEOUT_SECONDS || 90) * 1000
@@ -101,6 +101,10 @@ const previousReleaseFile = path.join(
   projectRoot,
   staging ? ".deployed-release-staging-previous" : ".deployed-release-previous"
 );
+const deployedImageFile = path.join(
+  projectRoot,
+  staging ? ".deployed-image-staging" : ".deployed-image"
+);
 let previousReleaseTag = "";
 try {
   previousReleaseTag = fs.readFileSync(deployedReleaseFile, "utf8").trim();
@@ -130,7 +134,21 @@ if (!staging) {
 }
 
 console.log("\nTagging the previous image for rollback...");
-run("docker", ["tag", image, previousImage], { allowFailure: true });
+let knownImageId = "";
+try {
+  knownImageId = fs.readFileSync(deployedImageFile, "utf8").trim();
+} catch {
+  // First tagged deploy: the currently running image is the rollback target.
+}
+if (!knownImageId) {
+  knownImageId = output("docker", ["image", "inspect", "--format", "{{.Id}}", image]);
+  if (knownImageId) fs.writeFileSync(deployedImageFile, `${knownImageId}\n`);
+}
+if (knownImageId) {
+  run("docker", ["tag", knownImageId, previousImage], { allowFailure: true });
+} else {
+  console.warn("No previous image was available to tag for rollback.");
+}
 
 console.log(`\nChecking out ${tag}...`);
 run("git", ["checkout", "--detach", tag]);
@@ -197,6 +215,8 @@ console.log("\nDeploy complete.");
 console.log(`Release: ${tag}`);
 fs.writeFileSync(deployedReleaseFile, `${tag}\n`);
 if (previousReleaseTag) fs.writeFileSync(previousReleaseFile, `${previousReleaseTag}\n`);
+const deployedImageId = output("docker", ["image", "inspect", "--format", "{{.Id}}", image]);
+if (deployedImageId) fs.writeFileSync(deployedImageFile, `${deployedImageId}\n`);
 console.log("Verify two existing campaigns, a scene with an upload, a character sheet, and chat.");
 console.log("Rollback if needed:");
 if (previousCommit) {

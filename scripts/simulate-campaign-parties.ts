@@ -457,7 +457,7 @@ async function runParty(gm: Account, players: Account[], party: Party, index: nu
     body: {
       name: party.name,
       description: `Level 1-20 class-combination simulation: ${party.classes.join(", ")}.`,
-      ruleset: "expanded",
+      ruleset: "legacy",
       freeArchetype: Boolean(party.variants?.freeArchetype),
       automaticBonusProgression: Boolean(party.variants?.automaticBonusProgression),
     },

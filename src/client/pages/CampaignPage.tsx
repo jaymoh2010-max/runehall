@@ -369,6 +369,11 @@ export function CampaignPage() {
     socket.on("character:removed", onCharacterRemoved);
     const onSessionsUpdated = (next: CampaignSession[]) => setSessions(next);
     const onUndoAvailable = ({ label }: { label: string | null }) => setUndoLabel(label);
+    const onCampaignDeleted = ({ campaignId }: { campaignId?: string }) => {
+      if (campaignId && campaignId !== id) return;
+      toast("That campaign was deleted.", "info");
+      navigate("/campaigns");
+    };
     socket.on("journal:created", upsertJournal);
     socket.on("journal:updated", upsertJournal);
     socket.on("journal:deleted", onJournalDeleted);
@@ -379,6 +384,7 @@ export function CampaignPage() {
     socket.on("join-request:created", refreshDetails);
     socket.on("join-request:updated", refreshDetails);
     socket.on("campaign:undo-available", onUndoAvailable);
+    socket.on("campaign:deleted", onCampaignDeleted);
     socket.on("connect", onConnect);
     const leaveCampaignRoom = joinCampaign(id);
     return () => {
@@ -396,10 +402,11 @@ export function CampaignPage() {
       socket.off("join-request:created", refreshDetails);
       socket.off("join-request:updated", refreshDetails);
       socket.off("campaign:undo-available", onUndoAvailable);
+      socket.off("campaign:deleted", onCampaignDeleted);
       socket.off("connect", onConnect);
       leaveCampaignRoom();
     };
-  }, [id, toast]);
+  }, [id, navigate, toast]);
 
   useEffect(() => {
     if (!journalEditor || journalEditor === "new") {

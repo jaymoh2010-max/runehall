@@ -265,6 +265,89 @@ for (const host of probeHosts) {
   process.exit(1);
 }
 
+// Hold a restore marker for the whole operation. The server checks this file
+// before acquiring its own lock, so a server cannot start in the gap between
+// the checks above and the data swap.
+fs.mkdirSync(dataDir, { recursive: true });
+const restoreLockPath = path.join(dataDir, "runehall.restore.lock");
+const restoreLockStaleMs = 30 * 60_000;
+function releaseRestoreLock() {
+  try {
+    fs.unlinkSync(restoreLockPath);
+  } catch (error) {
+    if (error?.code !== "ENOENT") {
+      // Best effort; the process is exiting.
+    }
+  }
+}
+for (let attempt = 0; attempt < 2; attempt += 1) {
+  try {
+    const fd = fs.openSync(restoreLockPath, "wx", 0o600);
+    try {
+      fs.writeSync(fd, JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString() }));
+    } finally {
+      fs.closeSync(fd);
+    }
+    break;
+  } catch (error) {
+    if (error?.code !== "EEXIST") throw error;
+    let ageMs = Number.POSITIVE_INFINITY;
+    try {
+      ageMs = Date.now() - fs.statSync(restoreLockPath).mtimeMs;
+    } catch {
+      // unreadable lock: fail closed
+    }
+    if (ageMs < restoreLockStaleMs) {
+      console.error(
+        "Another Runehall restore is already in progress (or left a recent restore lock). Wait before retrying."
+      );
+      process.exit(1);
+    }
+    try {
+      fs.unlinkSync(restoreLockPath);
+    } catch (unlinkError) {
+      if (unlinkError?.code !== "ENOENT") throw unlinkError;
+    }
+  }
+}
+process.once("exit", releaseRestoreLock);
+
+// Re-check after claiming the restore marker: a server may have acquired its
+// lock in the gap between the first check and this marker.
+if (fs.existsSync(instanceLockPath)) {
+  let lock = null;
+  try {
+    lock = JSON.parse(fs.readFileSync(instanceLockPath, "utf8"));
+  } catch {
+    // Unreadable locks are handled by the age check below.
+  }
+  let ageMs = Number.POSITIVE_INFINITY;
+  try {
+    ageMs = Date.now() - fs.statSync(instanceLockPath).mtimeMs;
+  } catch {
+    // Fail closed.
+  }
+  const differentHost = Boolean(lock?.hostname && lock.hostname !== os.hostname());
+  const sameProcess =
+    lock &&
+    Number(lock.pid) === process.pid &&
+    Number(lock.processStartedAt) > 0 &&
+    Math.abs(Number(lock.processStartedAt) - (Date.now() - Math.round(process.uptime() * 1000))) <
+      5000;
+  const live = lock
+    ? differentHost
+      ? ageMs < 30_000
+      : Number(lock.pid) === process.pid
+        ? Boolean(sameProcess)
+        : processAlive(Number(lock.pid))
+    : ageMs < 30_000;
+  if (live) {
+    releaseRestoreLock();
+    console.error("A Runehall server acquired the data directory while the restore was starting.");
+    process.exit(1);
+  }
+}
+
 const stamp = new Date().toISOString().replace(/[:.]/g, "-");
 const safetyDir = path.join(backupRoot, `pre-restore-${stamp}`);
 let safetyError = null;

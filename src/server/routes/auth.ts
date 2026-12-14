@@ -50,9 +50,6 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
       const username = validateUsername(body.username);
       const displayName = validateDisplayName(body.displayName);
       const password = validatePassword(body.password);
-      if (getUserByUsername(username)) {
-        return reply.code(409).send({ error: "That username is already taken." });
-      }
 
       const status = registrationStatus();
       if (status.bootstrap && !status.canRegister) {
@@ -81,6 +78,9 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
         return reply.code(400).send({
           error: error instanceof Error ? error.message : "That invite code is not valid.",
         });
+      }
+      if (getUserByUsername(username)) {
+        return reply.code(409).send({ error: "That username is already taken." });
       }
 
       const id = newId("usr");

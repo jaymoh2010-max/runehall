@@ -1,6 +1,6 @@
 # Runehall status
 
-**Snapshot:** 11 December 2026, sprint queue complete; all sprints and the Rules-page explainer accepted and merged to `dev`; release-readiness fixes applied and verified.
+**Snapshot:** 13 December 2026, sprint queue complete; all sprints and the Rules-page explainer accepted and merged to `dev`; second full release-readiness audit applied and verified.
 **Production:** <https://runehall.cavillis.com>, currently running the pre-tag GitLab `master` build. Tagged production deploys are the release path.
 **Purpose:** one current source of truth for what is live, partial, retired, or planned. If another document disagrees with this page, this page wins until it is updated.
 
@@ -122,17 +122,20 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 - `docs/HOME-SERVER.md` records the full release, rollback, backup, monitoring, and home-server hygiene runbook.
 - **Verified:** staging restored a real backup and the tagged staging deploy reached health at schema 66 with writable uploads. Re-run the staging restore after the schema-67 review fixes. Production still runs the pre-tag GitLab `master` build; no tagged production deploy through the new release path has been performed.
 
-## Release-review fixes (11 December 2026)
+## Release-review fixes (11–13 December 2026)
 
 - **Map-layer upgrade safety:** migration 67 backfills per-scene layer overrides for pre-66 scenes that used walls, props, token lighting/vision, collision, or non-default ambient light. Old archives get the same inference at import, including token-light-only scenes.
 - **Archive fidelity:** the fog-reveal import cap now matches the 250,000-cell scene maximum instead of silently truncating at 20,000. Imported session attribution, mid-combat pending start choices, and drawing ownership are remapped to local users.
 - **Handout escaping:** the player shell renders handouts through the escaping journal renderer instead of raw HTML.
 - **Undo safety:** turn undo stamps post-automation token timestamps and character revisions, so a later sheet/token edit makes the undo refuse instead of overwriting it. Bulk token delete is a single snapshot and restores every selected token.
 - **Player shell:** campaign switches remount the shell and reset table state, failed switches show an error, and rolls cannot be started from another player's character.
-- **Preview:** hidden initiative entries and hidden areas are filtered, while token add, initiative, chat, sheet editing, and authoring shortcuts are disabled/read-only.
-- **Live-data safety:** the instance lock now has a heartbeat; restore fails closed on a fresh cross-host lock instead of trusting a PID from another container namespace. Unit tests run against a temporary database, never the development database.
-- **Release tooling:** production deploys reject tags that are not on `master`, require healthy uploads and `degraded: false`, record the previous release for rollback, and roll back with `--no-build`.
-- **UI/accessibility:** phone tab wrapping, sheet top-bar wrapping, join-request layout, preview banner placement, invite-field labels, token touch target, and token-sheet focus/Escape handling.
+- **Preview:** hidden initiative entries, hidden areas, and fog-hidden tokens are filtered; token add, initiative, chat, sheet editing, authoring shortcuts, and End turn/Sustain are disabled/read-only.
+- **Live-data safety:** the instance lock now uses a worker-thread heartbeat, a takeover mutex for stale-lock replacement, and a restore marker that the server checks. Restore refuses fresh same-host/cross-host locks and reclaims its own marker on exit.
+- **Backup safety:** retention and health only count directories with a valid Runehall manifest and database; partial `.partial` archives and unrelated `runehall-*` folders are ignored. Staging verifies the chosen archive before stopping the staging container.
+- **Security:** player table snapshots omit fog-hidden tokens and their initiative entries; token damage requires character edit permission and campaign ownership; hidden/NPC character updates go only to the GM room; portrait and token image changes must use an upload from the same campaign or the uploader. Direct joins now enforce the campaign content ruleset, and registration no longer reveals an existing username when registration is closed or invite-only.
+- **Rules corrections:** heavy armor mastery for Fighter/Champion/Commander, innate spell proficiency independent of class casting, Monk Incredible Movement, Fighter Battlefield Surveyor initiative, and ABP apex item suppression. The simulator now passes the correct Wizard curriculum flag.
+- **Release tooling:** production deploys reject tags that are not on `master`, use the published `RUNEHALL_PORT` for health, require healthy uploads and `degraded: false`, preserve the last known-good rollback image across failed retries, and roll back with `--no-build`. E2E output and reports are port-scoped.
+- **UI/accessibility:** phone tab wrapping, sheet top-bar actions, join-request layout, preview banner placement, invite-field labels, token touch target, token-sheet focus/Escape, account-menu Escape, builder mobile labels, admin audit wrapping, and 24px HP/Hero Point targets.
 
 ## Live
 
@@ -188,17 +191,23 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 | **P1** | Builder can accept duplicate non-repeatable feats and cross-ancestry feats; unmet prerequisites have no GM override. | `rules.ts`/`pickers.tsx` validation paths | Sprint 10 |
 | **P1** | “Reset spell uses” misses studious/multiclass/innate/cast-log state; builder pips and sheet ledger can disagree. | `SpellsStep.tsx:757-768,847-857`; `CharacterSheetView` | Sprint 10 |
 | **P1** | Life-state gaps: drained current HP, Battle Medicine expiry, Stabilize death cleanup, invisible Encumbered. | `rules.ts`, `recovery.ts`, `CharacterSheetView.tsx` | Sprint 9 |
+| **P1** | Fighter Weapon Mastery / Weapon Legend apply their rank to every simple, martial, and unarmed weapon instead of the chosen weapon group; the builder has no weapon-group field. | `rules.ts` attack proficiency; `classes.json` features | Sprint 10 |
+| **P1** | Automatic Bonus Progression skill potency supports one chosen skill, but GM Core grants escalating sets of two or more skills. | `rules.ts:2712`, `types.ts abpSkill`, Feats step | Sprint 10 |
+| **P2** | Runelord can retain a suppressed Arcane Thesis feature and its Familiar grant after switching schools. | `rules.ts selectedChoiceOptions` / `classGrants.ts` | Sprint 10 |
+| **P2** | Fog/LOS hide tokens in snapshots and rendering, but live token events for fog-hidden tokens are still broadcast to the campaign room; player-specific live views need per-user filtering. | `tokenBroadcast.ts`, `socket.ts` | Later |
+| **P2** | Portable (non-self-contained) imports keep `/uploads/` URLs from the source campaign. Same-user content can be re-read through the reference fallback; cross-user archives need a self-contained archive to move the files. Prefer self-contained exports for upload-bearing campaigns. | `campaignImport.ts`, `uploadAccess.ts` | Later |
+| **P2** | Campaign archive import auto-enrolls local accounts whose usernames match exported members and assigns imported content to them. Trusted restores rely on this; consent/mapping UI is future hardening. | `campaignImport.ts` member mapping | Later |
 | **P2** | Roll reveal steals focus for ~4.75s; inline sheet closes on every roll; no help/shortcut overlay. | `DiceRollOverlay.tsx`, `CharacterSheetView.tsx` | Later |
 | **P2** | Socket buffer is 1 MB while HTTP accepts 3 MB drafts; large saves may not broadcast. | `index.ts:69,244` | Later |
-| **P2** | Large files and single-author concentration increase regression/bus-factor risk. | `CharacterSheetView.tsx` ~7.1k lines; `rules.ts` ~6.2k; `socket.ts` ~3.5k; 556/558 commits one author | Ongoing refactors |
+| **P2** | Large files and single-author concentration increase regression/bus-factor risk. | `CharacterSheetView.tsx` ~7.1k lines; `rules.ts` ~6.2k; `socket.ts` ~3.5k; 557/559 commits one author | Ongoing refactors |
 
 ## Verification baseline
 
 | Check | Snapshot |
 | --- | --- |
-| Unit tests | 1,097 passing in 120 files |
+| Unit tests | 1,103 passing in 120 files |
 | Browser E2E | 76 passing |
-| Smoke | Passes, including GM/player sockets, recovery, turn automation, stale turn-undo guard, bulk delete undo, general undo, health/version, automation coverage, map-layer settings, and imports |
+| Smoke | Passes, including GM/player sockets, recovery, turn automation, stale turn-undo guard, bulk delete undo, general undo, fog-hidden token filtering, health/version, automation coverage, map-layer settings, and imports |
 | Campaign simulation | 20 passed, 0 failed |
 | Party simulation | 23 passed, 0 failed (7 campaigns, 29 characters, levels 1–20) |
 | Feat audit | 103,008 class/feat combinations classified; 4,511 tested, 0 failures |
@@ -206,10 +215,10 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 | Bundle | 121.9 KB entry JS gzip; 45.8 KB entry CSS gzip (budgets 180/50) |
 | Schema | Migration 67 (`backfill_scene_map_layers`) |
 | Source size | ~45.6k client TS/TSX (~63k with CSS), ~17.6k server, ~29k shared, ~15.5k scripts, ~24.4k test lines |
-| Surface | 123 API routes, 83 socket handlers |
+| Surface | 123 API routes, 45 inbound socket handlers |
 | Compendium | 29 classes, 547 backgrounds, 6,486 feats, 2,036 spells, 6,005 equipment, 2,384 monsters, 215 afflictions, 571 traits, 53 hazards, 100 vehicles, 240 boons/curses, 44 runes |
 | Compendium pin | `fd0fd918a6b49c0812430db7c5a4662942709c4b` |
-| Repository | 558 commits; 556 by the primary author |
+| Repository | 559 commits; 557 by the primary author |
 | Production | <https://runehall.cavillis.com>, pre-tag GitLab `master` build; tagged release pending |
 
 Counts are a snapshot, not a promise. Update this table at each release instead of hard-coding counts across multiple docs.

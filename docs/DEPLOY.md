@@ -123,13 +123,15 @@ working branch is fine; never use it for production.
 
 - The deploy script tags the previously running image as `runehall:previous`.
   To roll back the image, check out the previous release recorded in
-  `.deployed-release`, then run `docker tag runehall:previous runehall:local`
+  `.deployed-release-previous`, then run `docker tag runehall:previous runehall:local`
   and `docker compose up -d --no-build` (not `--build`, which would rebuild the
   failed release).
 - Keep the pre-migration snapshot until the new build is verified. If migrations ran, restore that
   snapshot instead of rolling back code only.
-- If the app fails to boot, stop it and restore the pre-migration snapshot with the documented
-  restore command. Do not run restore while the app is running.
+- If the app fails to boot, stop it and follow the pre-migration database-only
+  restore procedure in `docs/BACKUP.md`. Do not run the full-archive restore
+  command against a database-only snapshot, and do not restore while the app is
+  running.
 
 ### After deploy
 
@@ -221,6 +223,8 @@ docker compose down
 ```
 
 To use a different host port, set `RUNEHALL_PORT=8080` before `docker compose up`.
+`deploy.mjs` uses that variable for its production health check; set
+`DEPLOY_HEALTH_URL` to override it entirely.
 
 ### Trusted LAN only (no proxy)
 
