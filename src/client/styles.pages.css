@@ -10782,6 +10782,16 @@ body.table-fullscreen-active {
 .core-table-vtt.party-collapsed.right-collapsed .vtt-body {
   grid-template-columns: minmax(0, 1fr);
 }
+@media (max-width: 1160px) {
+  .core-table-vtt .vtt-body,
+  .core-table-vtt.right-collapsed .vtt-body {
+    grid-template-columns: 60px minmax(0, 1fr);
+  }
+  .core-table-vtt.party-collapsed .vtt-body,
+  .core-table-vtt.party-collapsed.right-collapsed .vtt-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .core-toolbar {
   gap: 8px 10px;
 }

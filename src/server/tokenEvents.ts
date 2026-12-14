@@ -69,3 +69,60 @@ export function tokenVisibleToPlayersByRow(token: {
     size: token.size,
   });
 }
+
+/**
+ * Token ids that must be omitted from a specific player's initiative payload:
+ * hidden tokens, tokens on GM-only scenes, and fog-hidden tokens owned by
+ * someone else. A player still sees their own token in fog, matching the table
+ * snapshot.
+ */
+export function hiddenTokenIdsForPlayer(campaignId: string, userId: string): Set<string> {
+  const rows = db
+    .prepare(
+      `SELECT t.id, t.scene_id, t.x, t.y, t.size, t.hidden, t.owner_id, s.visible AS scene_visible
+       FROM tokens t JOIN scenes s ON s.id = t.scene_id
+       WHERE s.campaign_id = ?`
+    )
+    .all(campaignId) as {
+    id: string;
+    scene_id: string;
+    x: number;
+    y: number;
+    size: number;
+    hidden: number;
+    owner_id: string | null;
+    scene_visible: number;
+  }[];
+  const hidden = new Set<string>();
+  for (const row of rows) {
+    if (row.hidden || Number(row.scene_visible) === 0) {
+      hidden.add(row.id);
+      continue;
+    }
+    if (row.owner_id !== userId && !tokenVisibleToPlayersByRow(row)) hidden.add(row.id);
+  }
+  return hidden;
+}
+
+/** Token ids hidden from every player room (used when no per-user view applies). */
+export function hiddenTokenIdsForPlayers(campaignId: string): Set<string> {
+  const rows = db
+    .prepare(
+      `SELECT t.id, t.scene_id, t.x, t.y, t.size, t.hidden
+       FROM tokens t JOIN scenes s ON s.id = t.scene_id
+       WHERE s.campaign_id = ?`
+    )
+    .all(campaignId) as {
+    id: string;
+    scene_id: string;
+    x: number;
+    y: number;
+    size: number;
+    hidden: number;
+  }[];
+  const hidden = new Set<string>();
+  for (const row of rows) {
+    if (row.hidden || !tokenVisibleToPlayersByRow(row)) hidden.add(row.id);
+  }
+  return hidden;
+}

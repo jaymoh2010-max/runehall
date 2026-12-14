@@ -144,6 +144,7 @@ export function RunePicker({
       title={item ? `Runes for ${item.name}` : "Runes"}
       subtitle="Fundamental runes change attacks, damage, AC, or saves. Property runes add magical effects."
       extraWide
+      elevated
       footer={
         <Button variant="primary" onClick={onClose}>
           Done

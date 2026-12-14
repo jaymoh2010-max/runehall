@@ -246,9 +246,13 @@ export function groupHp(tokens: Pick<Token, "hpCurrent" | "hpMax">[]): GroupHp {
   let current = 0;
   let max = 0;
   for (const token of tokens) {
-    if (token.hpMax === null) continue;
+    if (typeof token.hpMax !== "number" || !Number.isFinite(token.hpMax)) continue;
     max += Math.max(0, token.hpMax);
-    current += Math.max(0, Math.min(token.hpMax, token.hpCurrent ?? token.hpMax));
+    const hpCurrent =
+      typeof token.hpCurrent === "number" && Number.isFinite(token.hpCurrent)
+        ? token.hpCurrent
+        : token.hpMax;
+    current += Math.max(0, Math.min(token.hpMax, hpCurrent));
   }
   return {
     count: tokens.length,

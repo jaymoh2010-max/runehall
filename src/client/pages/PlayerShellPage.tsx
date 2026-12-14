@@ -264,6 +264,22 @@ function PlayerShell({
     };
   }, [initial.campaign.id, navigate, toast]);
 
+  useEffect(() => {
+    const socket = getSocket();
+    const refreshJournal = () => {
+      api<CampaignTable>(`/api/campaigns/${initial.campaign.id}/table`)
+        .then((table) => setJournal(table.journal))
+        .catch(() => {
+          // The next reconnect or table refresh will retry.
+        });
+    };
+    socket.on("connect", refreshJournal);
+    if (socket.connected) refreshJournal();
+    return () => {
+      socket.off("connect", refreshJournal);
+    };
+  }, [initial.campaign.id]);
+
   const sendChat = (content: string, gmOnly: boolean) => {
     if (!online) {
       toast("Reconnect before sending a message.", "error");

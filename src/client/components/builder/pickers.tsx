@@ -70,6 +70,14 @@ function useSearch<T>(open: boolean, url: string, deps: unknown[], limit = 100) 
 
   useEffect(() => {
     if (!open) return;
+    setOffset(0);
+    setItems([]);
+    setNext(null);
+    setTotal(0);
+  }, [open, url]);
+
+  useEffect(() => {
+    if (!open) return;
     setLoading(true);
     setError("");
     const controller = new AbortController();
@@ -102,16 +110,19 @@ function useSearch<T>(open: boolean, url: string, deps: unknown[], limit = 100) 
 }
 
 function PickerShell({
+  open,
   title,
   subtitle,
   children,
   onClose,
 }: {
+  open: boolean;
   title: string;
   subtitle?: string;
   children: React.ReactNode;
   onClose: () => void;
 }) {
+  if (!open) return null;
   return (
     <Modal
       open
@@ -279,6 +290,7 @@ export function FeatPicker({
 
   return (
     <PickerShell
+      open={open}
       title={
         target === "freeArchetype"
           ? "Choose a free archetype feat"
@@ -612,6 +624,7 @@ export function SpellPicker({
 
   return (
     <PickerShell
+      open={open}
       title={
         ritual
           ? "Choose a ritual"
@@ -890,6 +903,7 @@ export function EquipmentPicker({
 
   return (
     <PickerShell
+      open={open}
       title="Add equipment"
       subtitle={`${total} items · prices count toward gear value`}
       onClose={onClose}
@@ -1165,6 +1179,7 @@ export function DeityPicker({
 
   return (
     <PickerShell
+      open={open}
       title="Choose a deity"
       subtitle={`${filtered.length} deities and faiths shown`}
       onClose={onClose}

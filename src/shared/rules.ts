@@ -2634,6 +2634,7 @@ export function archetypeDedicationProblems(
     )
     .sort((a, b) => a.occurrence.level - b.occurrence.level || a.index - b.index);
   if (!entries.length) return [];
+  const order = new Map(entries.map((entry, position) => [entry, position] as const));
 
   const familyBySlot = new Map<string, string>();
   for (const entry of entries) {
@@ -2683,9 +2684,12 @@ export function archetypeDedicationProblems(
       );
       continue;
     }
-    const between = entries.filter(
-      (entry) => entry.index > prior.index && entry.index < current.index
-    );
+    const priorPosition = order.get(prior) ?? -1;
+    const currentPosition = order.get(current) ?? -1;
+    const between = entries.filter((entry) => {
+      const position = order.get(entry) ?? -1;
+      return position > priorPosition && position < currentPosition;
+    });
     const otherFeats = between.filter(
       (entry) =>
         familyBySlot.get(entry.occurrence.slotKey) === priorFamily && !dedicationFamily(entry.feat)
@@ -2709,7 +2713,7 @@ export function requiredExtraSkills(draft: CharacterDraft, context: CharacterCon
   const baseScores = baseAbilityScores({ ...draft, level: 1 }, context, false);
   let intMod = abilityMod(baseScores.int);
   if (context.automaticBonusProgression && draft.level >= 17 && draft.abpApex === "int") {
-    intMod = abilityMod(baseScores.int + 2);
+    intMod = abilityMod(Math.max(baseScores.int + 2, 18));
   }
   const apex =
     !context.automaticBonusProgression &&
@@ -6063,10 +6067,14 @@ export function computeCharacter(
         "spells"
       );
     }
-    if (draft.spells.multiclassCantrips.length > multiclass.cantripLimit) {
+    const multiclassCantripLimit =
+      multiclass.cantripsRequireBasic && !multiclassFeatSet.has(multiclass.basicFeatId)
+        ? 0
+        : multiclass.cantripLimit;
+    if (draft.spells.multiclassCantrips.length > multiclassCantripLimit) {
       issue(
         "warning",
-        `${multiclass.className} Dedication allows ${multiclass.cantripLimit} cantrip${multiclass.cantripLimit === 1 ? "" : "s"}; remove the extra selection${draft.spells.multiclassCantrips.length === multiclass.cantripLimit + 1 ? "" : "s"}.`,
+        `${multiclass.className} Dedication allows ${multiclassCantripLimit} cantrip${multiclassCantripLimit === 1 ? "" : "s"}; remove the extra selection${draft.spells.multiclassCantrips.length === multiclassCantripLimit + 1 ? "" : "s"}.`,
         "spells"
       );
     }

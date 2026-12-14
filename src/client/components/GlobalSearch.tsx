@@ -68,6 +68,8 @@ export function GlobalSearch() {
 
     setLoading(true);
     setError("");
+    setResult(EMPTY_RESPONSE);
+    setActive(0);
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       try {
@@ -119,7 +121,7 @@ export function GlobalSearch() {
       );
       return;
     }
-    if (event.key === "Enter" && result.items[active]) {
+    if (event.key === "Enter" && !loading && result.items[active]) {
       event.preventDefault();
       goTo(result.items[active]);
     }

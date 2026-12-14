@@ -453,6 +453,13 @@ async function main() {
   const table = await api(`/api/campaigns/${campaign.id}/table`, { cookie: gmCookie });
   const scene = table.payload.scenes[0];
   if (!scene) throw new Error("Campaign did not receive a default scene");
+  // The general table checks below exercise public tokens and initiative; keep
+  // fog coverage isolated to the dedicated fog privacy scene.
+  await api(`/api/scenes/${scene.id}`, {
+    method: "PATCH",
+    cookie: gmCookie,
+    body: { fogEnabled: false },
+  });
   const playerCharacter = table.payload.characters.find((entry) => entry.id === character.id);
   if (!playerCharacter) throw new Error("Player character missing from GM table snapshot");
   log("GM table snapshot contains the player's character");

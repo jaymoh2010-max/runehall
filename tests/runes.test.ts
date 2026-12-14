@@ -50,6 +50,7 @@ describe("rune helpers", () => {
     expect(isHandwrapsOfMightyBlows(handwraps)).toBe(true);
     expect(runeUsageForTarget(handwraps)).toBe("etched-onto-a-weapon");
     expect(runeUsageForTarget(byName("Chain Mail"))).toBe("etched-onto-armor");
+    expect(isHandwrapsOfMightyBlows(byName("Lightweave Scarf"))).toBe(false);
   });
 
   it("recognizes unconditional damage from newer property runes", () => {

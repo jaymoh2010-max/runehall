@@ -44,8 +44,8 @@ This product is an independent, unofficial tool compatible with Pathfinder Secon
 
 The optional campaign music library in `public/audio-library/` contains tracks released under
 Creative Commons Zero 1.0 (CC0) or Creative Commons Attribution 4.0 International (CC BY 4.0).
-The bundled files were downloaded from the creators' sites on 2026-12-14 and transcoded to 96 kbps
-Ogg Vorbis for the web library. Existing CC0 tracks were downloaded from OpenGameArt on
+The bundled files were downloaded from the source links below on 2026-12-14 and transcoded to
+96 kbps Ogg Vorbis for the web library. Existing CC0 tracks were downloaded from OpenGameArt on
 2026-11-18. CC0 does not require attribution and CC BY 4.0 requires the credits below; per-track
 author, license, and source links are also stored in `audio_library_tracks` and shown in the music
 library dialog.
@@ -72,8 +72,8 @@ library dialog.
 
 ### CC BY 4.0 — Kevin MacLeod
 
-Credits: "Title" Kevin MacLeod (incompetech.com), licensed under Creative Commons: By Attribution
-4.0 License, https://creativecommons.org/licenses/by/4.0/.
+Each track below is credited as: "<track title>" Kevin MacLeod (incompetech.com), licensed under
+Creative Commons: By Attribution 4.0 License, https://creativecommons.org/licenses/by/4.0/.
 
 - **Five Armies** — https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100875
 - **Volatile Reaction** — https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400039
@@ -104,7 +104,8 @@ Credits: "Title" Kevin MacLeod (incompetech.com), licensed under Creative Common
 
 ### CC BY 4.0 — Scott Buckley
 
-Credits: "Title" by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au
+Each track below is credited as: "<track title>" by Scott Buckley - released under CC-BY 4.0,
+https://creativecommons.org/licenses/by/4.0/, www.scottbuckley.com.au.
 
 - **Juggernaut** — https://www.scottbuckley.com.au/library/juggernaut/
 - **Into The Wilds** — https://www.scottbuckley.com.au/library/into-the-wilds/

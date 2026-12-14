@@ -1440,14 +1440,13 @@ test("Pathbuilder JSON import creates a character from the dashboard", async ({ 
 
 test("thaumaturge sheet exposes Fling Magic damage rolls", async ({ page }) => {
   await signIn(page, admin);
-  const campaignId = campaignPath.split("/").pop();
   const thaumaturge = compendiumClasses.find((entry) => entry.name === "Thaumaturge")!;
   const implementGroup = thaumaturge.choiceGroups.find((group) =>
     group.options.some((option) => option.name === "Wand")
   )!;
   const wand = implementGroup.options.find((option) => option.name === "Wand")!;
   const created = await page.request.post("/api/characters", {
-    data: { name: "E2E Fling Magic", campaignId },
+    data: { name: "E2E Fling Magic" },
   });
   expect(created.ok()).toBe(true);
   const character = (await created.json()) as { character: { id: string } };
@@ -3112,9 +3111,8 @@ test("sheet casts psychic psi cantrip amps with focus", async ({ page }) => {
 test("sheet offers the weapon Strike for a spell that uses one", async ({ page }) => {
   test.setTimeout(60_000);
   await signIn(page, admin);
-  const campaignId = campaignPath.split("/").pop();
   const created = await page.request.post("/api/characters", {
-    data: { name: "E2E Strike Caster", campaignId },
+    data: { name: "E2E Strike Caster" },
   });
   expect(created.ok()).toBe(true);
   const character = (await created.json()) as { character: { id: string } };

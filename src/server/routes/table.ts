@@ -32,7 +32,8 @@ import {
   touchCampaign,
 } from "../serialize";
 import { redactTokenForPlayers } from "../../shared/tokenVisibility";
-import { tokenEventsFor } from "../tokenEvents";
+import { hiddenTokenIdsForPlayers, tokenEventsFor } from "../tokenEvents";
+import { broadcastCampaignInitiative, emitFogTokenVisibility, type TypedServer } from "../socket";
 import { clamp, now, parseJson, safeInt, safeString } from "../util";
 import { normalizeAmbientLight, normalizePartyVisionScope } from "../../shared/lighting";
 import { filterInitiativeForPlayers } from "../../shared/initiative";
@@ -529,43 +530,15 @@ export async function registerTableRoutes(app: FastifyInstance): Promise<void> {
     if (wasVisible !== isVisible) {
       // Scene visibility changes the player-safe initiative order. Refresh it
       // immediately instead of waiting for the next combat event.
-      const state = ensureState(row.campaign_id);
-      const entries = serializeInitiative(JSON.parse(state.initiative || "[]"));
-      const hiddenTokenIds = new Set(
-        (
-          db
-            .prepare(
-              `SELECT t.id FROM tokens t JOIN scenes s ON s.id = t.scene_id
-               WHERE s.campaign_id = ? AND (t.hidden = 1 OR s.visible = 0)`
-            )
-            .all(row.campaign_id) as { id: string }[]
-        ).map((token) => token.id)
-      );
-      const hiddenSceneIds = new Set(
-        (
-          db
-            .prepare("SELECT id FROM scenes WHERE campaign_id = ? AND visible = 0")
-            .all(row.campaign_id) as { id: string }[]
-        ).map((hiddenScene) => hiddenScene.id)
-      );
-      const playerOrder = filterInitiativeForPlayers(
-        entries,
-        hiddenTokenIds,
-        state.turn_index,
-        hiddenSceneIds
-      );
-      app.broadcastCampaign(
-        row.campaign_id,
-        "initiative:updated",
-        { entries: playerOrder.entries, round: state.round, turnIndex: playerOrder.turnIndex },
-        "players"
-      );
-      app.broadcastCampaign(
-        row.campaign_id,
-        "initiative:updated",
-        { entries, round: state.round, turnIndex: state.turn_index },
-        "gm"
-      );
+      broadcastCampaignInitiative(app.io as unknown as TypedServer, row.campaign_id);
+    } else if (
+      isVisible &&
+      (row.fog_enabled !== updated.fog_enabled ||
+        row.grid_size !== updated.grid_size ||
+        row.grid_offset_x !== updated.grid_offset_x ||
+        row.grid_offset_y !== updated.grid_offset_y)
+    ) {
+      emitFogTokenVisibility(app.io as unknown as TypedServer, row.campaign_id, id, "replace");
     }
     touchCampaign(row.campaign_id);
     return reply.send({ scene });
@@ -637,16 +610,7 @@ export async function registerTableRoutes(app: FastifyInstance): Promise<void> {
     db.prepare(
       "UPDATE campaign_state SET initiative = ?, turn_index = ?, updated_at = ? WHERE campaign_id = ?"
     ).run(JSON.stringify(entries), turnIndex, now(), row.campaign_id);
-    const hiddenTokenIds = new Set(
-      (
-        db
-          .prepare(
-            `SELECT t.id FROM tokens t JOIN scenes s ON s.id = t.scene_id
-             WHERE s.campaign_id = ? AND (t.hidden = 1 OR s.visible = 0)`
-          )
-          .all(row.campaign_id) as { id: string }[]
-      ).map((token) => token.id)
-    );
+    const hiddenTokenIds = hiddenTokenIdsForPlayers(row.campaign_id);
     const hiddenSceneIds = new Set(
       (
         db

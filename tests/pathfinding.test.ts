@@ -200,6 +200,19 @@ describe("prop pathfinding", () => {
     expect(result.points.at(-1)?.x).toBe(point(2, 1).x);
   });
 
+  it("ignores props during A* search when prop collision is off", () => {
+    const result = findPathAroundProps(
+      base({
+        props: [prop(3, 1)],
+        propCollision: false,
+        budget: 15,
+      })
+    );
+    expect(result.detoured).toBe(false);
+    expect(result.reachedGoal).toBe(false);
+    expect(result.points.at(-1)).toEqual(point(4, 1));
+  });
+
   it("ignores walls when wall collision is off", () => {
     const result = findPathAroundProps(base({ walls: barrier(false), wallCollision: false }));
     expect(result.detoured).toBe(false);

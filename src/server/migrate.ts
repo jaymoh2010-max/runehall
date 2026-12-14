@@ -221,7 +221,7 @@ export function applyMigrationsTo(
   // Migration 58 removes retired session/loot/shop/travel tables. A database
   // that predates it must keep a verified snapshot until the upgrade is
   // confirmed, even if an operator disabled routine pre-migration backups.
-  if (options.databaseExisted && newestSchema > 0 && newestSchema < 58 && toVersion >= 58) {
+  if (options.databaseExisted && newestSchema < 58 && toVersion >= 58) {
     if (!backupPath) {
       throw new Error(
         "Refusing to cross migration 58 without a pre-migration snapshot. Migration 58 removes retired tables. Set MIGRATION_BACKUP to a writable directory and retry."
