@@ -2709,6 +2709,7 @@ test("builder splits animist prepared and apparition spellcasting", async ({ pag
     .filter({ hasText: "Skilled Human training" })
     .getByRole("combobox")
     .selectOption("stealth");
+  await page.getByLabel("Animist training skill 1").selectOption("nature");
   await trainClassSkills(page, ["Athletics", "Medicine"]);
 
   await goToStep(page, "Feats");

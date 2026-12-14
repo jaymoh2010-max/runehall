@@ -207,7 +207,7 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 | **P2** | Portable (non-self-contained) imports copy uploads the importer can already read; archives that reference files the importer cannot access still need a self-contained export. Member linking is opt-in from the import dialog. | `campaignImport.ts`, `uploadAccess.ts` | Later |
 | **P2** | Roll reveal steals focus for ~4.75s; inline sheet closes on every roll; no help/shortcut overlay. | `DiceRollOverlay.tsx`, `CharacterSheetView.tsx` | Later |
 | **P2** | Socket buffer is 1 MB while HTTP accepts 3 MB drafts; large saves may not broadcast. | `index.ts:69,244` | Later |
-| **P2** | Large files and single-author concentration increase regression/bus-factor risk. | `CharacterSheetView.tsx` ~7.1k lines; `rules.ts` ~6.2k; `socket.ts` ~3.6k; 559/561 commits one author | Ongoing refactors |
+| **P2** | Large files and single-author concentration increase regression/bus-factor risk. | `CharacterSheetView.tsx` ~7.1k lines; `rules.ts` ~6.4k; `socket.ts` ~3.6k; 562/564 commits one author | Ongoing refactors |
 
 ## Verification baseline
 
@@ -226,7 +226,7 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 | Surface | 123 API routes, 45 inbound socket handlers |
 | Compendium | 29 classes, 547 backgrounds, 6,486 feats, 2,036 spells, 6,005 equipment, 2,384 monsters, 215 afflictions, 571 traits, 53 hazards, 100 vehicles, 240 boons/curses, 44 runes |
 | Compendium pin | `fd0fd918a6b49c0812430db7c5a4662942709c4b` |
-| Repository | 561 commits; 559 by the primary author |
+| Repository | 564 commits; 562 by the primary author |
 | Production | <https://runehall.cavillis.com>, pre-tag GitLab `master` build; tagged release pending |
 
 Counts are a snapshot, not a promise. Update this table at each release instead of hard-coding counts across multiple docs.

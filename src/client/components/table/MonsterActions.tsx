@@ -281,10 +281,7 @@ export function MonsterActions({
                 </span>
               </summary>
               <div className="monster-spell-list">
-                {spellAttackBonus(entry) !== null &&
-                groupSpells.some((spell) =>
-                  spell.traits.some((trait) => trait.toLowerCase() === "attack")
-                ) ? (
+                {spellAttackBonus(entry) !== null ? (
                   <div className="monster-roll-row">
                     <Button
                       size="sm"

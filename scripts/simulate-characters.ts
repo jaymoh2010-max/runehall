@@ -13,6 +13,7 @@ import {
   cantripLimitFor,
   cantripPreparedLimitFor,
   casterInfo,
+  classChoiceBounds,
   classKeyOptions,
   computeCharacter,
   divineFontInfo,
@@ -166,22 +167,40 @@ function chooseClassChoices(
     return picks;
   });
   const next: Record<string, string[]> = { ...draft.classChoices };
+  const sharedPicks = new Map<string, Set<string>>();
   for (const group of classData.choiceGroups) {
     if ((group.sourceFeature?.level ?? 0) > draft.level) continue;
-    const existing = next[group.key] ?? [];
-    if (
-      existing.length === group.count &&
-      existing.every((id) => group.options.some((option) => option.id === id))
-    ) {
-      continue;
+    const bounds = classChoiceBounds(group);
+    const sharedTag =
+      group.tag === "kineticist-kinetic-gate" || group.tag === "thaumaturge-implement";
+    const used = sharedTag ? (sharedPicks.get(group.tag) ?? new Set<string>()) : new Set<string>();
+    const existing = (next[group.key] ?? []).filter(
+      (id) => group.options.some((option) => option.id === id) && !used.has(id)
+    );
+    const target = Math.min(
+      bounds.max,
+      group.options.filter((option) => !used.has(option.id)).length
+    );
+    const ids = existing.slice(0, target);
+    const pool = group.options.filter((option) => !used.has(option.id) && !ids.includes(option.id));
+    while (ids.length < target && pool.length) {
+      const index = Math.floor(rng() * pool.length);
+      ids.push(pool.splice(index, 1)[0].id);
     }
-    const options = sample(rng, group.options, group.count);
-    const ids = options.map((option) => option.id);
-    if (forcedChoice?.groupKey === group.key && !ids.includes(forcedChoice.optionId)) {
-      if (ids.length >= group.count) ids[0] = forcedChoice.optionId;
+    if (
+      forcedChoice?.groupKey === group.key &&
+      !ids.includes(forcedChoice.optionId) &&
+      group.options.some((option) => option.id === forcedChoice.optionId) &&
+      !used.has(forcedChoice.optionId)
+    ) {
+      if (ids.length >= target) ids[0] = forcedChoice.optionId;
       else ids.push(forcedChoice.optionId);
     }
     next[group.key] = ids;
+    if (sharedTag) {
+      for (const id of ids) used.add(id);
+      sharedPicks.set(group.tag, used);
+    }
   }
   draft.classChoices = next;
 }
