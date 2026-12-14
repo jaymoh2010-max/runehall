@@ -77,6 +77,8 @@ export function automationForFeat(feat: Feat): AutomationInfo {
       Boolean(effect.hpPerLevel) ||
       Boolean(effect.speed) ||
       Boolean(effect.initiativeBonus) ||
+      Boolean(effect.initiativeStatus) ||
+      Boolean(effect.initiativeCircumstance) ||
       Boolean(effect.untrainedImprovisation) ||
       Boolean(effect.armorProficiency) ||
       Boolean(effect.weaponProficiency) ||
@@ -135,6 +137,8 @@ export function automationForEquipment(item: Equipment): AutomationInfo {
       Boolean(effect.apexAbilities?.length) ||
       Boolean(effect.hpPerLevel) ||
       Boolean(effect.initiativeBonus) ||
+      Boolean(effect.initiativeStatus) ||
+      Boolean(effect.initiativeCircumstance) ||
       Boolean(effect.speed);
     return numeric
       ? {

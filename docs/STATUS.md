@@ -1,6 +1,6 @@
 # Runehall status
 
-**Snapshot:** 14 December 2026, sprint queue complete; all sprints, the Rules-page explainer, and the second release-audit follow-ups accepted and merged to `dev`; release candidate verified, with staging and production promotion pending approval.
+**Snapshot:** 14 December 2026, sprint queue complete; all sprints, the Rules-page explainer, the second release-audit follow-ups, and the gameplay/compendium audit applied and merged to `dev`; release candidate verified, with staging and production promotion pending approval.
 **Production:** <https://runehall.cavillis.com>, currently running the pre-tag GitLab `master` build. Tagged production deploys are the release path.
 **Purpose:** one current source of truth for what is live, partial, retired, or planned. If another document disagrees with this page, this page wins until it is updated.
 
@@ -143,6 +143,13 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 - **Portable imports:** accessible uploads are copied into the imported campaign and URLs are remapped; embedded filenames and original names are preserved, missing spell-template caster and token IDs are remapped, and a failed copy removes its partial file. Matching local accounts are linked only when the importer opts in.
 - **Lifecycle cleanup:** leaving or being removed from a campaign through the REST routes clears live presence and the socket's campaign membership. The instance lock and restore lock live beside a custom `DATABASE_PATH`, so different `DATA_DIR`s cannot bypass the single-instance guard.
 
+## Gameplay audit fixes (14 December 2026)
+
+- **Character math:** Weapon Expertise is class-specific (casters no longer gain martial proficiency); save-success upgrades derive from feature text; monk fists use 1d6 plus handwraps/ABP; Fighter Weapon Legend raises all simple/martial/unarmed to master and advanced to expert before the chosen group; Warpriest gains light/medium armor expert at 13; Gunslinger initial firearm/crossbow ranks and Kineticist single/dual gates work; innate spells use the better of innate or class spellcasting proficiency; Animist apparition Lore uses 1/8/16 thresholds; negative Intelligence reduces extra skill picks; Fury agile Rage halves correctly; kickback applies its attack penalty and +1 damage; initiative stacks status and circumstance bonuses; carried armor adds Bulk.
+- **Builder and content access:** focus-spell pickers no longer default to common-only and focus spells are excluded from ordinary, multiclass, and innate lists; missing Ranger/Animist/Commander/Investigators/background skills and fixed class feats are granted; duplicate non-repeatable feats, cross-ancestry ancestry feats, own-class dedications, and repeated Thaumaturge implements are rejected; qualified feat names satisfy prerequisites; Lissala aspects are separated; remaster flags, legacy monster filtering, deity pagination, hazard Stealth display, and override idempotence are fixed.
+- **Combat and spells:** thrown melee weapons get a Strength melee profile alongside the thrown profile; intrinsic magic weapon/shield runes and handwraps Fist runes are applied; weapon healing/persistent flags, Telekinetic Rend, amped Ignition, Purging Toxins, Acid Splash, Heal Animal/Companion, Lay on Hands/Touch of the Void, and three heightening intervals are corrected; damage defenses derive construct/mindless/swarm immunities and support area/critical/material/doubleVs; area damage is aggregated by type and applied as one event; token AC updates immediately after condition edits; monster condition attack penalties, affliction save abbreviations, Snowfall/fence hazards, vehicle stats, monster speeds, and confirmed remastered strikes are corrected; trait/affliction licenses derive from source metadata.
+- **Deferred to later hardening:** monster persistent/splash ingest and missing-strike records, missing legacy feat records, subclass skill-choice grants, Monk Path to Perfection save choices, full two-hand/Fatal Aim grip modes, bomb flat/splash/persistent data model, minimum-damage roll clamp, Drained current-HP loss, alternate initiative skills, class-feature library graph levels/unreferenced features, `af:`/`rune:` lookup prefixes.
+
 ## Live
 
 | Area | What works today |
@@ -206,14 +213,14 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 
 | Check | Snapshot |
 | --- | --- |
-| Unit tests | 1,109 passing in 120 files |
+| Unit tests | 1,122 passing in 120 files |
 | Browser E2E | 77 passing |
 | Smoke | Passes, including GM/player sockets, recovery, turn automation, stale turn-undo guard, bulk delete undo, general undo, fog-hidden token filtering, health/version, automation coverage, map-layer settings, and imports |
 | Campaign simulation | 20 passed, 0 failed |
 | Party simulation | 23 passed, 0 failed (7 campaigns, 29 characters, levels 1–20) |
 | Feat audit | 103,008 class/feat combinations classified; 4,511 tested, 0 failures |
 | Restore drill | Pass end-to-end, including corrupted-archive, same-host, and cross-host live-instance-lock refusal |
-| Bundle | 122.0 KB entry JS gzip; 45.8 KB entry CSS gzip (budgets 180/50) |
+| Bundle | 122.1 KB entry JS gzip; 45.8 KB entry CSS gzip (budgets 180/50) |
 | Schema | Migration 67 (`backfill_scene_map_layers`) |
 | Source size | ~45.6k client TS/TSX (~63k with CSS), ~17.6k server, ~29k shared, ~15.5k scripts, ~24.4k test lines |
 | Surface | 123 API routes, 45 inbound socket handlers |

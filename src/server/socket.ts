@@ -2498,7 +2498,7 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
 
     on(
       "token:damage",
-      ({ campaignId, tokenId, amount, critical, damageType, nonlethal, parts }, ack) => {
+      ({ campaignId, tokenId, amount, critical, damageType, nonlethal, area, parts }, ack) => {
         const row = tokenRow(tokenId);
         if (!row) return;
         const role = getCampaignRole(campaignId, socket.data.user.id);
@@ -2604,6 +2604,8 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
             amount: partAmount,
             damageType: partType,
             nonlethal,
+            area: Boolean(area),
+            critical: Boolean(critical),
             traits: monster?.traits,
             immunities: monster?.immunities,
             weaknesses: monster?.weaknesses,

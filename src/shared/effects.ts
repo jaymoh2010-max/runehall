@@ -32,8 +32,12 @@ export interface EffectModifiers {
   skillRanks?: Record<string, number>;
   /** Always-on bonuses the sheet cannot fully model; surfaced as notes. */
   notes?: string[];
-  /** Circumstance bonus to initiative (highest wins). */
+  /** Legacy generic initiative bonus (highest wins). */
   initiativeBonus?: number;
+  /** Status bonus to initiative (highest wins; stacks with circumstance). */
+  initiativeStatus?: number;
+  /** Circumstance bonus to initiative (highest wins). */
+  initiativeCircumstance?: number;
   /** Untrained skills use half level instead of +0 (Untrained Improvisation). */
   untrainedImprovisation?: boolean;
   /** Item bonuses to skills (highest per skill wins). */
@@ -162,8 +166,8 @@ export const FEAT_EFFECTS: Record<string, EffectModifiers> = {
   "feat:AmP0qu7c5dlBSath": { hpPerLevel: 1 },
   // Fleet — +5 feet Speed.
   "feat:Ux73dmoF8KnavyUD": { speed: 5 },
-  // Incredible Initiative — +2 circumstance bonus to initiative rolls.
-  "feat:2kwXTUjYYhoAGySr": { initiativeBonus: 2 },
+  // Incredible Initiative - +2 circumstance bonus to initiative rolls.
+  "feat:2kwXTUjYYhoAGySr": { initiativeBonus: 2, initiativeCircumstance: 2 },
   // Untrained Improvisation — untrained skill checks use half your level.
   "feat:9jGaBxLUtevZYcZO": { untrainedImprovisation: true },
   // Armor Proficiency — train the next untrained armor category.
@@ -189,10 +193,11 @@ export const FEAT_EFFECTS: Record<string, EffectModifiers> = {
   // Elven Instincts — +2 circumstance bonus to Perception rolls for initiative.
   "feat:4M36jGbeSDfZFM38": {
     initiativeBonus: 2,
+    initiativeCircumstance: 2,
     notes: ["Tie-breaking initiative against an opponent remains manual."],
   },
-  // Proximity Alert — +2 circumstance bonus to Perception initiative rolls.
-  "feat:enRKfPyCLU5FMUOX": { initiativeBonus: 2 },
+  // Proximity Alert - +2 circumstance bonus to Perception initiative rolls.
+  "feat:enRKfPyCLU5FMUOX": { initiativeBonus: 2, initiativeCircumstance: 2 },
   // Unconditional ancestry/class senses.
   "feat:e0Gz3tjd55A5ggYK": { senses: ["darkvision"] }, // Alabaster Eyes
   "feat:YG6OCTbbqZwqRTr3": {
@@ -510,19 +515,23 @@ export const ITEM_EFFECTS: Record<string, EffectModifiers> = {
   // Staff of the Unblinking Eye - +1 status bonus to Perception initiative.
   "item:uhsVSBF4f3D5oym0": {
     initiativeBonus: 1,
+    initiativeStatus: 1,
     notes: ["Status bonus to Perception checks made for initiative while equipped."],
   },
   "item:jUL4ZdztH8VODBuv": {
     initiativeBonus: 1,
+    initiativeStatus: 1,
     notes: ["Status bonus to Perception checks made for initiative while equipped."],
   },
   "item:APjEozp9ibSFV7zM": {
     initiativeBonus: 1,
+    initiativeStatus: 1,
     notes: ["Status bonus to Perception checks made for initiative while equipped."],
   },
   // Chronomancer Staff - +1 circumstance bonus to initiative rolls.
   "item:XBn3aapPC0x7X13W": {
     initiativeBonus: 1,
+    initiativeCircumstance: 1,
     notes: ["Circumstance bonus to initiative rolls while equipped."],
   },
   // Staff of Healing - item bonus to Hit Points restored by Heal.
@@ -707,6 +716,13 @@ export function mergeEffects(effects: (EffectModifiers | undefined)[]): EffectMo
     if (effect.notes?.length) merged.notes = [...(merged.notes ?? []), ...effect.notes];
     if (effect.initiativeBonus)
       merged.initiativeBonus = Math.max(merged.initiativeBonus ?? 0, effect.initiativeBonus);
+    if (effect.initiativeStatus)
+      merged.initiativeStatus = Math.max(merged.initiativeStatus ?? 0, effect.initiativeStatus);
+    if (effect.initiativeCircumstance)
+      merged.initiativeCircumstance = Math.max(
+        merged.initiativeCircumstance ?? 0,
+        effect.initiativeCircumstance
+      );
     if (effect.untrainedImprovisation) merged.untrainedImprovisation = true;
     if (effect.skillItemBonus) {
       merged.skillItemBonus ??= {};

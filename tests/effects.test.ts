@@ -164,6 +164,7 @@ describe("curated feat effects", () => {
     expect(FEAT_EFFECTS[nimbleElf.id]).toEqual({ speed: 5 });
     expect(FEAT_EFFECTS[elvenInstincts.id]).toEqual({
       initiativeBonus: 2,
+      initiativeCircumstance: 2,
       notes: ["Tie-breaking initiative against an opponent remains manual."],
     });
     expect(FEAT_EFFECTS[incredibleInvestiture.id]).toEqual({ investedLimit: 2 });

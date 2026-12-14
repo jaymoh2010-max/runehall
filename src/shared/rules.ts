@@ -4387,11 +4387,7 @@ export function computeCharacter(
     ownedEquipment.reduce((sum, { entry, item }) => {
       // Worn armor is 1 Bulk lighter; armor carried in a pack is 1 Bulk
       // heavier. The worn reduction applies once, not per item in a stack.
-      const armorBulkAdjustment = item.armor
-        ? entry.equipped
-          ? -1
-          : entry.quantity
-        : 0;
+      const armorBulkAdjustment = item.armor ? (entry.equipped ? -1 : entry.quantity) : 0;
       // A kit's bundle Bulk covers its contents. Once every bundled item has
       // been unpacked, only the empty container remains and its Bundle no
       // longer contributes weight.
@@ -5192,13 +5188,23 @@ export function computeCharacter(
     abilityMods.wis +
     Math.max(itemMods.perceptionItemBonus ?? 0, abp.perception) +
     conditionEffects.perception;
-  const initiative =
-    perception +
-    Math.max(
-      classData?.name === "Fighter" && draft.level >= 7 ? 2 : 0,
-      featMods.initiativeBonus ?? 0,
-      itemMods.initiativeBonus ?? 0
-    );
+  const fighterInitiative = classData?.name === "Fighter" && draft.level >= 7 ? 2 : 0;
+  const initiativeCircumstance = Math.max(
+    fighterInitiative,
+    featMods.initiativeCircumstance ?? 0,
+    itemMods.initiativeCircumstance ?? 0
+  );
+  const initiativeStatus = Math.max(featMods.initiativeStatus ?? 0, itemMods.initiativeStatus ?? 0);
+  // Legacy/generic initiativeBonus only applies when no typed bonus was set.
+  const initiativeUntyped = Math.max(
+    featMods.initiativeStatus || featMods.initiativeCircumstance
+      ? 0
+      : (featMods.initiativeBonus ?? 0),
+    itemMods.initiativeStatus || itemMods.initiativeCircumstance
+      ? 0
+      : (itemMods.initiativeBonus ?? 0)
+  );
+  const initiative = perception + initiativeCircumstance + initiativeStatus + initiativeUntyped;
   const saveMath: Record<SaveKey, MathBreakdown> = {
     fortitude: mathBreakdown(saves.fortitude, [
       { label: "Proficiency", value: proficiencyBonus(prof.fortitude, draft.level) },

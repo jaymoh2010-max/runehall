@@ -725,7 +725,8 @@ export function VttTable({
     nonlethal: boolean,
     critical: boolean,
     onApplied?: (applied: number | null) => void,
-    parts?: { type: string; amount: number }[]
+    parts?: { type: string; amount: number }[],
+    area = false
   ) => {
     if (!requireOnline()) {
       onApplied?.(null);
@@ -733,7 +734,7 @@ export function VttTable({
     }
     getSocket().emit(
       "token:damage",
-      { campaignId, tokenId, amount, damageType, nonlethal, critical, parts },
+      { campaignId, tokenId, amount, damageType, nonlethal, critical, area, parts },
       (result) => {
         if (!result) {
           toast("That damage could not be applied.", "error");
@@ -971,7 +972,8 @@ export function VttTable({
           setResolveApplied((current) => ({ ...current, [token.id]: applied }));
         }
       },
-      amounts
+      amounts,
+      true
     );
   };
 

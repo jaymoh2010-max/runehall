@@ -2338,6 +2338,22 @@ describe("PF2e character rules", () => {
     expect(derived.shield?.hp).toBe(84);
   });
 
+  it("stacks status and circumstance initiative bonuses", () => {
+    const human = ancestries.find((entry) => entry.name === "Human")!;
+    const fighter = classes.find((entry) => entry.name === "Fighter")!;
+    const incredibleInitiative = feats.find((entry) => entry.name === "Incredible Initiative")!;
+    const staff = equipment.find((entry) => entry.id === "item:uhsVSBF4f3D5oym0")!;
+    const draft = emptyCharacterDraft("Initiative Fighter");
+    draft.ancestryId = human.id;
+    draft.classId = fighter.id;
+    draft.level = 3;
+    draft.keyAbility = "str";
+    draft.feats.general["3"] = incredibleInitiative.id;
+    draft.equipment = [{ itemId: staff.id, quantity: 1, equipped: true }];
+    const derived = computeCharacter(draft, contextForDraft(draft));
+    expect(derived.initiative).toBe(derived.perception + 3);
+  });
+
   it("rejects duplicate non-repeatable feats and cross-ancestry ancestry feats", () => {
     const human = ancestries.find((entry) => entry.name === "Human")!;
     const fighter = classes.find((entry) => entry.name === "Fighter")!;

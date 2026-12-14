@@ -12,9 +12,7 @@
         "type": "melee",
         "bonus": 17,
         "damage": "2d8+8 piercing",
-        "traits": [
-          "unarmed"
-        ],
+        "traits": ["unarmed"],
         "range": null,
         "effects": []
       },
@@ -23,10 +21,7 @@
         "type": "melee",
         "bonus": 17,
         "damage": "2d6+8 slashing",
-        "traits": [
-          "agile",
-          "unarmed"
-        ],
+        "traits": ["agile", "unarmed"],
         "range": null,
         "effects": []
       },
@@ -35,14 +30,9 @@
         "type": "melee",
         "bonus": 15,
         "damage": "2d4+8 slashing",
-        "traits": [
-          "agile",
-          "reach-10"
-        ],
+        "traits": ["agile", "reach-10"],
         "range": null,
-        "effects": [
-          "improved-grab"
-        ]
+        "effects": ["improved-grab"]
       }
     ]
   },
@@ -56,22 +46,16 @@
         "type": "melee",
         "bonus": 18,
         "damage": "2d10+9 piercing",
-        "traits": [
-          "reach-10"
-        ],
+        "traits": ["reach-10"],
         "range": null,
-        "effects": [
-          "grab"
-        ]
+        "effects": ["grab"]
       },
       {
         "name": "Claw",
         "type": "melee",
         "bonus": 18,
         "damage": "2d8+9 slashing",
-        "traits": [
-          "agile"
-        ],
+        "traits": ["agile"],
         "range": null,
         "effects": []
       },
@@ -80,13 +64,9 @@
         "type": "melee",
         "bonus": 16,
         "damage": "2d6+9 bludgeoning",
-        "traits": [
-          "reach-15"
-        ],
+        "traits": ["reach-15"],
         "range": null,
-        "effects": [
-          "knockdown"
-        ]
+        "effects": ["knockdown"]
       }
     ]
   },
@@ -125,28 +105,16 @@
         "type": "melee",
         "bonus": 25,
         "damage": "2d10+13 bludgeoning",
-        "traits": [
-          "disarm",
-          "magical",
-          "reach-10",
-          "sweep",
-          "trip"
-        ],
+        "traits": ["disarm", "magical", "reach-10", "sweep", "trip"],
         "range": null,
-        "effects": [
-          "gore-grinder"
-        ]
+        "effects": ["gore-grinder"]
       },
       {
         "name": "Fist",
         "type": "melee",
         "bonus": 24,
         "damage": "2d4+13 bludgeoning",
-        "traits": [
-          "agile",
-          "reach-10",
-          "unarmed"
-        ],
+        "traits": ["agile", "reach-10", "unarmed"],
         "range": null,
         "effects": []
       },
@@ -155,9 +123,7 @@
         "type": "ranged",
         "bonus": 24,
         "damage": "2d8+7 slashing plus 5 slashing",
-        "traits": [
-          "brutal"
-        ],
+        "traits": ["brutal"],
         "range": 40,
         "effects": []
       }
@@ -204,13 +170,9 @@
         "type": "melee",
         "bonus": 12,
         "damage": "2d8+6 piercing",
-        "traits": [
-          "unarmed"
-        ],
+        "traits": ["unarmed"],
         "range": null,
-        "effects": [
-          "knockdown"
-        ]
+        "effects": ["knockdown"]
       }
     ]
   },
@@ -243,10 +205,7 @@
         "type": "melee",
         "bonus": 23,
         "damage": "2d10+13 bludgeoning",
-        "traits": [
-          "reach-15",
-          "versatile-p"
-        ],
+        "traits": ["reach-15", "versatile-p"],
         "range": null,
         "effects": []
       },
@@ -296,12 +255,7 @@
         "type": "melee",
         "bonus": 8,
         "damage": "1d8 piercing",
-        "traits": [
-          "finesse",
-          "magical",
-          "reach-0",
-          "unarmed"
-        ],
+        "traits": ["finesse", "magical", "reach-0", "unarmed"],
         "range": null,
         "effects": []
       }
@@ -314,11 +268,7 @@
         "type": "melee",
         "bonus": 21,
         "damage": "2d12+12 slashing",
-        "traits": [
-          "magical",
-          "reach-10",
-          "sweep"
-        ],
+        "traits": ["magical", "reach-10", "sweep"],
         "range": null,
         "effects": []
       },
@@ -327,11 +277,7 @@
         "type": "melee",
         "bonus": 21,
         "damage": "2d8+12 bludgeoning",
-        "traits": [
-          "agile",
-          "reach-10",
-          "unarmed"
-        ],
+        "traits": ["agile", "reach-10", "unarmed"],
         "range": null,
         "effects": []
       },
@@ -340,10 +286,7 @@
         "type": "melee",
         "bonus": 19,
         "damage": "3d6 cold plus 2d8 piercing",
-        "traits": [
-          "cold",
-          "primal"
-        ],
+        "traits": ["cold", "primal"],
         "range": null,
         "effects": []
       }
@@ -364,9 +307,7 @@
         "damage": "1d4+6 piercing",
         "traits": [],
         "range": null,
-        "effects": [
-          "grab"
-        ]
+        "effects": ["grab"]
       }
     ]
   },
@@ -383,11 +324,7 @@
         "type": "melee",
         "bonus": 24,
         "damage": "2d12+10 slashing",
-        "traits": [
-          "cold",
-          "magical",
-          "versatile-p"
-        ],
+        "traits": ["cold", "magical", "versatile-p"],
         "range": null,
         "effects": []
       },
@@ -396,12 +333,7 @@
         "type": "melee",
         "bonus": 24,
         "damage": "2d6+10 bludgeoning",
-        "traits": [
-          "agile",
-          "cold",
-          "magical",
-          "unarmed"
-        ],
+        "traits": ["agile", "cold", "magical", "unarmed"],
         "range": null,
         "effects": []
       },
@@ -410,14 +342,7 @@
         "type": "ranged",
         "bonus": 21,
         "damage": "2d8+6 piercing",
-        "traits": [
-          "cold",
-          "deadly-d10",
-          "magical",
-          "propulsive",
-          "reload-0",
-          "volley-30"
-        ],
+        "traits": ["cold", "deadly-d10", "magical", "propulsive", "reload-0", "volley-30"],
         "range": 100,
         "effects": []
       }
@@ -468,9 +393,7 @@
         "type": "melee",
         "bonus": 9,
         "damage": "1d4+5 bludgeoning",
-        "traits": [
-          "two-hand-d8"
-        ],
+        "traits": ["two-hand-d8"],
         "range": null,
         "effects": []
       },
@@ -479,11 +402,7 @@
         "type": "melee",
         "bonus": 9,
         "damage": "1d4+5 bludgeoning",
-        "traits": [
-          "agile",
-          "nonlethal",
-          "unarmed"
-        ],
+        "traits": ["agile", "nonlethal", "unarmed"],
         "range": null,
         "effects": []
       }
@@ -559,28 +478,16 @@
         "type": "melee",
         "bonus": 20,
         "damage": "2d12+10 piercing",
-        "traits": [
-          "agile",
-          "magical",
-          "unholy"
-        ],
+        "traits": ["agile", "magical", "unholy"],
         "range": null,
-        "effects": [
-          "grab"
-        ]
+        "effects": ["grab"]
       },
       {
         "name": "Claw",
         "type": "melee",
         "bonus": 22,
         "damage": "2d8+10 slashing",
-        "traits": [
-          "agile",
-          "finesse",
-          "magical",
-          "unarmed",
-          "unholy"
-        ],
+        "traits": ["agile", "finesse", "magical", "unarmed", "unholy"],
         "range": null,
         "effects": []
       },
@@ -589,11 +496,7 @@
         "type": "melee",
         "bonus": 23,
         "damage": "2d6+12 slashing",
-        "traits": [
-          "forceful",
-          "magical",
-          "sweep"
-        ],
+        "traits": ["forceful", "magical", "sweep"],
         "range": null,
         "effects": []
       }
@@ -639,15 +542,9 @@
         "type": "melee",
         "bonus": 33,
         "damage": "4d10+18 bludgeoning",
-        "traits": [
-          "magical",
-          "reach-30",
-          "unarmed"
-        ],
+        "traits": ["magical", "reach-30", "unarmed"],
         "range": null,
-        "effects": [
-          "grab"
-        ]
+        "effects": ["grab"]
       }
     ]
   },
@@ -739,10 +636,7 @@
         "type": "melee",
         "bonus": 41,
         "damage": "4d8+23 piercing",
-        "traits": [
-          "magical",
-          "reach-20"
-        ],
+        "traits": ["magical", "reach-20"],
         "range": null,
         "effects": []
       },
@@ -751,10 +645,7 @@
         "type": "melee",
         "bonus": 39,
         "damage": "4d10+23 bludgeoning",
-        "traits": [
-          "magical",
-          "reach-25"
-        ],
+        "traits": ["magical", "reach-25"],
         "range": null,
         "effects": []
       },
@@ -763,13 +654,19 @@
         "type": "melee",
         "bonus": 41,
         "damage": "4d6+23 slashing",
-        "traits": [
-          "agile",
-          "magical",
-          "reach-15"
-        ],
+        "traits": ["agile", "magical", "reach-15"],
         "range": null,
         "effects": []
+      }
+    ]
+  },
+  "Wraith": {
+    "resistances": [
+      {
+        "type": "all-damage",
+        "value": 5,
+        "exceptions": ["force", "ghost-touch", "spirit", "vitality"],
+        "doubleVs": ["non-magical"]
       }
     ]
   },

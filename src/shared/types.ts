@@ -2135,6 +2135,8 @@ export interface ClientToServerEvents {
       critical?: boolean;
       damageType?: string;
       nonlethal?: boolean;
+      /** Damage came from an area effect (area-damage weaknesses). */
+      area?: boolean;
       /** Multi-part damage (for example an area spell); amounts are one event. */
       parts?: { type: string; amount: number }[];
     },
