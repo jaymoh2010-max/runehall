@@ -179,4 +179,32 @@ describe("demo campaign import", () => {
       collision: false,
     });
   });
+
+  it("copies accessible portable uploads into the imported campaign", async () => {
+    const { importCampaign } = await import("../src/server/campaignImport");
+    const filename = "portable-asset.png";
+    const uploads = path.join(tempDir, "uploads");
+    fs.mkdirSync(uploads, { recursive: true });
+    fs.writeFileSync(path.join(uploads, filename), Buffer.from("portable image"));
+    db.prepare(
+      `INSERT INTO uploaded_assets
+       (id, filename, original_name, mime_type, size, campaign_id, uploaded_by, created_at)
+       VALUES (?, ?, ?, 'image/png', ?, NULL, ?, ?)`
+    ).run("asset_portable", filename, filename, 14, "user_demo", Date.now());
+
+    const result = importCampaign("user_demo", {
+      format: "runehall-campaign",
+      version: 1,
+      campaign: { name: "Portable assets" },
+      scenes: [{ id: "portable-scene", name: "Portable", imageUrl: `/uploads/${filename}` }],
+    });
+    const scene = db
+      .prepare("SELECT image_url FROM scenes WHERE campaign_id = ?")
+      .get(result.campaignId) as { image_url: string };
+    expect(scene.image_url).toMatch(/^\/uploads\/portable-asset-\d+\.png$/);
+    const copied = db
+      .prepare("SELECT campaign_id FROM uploaded_assets WHERE filename = ?")
+      .get(path.basename(scene.image_url)) as { campaign_id: string };
+    expect(copied.campaign_id).toBe(result.campaignId);
+  });
 });

@@ -1788,7 +1788,9 @@ export function emptyCharacterDraft(name = "New Hero"): CharacterDraft {
       backgroundLore: [],
     },
     abpSkill: null,
+    abpSkills: [],
     abpApex: null,
+    weaponGroup: null,
     feats: {
       ancestry: {},
       class: {},
@@ -2074,6 +2076,16 @@ export function normalizeCharacterDraft(input: unknown, fallbackName = "New Hero
     });
   }
 
+  const abpSkill = SKILLS.some((skill) => skill.id === raw.abpSkill)
+    ? (raw.abpSkill as SkillId)
+    : null;
+  const normalizedLevel = Math.max(1, Math.min(20, Math.floor(num(raw.level, 1))));
+  const abpSkills: (SkillId | null)[] = arr<unknown>(raw.abpSkills)
+    .slice(0, 6)
+    .map((value) => (SKILLS.some((skill) => skill.id === value) ? (value as SkillId) : null));
+  if (!abpSkills.some(Boolean) && abpSkill) abpSkills[0] = abpSkill;
+  if (normalizedLevel < 3) abpSkills.length = 0;
+
   return {
     version: 1,
     name: str(raw.name, fallbackName).slice(0, 120) || fallbackName,
@@ -2102,8 +2114,13 @@ export function normalizeCharacterDraft(input: unknown, fallbackName = "New Hero
       }),
       levels,
     },
-    abpSkill: SKILLS.some((skill) => skill.id === raw.abpSkill) ? (raw.abpSkill as SkillId) : null,
+    abpSkill,
+    abpSkills,
     abpApex: ABILITIES.includes(raw.abpApex as AbilityKey) ? (raw.abpApex as AbilityKey) : null,
+    weaponGroup:
+      typeof raw.weaponGroup === "string" && raw.weaponGroup.trim()
+        ? raw.weaponGroup.trim().slice(0, 40)
+        : null,
     skills: {
       trained: arr<string>(skills.trained).filter((x) => typeof x === "string"),
       increases,
@@ -2392,7 +2409,7 @@ export function selectedChoiceOptions(
 ): ClassChoiceOption[] {
   if (!classData) return [];
   const out: ClassChoiceOption[] = [];
-  for (const group of classData.choiceGroups) {
+  for (const group of applicableChoiceGroups(draft, classData)) {
     if ((group.sourceFeature?.level ?? 0) > draft.level) continue;
     for (const id of draft.classChoices[group.key] ?? []) {
       const option = group.options.find((o) => o.id === id);
@@ -2703,8 +2720,10 @@ export interface AutomaticBonusProgression {
   saves: number;
   /** Item bonus to Perception. */
   perception: number;
-  /** Item bonus to the skill chosen for ABP potency. */
+  /** Highest ABP skill potency slot (kept for older callers). */
   skill: number;
+  /** Skill potency slots by level; choose one skill for each slot. */
+  skillSlots: number[];
 }
 
 /**
@@ -2713,15 +2732,32 @@ export interface AutomaticBonusProgression {
  */
 export function automaticBonusProgression(level: number): AutomaticBonusProgression {
   const lvl = Math.max(1, Math.min(20, Math.round(level)));
+  const skillSlots =
+    lvl >= 20
+      ? [3, 3, 2, 2, 1, 1]
+      : lvl >= 17
+        ? [3, 2, 2, 1, 1]
+        : lvl >= 15
+          ? [2, 2, 2, 1]
+          : lvl >= 13
+            ? [2, 2, 1]
+            : lvl >= 9
+              ? [2, 1]
+              : lvl >= 6
+                ? [1, 1]
+                : lvl >= 3
+                  ? [1]
+                  : [];
   return {
     attack: lvl >= 16 ? 3 : lvl >= 10 ? 2 : lvl >= 2 ? 1 : 0,
     damageDice: lvl >= 19 ? 4 : lvl >= 12 ? 3 : lvl >= 4 ? 2 : 1,
     // GM Core table 4-11: defense 5/11/18, saves 8/14/20, Perception
-    // 7/13/19, and the first chosen skill's potency 3/9/17.
+    // 7/13/19, and skill potency slots from 3rd level.
     defense: lvl >= 18 ? 3 : lvl >= 11 ? 2 : lvl >= 5 ? 1 : 0,
     saves: lvl >= 20 ? 3 : lvl >= 14 ? 2 : lvl >= 8 ? 1 : 0,
     perception: lvl >= 19 ? 3 : lvl >= 13 ? 2 : lvl >= 7 ? 1 : 0,
-    skill: lvl >= 17 ? 3 : lvl >= 9 ? 2 : lvl >= 3 ? 1 : 0,
+    skill: skillSlots[0] ?? 0,
+    skillSlots,
   };
 }
 
@@ -3515,6 +3551,16 @@ function applyProficiencyMap(
   }
 }
 
+function fighterWeaponGroupFor(draft: CharacterDraft, context: CharacterContext): string | null {
+  if (draft.weaponGroup) return draft.weaponGroup;
+  for (const entry of draft.equipment) {
+    if (!entry.equipped) continue;
+    const group = context.equipment[entry.itemId]?.weapon?.group;
+    if (group) return group;
+  }
+  return null;
+}
+
 function buildProficiencies(
   draft: CharacterDraft,
   context: CharacterContext
@@ -3522,6 +3568,31 @@ function buildProficiencies(
   const classData = context.classData;
   const className = classData?.name ?? "";
   const caster = casterInfo(classData);
+  const fighterWeaponGroup = className === "Fighter" ? fighterWeaponGroupFor(draft, context) : null;
+  const applyFeatureProficiencies = (feature: {
+    name: string;
+    level: number;
+    proficiencies?: Record<string, { rank?: number; attribute?: AbilityKey | null }> | null;
+  }) => {
+    if (
+      className === "Fighter" &&
+      (feature.name === "Fighter Weapon Mastery" || feature.name === "Weapon Legend")
+    ) {
+      if (!fighterWeaponGroup) return;
+      const chosen = feature.name === "Weapon Legend" ? 4 : 3;
+      const advanced = feature.name === "Weapon Legend" ? 3 : 2;
+      prof.attacks[`weapon-group-${fighterWeaponGroup}`] = Math.max(
+        prof.attacks[`weapon-group-${fighterWeaponGroup}`] ?? 0,
+        chosen
+      );
+      prof.attacks[`weapon-group-${fighterWeaponGroup}-advanced`] = Math.max(
+        prof.attacks[`weapon-group-${fighterWeaponGroup}-advanced`] ?? 0,
+        advanced
+      );
+      return;
+    }
+    applyProficiencyMap(prof, feature.proficiencies, className);
+  };
   const prof: DerivedCharacter["prof"] = {
     perception: Number(classData?.perception ?? 0),
     fortitude: Number(classData?.savingThrows?.fortitude ?? 0),
@@ -3553,14 +3624,14 @@ function buildProficiencies(
   for (const feature of classData.features) {
     if (feature.level > draft.level) continue;
     if (suppressed.has(feature.name)) continue;
-    applyProficiencyMap(prof, feature.proficiencies, className);
+    applyFeatureProficiencies(feature);
   }
   for (const option of chosen) {
     applyProficiencyMap(prof, option.proficiencies, className);
     for (const feature of option.grantedFeatures ?? []) {
       if (feature.level > draft.level) continue;
       if (suppressed.has(feature.name)) continue;
-      applyProficiencyMap(prof, feature.proficiencies, className);
+      applyFeatureProficiencies(feature);
     }
   }
 
@@ -3662,6 +3733,13 @@ function attackRankFor(
   }
   const slug = weaponSlug(item.name);
   rank = Math.max(rank, prof.attacks[`weapon-base-${slug}`] ?? 0);
+  const group = item.weapon.group;
+  if (group) {
+    rank = Math.max(rank, prof.attacks[`weapon-group-${group}`] ?? 0);
+    if (item.weapon.category === "advanced") {
+      rank = Math.max(rank, prof.attacks[`weapon-group-${group}-advanced`] ?? 0);
+    }
+  }
   if (isBomb(item)) rank = Math.max(rank, prof.attacks["weapon-base-alchemical-bomb"] ?? 0);
   if (matchesDeityWeapon(item, deity)) {
     rank = Math.max(rank, prof.attacks.favoredWeapon ?? 0);
@@ -4117,7 +4195,7 @@ export function computeCharacter(
   const conditionEffects = conditionModifiers(effectiveConditions, { level: draft.level });
   const abp = context.automaticBonusProgression
     ? automaticBonusProgression(draft.level)
-    : { attack: 0, damageDice: 1, defense: 0, saves: 0, perception: 0, skill: 0 };
+    : { attack: 0, damageDice: 1, defense: 0, saves: 0, perception: 0, skill: 0, skillSlots: [] };
   const validation: ValidationIssue[] = [];
   const issue = (severity: Severity, message: string, step?: string) =>
     validation.push({ severity, message, step });
@@ -4136,6 +4214,21 @@ export function computeCharacter(
     issue("error", "Choose your key ability score.", "abilities");
   if (classData && keyOptions.length === 0 && !key)
     issue("warning", "This class needs a key ability score; select one manually.", "abilities");
+  if (classData?.name === "Fighter" && draft.level >= 5) {
+    const inferredGroup = fighterWeaponGroupFor(draft, context);
+    if (!inferredGroup) {
+      issue("warning", "Fighter: choose a weapon group for Weapon Mastery.", "class");
+    } else if (draft.weaponGroup) {
+      const groups = new Set(
+        Object.values(context.equipment)
+          .map((item) => item.weapon?.group)
+          .filter((group): group is string => Boolean(group))
+      );
+      if (!groups.has(draft.weaponGroup)) {
+        issue("error", "Fighter: choose a valid weapon group.", "class");
+      }
+    }
+  }
   if (classData?.name.toLowerCase() === "commander") {
     const commanderFeats = commanderFeatIds(draft);
     const folioLimit = commanderFolioLimit(draft.level, commanderFeats);
@@ -4549,6 +4642,18 @@ export function computeCharacter(
     return armorCheckPenalty;
   };
 
+  const abpSkillPotency = new Map<SkillId, number>();
+  if (context.automaticBonusProgression) {
+    for (let index = 0; index < abp.skillSlots.length; index += 1) {
+      const skillId = draft.abpSkills?.[index];
+      if (!skillId) continue;
+      abpSkillPotency.set(
+        skillId,
+        Math.max(abpSkillPotency.get(skillId) ?? 0, abp.skillSlots[index])
+      );
+    }
+  }
+
   const derivedSkills: DerivedSkill[] = SKILLS.map((skill) => {
     const rank = ranks[skill.id] ?? 0;
     const proficiency =
@@ -4565,15 +4670,12 @@ export function computeCharacter(
       proficiency +
       abilityMods[skill.ability] +
       armorPenaltyForSkill(skill) +
-      Math.max(
-        itemMods.skillItemBonus?.[skill.id] ?? 0,
-        draft.abpSkill === skill.id ? abp.skill : 0
-      ) +
+      Math.max(itemMods.skillItemBonus?.[skill.id] ?? 0, abpSkillPotency.get(skill.id) ?? 0) +
       conditionEffects.checks[skill.ability];
     const armorPenalty = armorPenaltyForSkill(skill);
     const itemBonus = Math.max(
       itemMods.skillItemBonus?.[skill.id] ?? 0,
-      draft.abpSkill === skill.id ? abp.skill : 0
+      abpSkillPotency.get(skill.id) ?? 0
     );
     const condition = conditionEffects.checks[skill.ability];
     return {
@@ -6032,8 +6134,24 @@ export function computeCharacter(
       );
     }
   }
-  if (context.automaticBonusProgression && draft.level >= 3 && !draft.abpSkill) {
-    issue("warning", "Choose a skill for Automatic Bonus Progression skill potency.", "feats");
+  if (context.automaticBonusProgression && draft.level >= 3) {
+    const slots = automaticBonusProgression(draft.level).skillSlots;
+    const picks = (draft.abpSkills ?? []).slice(0, slots.length);
+    if (picks.some((skill) => !skill)) {
+      issue(
+        "warning",
+        "Choose a skill for each Automatic Bonus Progression potency slot.",
+        "feats"
+      );
+    }
+    const chosen = picks.filter((skill): skill is SkillId => Boolean(skill));
+    if (new Set(chosen).size !== chosen.length) {
+      issue(
+        "warning",
+        "Each Automatic Bonus Progression skill potency slot needs a different skill.",
+        "feats"
+      );
+    }
   }
   if (context.automaticBonusProgression && draft.level >= 17 && !draft.abpApex) {
     issue(

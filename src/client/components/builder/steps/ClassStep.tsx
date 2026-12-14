@@ -186,6 +186,17 @@ export function ClassStep({
       )
     : [];
   const chosen = selected ? selectedChoiceOptions(draft, selected) : [];
+  const weaponGroups = useMemo(
+    () =>
+      [
+        ...new Set(
+          Object.values(context.equipment)
+            .map((item) => item.weapon?.group)
+            .filter((group): group is string => Boolean(group))
+        ),
+      ].sort(),
+    [context.equipment]
+  );
   const needsDeity = Boolean(
     selected?.features.some((feature) => feature.name.toLowerCase().startsWith("deity (")) ||
     selected?.name.toLowerCase() === "cleric" ||
@@ -256,6 +267,7 @@ export function ClassStep({
                   ...current,
                   classId: cls.id,
                   keyAbility: null,
+                  weaponGroup: null,
                   classChoices: {},
                   grantChoices: {},
                   deityId: null,
@@ -586,6 +598,42 @@ export function ClassStep({
               <p className="muted small">This class has no choices at your current level.</p>
             ) : null}
           </div>
+
+          {selected.name === "Fighter" && draft.level >= 5 ? (
+            <Card className="choice-group">
+              <div className="choice-group-head">
+                <div>
+                  <h3>Weapon mastery group</h3>
+                  <p className="muted small">
+                    Weapon Mastery and Weapon Legend upgrade this group. Other weapon groups remain
+                    at the Fighter&apos;s base proficiency.
+                  </p>
+                </div>
+                <Badge tone={draft.weaponGroup ? "green" : "gold"}>
+                  {draft.weaponGroup ? "Chosen" : "Automatic"}
+                </Badge>
+              </div>
+              <Field label="Weapon group">
+                <Select
+                  value={draft.weaponGroup ?? ""}
+                  aria-label="Fighter weapon mastery group"
+                  onChange={(event) =>
+                    update((current) => ({
+                      ...current,
+                      weaponGroup: event.target.value || null,
+                    }))
+                  }
+                >
+                  <option value="">Automatic from equipped weapon</option>
+                  {weaponGroups.map((group) => (
+                    <option key={group} value={group}>
+                      {titleCase(group)}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            </Card>
+          ) : null}
 
           <Card className="selection-detail">
             <h3 style={{ marginBottom: 10 }}>Class features</h3>

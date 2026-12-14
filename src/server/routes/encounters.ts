@@ -20,7 +20,7 @@ import {
   touchCampaign,
 } from "../serialize";
 import { broadcastCampaignInitiative, type TypedServer } from "../socket";
-import { tokenEventsFor } from "../tokenEvents";
+import { tokenEventsFor, tokenVisibleToPlayersByRow } from "../tokenEvents";
 import type { EncounterLaunchMode, InitiativeEntry } from "../../shared/types";
 import { rollFormula } from "../../shared/dice";
 import { sortInitiativeEntries } from "../../shared/initiative";
@@ -153,7 +153,8 @@ function broadcastClearedLaunchedTokens(
   for (const token of cleared.rows) {
     tokenEventsFor(app, campaignId).deleted(
       { tokenId: token.id, sceneId: token.scene_id },
-      Boolean(token.hidden)
+      Boolean(token.hidden),
+      tokenVisibleToPlayersByRow(token)
     );
   }
   if (broadcastInitiative && cleared.entriesChanged) {

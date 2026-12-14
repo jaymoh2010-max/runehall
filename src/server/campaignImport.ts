@@ -48,6 +48,7 @@ import {
   uploadsDir,
 } from "./util";
 import { checkUploadQuota } from "./uploadQuota";
+import { collectUploadUrls, remapMessageRequestId } from "../shared/campaignArchive";
 import {
   MAX_EMBEDDED_ASSET_BYTES,
   MAX_EMBEDDED_TOTAL_BYTES,
@@ -285,6 +286,75 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
       }
       if (assetUrlRemap.size) {
         payload = remapUploadUrls(payload, assetUrlRemap) as RecordValue;
+      }
+
+      // Portable archives usually do not embed uploads. If the importer can
+      // already read an asset (same uploader or source-campaign member), copy
+      // it into the new campaign so maps, handouts, and audio keep working.
+      const portableAssetRemap = new Map<string, string>();
+      for (const url of collectUploadUrls(payload)) {
+        if (assetUrlRemap.has(url)) continue;
+        const candidate = embeddedAssetCandidate(url);
+        if (!candidate) continue;
+        const asset = db
+          .prepare(
+            "SELECT filename, campaign_id, uploaded_by FROM uploaded_assets WHERE filename = ?"
+          )
+          .get(candidate.filename) as
+          { filename: string; campaign_id: string | null; uploaded_by: string | null } | undefined;
+        if (!asset) continue;
+        if (asset.campaign_id === campaignId) continue;
+        const accessible =
+          asset.uploaded_by === userId ||
+          Boolean(asset.campaign_id && getMembership(asset.campaign_id, userId));
+        if (!accessible) continue;
+        const source = path.join(uploadsDir(), asset.filename);
+        let size = 0;
+        try {
+          size = fs.statSync(source).size;
+        } catch {
+          continue;
+        }
+        if (!size) continue;
+        const quota = checkUploadQuota(campaignId, userId, size);
+        if (!quota.ok) continue;
+        let storedFilename = asset.filename;
+        if (
+          Boolean(
+            db.prepare("SELECT id FROM uploaded_assets WHERE filename = ?").get(storedFilename)
+          ) ||
+          fs.existsSync(path.join(uploadsDir(), storedFilename))
+        ) {
+          const taken = (name: string) =>
+            Boolean(db.prepare("SELECT id FROM uploaded_assets WHERE filename = ?").get(name)) ||
+            fs.existsSync(path.join(uploadsDir(), name));
+          storedFilename = uniqueAssetFilename(uploadsDir(), storedFilename, taken);
+        }
+        try {
+          fs.copyFileSync(source, path.join(uploadsDir(), storedFilename));
+          db.prepare(
+            `INSERT INTO uploaded_assets
+             (id, filename, original_name, mime_type, size, campaign_id, uploaded_by, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+          ).run(
+            newId("asset"),
+            storedFilename,
+            storedFilename,
+            candidate.mimeType,
+            size,
+            campaignId,
+            userId,
+            ts
+          );
+          writtenAssets.push(storedFilename);
+          portableAssetRemap.set(url, `/uploads/${storedFilename}`);
+        } catch {
+          // Leave the original URL if the file cannot be copied; the campaign
+          // still imports and the missing asset is visible to the GM.
+        }
+      }
+      if (portableAssetRemap.size) {
+        payload = remapUploadUrls(payload, portableAssetRemap) as RecordValue;
       }
 
       const memberUserByExportId = new Map<string, string>();

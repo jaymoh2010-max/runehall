@@ -287,6 +287,26 @@ describe("PF2e character rules", () => {
     expect(withBelt.abilityMods.str).toBe(withoutBelt.abilityMods.str);
   });
 
+  it("removes an Arcane Thesis grant when Runelord suppresses the thesis group", () => {
+    const wizard = classes.find((entry) => entry.name === "Wizard")!;
+    const schoolGroup = wizard.choiceGroups.find((group) => group.tag === "wizard-arcane-school")!;
+    const thesisGroup = wizard.choiceGroups.find((group) => group.tag === "wizard-arcane-thesis")!;
+    const runelord = schoolGroup.options.find((option) => option.name === "Runelord")!;
+    const familiarThesis = thesisGroup.options.find(
+      (option) => option.name === "Improved Familiar Attunement"
+    )!;
+    const draft = emptyCharacterDraft("Runelord");
+    draft.classId = wizard.id;
+    draft.keyAbility = "int";
+    draft.classChoices[schoolGroup.key] = [runelord.id];
+    draft.classChoices[thesisGroup.key] = [familiarThesis.id];
+    const derived = computeCharacter(draft, contextForDraft(draft));
+    expect(derived.features.map((feature) => feature.name)).not.toContain(
+      "Improved Familiar Attunement"
+    );
+    expect(derived.grantedFeats.map((feat) => feat.name)).not.toContain("Familiar");
+  });
+
   it("reduces max HP and caps current HP for drained", () => {
     const { draft, context } = buildCleric();
     draft.level = 5;
@@ -426,6 +446,7 @@ describe("PF2e character rules", () => {
       saves: 0,
       perception: 0,
       skill: 0,
+      skillSlots: [],
     });
     expect(automaticBonusProgression(12)).toMatchObject({
       attack: 2,
@@ -434,6 +455,7 @@ describe("PF2e character rules", () => {
       saves: 1,
       perception: 1,
       skill: 2,
+      skillSlots: [2, 1],
     });
     expect(automaticBonusProgression(19)).toMatchObject({
       attack: 3,
@@ -442,11 +464,12 @@ describe("PF2e character rules", () => {
       saves: 2,
       perception: 3,
       skill: 3,
+      skillSlots: [3, 2, 2, 1, 1],
     });
 
     const { draft, context } = buildCleric();
     draft.level = 12;
-    draft.abpSkill = "medicine";
+    draft.abpSkills = ["medicine", "religion"];
     const longsword = equipment.find((entry) => entry.name === "Longsword")!;
     const chainMail = equipment.find((entry) => entry.name === "Chain Mail")!;
     draft.equipment = [
@@ -480,6 +503,10 @@ describe("PF2e character rules", () => {
       (progressed.skills.find((skill) => skill.id === "medicine")?.mod ?? 0) -
         (base.skills.find((skill) => skill.id === "medicine")?.mod ?? 0)
     ).toBe(2);
+    expect(
+      (progressed.skills.find((skill) => skill.id === "religion")?.mod ?? 0) -
+        (base.skills.find((skill) => skill.id === "religion")?.mod ?? 0)
+    ).toBe(1);
 
     draft.level = 17;
     draft.abpApex = "str";
@@ -1946,6 +1973,7 @@ describe("PF2e character rules", () => {
     const human = ancestries.find((entry) => entry.name === "Human")!;
     const fighter = classes.find((entry) => entry.name === "Fighter")!;
     const longsword = equipment.find((entry) => entry.name === "Longsword")!;
+    const warhammer = equipment.find((entry) => entry.name === "Warhammer")!;
     const draft = emptyCharacterDraft("Test Fighter");
     draft.level = 7;
     draft.ancestryId = human.id;
@@ -1953,16 +1981,26 @@ describe("PF2e character rules", () => {
     draft.keyAbility = "str";
     draft.boosts.ancestry = ["str", "dex"];
     draft.boosts.free = ["str", "dex", "con", "wis"];
-    draft.equipment = [{ itemId: longsword.id, quantity: 1, equipped: true }];
+    draft.equipment = [
+      { itemId: longsword.id, quantity: 1, equipped: true },
+      { itemId: warhammer.id, quantity: 1, equipped: true },
+    ];
+    draft.weaponGroup = "sword";
     const context: CharacterContext = {
       ancestry: human,
       classData: fighter,
       feats: {},
       spells: {},
-      equipment: { [longsword.id]: longsword },
+      equipment: { [longsword.id]: longsword, [warhammer.id]: warhammer },
     };
     const derived = computeCharacter(draft, context);
-    expect(derived.prof.attacks.martial).toBe(3); // master from Fighter Weapon Mastery
+    expect(derived.prof.attacks.martial).toBe(2); // base expert, not global master
+    expect(derived.prof.attacks["weapon-group-sword"]).toBe(3);
+    expect(
+      derived.attacks.find((attack) => attack.name === "Longsword")?.attackBonus
+    ).toBeGreaterThan(
+      derived.attacks.find((attack) => attack.name === "Warhammer")?.attackBonus ?? 0
+    );
     expect(derived.attacks.find((attack) => attack.name === "Longsword")?.damageFormula).toBe(
       "1d8+6"
     );

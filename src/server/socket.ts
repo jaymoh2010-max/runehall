@@ -105,7 +105,13 @@ import {
   serializeToken,
   touchCampaign,
 } from "./serialize";
-import { sceneVisible, tokenBroadcaster } from "./tokenEvents";
+import {
+  sceneVisible,
+  tokenBroadcaster,
+  tokenVisibleToPlayers,
+  tokenVisibleToPlayersByRow,
+} from "./tokenEvents";
+import { redactTokenForPlayers } from "../shared/tokenVisibility";
 import {
   clearTurnUndo,
   loadTurnUndo,
@@ -166,11 +172,41 @@ function socketTokenEvents(io: TypedServer, campaignId: string) {
       }
     ).emit(event, payload);
   };
-  return tokenBroadcaster((event, payload, target = "all") => {
-    if (target === "gm") emitTo(gmRoom(campaignId), event, payload);
-    else if (target === "players") emitToPlayers(event, payload);
-    else emitTo(room(campaignId), event, payload);
-  }, sceneVisible);
+  return tokenBroadcaster(
+    (event, payload, target = "all") => {
+      if (target === "gm") emitTo(gmRoom(campaignId), event, payload);
+      else if (target === "players") emitToPlayers(event, payload);
+      else emitTo(room(campaignId), event, payload);
+    },
+    sceneVisible,
+    tokenVisibleToPlayers
+  );
+}
+
+function emitFogTokenVisibility(
+  io: TypedServer,
+  campaignId: string,
+  sceneId: string,
+  mode: "reveal" | "hide" | "replace" | "all"
+): void {
+  const rows = db
+    .prepare("SELECT * FROM tokens WHERE scene_id = ? AND hidden = 0")
+    .all(sceneId) as TokenRow[];
+  if (!rows.length) return;
+  const players = io.to(room(campaignId)).except(gmRoom(campaignId));
+  for (const row of rows) {
+    const visible = tokenVisibleToPlayers({
+      sceneId: row.scene_id,
+      x: row.x,
+      y: row.y,
+      size: row.size,
+    });
+    if (visible && mode !== "hide") {
+      players.emit("token:created", redactTokenForPlayers(serializeToken(row)));
+    } else if (!visible && mode !== "reveal") {
+      players.emit("token:deleted", { tokenId: row.id, sceneId: row.scene_id });
+    }
+  }
 }
 
 function presenceList(campaignId: string): PresenceUser[] {
@@ -1769,7 +1805,11 @@ function deleteCampaignTokens(
 
   const events = socketTokenEvents(io, campaignId);
   for (const row of tokens) {
-    events.deleted({ tokenId: row.id, sceneId: row.scene_id }, Boolean(row.hidden));
+    events.deleted(
+      { tokenId: row.id, sceneId: row.scene_id },
+      Boolean(row.hidden),
+      tokenVisibleToPlayersByRow(row)
+    );
   }
   for (const rider of riders.values()) {
     const updated = tokenRow(rider.id);
@@ -2074,10 +2114,18 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
         const updated = tokenRow(tokenId);
         if (updated) events.updated(tokenWithOwner(updated), Boolean(updated.hidden));
       } else {
-        events.moved({ tokenId, sceneId, x: targetX, y: targetY }, Boolean(row.hidden));
+        events.moved(
+          { tokenId, sceneId, x: targetX, y: targetY },
+          Boolean(row.hidden),
+          tokenVisibleToPlayersByRow(row)
+        );
       }
       for (const rider of riders) {
-        events.moved({ tokenId: rider.id, sceneId, x: targetX, y: targetY }, Boolean(rider.hidden));
+        events.moved(
+          { tokenId: rider.id, sceneId, x: targetX, y: targetY },
+          Boolean(rider.hidden),
+          tokenVisibleToPlayersByRow(rider)
+        );
       }
       touchCampaign(campaignId);
     });
@@ -2576,6 +2624,7 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
       );
       if (scene.visible !== 0) {
         io.to(room(campaignId)).emit("fog:updated", { sceneId, cells, mode });
+        emitFogTokenVisibility(io, campaignId, sceneId, mode);
       } else {
         io.to(gmRoom(campaignId)).emit("fog:updated", { sceneId, cells, mode });
       }
@@ -2594,6 +2643,7 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
       );
       if (scene.visible !== 0) {
         io.to(room(campaignId)).emit("fog:updated", { sceneId, cells: [], mode: "all" });
+        emitFogTokenVisibility(io, campaignId, sceneId, "all");
       } else {
         io.to(gmRoom(campaignId)).emit("fog:updated", { sceneId, cells: [], mode: "all" });
       }

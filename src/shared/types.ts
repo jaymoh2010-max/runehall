@@ -1063,8 +1063,12 @@ export interface CharacterDraft {
   };
   /** Automatic Bonus Progression: the skill chosen for item-bonus potency. */
   abpSkill?: SkillId | null;
+  /** ABP skill potency slots, aligned with automaticBonusProgression(level).skillSlots. */
+  abpSkills?: (SkillId | null)[];
   /** Automatic Bonus Progression: the ability chosen for the 17th-level apex. */
   abpApex?: AbilityKey | null;
+  /** Fighter Weapon Mastery / Weapon Legend chosen weapon group. */
+  weaponGroup?: string | null;
   feats: {
     ancestry: Record<string, string>;
     class: Record<string, string>;

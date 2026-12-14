@@ -959,15 +959,37 @@ export function selectedClassGrants(
 ): SelectedClassGrants {
   const result: SelectedClassGrants = { feats: [], spells: [], focusPoints: 0, notes: [] };
   if (!classData) return result;
+  // A chosen subclass option can suppress another class-choice group (for
+  // example Runelord suppresses Arcane Thesis). Do not keep grants from a
+  // group that is no longer applicable.
+  const parseFeatureName = (uuid: string): string => {
+    const body = String(uuid || "").replace(/^Compendium\.[^.]+\./, "");
+    const itemIndex = body.indexOf(".Item.");
+    return itemIndex >= 0 ? body.slice(itemIndex + 6) : body.split(".").pop() || body;
+  };
+  const suppressedGroups = new Set<string>();
+  for (const group of classData.choiceGroups) {
+    for (const id of draft.classChoices[group.key] ?? []) {
+      const option = group.options.find((entry) => entry.id === id);
+      for (const uuid of option?.suppressedFeatures ?? []) {
+        suppressedGroups.add(parseFeatureName(uuid).toLowerCase());
+      }
+    }
+  }
+  const groupSuppressed = (group: ClassData["choiceGroups"][number]): boolean =>
+    Boolean(
+      group.sourceFeature?.name && suppressedGroups.has(group.sourceFeature.name.toLowerCase())
+    );
   const featIds = new Set<string>();
   const spellKeys = new Set<string>();
   const wizardSchoolGroup =
     classData.name.toLowerCase() === "wizard"
       ? classData.choiceGroups.find((group) => group.tag === "wizard-arcane-school")
       : undefined;
-  const wizardSchoolId = wizardSchoolGroup
-    ? (draft.classChoices[wizardSchoolGroup.key]?.[0] ?? null)
-    : null;
+  const wizardSchoolId =
+    wizardSchoolGroup && !groupSuppressed(wizardSchoolGroup)
+      ? (draft.classChoices[wizardSchoolGroup.key]?.[0] ?? null)
+      : null;
   const wizardSchoolSpells = wizardSchoolId ? (WIZARD_CURRICULUM_SPELLS[wizardSchoolId] ?? []) : [];
   const wizardPickIds = new Set(
     (draft.classChoices[WIZARD_CURRICULUM_PICK_KEY] ?? []).filter((id) =>
@@ -1029,6 +1051,7 @@ export function selectedClassGrants(
 
   for (const group of classData.choiceGroups) {
     if ((group.sourceFeature?.level ?? 0) > draft.level) continue;
+    if (groupSuppressed(group)) continue;
     for (const id of draft.classChoices[group.key] ?? []) {
       const option = group.options.find((entry) => entry.id === id);
       if (option && option.level <= draft.level) addGrant(CLASS_GRANTS[option.id], option.id);
