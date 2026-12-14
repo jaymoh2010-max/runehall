@@ -1974,7 +1974,17 @@ export interface CampaignAudioTrack {
   createdAt: number;
 }
 
-export type AudioMood = "battle" | "exploration" | "tavern" | "relaxing" | "mystery";
+export type AudioMood =
+  | "battle"
+  | "intense"
+  | "ambush"
+  | "exploration"
+  | "travel"
+  | "town"
+  | "tavern"
+  | "relaxing"
+  | "mystery"
+  | "caverns";
 
 /** A bundled, openly licensed track the GM can add to a campaign soundtrack. */
 export interface AudioLibraryTrack {

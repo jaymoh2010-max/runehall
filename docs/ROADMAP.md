@@ -520,7 +520,7 @@ Acceptance: a GM can prepare a full session in Runehall and start it with one â€
   - Duplicates preserve content, kind, visibility, and attachments.
 - [x] **Campaign soundtrack**
   - The GM can upload MP3, OGG, WAV, or WebM tracks (up to 25 MB), list them, play or pause, and remove them.
-  - A bundled CC0 music library adds battle, exploration, tavern, relaxing, and mystery tracks. The GM can browse by mood, preview author/license/source links, and add a track without uploading a file.
+  - A bundled open-licensed music library (CC0 and CC BY 4.0) spans ten moods: battle, intense, ambush, exploration, peaceful travel, city/town, tavern, relaxing, mystery, and dark caverns. The GM can browse by mood, preview author/license/source links, and add a track without uploading a file.
   - Playback state is campaign-wide and broadcast to connected clients; the position is synced on play, pause, and track changes using server time so client clock skew cannot mis-seek. Tracks loop.
   - New tracks and deletions are broadcast live, so players do not need to reload to play a track the GM just added.
   - Players receive **Join audio** and **Leave audio** controls to satisfy browser autoplay rules, plus a local volume slider; joining or leaving is local and does not change the table's shared state. A GM who reloads while shared playback is running also gets **Join audio** instead of being stuck without a resume control.
