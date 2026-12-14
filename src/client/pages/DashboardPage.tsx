@@ -72,6 +72,7 @@ export function DashboardPage() {
   const [importBusy, setImportBusy] = useState(false);
   const [importError, setImportError] = useState("");
   const [importFileSize, setImportFileSize] = useState(0);
+  const [linkImportMembers, setLinkImportMembers] = useState(false);
   const [pathbuilderOpen, setPathbuilderOpen] = useState(false);
   const [pathbuilderJson, setPathbuilderJson] = useState("");
   const [pathbuilderBusy, setPathbuilderBusy] = useState(false);
@@ -120,6 +121,7 @@ export function DashboardPage() {
     setImportPayload(null);
     setImportPreview(null);
     setImportFileSize(0);
+    setLinkImportMembers(false);
     if (!file) return;
     setImportFileSize(file.size);
     try {
@@ -139,6 +141,7 @@ export function DashboardPage() {
       });
     } catch (error) {
       setImportFileSize(0);
+      setLinkImportMembers(false);
       setImportError(error instanceof Error ? error.message : "That file could not be read.");
     }
   };
@@ -150,12 +153,13 @@ export function DashboardPage() {
     try {
       const result = await api<{ campaign: CampaignSummary }>("/api/campaigns/import", {
         method: "POST",
-        body: importPayload,
+        body: { ...importPayload, linkMembers: linkImportMembers },
       });
       setImportOpen(false);
       setImportPayload(null);
       setImportPreview(null);
       setImportFileSize(0);
+      setLinkImportMembers(false);
       toast(`Imported ${result.campaign.name}.`, "success");
       navigate(`/campaigns/${result.campaign.id}`);
     } catch (error) {
@@ -616,6 +620,7 @@ export function DashboardPage() {
           setImportPayload(null);
           setImportPreview(null);
           setImportFileSize(0);
+          setLinkImportMembers(false);
           setImportError("");
         }}
         title="Import a campaign"
@@ -629,6 +634,7 @@ export function DashboardPage() {
                 setImportPayload(null);
                 setImportPreview(null);
                 setImportFileSize(0);
+                setLinkImportMembers(false);
                 setImportError("");
               }}
             >
@@ -672,6 +678,13 @@ export function DashboardPage() {
                 images and audio; standard exports reference files already on this server.
                 Characters owned by players without a local account are assigned to you.
               </p>
+              {importPreview.members > 0 ? (
+                <Checkbox
+                  label="Link matching local accounts by username (only for people you recognize)"
+                  checked={linkImportMembers}
+                  onChange={setLinkImportMembers}
+                />
+              ) : null}
               {importFileSize >= 10 * 1024 * 1024 ? (
                 <p className="tiny muted">
                   Large archives are imported in one pass and may pause the table for a few seconds.

@@ -3590,7 +3590,7 @@ test("administrator suspends an account and revokes its sessions", async ({ page
 test("GM enables Automatic Bonus Progression and a character chooses its skill", async ({
   page,
 }) => {
-  test.setTimeout(45_000);
+  test.setTimeout(60_000);
   await signIn(page, admin);
   await page.goto(`${campaignPath}?tab=settings`);
   await page.getByLabel("Automatic Bonus Progression").check();
@@ -3598,19 +3598,73 @@ test("GM enables Automatic Bonus Progression and a character chooses its skill",
   await expect(page.getByText("Campaign settings saved.")).toBeVisible({ timeout: 15_000 });
 
   const campaignId = campaignPath.split("/").pop();
-  const detailsResponse = await page.request.get(`/api/campaigns/${campaignId}`);
-  const details = (await detailsResponse.json()) as {
-    characters: { id: string; name: string }[];
-  };
-  const hero = details.characters.find((character) => character.name === "E2E Hero");
-  expect(hero).toBeTruthy();
+  const created = await page.request.post("/api/characters", {
+    data: { name: "E2E ABP Hero", campaignId },
+  });
+  expect(created.ok()).toBe(true);
+  const character = (await created.json()) as { character: { id: string } };
+  const draft = emptyCharacterDraft("E2E ABP Hero");
+  draft.level = 3;
+  draft.classId = fighterId;
+  draft.keyAbility = "str";
+  const saved = await page.request.put(`/api/characters/${character.character.id}`, {
+    data: { data: draft, force: true },
+  });
+  expect(saved.ok()).toBe(true);
 
-  await page.goto(`/characters/${hero!.id}/edit`);
-  await expect(page.getByRole("heading", { name: "E2E Hero" })).toBeVisible({ timeout: 15_000 });
+  await page.goto(`/characters/${character.character.id}/edit`);
+  await expect(page.getByRole("heading", { name: "E2E ABP Hero" })).toBeVisible({
+    timeout: 15_000,
+  });
   await goToStep(page, "Feats");
   await expect(page.getByText("Automatic skill potency")).toBeVisible();
-  await page.getByLabel("Skill potency").selectOption("athletics");
-  await expect(page.getByLabel("Skill potency")).toHaveValue("athletics");
+  const potency = page.getByLabel("Automatic Bonus Progression skill 1 at plus 1");
+  await expect(potency).toBeVisible();
+  await potency.selectOption("athletics");
+  await expect(potency).toHaveValue("athletics");
+  await page.request.delete(`/api/characters/${character.character.id}`);
+});
+
+test("Fighter weapon mastery follows the chosen weapon group", async ({ page }) => {
+  test.setTimeout(60_000);
+  await signIn(page, admin);
+  const campaignId = campaignPath.split("/").pop();
+  const created = await page.request.post("/api/characters", {
+    data: { name: "E2E Weapon Master", campaignId },
+  });
+  expect(created.ok()).toBe(true);
+  const character = (await created.json()) as { character: { id: string } };
+  const draft = emptyCharacterDraft("E2E Weapon Master");
+  draft.level = 5;
+  draft.classId = fighterId;
+  draft.keyAbility = "str";
+  const saved = await page.request.put(`/api/characters/${character.character.id}`, {
+    data: { data: draft, force: true },
+  });
+  expect(saved.ok()).toBe(true);
+
+  await page.goto(`/characters/${character.character.id}/edit`);
+  await expect(page.getByRole("heading", { name: "E2E Weapon Master" })).toBeVisible({
+    timeout: 15_000,
+  });
+  await goToStep(page, "Class");
+  const group = page.getByLabel("Fighter weapon mastery group");
+  await expect(group).toBeVisible();
+  await group.selectOption("sword");
+  await expect(group).toHaveValue("sword");
+  await expect
+    .poll(
+      async () => {
+        const response = await page.request.get(`/api/characters/${character.character.id}`);
+        const body = (await response.json()) as {
+          character: { data: { weaponGroup?: string | null } };
+        };
+        return body.character.data.weaponGroup ?? null;
+      },
+      { timeout: 15_000 }
+    )
+    .toBe("sword");
+  await page.request.delete(`/api/characters/${character.character.id}`);
 });
 
 async function accessibleNameIssues(page: Page): Promise<string[]> {

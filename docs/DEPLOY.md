@@ -157,8 +157,10 @@ The deploy and staging scripts require `ok`, `degraded: false`, and writable
 uploads before reporting success.
 
 The lock file `data/runehall.lock` prevents a second server process from opening
-the same data directory. It is refreshed by a heartbeat. Startup replaces a
-same-host lock whose PID is dead, but treats a fresh lock from another container
+the same data directory; with a custom `DATABASE_PATH` it lives beside that
+database, so different `DATA_DIR` values cannot bypass it. It is refreshed by a
+heartbeat. Startup replaces a same-host lock whose PID is dead, but treats a fresh
+lock from another container
 hostname as live until its heartbeat is more than 30 seconds old. `npm run
 restore` checks the same lock before touching data, so a restore container cannot
 ignore the production container's lock through PID-namespace differences. Set

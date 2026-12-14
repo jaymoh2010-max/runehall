@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   acquireInstanceLock,
   INSTANCE_LOCK_FILE,
+  instanceLockPath,
   isProcessAlive,
   readInstanceLock,
   releaseInstanceLock,
@@ -127,5 +128,16 @@ describe("single-instance data-directory lock", () => {
     process.env.INSTANCE_LOCK = "off";
     expect(acquireInstanceLock({ dir })).toBeNull();
     expect(fs.existsSync(path.join(dir, INSTANCE_LOCK_FILE))).toBe(false);
+  });
+
+  it("places the default lock beside a custom DATABASE_PATH", () => {
+    const previous = process.env.DATABASE_PATH;
+    try {
+      process.env.DATABASE_PATH = path.join(dir, "custom", "runehall.db");
+      expect(instanceLockPath()).toBe(path.join(dir, "custom", INSTANCE_LOCK_FILE));
+    } finally {
+      if (previous === undefined) delete process.env.DATABASE_PATH;
+      else process.env.DATABASE_PATH = previous;
+    }
   });
 });

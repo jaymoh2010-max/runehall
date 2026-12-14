@@ -57,7 +57,13 @@ import {
   touchCampaign,
 } from "../serialize";
 import { tokenEventsFor } from "../tokenEvents";
-import { updateCampaignPresenceRole, type TypedServer, userRoom } from "../socket";
+import {
+  campaignUserRoom,
+  removeCampaignPresence,
+  updateCampaignPresenceRole,
+  type TypedServer,
+  userRoom,
+} from "../socket";
 import { syncCharacterDraft } from "./characters";
 import { characterUndoSnapshot, clearUndoOffer, offerUndo } from "../undo";
 import { globalAssetReferences } from "../assets";
@@ -159,11 +165,17 @@ function ejectUserSockets(
   disconnect = false
 ): void {
   for (const socket of app.io.sockets.sockets.values()) {
-    if ((socket.data as { user?: { id?: string } }).user?.id !== userId) continue;
+    const data = socket.data as { user?: { id?: string }; campaigns?: Set<string> };
+    if (data.user?.id !== userId) continue;
     socket.leave(`campaign:${campaignId}`);
     socket.leave(`gm:${campaignId}`);
+    socket.leave(campaignUserRoom(campaignId, userId));
+    // A REST leave keeps the socket connected, so clear its in-memory
+    // membership too; otherwise the old campaign keeps sending it events.
+    data.campaigns?.delete(campaignId);
     if (disconnect) socket.disconnect(true);
   }
+  removeCampaignPresence(app.io as unknown as TypedServer, campaignId, userId);
 }
 
 /** Keep a connected member's role rooms in step after a GM transfer. */
@@ -177,6 +189,7 @@ function syncUserCampaignRooms(
     const data = socket.data as { user?: { id?: string }; campaigns?: Set<string> };
     if (data.user?.id !== userId) continue;
     socket.join(`campaign:${campaignId}`);
+    socket.join(campaignUserRoom(campaignId, userId));
     if (role === "gm") socket.join(`gm:${campaignId}`);
     else socket.leave(`gm:${campaignId}`);
     data.campaigns?.add(campaignId);
@@ -456,7 +469,10 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
       if (!request.user) return reply.code(401).send({ error: "Sign in to continue." });
       const startedAt = Date.now();
       try {
-        const result = importCampaign(request.user.id, request.body);
+        const body = (request.body ?? {}) as Record<string, unknown>;
+        const result = importCampaign(request.user.id, request.body, {
+          linkMembers: body.linkMembers === true,
+        });
         const durationMs = Date.now() - startedAt;
         const row = getCampaign(result.campaignId);
         if (!row)

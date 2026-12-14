@@ -190,7 +190,7 @@ describe("demo campaign import", () => {
       `INSERT INTO uploaded_assets
        (id, filename, original_name, mime_type, size, campaign_id, uploaded_by, created_at)
        VALUES (?, ?, ?, 'image/png', ?, NULL, ?, ?)`
-    ).run("asset_portable", filename, filename, 14, "user_demo", Date.now());
+    ).run("asset_portable", filename, "Portable Map.png", 14, "user_demo", Date.now());
 
     const result = importCampaign("user_demo", {
       format: "runehall-campaign",
@@ -203,8 +203,33 @@ describe("demo campaign import", () => {
       .get(result.campaignId) as { image_url: string };
     expect(scene.image_url).toMatch(/^\/uploads\/portable-asset-\d+\.png$/);
     const copied = db
-      .prepare("SELECT campaign_id FROM uploaded_assets WHERE filename = ?")
-      .get(path.basename(scene.image_url)) as { campaign_id: string };
+      .prepare("SELECT campaign_id, original_name FROM uploaded_assets WHERE filename = ?")
+      .get(path.basename(scene.image_url)) as { campaign_id: string; original_name: string };
     expect(copied.campaign_id).toBe(result.campaignId);
+    expect(copied.original_name).toBe("Portable Map.png");
+  });
+
+  it("only links exported usernames when explicitly requested", async () => {
+    const { importCampaign } = await import("../src/server/campaignImport");
+    db.prepare(
+      "INSERT OR IGNORE INTO users (id, username, display_name, password_hash, created_at) VALUES (?, ?, ?, ?, ?)"
+    ).run("user_linked", "linked_player", "Linked Player", "unused", Date.now());
+    const archive = {
+      format: "runehall-campaign",
+      version: 1,
+      campaign: { name: "Member mapping" },
+      members: [{ id: "export_player", username: "linked_player", role: "player" }],
+    };
+    const unlinked = importCampaign("user_demo", archive);
+    const unlinkedMember = db
+      .prepare("SELECT 1 AS ok FROM campaign_members WHERE campaign_id = ? AND user_id = ?")
+      .get(unlinked.campaignId, "user_linked");
+    expect(unlinkedMember).toBeUndefined();
+
+    const linked = importCampaign("user_demo", archive, { linkMembers: true });
+    const linkedMember = db
+      .prepare("SELECT 1 AS ok FROM campaign_members WHERE campaign_id = ? AND user_id = ?")
+      .get(linked.campaignId, "user_linked");
+    expect(linkedMember).toBeTruthy();
   });
 });

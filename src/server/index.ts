@@ -25,7 +25,7 @@ import { setRevisionBroadcaster } from "./revisions";
 import { compendiumCounts, compendiumManifest } from "./compendium";
 import { backfillUploadedAssets } from "./assets";
 import { db } from "./db";
-import { registerSocketServer, type TypedServer } from "./socket";
+import { campaignUserRoom, registerSocketServer, type TypedServer } from "./socket";
 import { uploadReferencedInUserCampaigns } from "./uploadAccess";
 import { uploadsDir } from "./util";
 import { healthReport } from "./health";
@@ -77,7 +77,7 @@ app.decorate(
     campaignId: string,
     event: string,
     payload: unknown,
-    target: "all" | "gm" | "players" = "all"
+    target: "all" | "gm" | "players" | { user: string } = "all"
   ) => {
     const typed = app.io as unknown as TypedServer;
     if (!typed) return;
@@ -91,6 +91,8 @@ app.decorate(
       anyIo.to(`gm:${campaignId}`).emit(event, payload);
     } else if (target === "players") {
       anyIo.to(`campaign:${campaignId}`).except(`gm:${campaignId}`).emit(event, payload);
+    } else if (typeof target === "object") {
+      anyIo.to(campaignUserRoom(campaignId, target.user)).emit(event, payload);
     } else {
       anyIo.to(`campaign:${campaignId}`).emit(event, payload);
     }

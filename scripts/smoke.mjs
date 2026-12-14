@@ -599,7 +599,7 @@ async function main() {
   const imported = await api("/api/campaigns/import", {
     method: "POST",
     cookie: gmCookie,
-    body: exported.payload,
+    body: { ...exported.payload, linkMembers: true },
   });
   const importedCampaign = imported.payload.campaign;
   if (!importedCampaign || importedCampaign.id === campaign.id) {
@@ -1666,7 +1666,14 @@ async function main() {
   const hiddenToken = await emitAck(gmSocket, "token:create", {
     campaignId: campaign.id,
     sceneId: scene.id,
-    token: { name: "Smoke Lurker", x: 500, y: 500, size: 1, hidden: true },
+    token: {
+      name: "Smoke Lurker",
+      x: 500,
+      y: 500,
+      size: 1,
+      hidden: true,
+      ownerId: player.id,
+    },
   });
   if (!hiddenToken?.hidden) throw new Error("Hidden token was not created hidden");
   let playerSawHiddenCreate = false;
@@ -2494,13 +2501,20 @@ async function main() {
     `/api/campaigns/${importedAudio.payload.campaign.id}/table`,
     { cookie: gmCookie }
   );
+  const importedAudioTrack = importedAudioTable.payload.audioTracks?.[0];
   if (
     importedAudioTable.payload.audioTracks?.length !== 1 ||
-    importedAudioTable.payload.audioTracks[0]?.url !== audioTrack.url ||
-    importedAudioTable.payload.audioTracks[0]?.sortOrder !==
-      audioExport.payload.audioTracks[0]?.sortOrder
+    !String(importedAudioTrack?.url).startsWith("/uploads/") ||
+    importedAudioTrack?.name !== audioTrack.name ||
+    importedAudioTrack?.sortOrder !== audioExport.payload.audioTracks[0]?.sortOrder
   ) {
     throw new Error("Campaign import did not carry the soundtrack metadata");
+  }
+  const importedAudioFile = await fetch(`${base}${importedAudioTrack.url}`, {
+    headers: { cookie: gmCookie },
+  });
+  if (importedAudioFile.status !== 200) {
+    throw new Error("Campaign import did not copy the soundtrack file");
   }
   await api(`/api/campaigns/${importedAudio.payload.campaign.id}`, {
     method: "DELETE",

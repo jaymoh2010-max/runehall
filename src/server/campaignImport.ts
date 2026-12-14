@@ -183,10 +183,20 @@ function uniqueInviteCode(): string {
   return inviteCode();
 }
 
-export function importCampaign(userId: string, raw: unknown): CampaignImportResult {
+export interface CampaignImportOptions {
+  /** Explicitly map matching local usernames to campaign members. */
+  linkMembers?: boolean;
+}
+
+export function importCampaign(
+  userId: string,
+  raw: unknown,
+  options: CampaignImportOptions = {}
+): CampaignImportResult {
   // Validate structure, row limits, and embedded-asset sizes before opening a
   // write transaction or writing files.
   preflightCampaignImport(raw);
+  const linkMembers = options.linkMembers === true;
   let payload = record(raw);
   const campaignData = record(payload.campaign);
   const name = text(campaignData.name, "Imported campaign", 80);
@@ -298,10 +308,16 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
         if (!candidate) continue;
         const asset = db
           .prepare(
-            "SELECT filename, campaign_id, uploaded_by FROM uploaded_assets WHERE filename = ?"
+            "SELECT filename, original_name, campaign_id, uploaded_by FROM uploaded_assets WHERE filename = ?"
           )
           .get(candidate.filename) as
-          { filename: string; campaign_id: string | null; uploaded_by: string | null } | undefined;
+          | {
+              filename: string;
+              original_name: string;
+              campaign_id: string | null;
+              uploaded_by: string | null;
+            }
+          | undefined;
         if (!asset) continue;
         if (asset.campaign_id === campaignId) continue;
         const accessible =
@@ -332,6 +348,9 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
         }
         try {
           fs.copyFileSync(source, path.join(uploadsDir(), storedFilename));
+          // Track the file before the insert so a failed row write does not
+          // leave an untracked copy behind when the import continues.
+          writtenAssets.push(storedFilename);
           db.prepare(
             `INSERT INTO uploaded_assets
              (id, filename, original_name, mime_type, size, campaign_id, uploaded_by, created_at)
@@ -339,18 +358,24 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
           ).run(
             newId("asset"),
             storedFilename,
-            storedFilename,
+            asset.original_name || asset.filename,
             candidate.mimeType,
             size,
             campaignId,
             userId,
             ts
           );
-          writtenAssets.push(storedFilename);
           portableAssetRemap.set(url, `/uploads/${storedFilename}`);
         } catch {
           // Leave the original URL if the file cannot be copied; the campaign
           // still imports and the missing asset is visible to the GM.
+          const trackedIndex = writtenAssets.lastIndexOf(storedFilename);
+          if (trackedIndex >= 0) writtenAssets.splice(trackedIndex, 1);
+          try {
+            fs.rmSync(path.join(uploadsDir(), storedFilename), { force: true });
+          } catch {
+            // Best-effort; cleanup-assets can remove a stuck orphan file.
+          }
         }
       }
       if (portableAssetRemap.size) {
@@ -373,6 +398,7 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
           continue;
         }
         if (member.role !== "player") continue;
+        if (!linkMembers) continue;
         const username = text(member.username, "", 80);
         const local = username ? getUserByUsername(username) : null;
         if (!local) continue;
@@ -487,6 +513,10 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
       }
 
       const sceneMap = new Map<string, string>();
+      const pendingSceneTemplates: {
+        sceneId: string;
+        templates: ReturnType<typeof normalizeAoeTemplates>;
+      }[] = [];
       const legacyLayerScenes = new Set<string>();
       for (const scene of records(payload.scenes, 5_000, "scenes")) {
         const oldId = text(scene.id, "", 120);
@@ -496,6 +526,10 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
         const sceneHeight = clamp(numberValue(scene.height, 1000, 100, 10_000), 100, 10_000);
         const legacyLayers = scene.mapLayers === undefined;
         if (legacyLayers) legacyLayerScenes.add(sceneId);
+        pendingSceneTemplates.push({
+          sceneId,
+          templates: normalizeAoeTemplates(scene.templates),
+        });
         const sceneMapLayers = legacyLayers
           ? JSON.stringify(legacySceneMapLayers(scene))
           : scene.mapLayers === null
@@ -530,7 +564,7 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
                   .slice(0, MAX_SCENE_FOG_CELLS)
               : []
           ),
-          JSON.stringify(normalizeAoeTemplates(scene.templates)),
+          JSON.stringify([]),
           JSON.stringify(normalizeWalls(scene.walls)),
           scene.losEnabled === true ? 1 : 0,
           scene.wallCollision === true ? 1 : 0,
@@ -631,6 +665,22 @@ export function importCampaign(userId: string, raw: unknown): CampaignImportResu
         if (mountedOnId) {
           db.prepare("UPDATE tokens SET mounted_on_id = ? WHERE id = ?").run(mountedOnId, tokenId);
         }
+      }
+
+      for (const pending of pendingSceneTemplates) {
+        const templates = pending.templates.map((template) => ({
+          ...template,
+          casterUserId: template.casterUserId
+            ? mapExportUser(template.casterUserId)
+            : template.casterUserId,
+          casterTokenId: template.casterTokenId
+            ? (tokenMap.get(template.casterTokenId) ?? null)
+            : template.casterTokenId,
+        }));
+        db.prepare("UPDATE scenes SET templates = ? WHERE id = ?").run(
+          JSON.stringify(templates),
+          pending.sceneId
+        );
       }
 
       // Old archives predate scene map layers, so token lights and vision

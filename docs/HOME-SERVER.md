@@ -283,7 +283,7 @@ connected sockets, pid/uptime, and last local backup age.
 If startup reports another instance while nothing is running, check:
 
 ```bash
-cat data/runehall.lock
+cat data/runehall.lock   # beside DATABASE_PATH when one is set
 # The PID may live inside a container, so host `ps` cannot see it:
 docker compose exec runehall ps -fp <pid>
 ```

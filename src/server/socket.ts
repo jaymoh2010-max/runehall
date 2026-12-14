@@ -157,6 +157,10 @@ function gmRoom(campaignId: string): string {
 export function userRoom(userId: string): string {
   return `user:${userId}`;
 }
+/** A private room scoped to one signed-in user in one campaign. */
+export function campaignUserRoom(campaignId: string, userId: string): string {
+  return `user:${userId}:campaign:${campaignId}`;
+}
 
 function socketTokenEvents(io: TypedServer, campaignId: string) {
   const emitTo = (roomName: string, event: string, payload: unknown) => {
@@ -176,7 +180,9 @@ function socketTokenEvents(io: TypedServer, campaignId: string) {
     (event, payload, target = "all") => {
       if (target === "gm") emitTo(gmRoom(campaignId), event, payload);
       else if (target === "players") emitToPlayers(event, payload);
-      else emitTo(room(campaignId), event, payload);
+      else if (typeof target === "object") {
+        emitTo(campaignUserRoom(campaignId, target.user), event, payload);
+      } else emitTo(room(campaignId), event, payload);
     },
     sceneVisible,
     tokenVisibleToPlayers
@@ -204,7 +210,11 @@ function emitFogTokenVisibility(
     if (visible && mode !== "hide") {
       players.emit("token:created", redactTokenForPlayers(serializeToken(row)));
     } else if (!visible && mode !== "reveal") {
-      players.emit("token:deleted", { tokenId: row.id, sceneId: row.scene_id });
+      // Owners keep their own token when fog returns, matching table snapshots.
+      const recipients = row.owner_id
+        ? io.to(room(campaignId)).except(gmRoom(campaignId)).except(userRoom(row.owner_id))
+        : players;
+      recipients.emit("token:deleted", { tokenId: row.id, sceneId: row.scene_id });
     }
   }
 }
@@ -1808,7 +1818,8 @@ function deleteCampaignTokens(
     events.deleted(
       { tokenId: row.id, sceneId: row.scene_id },
       Boolean(row.hidden),
-      tokenVisibleToPlayersByRow(row)
+      tokenVisibleToPlayersByRow(row),
+      row.owner_id
     );
   }
   for (const rider of riders.values()) {
@@ -1977,6 +1988,7 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
         return;
       }
       socket.join(room(campaignId));
+      socket.join(campaignUserRoom(campaignId, socket.data.user.id));
       if (role === "gm") socket.join(gmRoom(campaignId));
       else socket.leave(gmRoom(campaignId));
       socket.data.campaigns.add(campaignId);
@@ -1993,6 +2005,7 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
     on("campaign:leave", ({ campaignId }) => {
       socket.leave(room(campaignId));
       socket.leave(gmRoom(campaignId));
+      socket.leave(campaignUserRoom(campaignId, socket.data.user.id));
       socket.data.campaigns.delete(campaignId);
       removePresence(socket, campaignId);
       emitPresence(io, campaignId);
@@ -2117,14 +2130,16 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
         events.moved(
           { tokenId, sceneId, x: targetX, y: targetY },
           Boolean(row.hidden),
-          tokenVisibleToPlayersByRow(row)
+          tokenVisibleToPlayersByRow(row),
+          row.owner_id
         );
       }
       for (const rider of riders) {
         events.moved(
           { tokenId: rider.id, sceneId, x: targetX, y: targetY },
           Boolean(rider.hidden),
-          tokenVisibleToPlayersByRow(rider)
+          tokenVisibleToPlayersByRow(rider),
+          rider.owner_id
         );
       }
       touchCampaign(campaignId);
@@ -3698,6 +3713,20 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
 
 export function onlinePresence(campaignId: string): PresenceUser[] {
   return presenceList(campaignId);
+}
+
+/** Drop a user's presence after a REST leave or membership removal. */
+export function removeCampaignPresence(io: TypedServer, campaignId: string, userId: string): void {
+  const entries = presence.get(campaignId);
+  if (!entries) return;
+  let changed = false;
+  for (const [socketId, entry] of entries) {
+    if (entry.userId !== userId) continue;
+    entries.delete(socketId);
+    changed = true;
+  }
+  if (entries.size === 0) presence.delete(campaignId);
+  if (changed) emitPresence(io, campaignId);
 }
 
 /** Update live presence rows after a GM transfer or role change. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { tokenBroadcaster } from "../src/shared/tokenBroadcast";
+import { tokenBroadcaster, type BroadcastTarget } from "../src/shared/tokenBroadcast";
 import type { Token } from "../src/shared/types";
 
 const token = (overrides: Partial<Token> = {}): Token => ({
@@ -35,7 +35,7 @@ function collect(
   isTokenVisibleToPlayers: (token: Pick<Token, "sceneId" | "x" | "y" | "size">) => boolean = () =>
     true
 ) {
-  const events: { event: string; target: string | undefined; payload: unknown }[] = [];
+  const events: { event: string; target: BroadcastTarget | undefined; payload: unknown }[] = [];
   const eventsFor = tokenBroadcaster(
     (event, payload, target) => {
       events.push({ event, target, payload });
@@ -78,6 +78,32 @@ describe("hidden token broadcasts", () => {
     eventsFor.moved({ tokenId: "tok_hidden", sceneId: "scene_1", x: 110, y: 110 }, false, false);
     eventsFor.deleted({ tokenId: "tok_hidden", sceneId: "scene_1" }, false, false);
     expect(events.every((entry) => entry.target === "gm")).toBe(true);
+  });
+
+  it("sends a fog-hidden owned token only to its owner's room", () => {
+    const { events, eventsFor } = collect(
+      () => true,
+      () => false
+    );
+    eventsFor.created(token({ hidden: false, ownerId: "user_player" }));
+    eventsFor.updated(token({ hidden: false, ownerId: "user_player" }), false);
+    eventsFor.moved(
+      { tokenId: "tok_hidden", sceneId: "scene_1", x: 110, y: 110 },
+      false,
+      false,
+      "user_player"
+    );
+    eventsFor.deleted({ tokenId: "tok_hidden", sceneId: "scene_1" }, false, false, "user_player");
+    expect(events.map((entry) => entry.target)).toEqual([
+      "gm",
+      { user: "user_player" },
+      "gm",
+      { user: "user_player" },
+      "gm",
+      { user: "user_player" },
+      "gm",
+      { user: "user_player" },
+    ]);
   });
 
   it("treats hiding and showing as delete/create for players", () => {

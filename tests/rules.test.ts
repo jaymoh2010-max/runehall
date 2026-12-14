@@ -2004,6 +2004,20 @@ describe("PF2e character rules", () => {
     expect(derived.attacks.find((attack) => attack.name === "Longsword")?.damageFormula).toBe(
       "1d8+6"
     );
+
+    const noEquipment = computeCharacter(
+      { ...draft, weaponGroup: "bow", equipment: [] },
+      { ...context, equipment: {} }
+    );
+    expect(
+      noEquipment.validation.some(
+        (issue) => issue.message === "Fighter: choose a valid weapon group."
+      )
+    ).toBe(false);
+    const badGroup = computeCharacter({ ...draft, weaponGroup: "laser" }, context);
+    expect(
+      badGroup.validation.some((issue) => issue.message === "Fighter: choose a valid weapon group.")
+    ).toBe(true);
   });
 
   it("treats a magic weapon's potency as an attack bonus, not damage", () => {

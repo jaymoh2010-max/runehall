@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -80,6 +80,7 @@ import {
   titleCase,
   traitLabel,
   weaponDamageLabel,
+  WEAPON_GROUPS,
 } from "../../../../shared/rules";
 import { api, formatCp, uploadImage } from "../../../api";
 import { errorMessage } from "../../../stores";
@@ -186,17 +187,7 @@ export function ClassStep({
       )
     : [];
   const chosen = selected ? selectedChoiceOptions(draft, selected) : [];
-  const weaponGroups = useMemo(
-    () =>
-      [
-        ...new Set(
-          Object.values(context.equipment)
-            .map((item) => item.weapon?.group)
-            .filter((group): group is string => Boolean(group))
-        ),
-      ].sort(),
-    [context.equipment]
-  );
+  const weaponGroups = WEAPON_GROUPS;
   const needsDeity = Boolean(
     selected?.features.some((feature) => feature.name.toLowerCase().startsWith("deity (")) ||
     selected?.name.toLowerCase() === "cleric" ||

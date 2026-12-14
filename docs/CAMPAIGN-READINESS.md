@@ -55,7 +55,7 @@ The campaign simulation exercises two complete 1-20 campaigns per run with manua
 
 - Level 1–20 builder with ancestry, heritage, background, class, deity, ability boosts, skills, feats, spells, gear, runes, companions, details, and review.
 - Optional **Free Archetype** campaign variant: an extra archetype feat slot at every even level, an archetype-only picker, and validation that the chosen feat has the archetype trait and fits the slot level.
-- Optional **Automatic Bonus Progression** campaign variant: level-based attack potency, devastating attack dice, defense potency, save potency, Perception potency, a chosen skill potency, and a 17th-level ability apex. Fundamental rune bonuses do not stack with ABP; property runes still apply.
+- Optional **Automatic Bonus Progression** campaign variant: level-based attack potency, devastating attack dice, defense potency, save potency, Perception potency, escalating skill potency slots, and a 17th-level ability apex. Fundamental rune bonuses do not stack with ABP; property runes still apply.
 - PF2e prerequisites, class access, feat-slot categories, spell repertoires, prepared slots, divine font, focus, innate spells, rituals, and cantrip limits.
 - Campaign content scope is enforced for builder pickers, sheet gear search, and server-side item purchases and grants.
 - Derived HP, AC, saves, Perception, class/spell DCs, attacks, damage, skills, lore, speed, senses, Bulk, invested items, and wealth.

@@ -122,8 +122,11 @@ export interface InstanceLockInfo {
   hostname: string;
 }
 
-export function instanceLockPath(dir = dataDir()): string {
-  return path.join(dir, INSTANCE_LOCK_FILE);
+export function instanceLockPath(dir?: string): string {
+  if (dir) return path.join(dir, INSTANCE_LOCK_FILE);
+  const databasePath = (process.env.DATABASE_PATH ?? "").trim();
+  if (databasePath) return path.join(path.dirname(path.resolve(databasePath)), INSTANCE_LOCK_FILE);
+  return path.join(dataDir(), INSTANCE_LOCK_FILE);
 }
 
 export function instanceLockDisabled(): boolean {

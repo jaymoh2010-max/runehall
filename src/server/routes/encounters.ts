@@ -154,7 +154,8 @@ function broadcastClearedLaunchedTokens(
     tokenEventsFor(app, campaignId).deleted(
       { tokenId: token.id, sceneId: token.scene_id },
       Boolean(token.hidden),
-      tokenVisibleToPlayersByRow(token)
+      tokenVisibleToPlayersByRow(token),
+      token.owner_id
     );
   }
   if (broadcastInitiative && cleared.entriesChanged) {

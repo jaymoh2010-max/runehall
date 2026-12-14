@@ -205,7 +205,10 @@ function processAlive(pid) {
 
 // The instance lock is authoritative even when a container port mapping hides
 // the API listener from this host. Refuse to restore under a live instance.
-const instanceLockPath = path.join(dataDir, "runehall.lock");
+// The instance lock lives next to the database, so two servers pointed at the
+// same custom DATABASE_PATH cannot bypass it with different DATA_DIRs.
+const lockDir = path.dirname(databasePath);
+const instanceLockPath = path.join(lockDir, "runehall.lock");
 if (fs.existsSync(instanceLockPath)) {
   let lock = null;
   try {
@@ -269,7 +272,8 @@ for (const host of probeHosts) {
 // before acquiring its own lock, so a server cannot start in the gap between
 // the checks above and the data swap.
 fs.mkdirSync(dataDir, { recursive: true });
-const restoreLockPath = path.join(dataDir, "runehall.restore.lock");
+fs.mkdirSync(lockDir, { recursive: true });
+const restoreLockPath = path.join(lockDir, "runehall.restore.lock");
 const restoreLockStaleMs = 30 * 60_000;
 function releaseRestoreLock() {
   try {

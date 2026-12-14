@@ -3551,6 +3551,33 @@ function applyProficiencyMap(
   }
 }
 
+/**
+ * PF2e weapon groups used by Fighter Weapon Mastery and Weapon Legend. Keep
+ * this independent of the character's inventory so the builder can offer every
+ * group before equipment is chosen.
+ */
+export const WEAPON_GROUPS = [
+  "axe",
+  "bomb",
+  "bow",
+  "brawling",
+  "club",
+  "crossbow",
+  "dart",
+  "firearm",
+  "flail",
+  "hammer",
+  "knife",
+  "pick",
+  "polearm",
+  "shield",
+  "sling",
+  "spear",
+  "sword",
+] as const;
+export type WeaponGroup = (typeof WEAPON_GROUPS)[number];
+const WEAPON_GROUP_SET = new Set<string>(WEAPON_GROUPS);
+
 function fighterWeaponGroupFor(draft: CharacterDraft, context: CharacterContext): string | null {
   if (draft.weaponGroup) return draft.weaponGroup;
   for (const entry of draft.equipment) {
@@ -4218,15 +4245,8 @@ export function computeCharacter(
     const inferredGroup = fighterWeaponGroupFor(draft, context);
     if (!inferredGroup) {
       issue("warning", "Fighter: choose a weapon group for Weapon Mastery.", "class");
-    } else if (draft.weaponGroup) {
-      const groups = new Set(
-        Object.values(context.equipment)
-          .map((item) => item.weapon?.group)
-          .filter((group): group is string => Boolean(group))
-      );
-      if (!groups.has(draft.weaponGroup)) {
-        issue("error", "Fighter: choose a valid weapon group.", "class");
-      }
+    } else if (draft.weaponGroup && !WEAPON_GROUP_SET.has(draft.weaponGroup)) {
+      issue("error", "Fighter: choose a valid weapon group.", "class");
     }
   }
   if (classData?.name.toLowerCase() === "commander") {
