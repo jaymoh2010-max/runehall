@@ -166,8 +166,8 @@ async function main() {
   if (healthResponse.status !== 200) {
     throw new Error(`Health check returned ${healthResponse.status}`);
   }
-  if (health.schemaVersion !== 67) {
-    throw new Error(`Health schema version was ${health.schemaVersion}, expected 67`);
+  if (health.schemaVersion !== 68) {
+    throw new Error(`Health schema version was ${health.schemaVersion}, expected 68`);
   }
   if (health.uploads?.status !== "ok") {
     throw new Error(`Health upload check failed: ${health.uploads?.error ?? "unknown"}`);
@@ -2363,8 +2363,24 @@ async function main() {
     throw new Error(`Music library failed (${libraryResponse.status})`);
   }
   const libraryPayload = await libraryResponse.json();
-  if (!Array.isArray(libraryPayload.tracks) || libraryPayload.tracks.length < 14) {
+  if (!Array.isArray(libraryPayload.tracks) || libraryPayload.tracks.length < 55) {
     throw new Error("Bundled music library is missing tracks");
+  }
+  for (const mood of [
+    "battle",
+    "intense",
+    "ambush",
+    "exploration",
+    "travel",
+    "town",
+    "tavern",
+    "relaxing",
+    "mystery",
+    "caverns",
+  ]) {
+    if (!libraryPayload.tracks.some((track) => track.mood === mood)) {
+      throw new Error(`Bundled music library is missing the ${mood} mood`);
+    }
   }
   const battleLibraryTrack = libraryPayload.tracks.find(
     (track) => track.mood === "battle" && !track.added
@@ -2432,7 +2448,7 @@ async function main() {
     method: "DELETE",
     cookie: gmCookie,
   });
-  log("music library exposes CC0 mood tracks and the GM can add one");
+  log("music library exposes open-licensed mood tracks and the GM can add one");
 
   const wav = Buffer.from([
     0x52, 0x49, 0x46, 0x46, 0x24, 0x00, 0x00, 0x00, 0x57, 0x41, 0x56, 0x45, 0x66, 0x6d, 0x74, 0x20,

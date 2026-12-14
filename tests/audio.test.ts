@@ -41,13 +41,21 @@ describe("bundled music library", () => {
   it("exposes stable mood filters", () => {
     expect(AUDIO_MOODS.map((mood) => mood.id)).toEqual([
       "battle",
+      "intense",
+      "ambush",
       "exploration",
+      "travel",
+      "town",
       "tavern",
       "relaxing",
       "mystery",
+      "caverns",
     ]);
     expect(audioMoodLabel("battle")).toBe("Battle");
+    expect(audioMoodLabel("travel")).toBe("Peaceful Travel");
+    expect(audioMoodLabel("caverns")).toBe("Dark Caverns");
     expect(isAudioMood("tavern")).toBe(true);
+    expect(isAudioMood("caverns")).toBe(true);
     expect(isAudioMood("boss")).toBe(false);
   });
 
@@ -56,11 +64,19 @@ describe("bundled music library", () => {
     const files = fs
       .readdirSync(directory)
       .filter((file) => file.endsWith(".mp3") || file.endsWith(".ogg"));
-    expect(files.length).toBeGreaterThanOrEqual(14);
+    expect(files.length).toBeGreaterThanOrEqual(55);
     for (const file of files) {
       const header = fs.readFileSync(path.join(directory, file)).subarray(0, 12);
       const mime = file.endsWith(".mp3") ? "audio/mpeg" : "audio/ogg";
       expect(inspectAudio(header, mime), file).toBe(true);
+    }
+    const migrations = fs.readFileSync(path.resolve("src", "server", "migrations.ts"), "utf8");
+    const referenced = new Set(
+      [...migrations.matchAll(/\/audio-library\/([A-Za-z0-9._-]+)/g)].map((match) => match[1])
+    );
+    for (const file of files) expect(referenced.has(file), `unreferenced ${file}`).toBe(true);
+    for (const file of referenced) {
+      expect(fs.existsSync(path.join(directory, file)), `missing ${file}`).toBe(true);
     }
   });
 });

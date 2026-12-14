@@ -408,7 +408,7 @@ export function SoundPanel({
           open={libraryOpen}
           onClose={() => setLibraryOpen(false)}
           title="Music library"
-          subtitle="Bundled CC0 fantasy music for your campaign. Add a track, then press play for the table."
+          subtitle="Bundled open-licensed fantasy music for your campaign. Add a track, then press play for the table."
           wide
           footer={
             <Button variant="ghost" onClick={() => setLibraryOpen(false)}>
@@ -439,7 +439,7 @@ export function SoundPanel({
           </div>
           <p className="tiny muted" style={{ marginTop: 8 }}>
             {libraryMood === "all"
-              ? "Battle, exploration, tavern, relaxing, and mystery tracks."
+              ? `${AUDIO_MOODS.length} moods of tabletop music, from peaceful travel and city streets to ambushes and dark caverns.`
               : AUDIO_MOODS.find((mood) => mood.id === libraryMood)?.hint}
           </p>
           {libraryLoading ? (
@@ -484,8 +484,8 @@ export function SoundPanel({
             </div>
           )}
           <p className="tiny muted" style={{ marginTop: 12 }}>
-            All bundled tracks are CC0 1.0. Author and source links are stored with each track; see
-            THIRD_PARTY_NOTICES.md for the full list.
+            Bundled tracks are CC0 1.0 or CC BY 4.0. Author, license, and source links are stored
+            with each track; see THIRD_PARTY_NOTICES.md for the full credits.
           </p>
         </Modal>
       ) : null}

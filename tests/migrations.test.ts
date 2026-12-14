@@ -5,6 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import { migrations } from "../src/server/migrations";
 import { applyMigrationsTo } from "../src/server/migrate";
+import { isAudioMood } from "../src/shared/audio";
 
 const temporaryDirectories: string[] = [];
 
@@ -36,6 +37,66 @@ describe("migrations", () => {
     expect(versions).toEqual([...versions].sort((a, b) => a - b));
     expect(new Set(versions).size).toBe(versions.length);
     expect(versions).toEqual(Array.from({ length: versions.length }, (_, index) => index + 1));
+  });
+
+  it("expands the bundled music library without losing pre-existing rows", () => {
+    const { db } = temporaryDatabase();
+    for (const migration of migrations.filter((entry) => entry.version <= 67)) {
+      db.exec(migration.sql);
+    }
+    db.prepare(
+      `INSERT INTO audio_library_tracks
+       (id, title, mood, url, mime_type, size, author, license, source_url, sort_order)
+       VALUES ('lib:custom-row', 'Custom Row', 'battle', '/audio-library/five-armies.ogg',
+               'audio/ogg', 1, 'Table', 'CC0 1.0', '', 999)`
+    ).run();
+
+    const migration = migrations.find((entry) => entry.version === 68);
+    expect(migration).toBeDefined();
+    db.exec(migration!.sql);
+
+    const rows = db.prepare("SELECT * FROM audio_library_tracks").all() as {
+      id: string;
+      mood: string;
+      url: string;
+      mime_type: string;
+      size: number;
+      author: string;
+      license: string;
+      source_url: string;
+    }[];
+    expect(rows.length).toBeGreaterThanOrEqual(55);
+    expect(rows.some((row) => row.id === "lib:custom-row")).toBe(true);
+    expect(rows.find((row) => row.id === "lib:dark-cavern-ambient")?.mood).toBe("caverns");
+    expect(rows.find((row) => row.id === "lib:a-new-town")?.mood).toBe("town");
+    const moods = new Set(rows.map((row) => row.mood));
+    expect(moods).toEqual(
+      new Set([
+        "battle",
+        "intense",
+        "ambush",
+        "exploration",
+        "travel",
+        "town",
+        "tavern",
+        "relaxing",
+        "mystery",
+        "caverns",
+      ])
+    );
+    for (const row of rows) {
+      expect(isAudioMood(row.mood), row.id).toBe(true);
+      if (row.license === "CC BY 4.0") {
+        expect(row.author, row.id).not.toBe("");
+        expect(row.source_url, row.id).toMatch(/^https:\/\//);
+      }
+      if (row.id === "lib:custom-row") continue;
+      const filename = row.url.replace("/audio-library/", "");
+      const filePath = path.resolve("public", "audio-library", filename);
+      expect(fs.existsSync(filePath), row.id).toBe(true);
+      expect(fs.statSync(filePath).size, row.id).toBe(row.size);
+    }
+    db.close();
   });
 
   it("upgrades v61 without deleting legacy campaign data", () => {

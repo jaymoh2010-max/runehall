@@ -49,7 +49,7 @@ docker compose exec runehall npm run backup -- --keep 14
 docker compose exec runehall npm run restore-drill
 ```
 
-The repository ships the compendium data and the CC0 music library. The only state that must be
+The repository ships the compendium data and the open-licensed music library. The only state that must be
 backed up is `./data` (SQLite, uploads) and, if you want off-machine copies, `./backups`.
 
 For the table-facing handoff — campaign creation, player onboarding, and the session-1 checklist —
