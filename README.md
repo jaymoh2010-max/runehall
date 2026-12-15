@@ -204,12 +204,12 @@ src/
   server/            Fastify API, SQLite, auth, compendium, Socket.IO
     routes/          Auth, campaigns, characters, table/scenes, compendium, uploads
 scripts/             PF2e data ingestion, smoke tests, backups
-media/
-  audio-library/     Bundled soundtrack library served directly with cache headers
 data/
   compendium/        Generated local rules compendium (JSON)
   uploads/           Uploaded maps, portraits, and token art
   runehall.db        SQLite database (created on first run)
+media/
+  audio-library/     Bundled soundtrack library served directly with cache headers
 tests/               Unit, smoke, integration, and browser tests
 docs/                Deployment, backup, data, and product notes
 ```

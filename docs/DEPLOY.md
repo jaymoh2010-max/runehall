@@ -158,6 +158,7 @@ Runehall already enables `trustProxy`, so keep `Host`, `X-Forwarded-For`, and `X
 | Variable | Recommended | Why |
 | --- | --- | --- |
 | `NODE_ENV` | `production` | Disables pretty logging and enables production defaults. |
+| `HOST` | `127.0.0.1` native; `0.0.0.0` inside Docker | Binds the API. Keep the host publish on loopback unless a proxy is in front. |
 | `COOKIE_SECURE` | `1` behind HTTPS | Prevents session cookies from being sent over plain HTTP. |
 | `ENABLE_CSP` | `1` | Enables the Content Security Policy. It is on by default in production. |
 | `REGISTRATION_MODE` | `invite` or `closed` on the internet | Controls who can create an account. Runtime changes in Hall controls override it. |
@@ -172,12 +173,15 @@ Runehall already enables `trustProxy`, so keep `Host`, `X-Forwarded-For`, and `X
 | `IMPORT_RATE_LIMIT_MAX` | `5` | Campaign imports per IP per window. |
 | `IMPORT_RATE_LIMIT_WINDOW_MS` | `600000` | Campaign import rate-limit window in milliseconds. |
 | `CAMPAIGN_IMPORT_MAX_MB` | `128` | JSON body cap for a campaign import; keep it large enough for the 50 MB embedded-asset budget, and set the reverse proxy's `client_max_body_size` above it (the Nginx example uses `140m`). |
+| `INSTANCE_LOCK` | `on` | Refuses a second process on the same data directory. Set `off` only for disposable test databases run in parallel. |
 
 Campaign imports are rate limited and bounded. A large archive is imported in one synchronous transaction, so the table can pause briefly; import during downtime rather than mid-session. The importer validates row counts and embedded-asset sizes before opening the transaction.
 
 Security headers are always sent: `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, and cross-origin isolation headers. Production also sends CSP; `COOKIE_SECURE=1` adds HSTS. Uploaded campaign files under `/uploads/` require a signed-in session and, when the file belongs to a campaign, that campaign's membership.
 
 State-changing API requests from a foreign `Origin` are rejected in production. Same-origin requests and requests without an `Origin` header (CLI, health checks) are allowed.
+
+`GET /api/health` is a minimal unauthenticated liveness check. Detailed operational health is available at `GET /api/admin/health` for signed-in administrators, or with an `x-health-token` header matching `HEALTH_DETAIL_TOKEN`.
 
 ## Data and backups
 
@@ -343,7 +347,7 @@ Then complete the same checks for either flow:
 
 ## Compendium version pinning
 
-`npm run ingest` now records `sourceCommit`, `sourceRef`, and `sourceDirty` in `data/compendium/manifest.json`. The current shipped data is pinned to Foundry PF2e commit `a70593f7d52ba6357c3bdc05c09dcb9d4f2765dc`. Re-run ingest against that commit for a reproducible rebuild, and compare the manifest after upgrades.
+`npm run ingest` now records `sourceCommit`, `sourceRef`, and `sourceDirty` in `data/compendium/manifest.json`. The current shipped data is pinned to Foundry PF2e commit `fd0fd918a6b49c0812430db7c5a4662942709c4b` (2026-12-04). Re-run ingest against that commit for a reproducible rebuild, and compare the manifest after upgrades.
 
 ## Known hosting gaps
 
