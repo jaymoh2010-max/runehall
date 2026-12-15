@@ -49,6 +49,86 @@
   outline-offset: 2px;
 }
 
+/* Touch targets: keep phone/tablet controls large enough to tap reliably. */
+@media (max-width: 900px), (pointer: coarse) {
+  button,
+  .btn,
+  .topnav-link,
+  select,
+  textarea,
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]) {
+    min-height: 44px;
+  }
+  button,
+  .topnav-link,
+  .icon-btn,
+  .search-box .search-clear,
+  .play-home,
+  .play-header-button,
+  .play-desktop-link,
+  .play-icon-button,
+  .scene-zoom button,
+  .party-avatar-button {
+    min-width: 44px;
+  }
+  .icon-btn,
+  .play-home,
+  .play-header-button,
+  .play-desktop-link,
+  .play-icon-button,
+  .scene-zoom button,
+  .party-avatar-button {
+    width: 44px;
+    height: 44px;
+  }
+  .party-avatar-button .avatar {
+    width: 44px !important;
+    height: 44px !important;
+    font-size: 12px !important;
+  }
+  .search-box .search-clear {
+    right: 2px;
+    width: 44px;
+    height: 44px;
+  }
+  .search-box.has-clear .input {
+    padding-right: 48px;
+  }
+  .play-campaign-select {
+    min-height: 44px;
+  }
+  .library-row,
+  .automation-row-title a,
+  .compendium-detail-actions .btn {
+    min-height: 44px;
+  }
+  .automation-row-title a {
+    display: inline-flex;
+    align-items: center;
+  }
+  .core-hp-row .core-hp-step,
+  .pb-hp-controls button {
+    min-width: 40px;
+    min-height: 40px;
+  }
+  .core-hp-row {
+    gap: 2px;
+  }
+  .core-hp-steps {
+    gap: 0;
+  }
+  .core-hp-row input {
+    width: 48px;
+    padding: 4px 2px;
+  }
+  .core-damage-options label {
+    min-height: 44px;
+  }
+  .public-shell-actions {
+    gap: 6px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html:focus-within {
     scroll-behavior: auto;

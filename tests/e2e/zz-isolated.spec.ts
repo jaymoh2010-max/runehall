@@ -1189,6 +1189,25 @@ test("automation coverage and privacy pages explain the trust layer", async ({ p
   await expect(page.getByRole("heading", { name: "Licensing" })).toBeVisible();
 });
 
+test("public rules and automation reference pages work without an account", async ({ browser }) => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto("/");
+  await page.locator(".landing-footer").getByRole("link", { name: "Rules", exact: true }).click();
+  await expect(page).toHaveURL(/\/rules$/);
+  await expect(page.getByRole("heading", { name: "Rules at the table" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Create account" })).toBeVisible();
+  await page.getByRole("link", { name: "Automation coverage" }).first().click();
+  await expect(page).toHaveURL(/\/automation$/);
+  await expect(page.getByRole("heading", { name: "Automation coverage" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: /Feats/ })).toBeVisible();
+  await page.goto("/privacy");
+  await page.getByRole("link", { name: /automation coverage/i }).click();
+  await expect(page).toHaveURL(/\/automation$/);
+  await expect(page.getByRole("heading", { name: "Automation coverage" })).toBeVisible();
+  await context.close();
+});
+
 test("player shell exposes map, sheet, chat, and handouts on phone and tablet", async ({
   page,
 }) => {

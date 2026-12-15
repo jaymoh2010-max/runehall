@@ -3,6 +3,7 @@ import { Map, Plus, Volume2, X } from "lucide-react";
 import type {
   CampaignTable,
   CharacterRecord,
+  DamageMetadata,
   InitiativeEntry,
   MapLayerSettings,
   Monster,
@@ -11,10 +12,12 @@ import type {
   Scene,
   SceneProp,
   Token,
+  TokenDamagePart,
   Wall,
   WallKind,
 } from "../../../shared/types";
 import type { BuiltinProp } from "../../../shared/builtinProps";
+import type { ClientToServerEvents } from "../../../shared/types";
 import { SAVE_LABELS } from "../../../shared/types";
 import { DEGREE_LABELS, rollFormula, signed } from "../../../shared/dice";
 import { suggestedTokenPosition } from "../../../shared/tokens";
@@ -720,33 +723,55 @@ export function VttTable({
 
   const damageToken = (
     tokenId: string,
-    amount: number,
-    damageType: string,
-    nonlethal: boolean,
-    critical: boolean,
-    onApplied?: (applied: number | null) => void,
-    parts?: { type: string; amount: number }[],
-    area = false
+    {
+      amount,
+      damageType,
+      nonlethal = false,
+      critical = false,
+      metadata,
+      onApplied,
+      parts,
+      area = false,
+    }: {
+      amount: number;
+      damageType: string;
+      nonlethal?: boolean;
+      critical?: boolean;
+      metadata?: DamageMetadata;
+      onApplied?: (applied: number | null) => void;
+      parts?: TokenDamagePart[];
+      area?: boolean;
+    }
   ) => {
     if (!requireOnline()) {
       onApplied?.(null);
       return;
     }
-    getSocket().emit(
-      "token:damage",
-      { campaignId, tokenId, amount, damageType, nonlethal, critical, area, parts },
-      (result) => {
-        if (!result) {
-          toast("That damage could not be applied.", "error");
-          onApplied?.(null);
-          return;
-        }
-        if (result.notes.length) {
-          toast(result.notes.join(" "), result.applied > 0 ? "info" : "error");
-        }
-        onApplied?.(result.applied);
+    const payload: Parameters<ClientToServerEvents["token:damage"]>[0] = {
+      campaignId,
+      tokenId,
+      amount,
+      damageType,
+      nonlethal,
+      critical,
+      area,
+      parts,
+    };
+    if (metadata?.material) payload.material = metadata.material;
+    if (typeof metadata?.magical === "boolean") payload.magical = metadata.magical;
+    if (metadata?.precision) payload.precision = true;
+    if (metadata?.splash) payload.splash = true;
+    getSocket().emit("token:damage", payload, (result) => {
+      if (!result) {
+        toast("That damage could not be applied.", "error");
+        onApplied?.(null);
+        return;
       }
-    );
+      if (result.notes.length) {
+        toast(result.notes.join(" "), result.applied > 0 ? "info" : "error");
+      }
+      onApplied?.(result.applied);
+    });
   };
 
   const deleteToken = (tokenId: string) => {
@@ -949,13 +974,12 @@ export function VttTable({
     resolveApplyingRef.current.add(token.id);
     setResolveApplying((current) => ({ ...current, [token.id]: true }));
     const total = amounts.reduce((sum, part) => sum + part.amount, 0);
-    damageToken(
-      token.id,
-      total,
-      amounts[0]?.type ?? "",
-      false,
+    damageToken(token.id, {
+      amount: total,
+      damageType: amounts[0]?.type ?? "",
+      nonlethal: false,
       critical,
-      (applied) => {
+      onApplied: (applied) => {
         resolveApplyingRef.current.delete(token.id);
         setResolveApplying((current) => {
           const next = { ...current };
@@ -966,9 +990,9 @@ export function VttTable({
           setResolveApplied((current) => ({ ...current, [token.id]: applied }));
         }
       },
-      amounts,
-      true
-    );
+      parts: amounts,
+      area: true,
+    });
   };
 
   const rollResolveSave = (
@@ -1952,8 +1976,14 @@ export function VttTable({
               onClose={() => setSelectedTokenId(null)}
               onUpdate={(patch) => updateToken(selectedToken.id, patch)}
               onDismount={() => mountToken(selectedToken.id, null)}
-              onDamage={(amount, damageType, nonlethal, critical) =>
-                damageToken(selectedToken.id, amount, damageType, nonlethal, critical)
+              onDamage={(amount, damageType, nonlethal, critical, metadata) =>
+                damageToken(selectedToken.id, {
+                  amount,
+                  damageType,
+                  nonlethal,
+                  critical,
+                  metadata,
+                })
               }
               onDelete={() => deleteToken(selectedToken.id)}
               onOpenCharacter={setSheetCharacterId}

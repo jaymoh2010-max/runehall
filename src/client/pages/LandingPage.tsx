@@ -207,6 +207,7 @@ export function LandingPage() {
         <span className="landing-footer-links">
           <Link to="/privacy">Privacy &amp; no AI</Link>
           <Link to="/rules">Rules</Link>
+          <Link to="/automation">Automation</Link>
           <Link to="/demo">Demo</Link>
         </span>
         <span className="legal-note">

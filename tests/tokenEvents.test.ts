@@ -146,6 +146,24 @@ describe("hidden token broadcasts", () => {
     expect(events.every((entry) => entry.target === "gm")).toBe(true);
   });
 
+  it("supports per-user visibility audiences", () => {
+    const events: { event: string; target: BroadcastTarget | undefined; payload: unknown }[] = [];
+    const eventsFor = tokenBroadcaster(
+      (event, payload, target) => events.push({ event, target, payload }),
+      () => true,
+      () => true,
+      { audienceFor: () => ({ users: ["user_a", "user_b"] }) }
+    );
+    eventsFor.created(token({ hidden: false }));
+    eventsFor.updated(token({ hidden: false }), false);
+    expect(events.map((entry) => entry.target)).toEqual([
+      "gm",
+      { users: ["user_a", "user_b"] },
+      "gm",
+      { users: ["user_a", "user_b"] },
+    ]);
+  });
+
   it("broadcasts visible updates with GM stats and player redaction, moves, and deletions", () => {
     const { events, eventsFor } = collect();
     eventsFor.updated(token({ hidden: false }), false);

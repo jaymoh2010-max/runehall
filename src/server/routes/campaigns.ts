@@ -56,8 +56,10 @@ import {
   serializeToken,
   touchCampaign,
 } from "../serialize";
-import { tokenEventsFor } from "../tokenEvents";
+import { loadCampaignSceneStates, tokenEventsFor } from "../tokenEvents";
+import { emitSceneTokenChanges, emitTokenUpdatedFromApp } from "../tokenBroadcasts";
 import {
+  broadcastCampaignInitiative,
   campaignUserRoom,
   removeCampaignPresence,
   updateCampaignPresenceRole,
@@ -153,7 +155,7 @@ function unassignCampaignCharacters(
     const refreshed = db.prepare("SELECT * FROM tokens WHERE id = ?").get(token.id) as
       TokenRow | undefined;
     if (refreshed) {
-      tokenEventsFor(app, campaignId).updated(serializeToken(refreshed), Boolean(refreshed.hidden));
+      emitTokenUpdatedFromApp(app, campaignId, token, refreshed);
     }
   }
 }
@@ -1138,6 +1140,16 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
     const variantsChanged =
       freeArchetype !== Boolean(row.free_archetype) ||
       automaticBonusProgression !== Boolean(row.automatic_bonus_progression);
+    const previousMapLayersEnabled =
+      row.map_layers_enabled === undefined ? true : Boolean(row.map_layers_enabled);
+    const previousMapLayers = normalizeMapLayers(
+      parseJson(row.map_layers, SIMPLE_MAP_LAYERS),
+      SIMPLE_MAP_LAYERS
+    );
+    const mapLayersChanged =
+      mapLayersEnabled !== previousMapLayersEnabled ||
+      JSON.stringify(mapLayers) !== JSON.stringify(previousMapLayers);
+    const beforeMapStates = mapLayersChanged ? loadCampaignSceneStates(id) : [];
     db.prepare(
       "UPDATE campaigns SET name = ?, description = ?, ruleset = ?, free_archetype = ?, automatic_bonus_progression = ?, player_item_grant = ?, map_layers_enabled = ?, map_layers = ?, updated_at = ? WHERE id = ?"
     ).run(
@@ -1156,20 +1168,72 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
       const contentMode = rulesetContentMode(ruleset);
       const legacyAllowed = rulesetIncludesLegacy(ruleset);
       const characterRows = db
-        .prepare("SELECT id, data FROM characters WHERE campaign_id = ?")
-        .all(id) as { id: string; data: string }[];
+        .prepare("SELECT * FROM characters WHERE campaign_id = ?")
+        .all(id) as CharacterRow[];
       for (const character of characterRows) {
+        let draft: CharacterDraft;
+        let summary: CharacterSummary;
         try {
-          const draft = JSON.parse(character.data) as Record<string, unknown>;
+          draft = normalizeCharacterDraft(JSON.parse(character.data), character.name);
           draft.contentMode = contentMode;
           draft.includeLegacy = legacyAllowed;
-          db.prepare(
-            "UPDATE characters SET data = ?, updated_at = ?, revision = revision + 1 WHERE id = ?"
-          ).run(JSON.stringify(draft), now(), character.id);
+          const context = contextForCampaign(id, draft);
+          const violations = characterContentViolations(draft, context, contentMode, legacyAllowed);
+          const computed = characterSummary(draft, context);
+          // Out-of-scope choices are preserved for the owner to repair, but
+          // they count as validation errors in the recomputed summary.
+          summary = {
+            ...computed,
+            validationErrors: (computed.validationErrors ?? 0) + violations.length,
+          };
         } catch {
           // Keep an unreadable draft untouched; its owner can repair it in the builder.
+          continue;
+        }
+        db.prepare(
+          "UPDATE characters SET data = ?, summary = ?, updated_at = ?, revision = revision + 1 WHERE id = ?"
+        ).run(JSON.stringify(draft), JSON.stringify(summary), now(), character.id);
+        const linkedTokens = db
+          .prepare(
+            `SELECT t.* FROM tokens t JOIN scenes s ON s.id = t.scene_id
+             WHERE t.character_id = ? AND s.campaign_id = ?`
+          )
+          .all(character.id, id) as TokenRow[];
+        for (const token of linkedTokens) {
+          const nextHp = Math.min(draft.play.hp ?? summary.hp, summary.hp);
+          db.prepare(
+            "UPDATE tokens SET name = ?, hp_max = ?, hp_current = ?, ac = ?, updated_at = ? WHERE id = ?"
+          ).run(draft.name, summary.hp, nextHp, summary.ac, now(), token.id);
+          const refreshed = db.prepare("SELECT * FROM tokens WHERE id = ?").get(token.id) as
+            TokenRow | undefined;
+          if (refreshed) {
+            tokenEventsFor(app, id).updated(serializeToken(refreshed), Boolean(refreshed.hidden));
+          }
+        }
+        app.broadcastCampaign(id, "character:updated", {
+          characterId: character.id,
+          summary,
+          name: draft.name,
+          data: draft,
+          revision: Number(
+            (
+              db.prepare("SELECT revision FROM characters WHERE id = ?").get(character.id) as
+                { revision: number } | undefined
+            )?.revision ?? character.revision
+          ),
+        });
+      }
+    }
+    if (mapLayersChanged) {
+      const afterMapStates = loadCampaignSceneStates(id);
+      const afterById = new Map(afterMapStates.map((state) => [state.scene.id, state]));
+      for (const beforeState of beforeMapStates) {
+        const afterState = afterById.get(beforeState.scene.id);
+        if (afterState) {
+          emitSceneTokenChanges(app.io as unknown as TypedServer, id, beforeState, afterState);
         }
       }
+      broadcastCampaignInitiative(app.io as unknown as TypedServer, id);
     }
     const updated = getCampaign(id)!;
     if (variantsChanged) refreshVariantSummaries(app, updated);

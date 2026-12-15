@@ -1,6 +1,6 @@
 # Runehall status
 
-**Snapshot:** 14 December 2026, sprint queue complete; all sprints, the Rules-page explainer, the second release-audit follow-ups, and the gameplay/compendium audit applied and merged to `dev`; game and app fixes promoted to `master`. The staged home-server backup/staging/deploy tooling remains on `dev` pending the host production backup.
+**Snapshot:** 14 December 2026, sprint queue complete; all sprints, the Rules-page explainer, the second release-audit follow-ups, the gameplay/compendium audit, and remaining release hardening applied and merged to `dev`; game, app, and hardening fixes promoted to `master`. The staged home-server backup/staging/deploy tooling remains on `dev` pending the host production backup.
 **Production:** <https://runehall.cavillis.com>, currently running the pre-tag GitLab `master` build. Tagged production deploys remain the release path once the host backup and deploy tooling are ready.
 **Purpose:** one current source of truth for what is live, partial, retired, or planned. If another document disagrees with this page, this page wins until it is updated.
 
@@ -149,6 +149,13 @@ The staged home-server backup/staging/deploy tooling — `docker-compose.staging
 - **Combat and rules:** monster ability DC condition penalties apply once and spell attacks use the DC−8 fallback; compendium diseases/curses keep their type; fog-hidden tokens no longer leak through initiative broadcasts, automation chat, or moves into fog; fog toggles refresh token visibility and initiative; property-rune etching no longer duplicates existing property runes and remaining rune copies stay pickable; ABP apex Intelligence counts extra skills; pathfinding respects `propCollision:false`; archetype dedication ordering uses level order; Summoner multiclass cantrip limits use the basic-spellcasting gate; regeneration suppression clears before dying recovery; `Dragon Breath (Dragon Form)` unlocks; handwrap detection ignores spellhearts/talismans; group HP ignores malformed values; character saves enforce campaign content rules; token creation blocks other users' unassigned characters; migration 58 guard covers schema-0 legacy databases; shutdown closes Socket.IO and Fastify before releasing the instance lock; regeneration suppression only uses damage that actually applied.
 - **Data, docs, and CI:** manifest remaster counts match shipped data and are validated, the Apache-2.0 source label is scoped to Foundry code, music attribution notices and in-app license links are completed, environment examples list rate-limit/import/health/migration controls, README reflects all env variables, and GitLab CI runs the production dependency audit.
 
+## Remaining hardening (14 December 2026)
+
+- **Server-side vision privacy:** player table snapshots, token/inventory events, initiative orders, and automation notices now use server-side fog, walls, ambient light, token senses/lights, and per-player vision (including owner-private tokens) instead of trusting clients to hide unseen tokens. Scene/fog/wall/token changes broadcast per-user visibility diffs.
+- **Damage metadata:** token damage accepts `material`, `magical`, `precision`, and `splash` from the client/UI and passes them into monster IWR resolution, including per-part options and magical/non-magical resistances.
+- **UI/UX:** the player shell has live soundtrack controls (join/leave audio, track list, volume), `/rules` and `/automation` are public reference pages with their own shell, Library/Rules detail panes scroll into view on phones after selecting an entry, and touch controls use 44px targets on phones/tablets.
+- **Data, health, and cleanup:** `/api/health` is a minimal liveness check and detailed operational health moved to admin/token-authenticated `/api/admin/health`; ruleset changes revalidate/recompute/sync/broadcast existing characters; negative roll modifiers describe correctly; persistent damage rolls one flat check per type; bundled audio moved out of the Vite public build into `media/audio-library` with cache headers and header-only test reads; unreferenced legacy map SVGs were removed and the demo uses the bundled cavern map.
+
 ## Live
 
 | Area | What works today |
@@ -157,8 +164,8 @@ The staged home-server backup/staging/deploy tooling — `docker-compose.staging
 | **Campaign lifecycle** | Create/join campaigns, built-in demo campaign, four tabs (Table, Party, Journal, Settings), ruleset choice, invite links/codes, members, join approval, campaign settings, export/import, leave/delete, GM transfer. |
 | **Onboarding & demo** | Four-step GM setup checklist with live progress, account-first invite/registration context, live pending-approval updates, `/demo` screenshot showcase, landing screenshots and self-host link. |
 | **Trust & automation** | Sheet “Show the math” breakdowns for HP, AC, saves, Perception, skills, attacks, class DC, spell DC, focus DC, and innate DC; sidebar Remember rail; honest automation levels including “No structured automation known”; `/automation` coverage page with per-entry reports; `/privacy` no-AI/no-telemetry and licensing page. |
-| **Player shell** | `/play` phone/tablet shell with Map, read-only Sheet, Chat, and Handouts; two-finger pinch zoom; bottom-sheet token details; 44px touch targets; campaign picker and quick switching. GM authoring stays on the desktop table. |
-| **Table core** | Scenes and playlists, built-in maps and uploads, grid calibration, pan/zoom/fit, fog-of-war brush and reveal tools, explored-area memory, tokens (drag/snap, hidden/locked, ownership, player self-service placement), token quick panel (HP/AC, damage, conditions, visibility, lock, delete, monster rolls), bestiary palette, multi-select/group drag, mounted riders, shared drawings, pointers/presence, soundtrack, area templates, inline sheet. |
+| **Player shell** | `/play` phone/tablet shell with Map, read-only Sheet, Chat, and Handouts; live soundtrack controls; two-finger pinch zoom; bottom-sheet token details; 44px touch targets; campaign picker and quick switching. GM authoring stays on the desktop table. |
+| **Table core** | Scenes and playlists, built-in maps and uploads, grid calibration, pan/zoom/fit, fog-of-war brush and reveal tools, explored-area memory, server-side LOS/lighting token visibility, tokens (drag/snap, hidden/locked, ownership, player self-service placement), token quick panel (HP/AC, damage with material/magical/precision/splash metadata, conditions, visibility, lock, delete, monster rolls), bestiary palette, multi-select/group drag, mounted riders, shared drawings, pointers/presence, soundtrack, area templates, inline sheet. |
 | **Map authoring** | GM wall/door stamp with hidden-wall toggle and clear-all; click-to-open doors, click/shift-click hide, right-click delete; built-in prop palette with place/drag/rotate/resize/lock/hide/layer/delete; per-token light/vision controls; player-safe preview; bulk token HP, conditions, visibility, lock, and delete. All gated by campaign/scene layer settings. |
 | **Combat flow** | Encounter builder, saved encounters, waves, launch preview, reinforcement into the current order, grouped monsters, hidden combatants, manual initiative, Begin/End turn and End round, end/start-of-turn automation for persistent damage, afflictions, Frightened/round durations, fast healing/regeneration/dying recovery, and one-step GM undo. |
 | **Character builder** | Level 1–20 builder across 11 chapters: ancestry, heritage, background, class, abilities, skills, feats, spells, gear, details, review. Free Archetype and Automatic Bonus Progression, prerequisite checks, automation badges (automated / partly / manual / no structured automation known), autosave/revision conflicts, Pathbuilder import, character JSON export, portrait upload/crop. |
@@ -168,7 +175,7 @@ The staged home-server backup/staging/deploy tooling — `docker-compose.staging
 | **Party & sessions** | Party rail, individual/party level grants, party long rest, treasure awards, session log (start/end, title, recap, Hero Point reset), live presence. |
 | **Undo & recovery** | One-step GM undo for token move/delete, scene switch, drawing/area clear, level grant, award, and long rest; revision guards; audit entry; offline table banner with dropped socket buffer; player no-character CTA; campaign/builder retry states. |
 | **Journal** | GM-authored notes, handouts with attachments, quests with status, visibility control, duplication, export/import. Player writes are not supported. |
-| **Portability & operations** | Campaign JSON export, self-contained archive with embedded assets, campaign import/ID remapping, SQLite backups with manifests, off-machine shipping, restore and restore drill, migration history/checksums, Docker/Compose, CI (GitHub + GitLab), upload validation/quotas, single-instance lock, richer health checks, in-app Server health card with version/schema/backup status. |
+| **Portability & operations** | Campaign JSON export, self-contained archive with embedded assets, campaign import/ID remapping, SQLite backups with manifests, off-machine shipping, restore and restore drill, migration history/checksums, Docker/Compose, CI (GitHub + GitLab), upload validation/quotas, single-instance lock, minimal public liveness plus admin/token-authenticated detailed health checks, in-app Server health card with version/schema/backup status. |
 
 ## Partial
 
@@ -211,14 +218,14 @@ The staged home-server backup/staging/deploy tooling — `docker-compose.staging
 
 | Check | Snapshot |
 | --- | --- |
-| Unit tests | 1,124 passing in 120 files |
-| Browser E2E | 77 passing |
+| Unit tests | 1,136 passing in 121 files |
+| Browser E2E | 78 passing |
 | Smoke | Passes, including GM/player sockets, recovery, turn automation, stale turn-undo guard, bulk delete undo, general undo, fog-hidden token filtering, health/version, automation coverage, map-layer settings, and imports |
 | Campaign simulation | 20 passed, 0 failed |
 | Party simulation | 23 passed, 0 failed (7 campaigns, 29 characters, levels 1–20) |
 | Feat audit | 103,008 class/feat combinations classified; 4,511 tested, 0 failures |
 | Restore drill | Pass end-to-end (corrupted archive refused; database, uploads, and compendium restored) |
-| Bundle | 122.2 KB entry JS gzip; 45.9 KB entry CSS gzip (budgets 180/50) |
+| Bundle | 122.6 KB entry JS gzip; 46.4 KB entry CSS gzip (budgets 180/50) |
 | Schema | Migration 68 (`expand_audio_library`) |
 | Source size | ~45.6k client TS/TSX (~63k with CSS), ~17.6k server, ~29k shared, ~15.5k scripts, ~24.4k test lines |
 | Surface | 123 API routes, 45 inbound socket handlers |

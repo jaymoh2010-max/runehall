@@ -259,6 +259,7 @@ export function resolveEndOfTurn(
 
   const rolls: EndOfTurnRoll[] = [];
   const endedIds = new Set<string>();
+  const checksByType = new Map<string, { flatCheck: RollResult; ended: boolean }>();
   for (const instance of instances) {
     const damage = damageRolls.get(instance.id)!;
     if (dead) {
@@ -271,22 +272,31 @@ export function resolveEndOfTurn(
       });
       continue;
     }
-    const flatCheck = rollFormula("1d20", {
-      dc: instance.dc,
-      label: label(options.labelPrefix, `Persistent ${instance.type} flat check`),
-      rng: options.rng,
-    });
-    // Flat checks automatically succeed at DC 1 or lower and automatically
-    // fail at DC 21 or higher, regardless of the natural d20.
-    if (instance.dc <= 1) flatCheck.degree = "success";
-    else if (instance.dc >= 21) flatCheck.degree = "failure";
-    const ended = flatCheck.degree === "success" || flatCheck.degree === "critical-success";
-    if (ended) endedIds.add(instance.id);
+    // One flat check per damage type, even when an imported/hand-edited draft
+    // carries duplicate instances of the same type.
+    let check = checksByType.get(instance.type);
+    if (!check) {
+      const flatCheck = rollFormula("1d20", {
+        dc: instance.dc,
+        label: label(options.labelPrefix, `Persistent ${instance.type} flat check`),
+        rng: options.rng,
+      });
+      // Flat checks automatically succeed at DC 1 or lower and automatically
+      // fail at DC 21 or higher, regardless of the natural d20.
+      if (instance.dc <= 1) flatCheck.degree = "success";
+      else if (instance.dc >= 21) flatCheck.degree = "failure";
+      check = {
+        flatCheck,
+        ended: flatCheck.degree === "success" || flatCheck.degree === "critical-success",
+      };
+      checksByType.set(instance.type, check);
+    }
+    if (check.ended) endedIds.add(instance.id);
     rolls.push({
       instance,
       damage,
-      flatCheck,
-      ended,
+      flatCheck: check.flatCheck,
+      ended: check.ended,
       appliedDamage: Math.max(0, Math.round(damage.total)),
     });
   }
@@ -372,22 +382,30 @@ export function resolveTokenEndOfTurn(
 
   const rolls: EndOfTurnRoll[] = [];
   const endedIds = new Set<string>();
+  const checksByType = new Map<string, { flatCheck: RollResult; ended: boolean }>();
   for (const instance of instances) {
     const damage = damageRolls.get(instance.id)!;
-    const flatCheck = rollFormula("1d20", {
-      dc: instance.dc,
-      label: label(options.labelPrefix, `Persistent ${instance.type} flat check`),
-      rng: options.rng,
-    });
-    if (instance.dc <= 1) flatCheck.degree = "success";
-    else if (instance.dc >= 21) flatCheck.degree = "failure";
-    const ended = flatCheck.degree === "success" || flatCheck.degree === "critical-success";
-    if (ended) endedIds.add(instance.id);
+    let check = checksByType.get(instance.type);
+    if (!check) {
+      const flatCheck = rollFormula("1d20", {
+        dc: instance.dc,
+        label: label(options.labelPrefix, `Persistent ${instance.type} flat check`),
+        rng: options.rng,
+      });
+      if (instance.dc <= 1) flatCheck.degree = "success";
+      else if (instance.dc >= 21) flatCheck.degree = "failure";
+      check = {
+        flatCheck,
+        ended: flatCheck.degree === "success" || flatCheck.degree === "critical-success",
+      };
+      checksByType.set(instance.type, check);
+    }
+    if (check.ended) endedIds.add(instance.id);
     rolls.push({
       instance,
       damage,
-      flatCheck,
-      ended,
+      flatCheck: check.flatCheck,
+      ended: check.ended,
       appliedDamage: appliedDamage.get(instance.id) ?? 0,
     });
   }

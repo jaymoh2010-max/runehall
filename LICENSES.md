@@ -25,7 +25,7 @@ entry's `source`, `license`, and `remaster` metadata where available.
 
 - Maps, portraits, tokens, props, and audio live under `public/` and carry attribution files where
   required (for example `public/maps/ATTRIBUTION.md` and `public/portraits/ATTRIBUTION.md`).
-- The bundled soundtrack library in `public/audio-library/` mixes CC0 1.0 works with CC BY 4.0 works
+- The bundled soundtrack library in `media/audio-library/` mixes CC0 1.0 works with CC BY 4.0 works
   by Kevin MacLeod, Scott Buckley, and Alexander Nakarada. Required CC BY credits are recorded in
   `THIRD_PARTY_NOTICES.md` and stored per track in `audio_library_tracks`.
 - Runehall does not ship Paizo artwork or paid adventure text.

@@ -153,6 +153,14 @@ export function RulesPage() {
     document.getElementById("rules-detail")?.scrollTo({ top: 0 });
   }, [activeAction?.id, activeCondition?.id]);
 
+  const revealDetailOnMobile = () => {
+    if (typeof window !== "undefined" && window.matchMedia("(max-width: 960px)").matches) {
+      requestAnimationFrame(() => {
+        document.getElementById("rules-detail")?.scrollIntoView({ block: "start" });
+      });
+    }
+  };
+
   const ruleTabs: { id: Tab; label: string; icon: ReactNode }[] = [
     { id: "basics", label: "Basics", icon: <Shield size={15} /> },
     { id: "how", label: "How it works", icon: <BookOpen size={15} /> },
@@ -360,7 +368,10 @@ export function RulesPage() {
                     className={`library-row ${activeAction?.id === action.id ? "is-selected" : ""}`}
                     aria-current={activeAction?.id === action.id ? "true" : undefined}
                     aria-controls="rules-detail"
-                    onClick={() => setActiveActionId(action.id)}
+                    onClick={() => {
+                      setActiveActionId(action.id);
+                      revealDetailOnMobile();
+                    }}
                   >
                     <div className="grow">
                       <span className="library-row-name">{action.name}</span>
@@ -434,7 +445,10 @@ export function RulesPage() {
                     className={`library-row ${activeCondition?.id === condition.id ? "is-selected" : ""}`}
                     aria-current={activeCondition?.id === condition.id ? "true" : undefined}
                     aria-controls="rules-detail"
-                    onClick={() => setActiveConditionId(condition.id)}
+                    onClick={() => {
+                      setActiveConditionId(condition.id);
+                      revealDetailOnMobile();
+                    }}
                   >
                     <div className="grow">
                       <span className="library-row-name">{condition.name}</span>

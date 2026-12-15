@@ -1,31 +1,48 @@
 import type { Token } from "./types";
 import { redactTokenForPlayers } from "./tokenVisibility";
 
-export type BroadcastTarget = "all" | "gm" | "players" | { user: string };
+export type BroadcastTarget = "all" | "gm" | "players" | { user: string } | { users: string[] };
 export type TokenBroadcast = (event: string, payload: unknown, target?: BroadcastTarget) => void;
 
 type AudienceToken = Pick<Token, "sceneId" | "ownerId" | "hidden" | "x" | "y" | "size">;
 
+export interface TokenBroadcasterOptions {
+  /**
+   * Server-side visibility resolver. Return the player-room target for a
+   * token ("players" for everyone, a user/users object for a subset, or "gm"
+   * when no player may receive it). Overrides the boolean visibility callback.
+   */
+  audienceFor?: (token: Token) => BroadcastTarget;
+  /**
+   * Resolve the audience a token had before an update, so hide/show
+   * transitions only notify players who could actually see it.
+   */
+  previousAudienceFor?: (token: Token) => BroadcastTarget;
+}
+
 /**
- * Token events must not leak hidden tokens, hidden scenes, or creature defenses
- * to players. Keep the GM fully in sync and make hide/show transitions look
- * like a delete/create to players.
+ * Token events must not leak hidden tokens, hidden scenes, fog-hidden tokens,
+ * or creature defenses to players. Keep the GM fully in sync and make
+ * hide/show transitions look like a delete/create to players.
  *
- * Fog-hidden tokens are normally GM-only, but a player still sees their own
- * token inside fog in the table snapshot. Send those events to the owner's
- * private room instead of dropping them, so placing or moving your own token
- * stays live without revealing it to the rest of the table.
+ * When an audience resolver is supplied (the server uses live LOS/lighting),
+ * each player only receives events for tokens visible to their own view.
  */
 export function tokenBroadcaster(
   broadcast: TokenBroadcast,
   isSceneVisible: (sceneId: string) => boolean = () => true,
   isTokenVisibleToPlayers: (token: Pick<Token, "sceneId" | "x" | "y" | "size">) => boolean = () =>
-    true
+    true,
+  options: TokenBroadcasterOptions = {}
 ) {
-  const audience = (token: AudienceToken): BroadcastTarget => {
+  const fallbackAudience = (token: AudienceToken): BroadcastTarget => {
     if (token.hidden || !isSceneVisible(token.sceneId)) return "gm";
     if (isTokenVisibleToPlayers(token)) return "players";
     return token.ownerId ? { user: token.ownerId } : "gm";
+  };
+  const audienceFor = (token: Token): BroadcastTarget => {
+    if (token.hidden || !isSceneVisible(token.sceneId)) return "gm";
+    return options.audienceFor ? options.audienceFor(token) : fallbackAudience(token);
   };
   const broadcastPlayers = (event: string, payload: unknown, target: BroadcastTarget) => {
     if (target !== "gm") broadcast(event, payload, target);
@@ -47,19 +64,25 @@ export function tokenBroadcaster(
   return {
     created(token: Token): void {
       broadcast("token:created", token, "gm");
-      broadcastPlayers("token:created", redactTokenForPlayers(token), audience(token));
+      broadcastPlayers("token:created", redactTokenForPlayers(token), audienceFor(token));
     },
-    updated(token: Token, previousHidden: boolean): void {
+    updated(token: Token, previousHidden: boolean, previousToken?: Token): void {
       broadcast("token:updated", token, "gm");
       if (Boolean(previousHidden) === token.hidden) {
-        broadcastPlayers("token:updated", redactTokenForPlayers(token), audience(token));
+        broadcastPlayers("token:updated", redactTokenForPlayers(token), audienceFor(token));
         return;
       }
       if (!isSceneVisible(token.sceneId)) return;
       if (token.hidden) {
-        broadcast("token:deleted", { tokenId: token.id, sceneId: token.sceneId }, "players");
+        const target =
+          previousToken && options.previousAudienceFor
+            ? options.previousAudienceFor(previousToken)
+            : options.audienceFor && previousToken
+              ? audienceFor(previousToken)
+              : "players";
+        broadcastPlayers("token:deleted", { tokenId: token.id, sceneId: token.sceneId }, target);
       } else {
-        broadcastPlayers("token:created", redactTokenForPlayers(token), audience(token));
+        broadcastPlayers("token:created", redactTokenForPlayers(token), audienceFor(token));
       }
     },
     moved(
@@ -85,20 +108,21 @@ export function tokenBroadcaster(
       payload: { tokenId: string; sceneId?: string },
       hidden: boolean,
       visibleToPlayers = true,
-      ownerId: string | null = null
+      ownerId: string | null = null,
+      token?: Token
     ): void {
       const visibleScene = payload.sceneId ? isSceneVisible(payload.sceneId) : true;
-      broadcastMoveOrDelete(
-        "token:deleted",
-        payload,
-        hidden || !visibleScene
-          ? "gm"
-          : visibleToPlayers
-            ? "all"
-            : ownerId
-              ? { user: ownerId }
-              : "gm"
-      );
+      const target =
+        token && options.audienceFor && !hidden && visibleScene
+          ? options.audienceFor(token)
+          : hidden || !visibleScene
+            ? "gm"
+            : visibleToPlayers
+              ? "all"
+              : ownerId
+                ? { user: ownerId }
+                : "gm";
+      broadcastMoveOrDelete("token:deleted", payload, target);
     },
   };
 }

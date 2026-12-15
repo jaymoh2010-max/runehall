@@ -92,7 +92,7 @@ describe("migrations", () => {
       }
       if (row.id === "lib:custom-row") continue;
       const filename = row.url.replace("/audio-library/", "");
-      const filePath = path.resolve("public", "audio-library", filename);
+      const filePath = path.resolve("media", "audio-library", filename);
       expect(fs.existsSync(filePath), row.id).toBe(true);
       expect(fs.statSync(filePath).size, row.id).toBe(row.size);
     }

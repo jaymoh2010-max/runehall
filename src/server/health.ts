@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { FastifyInstance } from "fastify";
+import { compendiumCounts, compendiumManifest } from "./compendium";
 import { db, databasePath, migrationStatus } from "./db";
 import { dataDir, uploadsDir } from "./util";
 
@@ -31,6 +32,17 @@ export interface HealthReport {
   backup: BackupHealth | null;
   degraded: boolean;
 }
+
+export const appVersion = (() => {
+  try {
+    const packageJson = JSON.parse(fs.readFileSync(path.resolve("package.json"), "utf8")) as {
+      version?: string;
+    };
+    return packageJson.version ?? "unknown";
+  } catch {
+    return "unknown";
+  }
+})();
 
 function checkUploadsWritable(): UploadHealth {
   let probe = "";
@@ -141,5 +153,52 @@ export function healthReport(app: FastifyInstance): HealthReport {
     uptimeSeconds: Math.max(0, Math.round(process.uptime())),
     backup: backupHealth(),
     degraded: uploads.status !== "ok" || lowDisk,
+  };
+}
+
+/**
+ * Minimal liveness check for unauthenticated callers. It avoids filesystem
+ * write probes, backup scans, disk metrics, and operational details.
+ */
+export function publicHealthStatus(): { ok: boolean; status: number } {
+  let databaseOk = true;
+  try {
+    db.prepare("SELECT 1").get();
+  } catch {
+    databaseOk = false;
+  }
+  const compendiumReady = compendiumCounts.feats > 0 && compendiumCounts.monsters > 0;
+  const ok = databaseOk && compendiumReady;
+  return { ok, status: ok ? 200 : 503 };
+}
+
+/** Full operational health payload for administrators and deployment probes. */
+export function detailedHealthPayload(app: FastifyInstance) {
+  const health = healthReport(app);
+  const compendiumReady = compendiumCounts.feats > 0 && compendiumCounts.monsters > 0;
+  const ok = health.database === "ok" && compendiumReady;
+  return {
+    ok,
+    name: "Runehall",
+    version: appVersion,
+    node: process.version,
+    time: Date.now(),
+    database: health.database,
+    schemaVersion: health.schemaVersion,
+    compendium: compendiumReady ? "ok" : "missing",
+    counts: { feats: compendiumCounts.feats, monsters: compendiumCounts.monsters },
+    compendiumVersion: {
+      generatedAt: compendiumManifest.generatedAt ?? null,
+      sourceCommit: compendiumManifest.sourceCommit ?? null,
+      count: compendiumManifest.count ?? null,
+    },
+    uploads: health.uploads,
+    disk: health.disk,
+    walBytes: health.walBytes,
+    sockets: health.sockets,
+    pid: health.pid,
+    uptimeSeconds: health.uptimeSeconds,
+    backup: health.backup,
+    degraded: health.degraded || !compendiumReady,
   };
 }
