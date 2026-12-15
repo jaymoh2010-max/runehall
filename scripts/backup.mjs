@@ -13,6 +13,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import {
+  isBackupArchive,
   manifestDigest,
   missingStructuredUploads,
   sha256File,
@@ -177,7 +178,8 @@ if (keep > 0) {
       (entry) =>
         entry.isDirectory() &&
         entry.name.startsWith("runehall-") &&
-        !entry.name.includes(".partial")
+        !entry.name.includes(".partial") &&
+        isBackupArchive(path.join(backupRoot, entry.name))
     )
     .map((entry) => entry.name)
     .sort()

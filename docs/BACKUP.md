@@ -16,6 +16,7 @@ Output goes to `backups/runehall-<timestamp>/` by default:
 runehall-2026-11-03T19-42-05-738Z/
   runehall.db              consistent SQLite snapshot
   uploads/                 uploaded maps, portraits, token art, and audio
+  compendium/              shipped rules data and manifest
   compendium-manifest.json data version
   backup.json              manifest, per-file SHA-256 hashes, and archive digest
 ```
@@ -27,7 +28,7 @@ npm run backup -- --dir D:\RunehallBackups
 npm run backup -- --keep 14
 ```
 
-`--keep N` keeps the newest N `runehall-*` archives in the backup directory and removes older ones after a successful snapshot. The fresh snapshot is never pruned.
+`--keep N` keeps the newest N verified `runehall-*` archives in the backup directory and removes older ones after a successful snapshot. Directories without a valid `backup.json`, a `runehall.db`, or a matching manifest digest are not counted or deleted. The fresh snapshot is never pruned.
 
 The backup refuses to publish if the database references an upload that is missing from the archive. Restore performs the same reference check before touching live data.
 
@@ -102,7 +103,8 @@ Restore:
 - verifies every database-referenced upload exists in the archive,
 - keeps a safety copy of the current database and uploads under `backups/pre-restore-<timestamp>/`,
 - replaces `data/runehall.db`,
-- replaces `data/uploads/`.
+- replaces `data/uploads/`,
+- replaces `data/compendium/` when the archive contains it.
 
 Legacy archives without checksums require explicit `--allow-unverified`. Use that only after inspecting the archive manually.
 
