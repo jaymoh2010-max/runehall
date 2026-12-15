@@ -45,7 +45,7 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 ## Sprint 4 delivered (accepted and merged)
 
 - **Single-instance lock:** `data/runehall.lock` refuses a second server on the same database; stale locks from dead processes are replaced.
-- **Health checks:** `/api/health` now reports schema version, upload writability, free/total disk, WAL size, connected sockets, pid/uptime, last backup age, and a degraded flag.
+- **Health checks:** the detailed health endpoint reports schema version, upload writability, free/total disk, WAL size, connected sockets, pid/uptime, last backup age, and a degraded flag (later moved from public `/api/health` to admin/token-authenticated `/api/admin/health`; see Remaining hardening).
 - **Migration safety:** upgrades crossing migration 58 refuse to run without a verified pre-migration snapshot, and the snapshot path is logged for the operator.
 - **Asset cleanup:** `cleanup-assets --prune-assets` can include asset-library-only files in the unused set; the default still keeps them.
 - **Reconnect:** campaign details and journal refetch when the socket reconnects; the table already refetches its snapshot.
@@ -71,7 +71,7 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 - **Remember rail:** the sheet sidebar lists manual and partly automated feats, equipped/invested items, focus/innate/ritual spells, and curated manual notes. Each reminder links to the compendium entry.
 - **Honest automation badge:** feats whose prose is not recognized now read **“No structured automation known”** instead of claiming they are automated. The new `unknown` level is counted separately.
 - **Automation coverage:** `/automation` summarizes automated, partly automated, manual, and unknown feats and equipment. Feat and equipment entries carry an automation card with the reason and a per-entry report link.
-- **Operations in the app:** Hall controls now show a Server health card with version, Node, schema, compendium counts, upload writability, free disk, WAL, sockets, uptime, and the latest local backup. `/api/health` reports the running version.
+- **Operations in the app:** Hall controls show a Server health card with version, Node, schema, compendium counts, upload writability, free disk, WAL, sockets, uptime, and the latest local backup; it reads `/api/admin/health`.
 - **Privacy and licensing:** `/privacy` explains local data storage, cookies, retention, uploads, security, no-AI/no-telemetry, and licensing. `LICENSES.md` is the code/data/art license map; `THIRD_PARTY_NOTICES.md` links to it.
 - **Decision:** math detail lives in a dedicated sheet dialog; the Remember rail lives in the sheet sidebar; automation coverage gets a dedicated page linked from Rules and entry pages.
 - Coverage: `tests/remember.test.ts`, golden-sheet math assertions, the automation-label test, smoke coverage for `/api/health` version and `/api/compendium/automation-coverage`, and browser coverage for the math dialog, Hall health card, automation page, and privacy page.
