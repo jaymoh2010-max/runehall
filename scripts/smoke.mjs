@@ -2492,6 +2492,14 @@ async function main() {
   if (clearedRecovery.payload.character.data.play.treatWoundsImmune !== false) {
     throw new Error("Clearing recovery immunity did not update the character");
   }
+  // A critical failure deals 1d8 damage, which can kill this 1-HP smoke
+  // character and block the start-of-turn healing test below. Reset the
+  // fixture to the known living baseline regardless of the rolled degree.
+  await api(`/api/characters/${character.id}`, {
+    method: "PUT",
+    cookie: playerCookie,
+    body: { data: recoveryDraft, force: true },
+  });
   log("Treat Wounds rolls on the server and tracks immunity");
 
   const libraryResponse = await fetch(`${base}/api/campaigns/${campaign.id}/audio/library`, {
@@ -2746,6 +2754,8 @@ async function main() {
   const startHealMax = startHealSnapshot.payload.character.summary.hp;
   const startHealAmount = Math.min(5, Math.max(1, startHealMax - 1));
   const startHealDraft = JSON.parse(JSON.stringify(startHealSnapshot.payload.character.data));
+  startHealDraft.play.conditions = [];
+  startHealDraft.play.tempHp = 0;
   startHealDraft.play.fastHealing = startHealAmount;
   startHealDraft.play.fastHealingActive = true;
   startHealDraft.play.hp = startHealMax - startHealAmount;
