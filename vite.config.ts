@@ -19,6 +19,7 @@ export default defineConfig({
       // makes Vite return 502 Bad Gateway for every proxied request.
       "/api": "http://127.0.0.1:3001",
       "/uploads": "http://127.0.0.1:3001",
+      "/audio-library": "http://127.0.0.1:3001",
       "/socket.io": {
         target: "http://127.0.0.1:3001",
         ws: true,

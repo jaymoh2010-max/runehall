@@ -95,16 +95,33 @@ docker([
 ]);
 docker(["compose", "-f", composeFile, "up", "-d"]);
 
+const detailToken = (
+  process.env.HEALTH_DETAIL_TOKEN ||
+  process.env.DEPLOY_HEALTH_TOKEN ||
+  ""
+).trim();
 const deadline = Date.now() + 60_000;
 let healthy = false;
 while (Date.now() < deadline) {
   try {
-    const response = await fetch(`http://127.0.0.1:${port}/api/health`);
+    const response = detailToken
+      ? await fetch(`http://127.0.0.1:${port}/api/admin/health`, {
+          headers: { "x-health-token": detailToken },
+        })
+      : await fetch(`http://127.0.0.1:${port}/api/health`);
     const body = await response.json();
-    if (response.ok && body.ok && body.degraded !== true && body.uploads?.status === "ok") {
+    if (
+      response.ok &&
+      body.ok &&
+      (detailToken
+        ? body.degraded !== true && body.uploads?.status === "ok"
+        : body.uploads === undefined)
+    ) {
       healthy = true;
       console.log(
-        `Staging healthy: schema ${body.schemaVersion}, uploads ${body.uploads?.status ?? "unknown"}`
+        detailToken
+          ? `Staging healthy: schema ${body.schemaVersion}, uploads ${body.uploads?.status ?? "unknown"}`
+          : "Staging liveness check passed (set HEALTH_DETAIL_TOKEN for storage checks)."
       );
       break;
     }

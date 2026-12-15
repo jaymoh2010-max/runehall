@@ -95,7 +95,9 @@ describe("uploaded portrait access", () => {
     expect(canUseUploadReference(db, "player-b", "campaign-a", "/uploads/foreign.png")).toBe(true);
     expect(canUseUploadReference(db, "player-b", "campaign-b", "/uploads/foreign.png")).toBe(false);
     expect(canUseUploadReference(db, "gm-a", "campaign-b", "/uploads/foreign.png")).toBe(true);
-    expect(canUseUploadReference(db, "player-b", "campaign-b", "/maps/cavern.svg")).toBe(true);
+    expect(canUseUploadReference(db, "player-b", "campaign-b", "/maps/cavern-beach-cave.png")).toBe(
+      true
+    );
     db.close();
   });
 });

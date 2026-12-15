@@ -31,6 +31,14 @@ const healthUrl =
   (staging
     ? `http://127.0.0.1:${process.env.STAGING_PORT || 3002}/api/health`
     : `http://127.0.0.1:${process.env.RUNEHALL_PORT || process.env.PORT || 3001}/api/health`);
+const healthDetailToken = (
+  process.env.DEPLOY_HEALTH_TOKEN ||
+  process.env.HEALTH_DETAIL_TOKEN ||
+  ""
+).trim();
+const healthDetailUrl = healthUrl.endsWith("/api/health")
+  ? healthUrl.replace(/\/api\/health$/, "/api/admin/health")
+  : healthUrl;
 const healthTimeoutMs = Math.max(
   30_000,
   Number(process.env.DEPLOY_HEALTH_TIMEOUT_SECONDS || 90) * 1000
@@ -163,10 +171,21 @@ let healthy = false;
 let lastBody = null;
 while (Date.now() < deadline) {
   try {
-    const response = await fetch(healthUrl);
+    const response = healthDetailToken
+      ? await fetch(healthDetailUrl, {
+          headers: { "x-health-token": healthDetailToken },
+        })
+      : await fetch(healthUrl);
     const body = await response.json();
     lastBody = body;
-    if (response.ok && body.ok && body.degraded !== true && body.uploads?.status === "ok") {
+    const detailed = Boolean(healthDetailToken);
+    if (
+      response.ok &&
+      body.ok &&
+      (detailed
+        ? body.degraded !== true && body.uploads?.status === "ok"
+        : body.uploads === undefined)
+    ) {
       healthy = true;
       break;
     }
@@ -174,6 +193,11 @@ while (Date.now() < deadline) {
     // still starting
   }
   await new Promise((resolve) => setTimeout(resolve, 1000));
+}
+if (!healthDetailToken) {
+  console.warn(
+    "Set HEALTH_DETAIL_TOKEN to verify upload writability and degraded health during deploys."
+  );
 }
 
 if (!healthy) {

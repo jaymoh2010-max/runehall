@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, type ReactNode } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { AppShell } from "./components/AppShell";
+import { PublicShell } from "./components/PublicShell";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Toasts } from "./components/Toasts";
 import { LoadingScreen } from "./components/ui";
@@ -75,6 +76,14 @@ function RequireAuth({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
+/** Reference pages are public; signed-in readers keep the full app chrome. */
+function ContentShell() {
+  const user = useSession((state) => state.user);
+  const ready = useSession((state) => state.ready);
+  if (!ready) return <LoadingScreen label="Finding your seat." />;
+  return user ? <AppShell /> : <PublicShell />;
+}
+
 export default function App() {
   const refresh = useSession((state) => state.refresh);
   useEffect(() => {
@@ -108,6 +117,10 @@ export default function App() {
                 </RequireAuth>
               }
             />
+            <Route element={<ContentShell />}>
+              <Route path="/rules" element={<RulesPage />} />
+              <Route path="/automation" element={<AutomationPage />} />
+            </Route>
             <Route
               element={
                 <RequireAuth>
@@ -121,8 +134,6 @@ export default function App() {
               <Route path="/characters/:id/edit" element={<CharacterBuilderPage />} />
               <Route path="/library" element={<LibraryPage />} />
               <Route path="/library/:kind/:id" element={<CompendiumEntryPage />} />
-              <Route path="/rules" element={<RulesPage />} />
-              <Route path="/automation" element={<AutomationPage />} />
               <Route path="/account" element={<AccountPage />} />
               <Route path="/admin" element={<AdminPage />} />
             </Route>

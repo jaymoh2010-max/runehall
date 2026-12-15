@@ -32,6 +32,7 @@ services:
       LOG_LEVEL: "${LOG_LEVEL:-info}"
       TRUST_PROXY_HOPS: "0"
       INSTANCE_LOCK: "on"
+      HEALTH_DETAIL_TOKEN: "${HEALTH_DETAIL_TOKEN:-}"
       AUDIT_RETENTION_DAYS: "0"
     logging:
       driver: json-file

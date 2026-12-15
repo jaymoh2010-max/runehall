@@ -114,10 +114,12 @@ npm run deploy -- --tag <release-tag> --yes
 
 The deploy script takes a pre-deploy backup, records the previously deployed
 tag, tags the previous image, checks out the immutable tag, rebuilds, and
-requires the health check to report `ok`, `degraded: false`, and writable
-uploads. It writes the deployed tag to `.deployed-release` for the next
-rollback. For local development only, `docker compose up -d --build` on a
-working branch is fine; never use it for production.
+checks health. With `HEALTH_DETAIL_TOKEN` configured it calls
+`/api/admin/health` and requires `ok`, `degraded: false`, and writable uploads;
+without the token it falls back to the public `/api/health` liveness check. It
+writes the deployed tag to `.deployed-release` for the next rollback. For local
+development only, `docker compose up -d --build` on a working branch is fine;
+never use it for production.
 
 ### Rollback
 
@@ -142,7 +144,11 @@ working branch is fine; never use it for production.
 
 ### Health and instance lock
 
-`GET /api/health` returns database/compendium readiness plus:
+`GET /api/health` is the public unauthenticated liveness endpoint and returns
+only `{ ok, name, time }`; it does not run filesystem probes or expose
+operational detail. `GET /api/admin/health` requires an administrator session
+(or `x-health-token` matching `HEALTH_DETAIL_TOKEN`) and returns
+database/compendium readiness plus:
 
 - schema version;
 - upload-directory writability;
@@ -153,8 +159,9 @@ working branch is fine; never use it for production.
 - last local backup time and age;
 - a `degraded` flag for upload or low-disk warnings.
 
-The deploy and staging scripts require `ok`, `degraded: false`, and writable
-uploads before reporting success.
+With `HEALTH_DETAIL_TOKEN` configured, the deploy and staging scripts require
+the detailed endpoint to report `ok`, `degraded: false`, and writable uploads
+before reporting success; without it they verify public liveness.
 
 The lock file `data/runehall.lock` prevents a second server process from opening
 the same data directory; with a custom `DATABASE_PATH` it lives beside that

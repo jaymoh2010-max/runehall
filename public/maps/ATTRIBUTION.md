@@ -1,7 +1,6 @@
 # Built-in map attribution
 
-The built-in map library uses openly licensed cartography. The original SVG
-maps remain in this folder as project art.
+The built-in map library uses openly licensed cartography.
 
 ## Dyson Logos maps
 

@@ -34,6 +34,7 @@ import { serializeCharacter, serializeToken, touchCampaign } from "../serialize"
 import { broadcastCampaignSummary } from "../campaignEvents";
 import { sendGmChatNotice } from "../chatNotices";
 import { tokenEventsFor } from "../tokenEvents";
+import { emitTokenUpdatedFromApp } from "../tokenBroadcasts";
 import { canUseUploadReference } from "../uploadAccess";
 import { characterUndoSnapshot, offerUndo } from "../undo";
 import {
@@ -1301,28 +1302,23 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
     if (!canEditCharacter(row, request.user.id)) {
       return reply.code(403).send({ error: "You can't delete that character." });
     }
-    const linkedTokenIds = row.campaign_id
-      ? (
-          db
-            .prepare(
-              `SELECT t.id FROM tokens t JOIN scenes s ON s.id = t.scene_id
-               WHERE t.character_id = ? AND s.campaign_id = ?`
-            )
-            .all(id, row.campaign_id) as { id: string }[]
-        ).map((token) => token.id)
+    const linkedTokens = row.campaign_id
+      ? (db
+          .prepare(
+            `SELECT t.* FROM tokens t JOIN scenes s ON s.id = t.scene_id
+             WHERE t.character_id = ? AND s.campaign_id = ?`
+          )
+          .all(id, row.campaign_id) as TokenRow[])
       : [];
     db.prepare("DELETE FROM characters WHERE id = ?").run(id);
     if (row.campaign_id) {
       touchCampaign(row.campaign_id);
       app.broadcastCampaign(row.campaign_id, "character:removed", { characterId: id });
-      for (const tokenId of linkedTokenIds) {
-        const token = db.prepare("SELECT * FROM tokens WHERE id = ?").get(tokenId) as
+      for (const beforeToken of linkedTokens) {
+        const token = db.prepare("SELECT * FROM tokens WHERE id = ?").get(beforeToken.id) as
           TokenRow | undefined;
         if (token) {
-          tokenEventsFor(app, row.campaign_id).updated(
-            serializeToken(token),
-            Boolean(token.hidden)
-          );
+          emitTokenUpdatedFromApp(app, row.campaign_id, beforeToken, token);
         }
       }
     }

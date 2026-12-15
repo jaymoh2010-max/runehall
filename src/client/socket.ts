@@ -51,7 +51,10 @@ export function getSocket(): Socket<ServerToClientEvents, ClientToServerEvents> 
 
 export function connectSocket(): Socket<ServerToClientEvents, ClientToServerEvents> {
   const instance = getSocket();
-  if (!instance.connected) instance.connect();
+  // Calling connect() again while the engine is open but the namespace
+  // handshake is still pending sends another CONNECT packet. Let the active
+  // attempt finish instead of racing the handshake.
+  if (!instance.connected && !instance.active) instance.connect();
   return instance;
 }
 

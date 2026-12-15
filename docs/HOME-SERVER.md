@@ -170,8 +170,10 @@ npm run deploy -- --tag v2026.12.11-1 --yes
 ```
 
 The script takes a pre-deploy backup, tags the previous image, checks out the
-release tag, rebuilds, waits for `/api/health`, and takes a post-deploy backup.
-If health fails it prints rollback steps.
+release tag, rebuilds, waits for health, and takes a post-deploy backup. Set
+`HEALTH_DETAIL_TOKEN` in `.env` so the deploy can verify `/api/admin/health`
+(schema, upload writability, and `degraded: false`); otherwise it falls back to
+the public `/api/health` liveness check. If health fails it prints rollback steps.
 
 9. After deploy, verify the public URL, login, two existing campaigns, one scene,
 one character sheet, and one uploaded image. Keep the previous image tag and
@@ -253,17 +255,19 @@ Adopt this schedule on the home server:
 ## Monitoring
 
 Poll `http://127.0.0.1:3001/api/health` from Uptime Kuma, healthchecks.io, or a
-similar monitor. Alert on:
+similar monitor for public liveness (`ok`, no operational details). For detailed
+alerting, call `http://127.0.0.1:3001/api/admin/health` with an administrator
+session or `x-health-token: $HEALTH_DETAIL_TOKEN`. Alert on:
 
 - non-200 responses;
 - `ok: false`;
-- `degraded: true`;
-- `disk.freeBytes` below a comfortable threshold;
-- `backup.ageSeconds` older than expected;
+- `degraded: true` (detailed endpoint);
+- `disk.freeBytes` below a comfortable threshold (detailed endpoint);
+- `backup.ageSeconds` older than expected (detailed endpoint);
 - repeated container restarts.
 
-The health payload includes schema version, upload writability, disk, WAL size,
-connected sockets, pid/uptime, and last local backup age.
+The detailed payload includes schema version, upload writability, disk, WAL
+size, connected sockets, pid/uptime, and last local backup age.
 
 ## Home-server hygiene
 

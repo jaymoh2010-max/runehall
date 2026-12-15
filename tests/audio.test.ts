@@ -60,15 +60,24 @@ describe("bundled music library", () => {
   });
 
   it("ships valid MP3 and OGG files for every library track", () => {
-    const directory = path.resolve("public", "audio-library");
+    const directory = path.resolve("media", "audio-library");
     const files = fs
       .readdirSync(directory)
       .filter((file) => file.endsWith(".mp3") || file.endsWith(".ogg"));
     expect(files.length).toBeGreaterThanOrEqual(55);
     for (const file of files) {
-      const header = fs.readFileSync(path.join(directory, file)).subarray(0, 12);
+      const filePath = path.join(directory, file);
+      const header = Buffer.alloc(12);
+      const fd = fs.openSync(filePath, "r");
+      let read = 0;
+      try {
+        read = fs.readSync(fd, header, 0, header.length, 0);
+      } finally {
+        fs.closeSync(fd);
+      }
       const mime = file.endsWith(".mp3") ? "audio/mpeg" : "audio/ogg";
-      expect(inspectAudio(header, mime), file).toBe(true);
+      expect(read, file).toBeGreaterThan(0);
+      expect(inspectAudio(header.subarray(0, read), mime), file).toBe(true);
     }
     const migrations = fs.readFileSync(path.resolve("src", "server", "migrations.ts"), "utf8");
     const referenced = new Set(

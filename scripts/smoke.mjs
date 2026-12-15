@@ -166,23 +166,27 @@ async function main() {
   if (healthResponse.status !== 200) {
     throw new Error(`Health check returned ${healthResponse.status}`);
   }
-  if (health.schemaVersion !== 68) {
-    throw new Error(`Health schema version was ${health.schemaVersion}, expected 68`);
+  if (!health.ok) {
+    throw new Error("Public health check did not report ok");
   }
-  if (health.uploads?.status !== "ok") {
-    throw new Error(`Health upload check failed: ${health.uploads?.error ?? "unknown"}`);
+  for (const key of [
+    "schemaVersion",
+    "uploads",
+    "disk",
+    "walBytes",
+    "sockets",
+    "pid",
+    "backup",
+    "counts",
+    "compendiumVersion",
+  ]) {
+    if (key in health) {
+      throw new Error(`Public health check leaked internal detail: ${key}`);
+    }
   }
-  if (!health.disk || typeof health.disk.freeBytes !== "number") {
-    throw new Error("Health check did not report free disk space");
-  }
-  if (typeof health.sockets !== "number" || typeof health.walBytes !== "number") {
-    throw new Error("Health check did not report table/socket metrics");
-  }
-  if (health.backup !== null && typeof health.backup?.ageSeconds !== "number") {
-    throw new Error("Health check reported an invalid backup age");
-  }
-  if (typeof health.version !== "string" || !health.version) {
-    throw new Error("Health check did not report the running version");
+  const unauthHealthDetail = await fetch(`${base}/api/admin/health`);
+  if (unauthHealthDetail.status !== 401) {
+    throw new Error(`Unauthenticated admin health returned ${unauthHealthDetail.status}`);
   }
   const coverageResponse = await fetch(`${base}/api/compendium/automation-coverage`);
   const coverage = await coverageResponse.json();
@@ -253,6 +257,43 @@ async function main() {
 
   if (!gm.isAdmin) throw new Error("The first account did not become the instance administrator");
   if (player.isAdmin) throw new Error("A later account was incorrectly made an administrator");
+
+  const healthDetail = await api("/api/admin/health", { cookie: gmCookie });
+  if (healthDetail.payload.schemaVersion !== 68) {
+    throw new Error(
+      `Admin health schema version was ${healthDetail.payload.schemaVersion}, expected 68`
+    );
+  }
+  if (healthDetail.payload.uploads?.status !== "ok") {
+    throw new Error(
+      `Admin health upload check failed: ${healthDetail.payload.uploads?.error ?? "unknown"}`
+    );
+  }
+  if (!healthDetail.payload.disk || typeof healthDetail.payload.disk.freeBytes !== "number") {
+    throw new Error("Admin health did not report free disk space");
+  }
+  if (
+    typeof healthDetail.payload.sockets !== "number" ||
+    typeof healthDetail.payload.walBytes !== "number"
+  ) {
+    throw new Error("Admin health did not report table/socket metrics");
+  }
+  if (
+    healthDetail.payload.backup !== null &&
+    typeof healthDetail.payload.backup?.ageSeconds !== "number"
+  ) {
+    throw new Error("Admin health reported an invalid backup age");
+  }
+  if (typeof healthDetail.payload.version !== "string" || !healthDetail.payload.version) {
+    throw new Error("Admin health did not report the running version");
+  }
+  const playerHealthDetail = await fetch(`${base}/api/admin/health`, {
+    headers: { cookie: playerCookie },
+  });
+  if (playerHealthDetail.status !== 403) {
+    throw new Error(`Player read admin health (${playerHealthDetail.status})`);
+  }
+  log("administrator health check reports schema, uploads, storage, and sockets");
 
   const authConfig = await api("/api/auth/config");
   if (!authConfig.payload.registration.canRegister) {
@@ -1811,6 +1852,96 @@ async function main() {
   gmSocket.emit("token:delete", { campaignId: campaign.id, tokenId: resistantToken.id });
   log("typed damage applies monster resistances and weaknesses, and suppresses regeneration");
 
+  const iotonSearch = await api("/api/compendium/monsters?q=Ioton&limit=1", { cookie: gmCookie });
+  const ioton = iotonSearch.payload.items?.[0];
+  if (!ioton?.id) throw new Error("Could not find Ioton for damage metadata checks");
+  const metadataToken = await emitAck(gmSocket, "token:create", {
+    campaignId: campaign.id,
+    sceneId: scene.id,
+    token: {
+      name: "Metadata Test",
+      monsterId: ioton.id,
+      x: 380,
+      y: 320,
+      size: 1,
+      hpCurrent: 20,
+      hpMax: 20,
+      ac: 15,
+    },
+  });
+  const doubledNonMagical = await emitAck(gmSocket, "token:damage", {
+    campaignId: campaign.id,
+    tokenId: metadataToken.id,
+    amount: 10,
+    damageType: "slashing",
+    magical: false,
+  });
+  if (doubledNonMagical?.applied !== 6) {
+    throw new Error("Non-magical damage metadata did not trigger doubleVs resistance");
+  }
+  const magicalDamage = await emitAck(gmSocket, "token:damage", {
+    campaignId: campaign.id,
+    tokenId: metadataToken.id,
+    amount: 10,
+    damageType: "slashing",
+    magical: true,
+  });
+  if (magicalDamage?.applied !== 8) {
+    throw new Error("Magical damage metadata did not bypass non-magical doubling");
+  }
+  const precisionDamage = await emitAck(gmSocket, "token:damage", {
+    campaignId: campaign.id,
+    tokenId: metadataToken.id,
+    amount: 10,
+    damageType: "slashing",
+    magical: true,
+    precision: true,
+  });
+  if (precisionDamage?.applied !== 0) {
+    throw new Error("Precision damage metadata did not respect precision immunity");
+  }
+  gmSocket.emit("token:delete", { campaignId: campaign.id, tokenId: metadataToken.id });
+
+  const ortSearch = await api("/api/compendium/monsters?q=Ort&limit=1", { cookie: gmCookie });
+  const ort = ortSearch.payload.items?.find((item) => item.name === "Ort");
+  if (!ort?.id) throw new Error("Could not find Ort for material metadata checks");
+  const materialToken = await emitAck(gmSocket, "token:create", {
+    campaignId: campaign.id,
+    sceneId: scene.id,
+    token: {
+      name: "Material Test",
+      monsterId: ort.id,
+      x: 380,
+      y: 380,
+      size: 1,
+      hpCurrent: 20,
+      hpMax: 20,
+      ac: 15,
+    },
+  });
+  const silverDamage = await emitAck(gmSocket, "token:damage", {
+    campaignId: campaign.id,
+    tokenId: materialToken.id,
+    amount: 10,
+    damageType: "slashing",
+    material: "silver",
+  });
+  if (silverDamage?.applied !== 10) {
+    throw new Error("Silver material metadata did not bypass physical resistance");
+  }
+  const ironDamage = await emitAck(gmSocket, "token:damage", {
+    campaignId: campaign.id,
+    tokenId: materialToken.id,
+    amount: 10,
+    damageType: "slashing",
+    material: "cold-iron",
+  });
+  if (ironDamage?.applied !== 7) {
+    throw new Error("Non-silver material metadata did not apply physical resistance");
+  }
+  gmSocket.emit("token:delete", { campaignId: campaign.id, tokenId: materialToken.id });
+  log("damage metadata applies magical, precision, and material defenses");
+
   const hpTable = await api(`/api/campaigns/${campaign.id}/table`, { cookie: gmCookie });
   const linkedToken = hpTable.payload.tokens.find((entry) => entry.id === token.id);
   const linkedCharacter = hpTable.payload.characters.find((entry) => entry.id === character.id);
@@ -2401,6 +2532,9 @@ async function main() {
     !String(libraryFile.headers.get("content-type") || "").startsWith("audio/")
   ) {
     throw new Error("Bundled music file was not served as audio");
+  }
+  if (!String(libraryFile.headers.get("cache-control") || "").includes("max-age=")) {
+    throw new Error("Bundled music file was served without cache headers");
   }
   const libraryForbidden = await fetch(`${base}/api/campaigns/${campaign.id}/audio/library`, {
     headers: { cookie: playerCookie },

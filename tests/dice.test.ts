@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   applyAttackPenalty,
   applyRollMode,
+  describeRoll,
   getDegreeOfSuccess,
   rollFormula,
   validateFormula,
@@ -61,6 +62,12 @@ describe("dice engine", () => {
     expect(rollFormula("1d20-1d4", { rng: sequence([0.5, 0.5]) }).breakdown).toBe(
       "1d20 (11) - 1d4 (3)"
     );
+  });
+
+  it("describes negative modifiers with a minus sign", () => {
+    const result = rollFormula("1d20-5", { rng: () => 0.5 });
+    expect(describeRoll(result)).toBe("1d20 (11) - 5");
+    expect(describeRoll(rollFormula("1d20-5+3", { rng: () => 0.5 }))).toBe("1d20 (11) - 5 + 3");
   });
 
   it("keeps the highest die and uses it for natural 20 checks", () => {

@@ -19,6 +19,19 @@ export const DAMAGE_TYPE_GROUPS: ReadonlyArray<{ label: string; types: string[] 
 
 export const DAMAGE_TYPES = DAMAGE_TYPE_GROUPS.flatMap((group) => group.types);
 
+/** Common weapon/attack materials used for resistance exceptions and immunities. */
+export const DAMAGE_MATERIALS = [
+  "adamantine",
+  "cold-iron",
+  "dawnsilver",
+  "duskwood",
+  "ghost-touch",
+  "mithral",
+  "orichalcum",
+  "silver",
+  "sovereign-steel",
+] as const;
+
 /** Untyped damage ignores typed resistance and weakness. */
 export const DEFAULT_DAMAGE_TYPE = "untyped";
 

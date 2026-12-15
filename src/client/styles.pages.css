@@ -9765,6 +9765,7 @@ body.table-fullscreen-active {
   padding: 22px;
   overflow: auto;
   max-height: 720px;
+  scroll-margin-top: calc(var(--topbar-h) + 12px);
 }
 .library-detail-body {
   max-width: 780px;
@@ -10973,7 +10974,7 @@ body.table-fullscreen-active {
 }
 .core-damage-fields {
   display: grid;
-  grid-template-columns: 76px minmax(0, 1fr);
+  grid-template-columns: 70px minmax(0, 1fr) minmax(86px, 0.85fr);
   gap: 6px;
 }
 .core-damage-field {
@@ -14515,6 +14516,7 @@ body.table-fullscreen-active {
   font-size: 0.72rem;
   padding: 0 6px;
 }
+.play-header-button,
 .play-desktop-link {
   flex: none;
   width: 40px;
@@ -14523,7 +14525,68 @@ body.table-fullscreen-active {
   border-radius: 9px;
   display: grid;
   place-items: center;
+  background: transparent;
   color: var(--muted);
+}
+.play-header-button.is-active {
+  color: var(--gold-bright);
+  border-color: rgba(232, 93, 22, 0.45);
+  background: rgba(232, 93, 22, 0.1);
+}
+.play-soundtrack {
+  position: fixed;
+  top: calc(56px + env(safe-area-inset-top, 0px) + 8px);
+  right: 10px;
+  z-index: 35;
+  width: min(300px, calc(100vw - 20px));
+  max-height: min(70dvh, 520px);
+  overflow-y: auto;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: rgba(14, 19, 27, 0.97);
+  box-shadow: 0 16px 44px rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(12px);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-6px);
+  transition:
+    opacity 0.15s ease,
+    transform 0.15s ease,
+    visibility 0.15s;
+}
+.play-soundtrack.is-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+.play-soundtrack .sound-panel {
+  border-bottom: 0;
+}
+.play-soundtrack .sound-track-list {
+  max-height: 220px;
+}
+.public-action-short {
+  display: none;
+}
+@media (max-width: 640px) {
+  .public-shell .brand-word {
+    display: none;
+  }
+  .public-shell-demo {
+    display: none;
+  }
+  .public-action-long {
+    display: none;
+  }
+  .public-action-short {
+    display: inline;
+  }
+  .public-shell-actions .btn {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
 }
 .play-main {
   flex: 1;
