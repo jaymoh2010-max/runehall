@@ -1,6 +1,6 @@
 # Runehall status
 
-**Snapshot:** 14 December 2026, sprint queue complete; all sprints, the Rules-page explainer, the second release-audit follow-ups, and the gameplay/compendium audit applied and merged to `dev`; release candidate verified, with staging and production promotion pending approval.
+**Snapshot:** 15 December 2026, sprint queue complete; all sprints, the Rules-page explainer, the second release-audit follow-ups, the gameplay/compendium audit, and remaining release hardening applied and merged to `dev`; release hardening and the home-server backup/staging/deploy tooling promoted to `master`.
 **Production:** <https://runehall.cavillis.com>, currently running the pre-tag GitLab `master` build. Tagged production deploys are the release path.
 **Purpose:** one current source of truth for what is live, partial, retired, or planned. If another document disagrees with this page, this page wins until it is updated.
 
@@ -120,6 +120,7 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 - `npm run gitlab:configure` applies protected `master`/`dev`, pipeline-gated merges, source-branch cleanup, and `v*` tag protection through the GitLab API.
 - **GitLab configured:** `master` accepts merges only, `dev` permits maintainer pushes with force-push disabled, pipelines must succeed, unresolved threads block merges, and `v*` tags are protected. The latest `dev` pipeline passed.
 - `docs/HOME-SERVER.md` records the full release, rollback, backup, monitoring, and home-server hygiene runbook.
+- **Promoted:** the home-server release path and related backup/restore hardening are now on `master`; no tagged production deploy has been performed.
 - **Verified:** staging restored a real backup and the tagged staging deploy reached health at schema 66 with writable uploads. Re-run the staging restore after the schema-67 review fixes. Production still runs the pre-tag GitLab `master` build; no tagged production deploy through the new release path has been performed.
 
 ## Release-review fixes (11–14 December 2026)
@@ -225,14 +226,14 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 
 | Check | Snapshot |
 | --- | --- |
-| Unit tests | 1,125 passing in 120 files |
-| Browser E2E | 77 passing |
+| Unit tests | 1,137 passing in 121 files |
+| Browser E2E | 78 passing |
 | Smoke | Passes, including GM/player sockets, recovery, turn automation, stale turn-undo guard, bulk delete undo, general undo, fog-hidden token filtering, health/version, automation coverage, map-layer settings, and imports |
 | Campaign simulation | 20 passed, 0 failed |
 | Party simulation | 23 passed, 0 failed (7 campaigns, 29 characters, levels 1–20) |
 | Feat audit | 103,008 class/feat combinations classified; 4,511 tested, 0 failures |
 | Restore drill | Pass end-to-end, including corrupted-archive, same-host, and cross-host live-instance-lock refusal |
-| Bundle | 122.2 KB entry JS gzip; 45.9 KB entry CSS gzip (budgets 180/50) |
+| Bundle | 122.6 KB entry JS gzip; 46.4 KB entry CSS gzip (budgets 180/50) |
 | Schema | Migration 68 (`expand_audio_library`) |
 | Source size | ~45.6k client TS/TSX (~63k with CSS), ~17.6k server, ~29k shared, ~15.5k scripts, ~24.4k test lines |
 | Surface | 123 API routes, 45 inbound socket handlers |
