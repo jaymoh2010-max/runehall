@@ -22,29 +22,18 @@ import { registerTableRoutes } from "./routes/table";
 import { registerUploadRoutes } from "./routes/uploads";
 import { isTrustedOrigin, isTrustedProxyAddress, registerSecurity } from "./security";
 import { setRevisionBroadcaster } from "./revisions";
-import { compendiumCounts, compendiumManifest } from "./compendium";
 import { backfillUploadedAssets } from "./assets";
 import { db } from "./db";
 import { campaignUserRoom, registerSocketServer, type TypedServer } from "./socket";
 import { uploadReferencedInUserCampaigns } from "./uploadAccess";
 import { uploadsDir } from "./util";
-import { healthReport } from "./health";
+import { publicHealthStatus } from "./health";
 
 // Local-first: the compendium is read from data/compendium at boot.
 const port = Number(process.env.PORT || 3001);
 // Loopback by default for native installs. Docker and reverse-proxy setups
 // set HOST=0.0.0.0 explicitly.
 const host = process.env.HOST || "127.0.0.1";
-const appVersion = (() => {
-  try {
-    const packageJson = JSON.parse(fs.readFileSync(path.resolve("package.json"), "utf8")) as {
-      version?: string;
-    };
-    return packageJson.version ?? "unknown";
-  } catch {
-    return "unknown";
-  }
-})();
 
 const app = Fastify({
   logger: {
@@ -77,7 +66,7 @@ app.decorate(
     campaignId: string,
     event: string,
     payload: unknown,
-    target: "all" | "gm" | "players" | { user: string } = "all"
+    target: "all" | "gm" | "players" | { user: string } | { users: string[] } = "all"
   ) => {
     const typed = app.io as unknown as TypedServer;
     if (!typed) return;
@@ -92,7 +81,13 @@ app.decorate(
     } else if (target === "players") {
       anyIo.to(`campaign:${campaignId}`).except(`gm:${campaignId}`).emit(event, payload);
     } else if (typeof target === "object") {
-      anyIo.to(campaignUserRoom(campaignId, target.user)).emit(event, payload);
+      if ("users" in target) {
+        for (const userId of [...new Set(target.users)]) {
+          anyIo.to(campaignUserRoom(campaignId, userId)).emit(event, payload);
+        }
+      } else {
+        anyIo.to(campaignUserRoom(campaignId, target.user)).emit(event, payload);
+      }
     } else {
       anyIo.to(`campaign:${campaignId}`).emit(event, payload);
     }
@@ -166,32 +161,11 @@ app.addHook("preHandler", async (request, reply) => {
 });
 
 app.get("/api/health", async (_request, reply) => {
-  const health = healthReport(app);
-  const compendiumReady = compendiumCounts.feats > 0 && compendiumCounts.monsters > 0;
-  const ok = health.database === "ok" && compendiumReady;
-  return reply.code(ok ? 200 : 503).send({
-    ok,
+  const health = publicHealthStatus();
+  return reply.code(health.status).send({
+    ok: health.ok,
     name: "Runehall",
-    version: appVersion,
-    node: process.version,
     time: Date.now(),
-    database: health.database,
-    schemaVersion: health.schemaVersion,
-    compendium: compendiumReady ? "ok" : "missing",
-    counts: { feats: compendiumCounts.feats, monsters: compendiumCounts.monsters },
-    compendiumVersion: {
-      generatedAt: compendiumManifest.generatedAt ?? null,
-      sourceCommit: compendiumManifest.sourceCommit ?? null,
-      count: compendiumManifest.count ?? null,
-    },
-    uploads: health.uploads,
-    disk: health.disk,
-    walBytes: health.walBytes,
-    sockets: health.sockets,
-    pid: health.pid,
-    uptimeSeconds: health.uptimeSeconds,
-    backup: health.backup,
-    degraded: health.degraded || !compendiumReady,
   });
 });
 
@@ -225,6 +199,19 @@ await app.register(fastifyStatic, {
   cacheControl: false,
 });
 
+const audioLibraryDir = path.resolve("media", "audio-library");
+if (fs.existsSync(audioLibraryDir)) {
+  await app.register(fastifyStatic, {
+    root: audioLibraryDir,
+    prefix: "/audio-library/",
+    decorateReply: false,
+    cacheControl: false,
+    setHeaders: (reply) => {
+      reply.header("Cache-Control", "public, max-age=604800, stale-while-revalidate=86400");
+    },
+  });
+}
+
 const clientDir = path.resolve("dist", "client");
 const hasClient = fs.existsSync(path.join(clientDir, "index.html"));
 if (hasClient) {
@@ -233,6 +220,17 @@ if (hasClient) {
     prefix: "/",
     decorateReply: true,
     index: ["index.html"],
+    cacheControl: false,
+    setHeaders: (reply, filePath) => {
+      const relative = path.relative(clientDir, filePath).replace(/\\/g, "/");
+      if (relative.startsWith("assets/")) {
+        reply.header("Cache-Control", "public, max-age=31536000, immutable");
+      } else if (relative === "index.html") {
+        reply.header("Cache-Control", "no-cache");
+      } else {
+        reply.header("Cache-Control", "public, max-age=3600");
+      }
+    },
   });
 }
 
@@ -253,6 +251,7 @@ app.setNotFoundHandler((request, reply) => {
     return reply.code(404).send({ error: "Not found." });
   }
   if (hasClient && request.method === "GET" && !path.extname(request.url.split("?")[0])) {
+    reply.header("Cache-Control", "no-cache");
     return reply.sendFile("index.html");
   }
   return reply

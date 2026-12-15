@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { db, type UserRow } from "../db";
-import { revokeAllSessions } from "../auth";
+import { revokeAllSessions, safeEqualText } from "../auth";
+import { detailedHealthPayload } from "../health";
 import {
   auditStatus,
   listAudit,
@@ -69,6 +70,17 @@ function disconnectUserSockets(app: FastifyInstance, userId: string): void {
 }
 
 export async function registerAdminRoutes(app: FastifyInstance): Promise<void> {
+  app.get("/api/admin/health", async (request, reply) => {
+    const expected = (process.env.HEALTH_DETAIL_TOKEN ?? "").trim();
+    const header = request.headers["x-health-token"];
+    const provided = typeof header === "string" ? header : "";
+    const tokenAuthorized = expected.length > 0 && safeEqualText(provided, expected);
+    if (!tokenAuthorized && !requireAdmin(request, reply)) return;
+    reply.header("cache-control", "no-store");
+    const payload = detailedHealthPayload(app);
+    return reply.code(payload.ok ? 200 : 503).send(payload);
+  });
+
   app.get("/api/admin/overview", async (request, reply) => {
     if (!requireAdmin(request, reply)) return;
     const suspended = db

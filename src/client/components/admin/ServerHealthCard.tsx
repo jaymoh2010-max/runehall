@@ -50,7 +50,7 @@ export function ServerHealthCard() {
     setLoading(true);
     setError("");
     try {
-      setHealth(await api<HealthResponse>("/api/health"));
+      setHealth(await api<HealthResponse>("/api/admin/health"));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not read server health.");
     } finally {

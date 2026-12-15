@@ -1,9 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { DRAWING_LIMIT, normalizeSceneDrawings } from "../shared/drawings";
-import { filterInitiativeForPlayers } from "../shared/initiative";
 import { normalizeAoeTemplates } from "../shared/templates";
 import type { CharacterDraft, CharacterSummary } from "../shared/types";
-import { getUser } from "./access";
 import { broadcastCampaignSummary } from "./campaignEvents";
 import {
   db,
@@ -14,8 +12,10 @@ import {
   type TokenRow,
 } from "./db";
 import { syncCharacterDraft } from "./routes/characters";
-import { serializeInitiative, serializeToken, touchCampaign } from "./serialize";
-import { sceneVisible, tokenEventsFor } from "./tokenEvents";
+import { touchCampaign } from "./serialize";
+import { loadSceneVisibilityState, sceneVisible, type SceneVisibilityState } from "./tokenEvents";
+import { emitSceneTokenChanges, type TokenChange } from "./tokenBroadcasts";
+import { broadcastCampaignInitiative, type TypedServer } from "./socket";
 import { clearTurnUndo } from "./turnUndo";
 import { now, parseJson } from "./util";
 import type { UndoSnapshot } from "./undo";
@@ -33,14 +33,6 @@ function sceneRow(sceneId: string, campaignId: string): SceneRow | null {
 function tokenRow(tokenId: string): TokenRow | null {
   return (
     (db.prepare("SELECT * FROM tokens WHERE id = ?").get(tokenId) as TokenRow | undefined) ?? null
-  );
-}
-
-function emitToken(app: FastifyInstance, campaignId: string, row: TokenRow): void {
-  const owner = row.owner_id ? getUser(row.owner_id) : null;
-  tokenEventsFor(app, campaignId).updated(
-    serializeToken(row, owner?.display_name ?? undefined),
-    Boolean(row.hidden)
   );
 }
 
@@ -88,14 +80,29 @@ function applyTokenMove(
     return { ok: false, error: "A token has moved since then, so that move cannot be undone." };
   }
   const ts = now();
+  const beforeState = loadSceneVisibilityState(snapshot.sceneId);
   for (const entry of snapshot.before) {
     db.prepare(
       "UPDATE tokens SET x = ?, y = ?, mounted_on_id = ?, updated_at = ? WHERE id = ?"
     ).run(entry.x, entry.y, entry.mountedOnId, ts, entry.id);
   }
-  for (const entry of snapshot.before) {
-    const row = tokenRow(entry.id);
-    if (row) emitToken(app, campaignId, row);
+  const afterState = loadSceneVisibilityState(snapshot.sceneId);
+  if (afterState) {
+    const changes: TokenChange[] = [];
+    for (const entry of snapshot.before) {
+      const row = tokenRow(entry.id);
+      if (row) changes.push({ kind: "updated", row });
+    }
+    const visibilityChanged = emitSceneTokenChanges(
+      app.io as unknown as TypedServer,
+      campaignId,
+      beforeState,
+      afterState,
+      changes
+    );
+    if (visibilityChanged) {
+      broadcastCampaignInitiative(app.io as unknown as TypedServer, campaignId);
+    }
   }
   touchCampaign(campaignId);
   return { ok: true, label: snapshot.label };
@@ -128,6 +135,18 @@ function applyTokenDelete(
       error: "Combat changed after that delete, so it cannot be undone safely.",
     };
   }
+  const affectedSceneIds = [
+    ...new Set([
+      ...snapshot.tokens.map((token) => token.scene_id),
+      ...snapshot.riders
+        .map((rider) => tokenRow(rider.id)?.scene_id)
+        .filter((sceneId): sceneId is string => Boolean(sceneId)),
+    ]),
+  ];
+  const beforeStates = new Map<string, SceneVisibilityState | null>();
+  for (const sceneId of affectedSceneIds) {
+    beforeStates.set(sceneId, loadSceneVisibilityState(sceneId));
+  }
   try {
     transaction(() => {
       for (const token of snapshot.tokens) {
@@ -153,75 +172,36 @@ function applyTokenDelete(
       error: "Those tokens cannot be restored because a scene or owner was removed.",
     };
   }
-  for (const token of snapshot.tokens) {
-    const restored = tokenRow(token.id);
-    if (!restored) continue;
-    const owner = restored.owner_id ? getUser(restored.owner_id) : null;
-    tokenEventsFor(app, campaignId).created(
-      serializeToken(restored, owner?.display_name ?? undefined)
+  for (const sceneId of affectedSceneIds) {
+    const changes: TokenChange[] = [];
+    for (const token of snapshot.tokens) {
+      if (token.scene_id !== sceneId) continue;
+      const restored = tokenRow(token.id);
+      if (restored) changes.push({ kind: "created", row: restored });
+    }
+    for (const rider of snapshot.riders) {
+      const riderRow = tokenRow(rider.id);
+      if (riderRow && riderRow.scene_id === sceneId) {
+        changes.push({ kind: "updated", row: riderRow });
+      }
+    }
+    const visibilityChanged = emitSceneTokenChanges(
+      app.io as unknown as TypedServer,
+      campaignId,
+      beforeStates.get(sceneId) ?? null,
+      loadSceneVisibilityState(sceneId),
+      changes
     );
-  }
-  for (const rider of snapshot.riders) {
-    const riderRow = tokenRow(rider.id);
-    if (riderRow) emitToken(app, campaignId, riderRow);
+    if (visibilityChanged && !(snapshot.initiative && state)) {
+      broadcastCampaignInitiative(app.io as unknown as TypedServer, campaignId);
+    }
   }
   if (snapshot.initiative && state) {
     db.prepare(
       "UPDATE campaign_state SET initiative = ?, turn_index = ?, updated_at = ? WHERE campaign_id = ?"
     ).run(snapshot.initiative.before, snapshot.initiative.beforeTurnIndex, now(), campaignId);
-    const entries = serializeInitiative(JSON.parse(snapshot.initiative.before));
-    const hiddenTokenIds = new Set(
-      (
-        db
-          .prepare(
-            `SELECT t.id FROM tokens t JOIN scenes s ON s.id = t.scene_id
-             WHERE s.campaign_id = ? AND (t.hidden = 1 OR s.visible = 0)`
-          )
-          .all(campaignId) as { id: string }[]
-      ).map((entry) => entry.id)
-    );
-    const hiddenSceneIds = new Set(
-      (
-        db
-          .prepare("SELECT id FROM scenes WHERE campaign_id = ? AND visible = 0")
-          .all(campaignId) as {
-          id: string;
-        }[]
-      ).map((entry) => entry.id)
-    );
-    const playerOrder = filterInitiativeForPlayers(
-      entries,
-      hiddenTokenIds,
-      snapshot.initiative.beforeTurnIndex,
-      hiddenSceneIds
-    );
-    app.broadcastCampaign(
-      campaignId,
-      "initiative:updated",
-      {
-        entries: playerOrder.entries,
-        round: state.round,
-        turnIndex: playerOrder.turnIndex,
-        canUndoTurn: false,
-        undoTurnLabel: null,
-        undoTurnKind: null,
-      },
-      "players"
-    );
-    app.broadcastCampaign(
-      campaignId,
-      "initiative:updated",
-      {
-        entries,
-        round: state.round,
-        turnIndex: snapshot.initiative.beforeTurnIndex,
-        canUndoTurn: false,
-        undoTurnLabel: null,
-        undoTurnKind: null,
-      },
-      "gm"
-    );
     clearTurnUndo(campaignId);
+    broadcastCampaignInitiative(app.io as unknown as TypedServer, campaignId);
   }
   touchCampaign(campaignId);
   return { ok: true, label: snapshot.label };

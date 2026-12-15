@@ -61,19 +61,14 @@ import {
 
 type RecordValue = CampaignImportRecord;
 
-/** Resolve a bundled library track in either the source tree or a built client. */
+/** Resolve a bundled library track served directly from the source media tree. */
 function bundledAudioFile(filename: string): string | null {
-  for (const directory of [
-    path.resolve("dist", "client", "audio-library"),
-    path.resolve("public", "audio-library"),
-  ]) {
-    const filePath = path.join(directory, filename);
-    try {
-      const stat = fs.statSync(filePath);
-      if (stat.isFile() && stat.size > 0) return filePath;
-    } catch {
-      // Try the next location.
-    }
+  const filePath = path.join(path.resolve("media", "audio-library"), filename);
+  try {
+    const stat = fs.statSync(filePath);
+    if (stat.isFile() && stat.size > 0) return filePath;
+  } catch {
+    // The track is missing from this install.
   }
   return null;
 }

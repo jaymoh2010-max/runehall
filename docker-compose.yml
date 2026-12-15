@@ -31,6 +31,8 @@ services:
       TRUST_PROXY_HOPS: "${TRUST_PROXY_HOPS:-1}"
       # Refuse a second server on the same data directory.
       INSTANCE_LOCK: "${INSTANCE_LOCK:-on}"
+      # Optional bearer token for deployment/staging detailed health checks.
+      HEALTH_DETAIL_TOKEN: "${HEALTH_DETAIL_TOKEN:-}"
     logging:
       driver: json-file
       options:

@@ -20,7 +20,8 @@ import {
   touchCampaign,
 } from "../serialize";
 import { broadcastCampaignInitiative, type TypedServer } from "../socket";
-import { tokenEventsFor, tokenVisibleToPlayersByRow } from "../tokenEvents";
+import { loadSceneVisibilityState, withTokenRows } from "../tokenEvents";
+import { emitSceneTokenChanges, type TokenChange } from "../tokenBroadcasts";
 import type { EncounterLaunchMode, InitiativeEntry } from "../../shared/types";
 import { rollFormula } from "../../shared/dice";
 import { sortInitiativeEntries } from "../../shared/initiative";
@@ -150,15 +151,31 @@ function broadcastClearedLaunchedTokens(
   cleared: ClearedLaunchedTokens,
   broadcastInitiative = true
 ): void {
+  const byScene = new Map<string, TokenRow[]>();
   for (const token of cleared.rows) {
-    tokenEventsFor(app, campaignId).deleted(
-      { tokenId: token.id, sceneId: token.scene_id },
-      Boolean(token.hidden),
-      tokenVisibleToPlayersByRow(token),
-      token.owner_id
-    );
+    const rows = byScene.get(token.scene_id) ?? [];
+    rows.push(token);
+    byScene.set(token.scene_id, rows);
   }
-  if (broadcastInitiative && cleared.entriesChanged) {
+  let visibilityChanged = false;
+  for (const [sceneId, rows] of byScene) {
+    const after = loadSceneVisibilityState(sceneId);
+    if (!after) continue;
+    const before = withTokenRows(after, rows);
+    visibilityChanged =
+      emitSceneTokenChanges(
+        app.io as unknown as TypedServer,
+        campaignId,
+        before,
+        after,
+        rows.map((token): TokenChange => ({
+          kind: "deleted",
+          row: token,
+          payload: { tokenId: token.id, sceneId: token.scene_id },
+        }))
+      ) || visibilityChanged;
+  }
+  if (broadcastInitiative && (cleared.entriesChanged || visibilityChanged)) {
     broadcastCampaignInitiative(app.io as unknown as TypedServer, campaignId);
   }
 }
@@ -653,6 +670,7 @@ export async function registerEncounterRoutes(app: FastifyInstance): Promise<voi
     }
     const nameProgress = new Map<string, number>();
     const createdTokens: TokenRow[] = [];
+    const beforeSceneState = loadSceneVisibilityState(scene.id);
     let cleared: ClearedLaunchedTokens = { rows: [], entriesChanged: false };
     let entries: InitiativeEntry[] = [];
     let round = 1;
@@ -756,10 +774,24 @@ export async function registerEncounterRoutes(app: FastifyInstance): Promise<voi
       ).run(scene.id, JSON.stringify(entries), round, turnIndex, now(), id);
     });
 
-    broadcastClearedLaunchedTokens(app, id, cleared, false);
-    for (const token of createdTokens) {
-      tokenEventsFor(app, id).created(serializeToken(token));
+    const changes: TokenChange[] = [];
+    for (const token of cleared.rows) {
+      changes.push({
+        kind: "deleted",
+        row: token,
+        payload: { tokenId: token.id, sceneId: token.scene_id },
+      });
     }
+    for (const token of createdTokens) {
+      changes.push({ kind: "created", row: token });
+    }
+    emitSceneTokenChanges(
+      app.io as unknown as TypedServer,
+      id,
+      beforeSceneState,
+      loadSceneVisibilityState(scene.id),
+      changes
+    );
     app.broadcastCampaign(id, "scene:activated", { sceneId: scene.id });
     broadcastCampaignInitiative(app.io as unknown as TypedServer, id);
     touchCampaign(id);

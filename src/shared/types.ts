@@ -1880,6 +1880,23 @@ export interface Token {
   sortOrder: number;
 }
 
+/** Optional damage-source metadata used by monster IWR. */
+export interface DamageMetadata {
+  /** Weapon/attack material such as adamantine, silver, or cold-iron. */
+  material?: string | null;
+  /** Whether the damage source is magical. Omit when unknown. */
+  magical?: boolean;
+  /** Damage includes precision damage. */
+  precision?: boolean;
+  /** Damage is splash damage. */
+  splash?: boolean;
+}
+
+export interface TokenDamagePart extends DamageMetadata {
+  type: string;
+  amount: number;
+}
+
 export interface PendingStartChoice {
   kind: "dying";
   characterId: string;
@@ -2147,8 +2164,12 @@ export interface ClientToServerEvents {
       nonlethal?: boolean;
       /** Damage came from an area effect (area-damage weaknesses). */
       area?: boolean;
+      material?: string | null;
+      magical?: boolean;
+      precision?: boolean;
+      splash?: boolean;
       /** Multi-part damage (for example an area spell); amounts are one event. */
-      parts?: { type: string; amount: number }[];
+      parts?: TokenDamagePart[];
     },
     ack?: (result: { applied: number; notes: string[] }) => void
   ) => void;

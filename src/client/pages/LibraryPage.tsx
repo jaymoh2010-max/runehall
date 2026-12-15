@@ -358,8 +358,21 @@ export function LibraryPage() {
     );
   }, [items, selectedId, loading, setSearchParams]);
 
+  const lastDetailSelection = useRef<string | null | undefined>(undefined);
   useEffect(() => {
-    document.getElementById("library-detail")?.scrollTo({ top: 0 });
+    const detail = document.getElementById("library-detail");
+    detail?.scrollTo({ top: 0 });
+    const previous = lastDetailSelection.current;
+    lastDetailSelection.current = selectedId;
+    if (
+      previous !== undefined &&
+      selectedId &&
+      previous !== selectedId &&
+      typeof window !== "undefined" &&
+      window.matchMedia("(max-width: 960px)").matches
+    ) {
+      detail?.scrollIntoView({ block: "start" });
+    }
   }, [selectedId]);
 
   const updateParams = (updates: Record<string, string | null>) => {

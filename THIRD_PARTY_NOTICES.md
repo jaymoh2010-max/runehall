@@ -42,7 +42,7 @@ This product is an independent, unofficial tool compatible with Pathfinder Secon
 
 ## Bundled music library
 
-The optional campaign music library in `public/audio-library/` contains tracks released under
+The optional campaign music library in `media/audio-library/` contains tracks released under
 Creative Commons Zero 1.0 (CC0) or Creative Commons Attribution 4.0 International (CC BY 4.0).
 The bundled files were downloaded from the source links below on 2026-12-14 and transcoded to
 96 kbps Ogg Vorbis for the web library. Existing CC0 tracks were downloaded from OpenGameArt on

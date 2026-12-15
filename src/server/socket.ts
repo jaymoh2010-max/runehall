@@ -107,11 +107,17 @@ import {
 } from "./serialize";
 import {
   hiddenTokenIdsForPlayer,
+  loadSceneVisibilityState,
+  playerUserIds,
   sceneVisible,
+  tokenAudienceTarget,
   tokenBroadcaster,
   tokenVisibleToPlayers,
-  tokenVisibleToPlayersByRow,
+  visiblePlayerIdsForStateToken,
+  type SceneVisibilityState,
 } from "./tokenEvents";
+import { emitSceneTokenChanges, type TokenChange } from "./tokenBroadcasts";
+import { room, gmRoom, userRoom, campaignUserRoom } from "./rooms";
 import { redactTokenForPlayers } from "../shared/tokenVisibility";
 import {
   clearTurnUndo,
@@ -149,19 +155,7 @@ type TypedSocket = Socket<
 
 const presence = new Map<string, Map<string, PresenceUser>>();
 
-function room(campaignId: string): string {
-  return `campaign:${campaignId}`;
-}
-function gmRoom(campaignId: string): string {
-  return `gm:${campaignId}`;
-}
-export function userRoom(userId: string): string {
-  return `user:${userId}`;
-}
-/** A private room scoped to one signed-in user in one campaign. */
-export function campaignUserRoom(campaignId: string, userId: string): string {
-  return `user:${userId}:campaign:${campaignId}`;
-}
+export { userRoom, campaignUserRoom };
 
 function socketTokenEvents(io: TypedServer, campaignId: string) {
   const emitTo = (roomName: string, event: string, payload: unknown) => {
@@ -182,37 +176,51 @@ function socketTokenEvents(io: TypedServer, campaignId: string) {
       if (target === "gm") emitTo(gmRoom(campaignId), event, payload);
       else if (target === "players") emitToPlayers(event, payload);
       else if (typeof target === "object") {
-        emitTo(campaignUserRoom(campaignId, target.user), event, payload);
+        if ("users" in target) {
+          for (const userId of [...new Set(target.users)]) {
+            emitTo(campaignUserRoom(campaignId, userId), event, payload);
+          }
+        } else {
+          emitTo(campaignUserRoom(campaignId, target.user), event, payload);
+        }
       } else emitTo(room(campaignId), event, payload);
     },
     sceneVisible,
-    tokenVisibleToPlayers
+    tokenVisibleToPlayers,
+    {
+      audienceFor: (token) => tokenAudienceTarget(campaignId, token),
+    }
   );
 }
 
+/**
+ * Push the per-player token visibility diff for a scene state transition and
+ * refresh the filtered initiative order.
+ */
+export function emitSceneVisibilityChange(
+  io: TypedServer,
+  campaignId: string,
+  before: SceneVisibilityState | null,
+  after: SceneVisibilityState | null
+): void {
+  emitSceneTokenChanges(io, campaignId, before, after);
+  broadcastInitiative(io, campaignId, ensureState(campaignId));
+}
+
+/**
+ * Compatibility helper for callers that only know the new scene state. It
+ * diffs against an empty view, which can only add/remove tokens safely.
+ * Prefer emitSceneVisibilityChange with real before/after snapshots.
+ */
 export function emitFogTokenVisibility(
   io: TypedServer,
   campaignId: string,
   sceneId: string,
-  mode: "reveal" | "hide" | "replace" | "all"
+  _mode: "reveal" | "hide" | "replace" | "all"
 ): void {
-  const rows = db
-    .prepare("SELECT * FROM tokens WHERE scene_id = ? AND hidden = 0")
-    .all(sceneId) as TokenRow[];
-  const players = io.to(room(campaignId)).except(gmRoom(campaignId));
-  for (const row of rows) {
-    const visible = tokenVisibleToPlayersByRow(row);
-    if (visible && mode !== "hide") {
-      players.emit("token:created", redactTokenForPlayers(serializeToken(row)));
-    } else if (!visible && mode !== "reveal") {
-      // Owners keep their own token when fog returns, matching table snapshots.
-      const recipients = row.owner_id
-        ? io.to(room(campaignId)).except(gmRoom(campaignId)).except(userRoom(row.owner_id))
-        : players;
-      recipients.emit("token:deleted", { tokenId: row.id, sceneId: row.scene_id });
-    }
-  }
-  broadcastInitiative(io, campaignId, ensureState(campaignId));
+  const after = loadSceneVisibilityState(sceneId);
+  if (!after) return;
+  emitSceneVisibilityChange(io, campaignId, null, after);
 }
 
 function presenceList(campaignId: string): PresenceUser[] {
@@ -793,6 +801,7 @@ function createToken(
       ? safeString(incoming.monsterId, "", 120) || null
       : null
     : null;
+  const beforeVisibilityState = loadSceneVisibilityState(sceneId);
   db.prepare(
     `INSERT INTO tokens (id, scene_id, name, image_url, character_id, monster_id, owner_id, x, y, size, vision_radius, light_radius, light_color, vision_mode, color, hp_current, hp_max, ac, initiative_bonus, group_id, group_name, conditions, turn_effects, hidden, locked, sort_order, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
@@ -828,7 +837,16 @@ function createToken(
   );
   const row = tokenRow(id)!;
   const token = tokenWithOwner(row);
-  socketTokenEvents(io, campaignId).created(token);
+  const afterVisibilityState = loadSceneVisibilityState(sceneId);
+  const visibilityChanged = afterVisibilityState
+    ? emitSceneTokenChanges(io, campaignId, beforeVisibilityState, afterVisibilityState, [
+        { kind: "created", row },
+      ])
+    : false;
+  if (!afterVisibilityState) {
+    socketTokenEvents(io, campaignId).created(token);
+  }
+  if (visibilityChanged) broadcastInitiative(io, campaignId, ensureState(campaignId));
   addTokenToSetup(io, campaignId, row);
   touchCampaign(campaignId);
   return token;
@@ -967,7 +985,34 @@ function automationRollLines(rolls: RollResult[]): string[] {
   );
 }
 
-type TokenAudience = "all" | "gm" | { ownerId: string };
+type TokenAudience = "all" | "gm" | { users: string[] };
+
+function emitToTokenAudience(
+  io: TypedServer,
+  campaignId: string,
+  event: string,
+  payload: unknown,
+  audience: TokenAudience
+): void {
+  const emitTo = (roomName: string) => {
+    (io.to(roomName) as unknown as { emit: (name: string, value: unknown) => void }).emit(
+      event,
+      payload
+    );
+  };
+  if (audience === "all") {
+    emitTo(room(campaignId));
+    return;
+  }
+  if (audience === "gm") {
+    emitTo(gmRoom(campaignId));
+    return;
+  }
+  emitTo(gmRoom(campaignId));
+  for (const userId of [...new Set(audience.users)]) {
+    emitTo(campaignUserRoom(campaignId, userId));
+  }
+}
 
 function postCombatAutomation(
   io: TypedServer,
@@ -989,26 +1034,23 @@ function postCombatAutomation(
   ).run(id, campaignId, "Combat automation", content, visibility, ts);
   const row = db.prepare("SELECT * FROM messages WHERE id = ?").get(id) as MessageRow;
   const message = serializeMessage(row);
-  if (audience === "all") {
-    io.to(room(campaignId)).emit("chat:message", message);
-  } else if (audience === "gm") {
-    io.to(gmRoom(campaignId)).emit("chat:message", message);
-  } else {
-    io.to(gmRoom(campaignId)).emit("chat:message", message);
-    io.to(campaignUserRoom(campaignId, audience.ownerId)).emit("chat:message", message);
-  }
+  emitToTokenAudience(io, campaignId, "chat:message", message, audience);
 }
 
 /** Who may receive live updates for this token. */
 function tokenAudience(
-  token: Pick<TokenRow, "hidden" | "scene_id" | "x" | "y" | "size" | "owner_id"> | null,
-  fallbackOwnerId?: string | null
+  campaignId: string,
+  token: Pick<TokenRow, "id" | "hidden" | "scene_id" | "x" | "y" | "size" | "owner_id"> | null
 ): TokenAudience {
   if (!token) return "gm";
   if (token.hidden || !sceneVisible(token.scene_id)) return "gm";
-  if (tokenVisibleToPlayersByRow(token)) return "all";
-  const ownerId = token.owner_id ?? fallbackOwnerId ?? null;
-  return ownerId ? { ownerId } : "gm";
+  const state = loadSceneVisibilityState(token.scene_id);
+  if (!state) return "gm";
+  const allPlayers = playerUserIds(campaignId);
+  const visibleIds = visiblePlayerIdsForStateToken(state, token.id, token);
+  if (!visibleIds.length) return "gm";
+  if (allPlayers.length > 0 && visibleIds.length >= allPlayers.length) return "all";
+  return { users: visibleIds };
 }
 
 function emitCharacterUpdated(
@@ -1017,47 +1059,11 @@ function emitCharacterUpdated(
   characterId: string,
   draft: CharacterDraft,
   summary: CharacterSummary,
-  token: Pick<TokenRow, "hidden" | "scene_id" | "x" | "y" | "size" | "owner_id"> | null,
-  fallbackOwnerId?: string | null
+  token: Pick<TokenRow, "id" | "hidden" | "scene_id" | "x" | "y" | "size" | "owner_id"> | null
 ): void {
   const payload = characterUpdatedPayload(characterId, draft, summary);
-  const audience = tokenAudience(token, fallbackOwnerId);
-  if (audience === "all") {
-    io.to(room(campaignId)).emit("character:updated", payload);
-  } else if (audience === "gm") {
-    io.to(gmRoom(campaignId)).emit("character:updated", payload);
-  } else {
-    io.to(gmRoom(campaignId)).emit("character:updated", payload);
-    io.to(campaignUserRoom(campaignId, audience.ownerId)).emit("character:updated", payload);
-  }
-}
-
-function notifyTokenMove(
-  events: ReturnType<typeof socketTokenEvents>,
-  io: TypedServer,
-  campaignId: string,
-  oldRow: TokenRow,
-  newRow: TokenRow,
-  payload: { tokenId: string; sceneId: string; x: number; y: number },
-  kind: "moved" | "updated" = "moved"
-): void {
-  const oldVisible = !oldRow.hidden && tokenVisibleToPlayersByRow(oldRow);
-  const newVisible = !newRow.hidden && tokenVisibleToPlayersByRow(newRow);
-  if (oldVisible && !newVisible) {
-    const recipients = newRow.owner_id
-      ? io.to(room(campaignId)).except(gmRoom(campaignId)).except(userRoom(newRow.owner_id))
-      : io.to(room(campaignId)).except(gmRoom(campaignId));
-    recipients.emit("token:deleted", { tokenId: newRow.id, sceneId: newRow.scene_id });
-  }
-  if (!oldVisible && newVisible) {
-    events.created(tokenWithOwner(newRow));
-    return;
-  }
-  if (kind === "updated") {
-    events.updated(tokenWithOwner(newRow), Boolean(newRow.hidden));
-  } else {
-    events.moved(payload, Boolean(newRow.hidden), newVisible, newRow.owner_id);
-  }
+  const audience = tokenAudience(campaignId, token);
+  emitToTokenAudience(io, campaignId, "character:updated", payload, audience);
 }
 
 function applyCharacterTurnDraft(
@@ -1097,7 +1103,7 @@ function applyCharacterTurnDraft(
       );
     }
   }
-  emitCharacterUpdated(io, campaignId, characterId, nextDraft, summary, token, character.user_id);
+  emitCharacterUpdated(io, campaignId, characterId, nextDraft, summary, token);
 }
 
 function resolveCharacterEndOfTurn(io: TypedServer, campaignId: string, token: TokenRow): void {
@@ -1139,7 +1145,7 @@ function resolveCharacterEndOfTurn(io: TypedServer, campaignId: string, token: T
       ]),
     ];
     if (changed || lines.length > 1) {
-      postCombatAutomation(io, campaignId, lines, tokenAudience(token, character.user_id));
+      postCombatAutomation(io, campaignId, lines, tokenAudience(campaignId, token));
     }
   } catch {
     // A malformed draft must not block the turn advance.
@@ -1172,7 +1178,7 @@ function resolveCharacterStartOfTurn(
       ...automationRollLines(start.recovery ? [start.recovery] : []),
     ];
     if (start.changed || lines.length > 1) {
-      postCombatAutomation(io, campaignId, lines, tokenAudience(token, character.user_id));
+      postCombatAutomation(io, campaignId, lines, tokenAudience(campaignId, token));
     }
     if (start.pendingRecovery) {
       return {
@@ -1297,7 +1303,7 @@ function resolveUnlinkedTokenEndOfTurn(io: TypedServer, campaignId: string, toke
     }
   }
   if (result.changed || lines.length > 1) {
-    postCombatAutomation(io, campaignId, lines, tokenAudience(token));
+    postCombatAutomation(io, campaignId, lines, tokenAudience(campaignId, token));
   }
 }
 
@@ -1373,7 +1379,7 @@ function resolveUnlinkedTokenStartOfTurn(
     ...automationRollLines(start.recovery ? [start.recovery] : []),
   ];
   if (start.changed || lines.length > 1) {
-    postCombatAutomation(io, campaignId, lines, tokenAudience(token));
+    postCombatAutomation(io, campaignId, lines, tokenAudience(campaignId, token));
   }
 }
 
@@ -1502,7 +1508,7 @@ function resolvePendingStartChoice(
     }
     applyCharacterTurnDraft(io, campaignId, character.id, pending.tokenId, nextDraft);
     setPendingStart(io, campaignId, entry.id, null);
-    postCombatAutomation(io, campaignId, lines, tokenAudience(token, character.user_id));
+    postCombatAutomation(io, campaignId, lines, tokenAudience(campaignId, token));
     return { ok: true };
   } catch {
     return { ok: false, error: "That character's start of turn could not be resolved." };
@@ -1729,15 +1735,7 @@ function restoreTurnUndo(io: TypedServer, campaignId: string): { ok: boolean; er
   for (const update of characterUpdates) {
     const token = update.tokenId ? tokenRow(update.tokenId) : null;
     const character = getCharacter(update.characterId);
-    emitCharacterUpdated(
-      io,
-      campaignId,
-      update.characterId,
-      update.draft,
-      update.summary,
-      token,
-      character?.user_id
-    );
+    emitCharacterUpdated(io, campaignId, update.characterId, update.draft, update.summary, token);
   }
   for (const sceneId of restoredSceneIds) {
     const scene = sceneBelongs(sceneId, campaignId);
@@ -1813,6 +1811,11 @@ function deleteCampaignTokens(
   }
 
   const ts = now();
+  const affectedSceneIds = [...new Set(tokens.map((row) => row.scene_id))];
+  const beforeStates = new Map<string, SceneVisibilityState | null>();
+  for (const sceneId of affectedSceneIds) {
+    beforeStates.set(sceneId, loadSceneVisibilityState(sceneId));
+  }
   transaction(() => {
     for (const rider of riders.values()) {
       db.prepare("UPDATE tokens SET mounted_on_id = NULL, updated_at = ? WHERE id = ?").run(
@@ -1880,18 +1883,30 @@ function deleteCampaignTokens(
     initiative: initiativeUndo,
   });
 
-  const events = socketTokenEvents(io, campaignId);
-  for (const row of tokens) {
-    events.deleted(
-      { tokenId: row.id, sceneId: row.scene_id },
-      Boolean(row.hidden),
-      tokenVisibleToPlayersByRow(row),
-      row.owner_id
+  for (const sceneId of affectedSceneIds) {
+    const changes: TokenChange[] = [];
+    for (const row of tokens) {
+      if (row.scene_id !== sceneId) continue;
+      changes.push({
+        kind: "deleted",
+        row,
+        payload: { tokenId: row.id, sceneId: row.scene_id },
+      });
+    }
+    for (const rider of riders.values()) {
+      const updated = tokenRow(rider.id);
+      if (updated && updated.scene_id === sceneId) {
+        changes.push({ kind: "updated", row: updated });
+      }
+    }
+    const visibilityChanged = emitSceneTokenChanges(
+      io,
+      campaignId,
+      beforeStates.get(sceneId) ?? null,
+      loadSceneVisibilityState(sceneId),
+      changes
     );
-  }
-  for (const rider of riders.values()) {
-    const updated = tokenRow(rider.id);
-    if (updated) events.updated(tokenWithOwner(updated), Boolean(updated.hidden));
+    if (visibilityChanged) broadcastInitiative(io, campaignId, ensureState(campaignId));
   }
   touchCampaign(campaignId);
 }
@@ -2129,6 +2144,7 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
       const wasMounted = Boolean(row.mounted_on_id);
       const beforeRows = [row, ...riders.filter((rider) => rider.id !== row.id)];
       const before = beforeRows.map(tokenMoveRow);
+      const beforeVisibilityState = loadSceneVisibilityState(sceneId);
       db.prepare(
         "UPDATE tokens SET x = ?, y = ?, mounted_on_id = NULL, updated_at = ? WHERE id = ?"
       ).run(targetX, targetY, now(), tokenId);
@@ -2187,31 +2203,38 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
           });
         }
       }
-      const events = socketTokenEvents(io, campaignId);
+      const afterVisibilityState = loadSceneVisibilityState(sceneId);
+      const changes: TokenChange[] = [];
       const updatedRow = tokenRow(tokenId);
       if (updatedRow) {
         const payload = { tokenId, sceneId, x: targetX, y: targetY };
         if (wasMounted) {
           // token:moved carries no mountedOnId, so send the full token when a
           // direct rider move clears the link.
-          notifyTokenMove(events, io, campaignId, row, updatedRow, payload, "updated");
+          changes.push({ kind: "updated", row: updatedRow });
         } else {
-          notifyTokenMove(events, io, campaignId, row, updatedRow, payload, "moved");
+          changes.push({ kind: "moved", row: updatedRow, payload });
         }
       }
       for (const rider of riders) {
         const updatedRider = tokenRow(rider.id);
         if (updatedRider) {
-          notifyTokenMove(
-            events,
-            io,
-            campaignId,
-            rider,
-            updatedRider,
-            { tokenId: rider.id, sceneId, x: targetX, y: targetY },
-            "moved"
-          );
+          changes.push({
+            kind: "moved",
+            row: updatedRider,
+            payload: { tokenId: rider.id, sceneId, x: targetX, y: targetY },
+          });
         }
+      }
+      if (afterVisibilityState) {
+        const visibilityChanged = emitSceneTokenChanges(
+          io,
+          campaignId,
+          beforeVisibilityState,
+          afterVisibilityState,
+          changes
+        );
+        if (visibilityChanged) broadcastInitiative(io, campaignId, ensureState(campaignId));
       }
       touchCampaign(campaignId);
     });
@@ -2240,6 +2263,7 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
         ack?.({ ok: false, error: "You can only move your own unlocked token." });
         return;
       }
+      const beforeVisibilityState = loadSceneVisibilityState(rider.scene_id);
       if (!mountId) {
         if (!rider.mounted_on_id) {
           ack?.({ ok: true });
@@ -2251,10 +2275,22 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
         );
         const updated = tokenRow(riderId);
         if (updated) {
-          socketTokenEvents(io, campaignId).updated(
-            tokenWithOwner(updated),
-            Boolean(updated.hidden)
-          );
+          const afterVisibilityState = loadSceneVisibilityState(rider.scene_id);
+          if (afterVisibilityState) {
+            const visibilityChanged = emitSceneTokenChanges(
+              io,
+              campaignId,
+              beforeVisibilityState,
+              afterVisibilityState,
+              [{ kind: "updated", row: updated }]
+            );
+            if (visibilityChanged) broadcastInitiative(io, campaignId, ensureState(campaignId));
+          } else {
+            socketTokenEvents(io, campaignId).updated(
+              tokenWithOwner(updated),
+              Boolean(updated.hidden)
+            );
+          }
         }
         ack?.({ ok: true });
         touchCampaign(campaignId);
@@ -2283,7 +2319,22 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
       ).run(mountId, mount.x, mount.y, now(), riderId);
       const updated = tokenRow(riderId);
       if (updated) {
-        socketTokenEvents(io, campaignId).updated(tokenWithOwner(updated), Boolean(updated.hidden));
+        const afterVisibilityState = loadSceneVisibilityState(rider.scene_id);
+        if (afterVisibilityState) {
+          const visibilityChanged = emitSceneTokenChanges(
+            io,
+            campaignId,
+            beforeVisibilityState,
+            afterVisibilityState,
+            [{ kind: "updated", row: updated }]
+          );
+          if (visibilityChanged) broadcastInitiative(io, campaignId, ensureState(campaignId));
+        } else {
+          socketTokenEvents(io, campaignId).updated(
+            tokenWithOwner(updated),
+            Boolean(updated.hidden)
+          );
+        }
       }
       ack?.({ ok: true });
       touchCampaign(campaignId);
@@ -2404,13 +2455,26 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
         add("conditions", JSON.stringify(normalizeTokenConditions(token.conditions)));
       }
       if (!updates.length) return;
+      const beforeVisibilityState = loadSceneVisibilityState(row.scene_id);
       values.push(now(), token.id);
       db.prepare(`UPDATE tokens SET ${updates.join(", ")}, updated_at = ? WHERE id = ?`).run(
         ...values
       );
       const updated = tokenRow(token.id);
       if (updated) {
-        socketTokenEvents(io, campaignId).updated(tokenWithOwner(updated), Boolean(row.hidden));
+        const afterVisibilityState = loadSceneVisibilityState(updated.scene_id);
+        if (afterVisibilityState) {
+          const visibilityChanged = emitSceneTokenChanges(
+            io,
+            campaignId,
+            beforeVisibilityState,
+            afterVisibilityState,
+            [{ kind: "updated", row: updated }]
+          );
+          if (visibilityChanged) broadcastInitiative(io, campaignId, ensureState(campaignId));
+        } else {
+          socketTokenEvents(io, campaignId).updated(tokenWithOwner(updated), Boolean(row.hidden));
+        }
       }
       if (token.hidden !== undefined && Boolean(token.hidden) !== Boolean(row.hidden)) {
         // Hiding a rolled combatant must remove it from the live player
@@ -2468,15 +2532,7 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
                 Boolean(synced.hidden)
               );
             }
-            emitCharacterUpdated(
-              io,
-              campaignId,
-              character.id,
-              draft,
-              summary,
-              updated,
-              character.user_id
-            );
+            emitCharacterUpdated(io, campaignId, character.id, draft, summary, updated);
           } catch {
             // A malformed draft shouldn't block the token update.
           }
@@ -2534,8 +2590,7 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
               character.id,
               nextDraft,
               summary,
-              refreshed ?? updated ?? row,
-              character.user_id
+              refreshed ?? updated ?? row
             );
           } catch {
             // A malformed draft shouldn't block the token update.
@@ -2576,7 +2631,23 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
 
     on(
       "token:damage",
-      ({ campaignId, tokenId, amount, critical, damageType, nonlethal, area, parts }, ack) => {
+      (
+        {
+          campaignId,
+          tokenId,
+          amount,
+          critical,
+          damageType,
+          nonlethal,
+          area,
+          material,
+          magical,
+          precision,
+          splash,
+          parts,
+        },
+        ack
+      ) => {
         const row = tokenRow(tokenId);
         if (!row) return;
         const role = getCampaignRole(campaignId, socket.data.user.id);
@@ -2590,23 +2661,77 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
           return;
         }
         const normalizedType = safeString(damageType, "", 40).toLowerCase();
-        const partTotals = new Map<string, number>();
+        const normalizeMaterial = (value: unknown): string | null =>
+          typeof value === "string" ? safeString(value, "", 40).trim().toLowerCase() || null : null;
+        const topMaterial = normalizeMaterial(material);
+        const topMagical = typeof magical === "boolean" ? magical : undefined;
+        const topPrecision = precision === true;
+        const topSplash = splash === true;
+        interface DamageComponent {
+          type: string;
+          amount: number;
+          material: string | null;
+          magical: boolean | undefined;
+          precision: boolean;
+          splash: boolean;
+        }
+        const componentMap = new Map<string, DamageComponent>();
+        const addComponent = (
+          type: string,
+          partAmount: number,
+          metadata?: {
+            material?: string | null;
+            magical?: boolean;
+            precision?: boolean;
+            splash?: boolean;
+          }
+        ) => {
+          if (!partAmount) return;
+          const component: DamageComponent = {
+            type,
+            amount: partAmount,
+            material:
+              metadata && "material" in metadata
+                ? normalizeMaterial(metadata.material)
+                : topMaterial,
+            magical:
+              metadata && typeof metadata.magical === "boolean" ? metadata.magical : topMagical,
+            precision:
+              metadata && typeof metadata.precision === "boolean"
+                ? metadata.precision
+                : topPrecision,
+            splash: metadata && typeof metadata.splash === "boolean" ? metadata.splash : topSplash,
+          };
+          const key = JSON.stringify([
+            component.type,
+            component.material,
+            component.magical ?? "unset",
+            component.precision,
+            component.splash,
+          ]);
+          const existing = componentMap.get(key);
+          if (existing) existing.amount += partAmount;
+          else componentMap.set(key, component);
+        };
         if (Array.isArray(parts) && parts.length) {
           for (const part of parts.slice(0, 16)) {
             if (!part || typeof part !== "object") continue;
             const partType = safeString(part.type, "", 40).toLowerCase();
             const partAmount = clamp(safeInt(part.amount, 0, 0, 1_000_000), 0, 1_000_000);
             if (!partAmount) continue;
-            partTotals.set(partType, (partTotals.get(partType) ?? 0) + partAmount);
+            addComponent(partType, partAmount, part);
           }
         }
-        if (!partTotals.size) {
+        if (!componentMap.size) {
           const single = clamp(safeInt(amount, 0, 0, 1_000_000), 0, 1_000_000);
-          if (single) partTotals.set(normalizedType, single);
+          if (single) addComponent(normalizedType, single);
         }
-        const damage = [...partTotals.values()].reduce((sum, value) => sum + value, 0);
+        const components = [...componentMap.values()];
+        const damage = components.reduce((sum, component) => sum + component.amount, 0);
         if (!damage) return;
-        const damageTypes = [...partTotals.keys()].filter(Boolean);
+        const damageTypes = [...new Set(components.map((component) => component.type))].filter(
+          Boolean
+        );
         const ts = now();
         if (row.character_id) {
           const character = getCharacter(row.character_id);
@@ -2663,8 +2788,7 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
               character.id,
               result.draft,
               summary,
-              updated ?? row,
-              character.user_id
+              updated ?? row
             );
             ack?.({ applied: damage, notes: [] });
             touchCampaign(campaignId);
@@ -2682,20 +2806,24 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
         let applied = 0;
         const appliedTypes = new Set<string>();
         const defenseNotes: string[] = [];
-        for (const [partType, partAmount] of partTotals) {
+        for (const component of components) {
           const defenses = applyDamageDefenses({
-            amount: partAmount,
-            damageType: partType,
+            amount: component.amount,
+            damageType: component.type,
             nonlethal,
             area: Boolean(area),
             critical: Boolean(critical),
+            material: component.material,
+            magical: component.magical,
+            precision: component.precision,
+            splash: component.splash,
             traits: monster?.traits,
             immunities: monster?.immunities,
             weaknesses: monster?.weaknesses,
             resistances: monster?.resistances,
           });
           applied += defenses.amount;
-          if (defenses.amount > 0 && partType) appliedTypes.add(partType);
+          if (defenses.amount > 0 && component.type) appliedTypes.add(component.type);
           defenseNotes.push(...defenses.notes);
         }
         if (applied <= 0) {
@@ -2758,6 +2886,7 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
       const scene = sceneBelongs(sceneId, campaignId);
       if (!scene) return;
       if (!Array.isArray(cells) || cells.length > 5000) return;
+      const beforeVisibilityState = loadSceneVisibilityState(sceneId);
       const current = new Set(parseJson<string[]>(scene.fog_revealed, []));
       if (mode === "replace") current.clear();
       for (const cell of cells) {
@@ -2772,7 +2901,12 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
       );
       if (scene.visible !== 0) {
         io.to(room(campaignId)).emit("fog:updated", { sceneId, cells, mode });
-        emitFogTokenVisibility(io, campaignId, sceneId, mode);
+        emitSceneVisibilityChange(
+          io,
+          campaignId,
+          beforeVisibilityState,
+          loadSceneVisibilityState(sceneId)
+        );
       } else {
         io.to(gmRoom(campaignId)).emit("fog:updated", { sceneId, cells, mode });
       }
@@ -2783,6 +2917,7 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
       if (!requireGm(socket, campaignId)) return;
       const scene = sceneBelongs(sceneId, campaignId);
       if (!scene) return;
+      const beforeVisibilityState = loadSceneVisibilityState(sceneId);
       const cells = sceneFogCells(scene.width, scene.height, scene.grid_size);
       db.prepare("UPDATE scenes SET fog_revealed = ?, updated_at = ? WHERE id = ?").run(
         JSON.stringify(cells),
@@ -2791,7 +2926,12 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
       );
       if (scene.visible !== 0) {
         io.to(room(campaignId)).emit("fog:updated", { sceneId, cells: [], mode: "all" });
-        emitFogTokenVisibility(io, campaignId, sceneId, "all");
+        emitSceneVisibilityChange(
+          io,
+          campaignId,
+          beforeVisibilityState,
+          loadSceneVisibilityState(sceneId)
+        );
       } else {
         io.to(gmRoom(campaignId)).emit("fog:updated", { sceneId, cells: [], mode: "all" });
       }
@@ -2852,6 +2992,7 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
           : scene.mapLayers === null
             ? null
             : JSON.stringify(normalizeMapLayers(scene.mapLayers, SIMPLE_MAP_LAYERS));
+      const beforeVisibilityState = loadSceneVisibilityState(scene.id);
       db.prepare(
         "UPDATE scenes SET name = ?, fog_enabled = ?, grid_size = ?, map_layers = ?, updated_at = ? WHERE id = ?"
       ).run(name, fogEnabled, gridSize, mapLayers, now(), scene.id);
@@ -2860,9 +3001,12 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
         io.to(room(campaignId))
           .except(gmRoom(campaignId))
           .emit("scene:updated", serializeSceneForPlayers(updated));
-        if (fogEnabled !== row.fog_enabled || gridSize !== row.grid_size) {
-          emitFogTokenVisibility(io, campaignId, scene.id, "replace");
-        }
+        emitSceneVisibilityChange(
+          io,
+          campaignId,
+          beforeVisibilityState,
+          loadSceneVisibilityState(scene.id)
+        );
       }
       io.to(gmRoom(campaignId)).emit("scene:updated", serializeScene(updated));
       touchCampaign(campaignId);
@@ -3131,6 +3275,7 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
       if (!requireGm(socket, campaignId)) return;
       const scene = sceneBelongs(sceneId, campaignId);
       if (!scene) return;
+      const beforeVisibilityState = loadSceneVisibilityState(sceneId);
       const normalized = normalizeWalls(walls).map((wall) => ({
         ...wall,
         x1: clamp(wall.x1, 0, scene.width),
@@ -3150,6 +3295,12 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
             sceneId,
             walls: normalized.filter((wall) => !wall.hidden),
           });
+        emitSceneVisibilityChange(
+          io,
+          campaignId,
+          beforeVisibilityState,
+          loadSceneVisibilityState(sceneId)
+        );
       }
       io.to(gmRoom(campaignId)).emit("scene:walls", { sceneId, walls: normalized });
       touchCampaign(campaignId);

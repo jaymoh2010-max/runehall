@@ -153,5 +153,20 @@ describe("monster damage defenses", () => {
         resistances: [{ type: "all-damage", value: 10, doubleVs: ["non-magical"] }],
       }).amount
     ).toBe(20);
+    expect(
+      applyDamageDefenses({
+        amount: 10,
+        damageType: "fire",
+        splash: true,
+        weaknesses: [{ type: "splash-damage", value: 5 }],
+      }).amount
+    ).toBe(15);
+    expect(
+      applyDamageDefenses({
+        amount: 10,
+        damageType: "fire",
+        weaknesses: [{ type: "splash-damage", value: 5 }],
+      }).amount
+    ).toBe(10);
   });
 });

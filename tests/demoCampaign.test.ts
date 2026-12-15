@@ -15,7 +15,7 @@ describe("demo campaign fixture", () => {
   it("uses only bundled assets and resets the sample fight", () => {
     const urls = JSON.stringify(demoCampaign);
     expect(urls).not.toContain("/uploads/");
-    expect(demoCampaign.scenes[0]?.imageUrl).toBe("/maps/cavern.svg");
+    expect(demoCampaign.scenes[0]?.imageUrl).toBe("/maps/cavern-beach-cave.png");
     expect(demoCampaign.state.initiative).toEqual([]);
     for (const token of demoCampaign.tokens) {
       expect(token.hpCurrent).toBe(token.hpMax);
@@ -83,7 +83,7 @@ describe("demo campaign import", () => {
     const scene = db
       .prepare("SELECT * FROM scenes WHERE campaign_id = ?")
       .get(result.campaignId) as { image_url: string; fog_enabled: number } | undefined;
-    expect(scene?.image_url).toBe("/maps/cavern.svg");
+    expect(scene?.image_url).toBe("/maps/cavern-beach-cave.png");
     expect(scene?.fog_enabled).toBe(0);
 
     const tokens = db

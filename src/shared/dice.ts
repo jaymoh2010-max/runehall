@@ -157,16 +157,17 @@ interface Evaluated {
   text: string;
 }
 
-function evaluate(node: Node, ctx: EvalContext): Evaluated {
+function evaluate(node: Node, ctx: EvalContext, constantSign: 1 | -1 = 1): Evaluated {
   switch (node.kind) {
     case "number":
-      ctx.constants.push({ value: node.value, sign: 1 });
+      ctx.constants.push({ value: node.value, sign: constantSign });
       return { value: node.value, text: String(node.value) };
     case "unary": {
-      const evaluated = evaluate(node.node, ctx);
-      if (node.sign === -1) {
-        ctx.constants.push({ value: Math.abs(evaluated.value), sign: -1 });
-      }
+      const evaluated = evaluate(
+        node.node,
+        ctx,
+        node.sign === -1 ? ((constantSign * -1) as 1 | -1) : constantSign
+      );
       return {
         value: evaluated.value * node.sign,
         text: node.sign === -1 ? `-${evaluated.text}` : evaluated.text,
@@ -207,8 +208,12 @@ function evaluate(node: Node, ctx: EvalContext): Evaluated {
       };
     }
     case "binary": {
-      const left = evaluate(node.left, ctx);
-      const right = evaluate(node.right, ctx);
+      const left = evaluate(node.left, ctx, constantSign);
+      const right = evaluate(
+        node.right,
+        ctx,
+        node.op === "-" ? ((constantSign * -1) as 1 | -1) : constantSign
+      );
       if (node.op === "+") {
         return { value: left.value + right.value, text: `${left.text} + ${right.text}` };
       }
@@ -267,7 +272,8 @@ export function describeRoll(result: RollResult): string {
   }
   for (const constant of result.constants) {
     if (constant.value === 0) continue;
-    parts.push(`${constant.sign === -1 ? "−" : "+"} ${constant.value}`);
+    const negative = constant.sign === -1 || constant.value < 0;
+    parts.push(`${negative ? "-" : "+"} ${Math.abs(constant.value)}`);
   }
   return parts.join(" ");
 }

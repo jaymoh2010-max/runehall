@@ -187,9 +187,9 @@ Set `E2E_PORT=<port>` when running browser suites from two worktrees at the same
 | `npm run cleanup-assets` | Scan for unused uploaded files |
 | `npm run cleanup-assets -- --prune-assets` | Also include asset-library-only files in the cleanup scan |
 
-`GET /api/health` reports schema version, upload writability, disk space, WAL size, sockets, uptime, and backup age. `data/runehall.lock` (beside a custom `DATABASE_PATH`) prevents a second server on the same database.
+`GET /api/health` is a minimal unauthenticated liveness check. Authenticated administrators have the full operational report at `GET /api/admin/health` (schema version, upload writability, disk space, WAL size, sockets, uptime, and backup age); a deployment probe can use the same endpoint with `x-health-token` when `HEALTH_DETAIL_TOKEN` is configured. `data/runehall.lock` (beside a custom `DATABASE_PATH`) prevents a second server on the same database.
 
-Environment variables: `PORT`, `HOST`, `COOKIE_SECURE`, `NODE_ENV`, `ENABLE_CSP`, `ENFORCE_ORIGIN`, `TRUST_PROXY_HOPS`, `TRUST_PROXY_ADDRESSES`, `REGISTRATION_MODE` (`open`, `invite`, or `closed`), `BOOTSTRAP_TOKEN`, `AUTH_RATE_LIMIT_MAX`, `AUTH_RATE_LIMIT_WINDOW_MS`, `PASSWORD_RATE_LIMIT_MAX`, `PASSWORD_RATE_LIMIT_WINDOW_MS`, `UPLOAD_RATE_LIMIT_MAX`, `UPLOAD_RATE_LIMIT_WINDOW_MS`, `UPLOAD_CAMPAIGN_QUOTA_MB`, `UPLOAD_USER_QUOTA_MB`, `UPLOAD_MIN_FREE_MB`, `IMPORT_RATE_LIMIT_MAX`, `IMPORT_RATE_LIMIT_WINDOW_MS`, `CAMPAIGN_IMPORT_MAX_MB`, `TRUSTED_ORIGINS`, `DATA_DIR`, `DATABASE_PATH`, `COMPENDIUM_DIR`, `BACKUP_DIR`, `BACKUP_SHIP_DIR`, `INSTANCE_LOCK`, `MIGRATION_BACKUP`, `MIGRATION_BACKUP_DIR`, `MIGRATION_BACKUP_KEEP`, `MIGRATION_ROLLBACK`, `MIGRATION_ALLOW_NEWER_SCHEMA`, `HEALTH_MIN_FREE_MB`, `LOG_LEVEL`.
+Environment variables: `PORT`, `HOST`, `COOKIE_SECURE`, `NODE_ENV`, `ENABLE_CSP`, `ENFORCE_ORIGIN`, `TRUST_PROXY_HOPS`, `TRUST_PROXY_ADDRESSES`, `REGISTRATION_MODE` (`open`, `invite`, or `closed`), `BOOTSTRAP_TOKEN`, `AUTH_RATE_LIMIT_MAX`, `AUTH_RATE_LIMIT_WINDOW_MS`, `PASSWORD_RATE_LIMIT_MAX`, `PASSWORD_RATE_LIMIT_WINDOW_MS`, `UPLOAD_RATE_LIMIT_MAX`, `UPLOAD_RATE_LIMIT_WINDOW_MS`, `UPLOAD_CAMPAIGN_QUOTA_MB`, `UPLOAD_USER_QUOTA_MB`, `UPLOAD_MIN_FREE_MB`, `IMPORT_RATE_LIMIT_MAX`, `IMPORT_RATE_LIMIT_WINDOW_MS`, `CAMPAIGN_IMPORT_MAX_MB`, `TRUSTED_ORIGINS`, `DATA_DIR`, `DATABASE_PATH`, `COMPENDIUM_DIR`, `BACKUP_DIR`, `BACKUP_SHIP_DIR`, `INSTANCE_LOCK`, `MIGRATION_BACKUP`, `MIGRATION_BACKUP_DIR`, `MIGRATION_BACKUP_KEEP`, `MIGRATION_ROLLBACK`, `MIGRATION_ALLOW_NEWER_SCHEMA`, `HEALTH_MIN_FREE_MB`, `HEALTH_DETAIL_TOKEN`, `LOG_LEVEL`.
 
 ---
 
@@ -204,6 +204,8 @@ src/
   server/            Fastify API, SQLite, auth, compendium, Socket.IO
     routes/          Auth, campaigns, characters, table/scenes, compendium, uploads
 scripts/             PF2e data ingestion, smoke tests, backups
+media/
+  audio-library/     Bundled soundtrack library served directly with cache headers
 data/
   compendium/        Generated local rules compendium (JSON)
   uploads/           Uploaded maps, portraits, and token art

@@ -12,9 +12,19 @@ import {
   UserRound,
   X,
 } from "lucide-react";
-import type { CharacterRecord, Monster, Token, TokenVisionMode } from "../../../shared/types";
+import type {
+  CharacterRecord,
+  DamageMetadata,
+  Monster,
+  Token,
+  TokenVisionMode,
+} from "../../../shared/types";
 import { creatureAvatarDataUrl } from "../../../shared/creatureAvatar";
-import { DAMAGE_TYPE_GROUPS, DEFAULT_DAMAGE_TYPE } from "../../../shared/damageDefenses";
+import {
+  DAMAGE_MATERIALS,
+  DAMAGE_TYPE_GROUPS,
+  DEFAULT_DAMAGE_TYPE,
+} from "../../../shared/damageDefenses";
 import { DEFAULT_LIGHT_COLOR, TOKEN_VISION_OPTIONS } from "../../../shared/lighting";
 import { canSeeCreatureStats } from "../../../shared/tokenVisibility";
 import { applyMonsterTemplate, monsterTemplateFromName } from "../../../shared/monsterTemplates";
@@ -274,7 +284,13 @@ export function TokenQuickPanel({
   onClose: () => void;
   onUpdate: (patch: Partial<Token>) => void;
   onDismount?: () => void;
-  onDamage: (amount: number, damageType: string, nonlethal: boolean, critical: boolean) => void;
+  onDamage: (
+    amount: number,
+    damageType: string,
+    nonlethal: boolean,
+    critical: boolean,
+    metadata?: DamageMetadata
+  ) => void;
   onDelete: () => void;
   onOpenCharacter: (characterId: string) => void;
   onAddToInitiative: () => void;
@@ -284,8 +300,12 @@ export function TokenQuickPanel({
   const [condition, setCondition] = useState("");
   const [damage, setDamage] = useState("");
   const [damageType, setDamageType] = useState(DEFAULT_DAMAGE_TYPE);
+  const [material, setMaterial] = useState("");
   const [nonlethal, setNonlethal] = useState(false);
   const [critical, setCritical] = useState(false);
+  const [magical, setMagical] = useState(false);
+  const [precision, setPrecision] = useState(false);
+  const [splash, setSplash] = useState(false);
   const [damageBusy, setDamageBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [secretRolls, setSecretRolls] = useState(() =>
@@ -370,7 +390,12 @@ export function TokenQuickPanel({
     if (damageBusyRef.current) return;
     const amount = Math.max(0, Math.round(Number(damage) || 0));
     if (!amount) return;
-    onDamage(amount, damageType, nonlethal, critical);
+    onDamage(amount, damageType, nonlethal, critical, {
+      material: material || null,
+      magical,
+      precision,
+      splash,
+    });
     setDamage("");
     setCritical(false);
     damageBusyRef.current = true;
@@ -651,6 +676,24 @@ export function TokenQuickPanel({
                 ))}
               </select>
             </label>
+            <label className="core-damage-field">
+              <span className="tiny muted">Material</span>
+              <select
+                value={material}
+                aria-label="Damage material"
+                onChange={(event) => setMaterial(event.target.value)}
+              >
+                <option value="">None</option>
+                {DAMAGE_MATERIALS.map((entry) => (
+                  <option key={entry} value={entry}>
+                    {entry
+                      .split("-")
+                      .map((part) => part[0].toUpperCase() + part.slice(1))
+                      .join(" ")}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
           <div className="core-damage-options">
             <label className="tiny">
@@ -668,6 +711,30 @@ export function TokenQuickPanel({
                 onChange={(event) => setCritical(event.target.checked)}
               />{" "}
               Critical
+            </label>
+            <label className="tiny">
+              <input
+                type="checkbox"
+                checked={magical}
+                onChange={(event) => setMagical(event.target.checked)}
+              />{" "}
+              Magical
+            </label>
+            <label className="tiny">
+              <input
+                type="checkbox"
+                checked={precision}
+                onChange={(event) => setPrecision(event.target.checked)}
+              />{" "}
+              Precision
+            </label>
+            <label className="tiny">
+              <input
+                type="checkbox"
+                checked={splash}
+                onChange={(event) => setSplash(event.target.checked)}
+              />{" "}
+              Splash
             </label>
             <Button
               size="sm"

@@ -30,18 +30,21 @@ export function SoundPanel({
   tracks,
   state,
   onTracksChange,
+  defaultOpen = false,
 }: {
   campaignId: string;
   isGm: boolean;
   tracks: CampaignAudioTrack[];
   state: CampaignAudioState;
   onTracksChange: (tracks: CampaignAudioTrack[]) => void;
+  /** Start with the track list and volume controls expanded. */
+  defaultOpen?: boolean;
 }) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const pendingSeek = useRef<number | null>(null);
   const receivedRef = useRef<{ key: string; at: number } | null>(null);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const [joined, setJoined] = useState(false);
   const [volume, setVolume] = useState(0.7);
   const [uploading, setUploading] = useState(false);

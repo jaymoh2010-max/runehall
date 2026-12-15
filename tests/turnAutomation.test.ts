@@ -213,6 +213,25 @@ describe("end-of-turn persistent damage", () => {
     expect(result.draft.play.persistentDamage.map((entry) => entry.type)).toEqual(["acid"]);
   });
 
+  it("rolls one flat check per damage type even with duplicate instances", () => {
+    const draft = hero([], 30);
+    draft.play.persistentDamage = [
+      { id: "pd-fire-a", formula: "1d6", type: "fire", dc: 15, notes: "" },
+      { id: "pd-fire-b", formula: "1d6", type: "fire", dc: 15, notes: "" },
+    ];
+    // Two damage rolls (4 + 4), then one successful flat check. A second
+    // check would consume the 0 and leave fire persistent.
+    const result = resolveEndOfTurn(draft, 30, {
+      rng: sequence([0.5, 0.5, 0.99, 0]),
+    });
+    expect(result.totalDamage).toBe(8);
+    expect(result.rolls).toHaveLength(2);
+    expect(result.rolls[0].flatCheck).toBe(result.rolls[1].flatCheck);
+    expect(result.rolls[0].ended).toBe(true);
+    expect(result.rolls[1].ended).toBe(true);
+    expect(result.draft.play.persistentDamage).toHaveLength(0);
+  });
+
   it("consumes temporary HP before real HP", () => {
     const draft = hero([], 20);
     draft.play.tempHp = 5;
@@ -322,6 +341,21 @@ describe("unlinked token persistent damage", () => {
     expect(result.rolls[1].appliedDamage).toBe(4);
     expect(result.remaining).toHaveLength(0);
     expect(result.changed).toBe(true);
+  });
+
+  it("rolls one flat check per type for duplicate unlinked token instances", () => {
+    const effects = emptyTokenTurnEffects();
+    effects.persistentDamage = [
+      { id: "pd-fire-a", formula: "1d6", type: "fire", dc: 15, notes: "" },
+      { id: "pd-fire-b", formula: "1d6", type: "fire", dc: 15, notes: "" },
+    ];
+    const result = resolveTokenEndOfTurn(effects, {
+      rng: sequence([0.5, 0.5, 0.99, 0]),
+    });
+    expect(result.totalDamage).toBe(8);
+    expect(result.rolls[0].flatCheck).toBe(result.rolls[1].flatCheck);
+    expect(result.rolls.every((roll) => roll.ended)).toBe(true);
+    expect(result.remaining).toHaveLength(0);
   });
 
   it("treats immunity as zero damage but still attempts the flat check", () => {

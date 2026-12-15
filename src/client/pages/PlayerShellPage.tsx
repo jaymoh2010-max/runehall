@@ -7,6 +7,7 @@ import {
   ExternalLink,
   LayoutGrid,
   MessageSquare,
+  Music,
   ScrollText,
   Smartphone,
   Users,
@@ -25,6 +26,7 @@ import { errorMessage, useSession, useToasts } from "../stores";
 import { getSocket } from "../socket";
 import { useCampaignTable } from "../components/table/useCampaignTable";
 import { ChatPanel } from "../components/table/ChatPanel";
+import { SoundPanel } from "../components/table/SoundPanel";
 import { PlayerMap } from "../components/play/PlayerMap";
 import { PlayerSheetPanel } from "../components/play/PlayerSheetPanel";
 import { JournalBody } from "../components/JournalBody";
@@ -220,8 +222,12 @@ function PlayerShell({
     selectTokens,
     remotePointers,
     connectionStatus,
+    audioTracks,
+    setAudioTracks,
+    audioState,
   } = useCampaignTable({ initial, campaignId: initial.campaign.id, toast });
   const [tab, setTab] = useState<ShellTab>("map");
+  const [soundOpen, setSoundOpen] = useState(false);
   const [journal, setJournal] = useState<JournalEntry[]>(initial.journal);
   const [selectedCharacterId, setSelectedCharacterId] = useState<string | null>(null);
   const online = connectionStatus === "online";
@@ -390,6 +396,16 @@ function PlayerShell({
             </option>
           ))}
         </select>
+        <button
+          type="button"
+          className={`play-header-button ${soundOpen ? "is-active" : ""}`}
+          aria-label="Soundtrack"
+          title="Soundtrack"
+          aria-expanded={soundOpen}
+          onClick={() => setSoundOpen((open) => !open)}
+        >
+          <Music size={18} />
+        </button>
         <Link
           className="play-desktop-link"
           to={`/campaigns/${initial.campaign.id}`}
@@ -398,6 +414,17 @@ function PlayerShell({
           <ExternalLink size={16} />
         </Link>
       </header>
+
+      <div className={`play-soundtrack ${soundOpen ? "is-open" : ""}`} aria-hidden={!soundOpen}>
+        <SoundPanel
+          campaignId={initial.campaign.id}
+          isGm={false}
+          tracks={audioTracks}
+          state={audioState}
+          onTracksChange={setAudioTracks}
+          defaultOpen
+        />
+      </div>
 
       <main className="play-main">
         {tab === "map" ? (
