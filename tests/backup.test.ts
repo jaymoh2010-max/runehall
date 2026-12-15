@@ -5,9 +5,11 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 // @ts-expect-error JavaScript helper used by the CLI scripts.
 import {
+  isBackupArchive,
   manifestDigest,
   missingReferencedUploads,
   missingStructuredUploads,
+  newestBackup,
   readManifest,
   referencedUploads,
   sha256File,
@@ -109,6 +111,31 @@ describe("backup manifests", () => {
     expect(readManifest(directory)).toBeNull();
     fs.writeFileSync(path.join(directory, "backup.json"), "{not json");
     expect(readManifest(directory)).toBeNull();
+  });
+
+  it("distinguishes real archives from stray runehall-* directories", () => {
+    const root = temporaryDirectory();
+    const valid = path.join(root, "runehall-2026-12-13T00-00-00-000Z");
+    const stray = path.join(root, "runehall-notes");
+    const partial = path.join(root, "runehall-2026-12-13T00-00-00-000Z.partial");
+    fs.mkdirSync(valid, { recursive: true });
+    fs.mkdirSync(stray, { recursive: true });
+    fs.mkdirSync(partial, { recursive: true });
+    writeBackup(valid);
+    fs.writeFileSync(path.join(valid, "runehall.db"), "not-a-real-db");
+    fs.writeFileSync(path.join(stray, "notes.txt"), "keep me");
+    fs.writeFileSync(path.join(partial, "backup.json"), "{}");
+
+    expect(isBackupArchive(valid)).toBe(true);
+    expect(isBackupArchive(stray)).toBe(false);
+    expect(isBackupArchive(partial)).toBe(false);
+    expect(newestBackup(root)).toBe(valid);
+
+    const manifest = readManifest(valid)!;
+    manifest.digest = "0".repeat(64);
+    fs.writeFileSync(path.join(valid, "backup.json"), JSON.stringify(manifest));
+    expect(isBackupArchive(valid)).toBe(false);
+    expect(newestBackup(root)).toBeNull();
   });
 });
 

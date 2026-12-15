@@ -183,13 +183,17 @@ Set `E2E_PORT=<port>` when running browser suites from two worktrees at the same
 | `npm run simulate:parties` | Advance seven class-combination campaigns from level 1 to 20, including a Free Archetype + ABP campaign |
 | `npm run backup` | Snapshot SQLite + uploaded assets into `backups/` |
 | `npm run restore -- --from <dir> --yes` | Restore a backup (server must be stopped) |
+| `npm run release:gate` | Run the release gate from a clean `master` checkout |
+| `npm run gitlab:configure` | Apply the recommended GitLab branch/merge/tag settings (requires `GITLAB_TOKEN`) |
+| `npm run staging:restore -- --yes` | Reset the local staging copy from the newest production backup |
+| `npm run deploy -- --tag <tag> --yes` | Back up, tag the previous image, deploy a release tag, and health-check |
 | `npm run reset-password -- --username <name>` | Issue a temporary password |
 | `npm run cleanup-assets` | Scan for unused uploaded files |
 | `npm run cleanup-assets -- --prune-assets` | Also include asset-library-only files in the cleanup scan |
 
 `GET /api/health` is a minimal unauthenticated liveness check. Authenticated administrators have the full operational report at `GET /api/admin/health` (schema version, upload writability, disk space, WAL size, sockets, uptime, and backup age); a deployment probe can use the same endpoint with `x-health-token` when `HEALTH_DETAIL_TOKEN` is configured. `data/runehall.lock` (beside a custom `DATABASE_PATH`) prevents a second server on the same database.
 
-Environment variables: `PORT`, `HOST`, `COOKIE_SECURE`, `NODE_ENV`, `ENABLE_CSP`, `ENFORCE_ORIGIN`, `TRUST_PROXY_HOPS`, `TRUST_PROXY_ADDRESSES`, `REGISTRATION_MODE` (`open`, `invite`, or `closed`), `BOOTSTRAP_TOKEN`, `AUTH_RATE_LIMIT_MAX`, `AUTH_RATE_LIMIT_WINDOW_MS`, `PASSWORD_RATE_LIMIT_MAX`, `PASSWORD_RATE_LIMIT_WINDOW_MS`, `UPLOAD_RATE_LIMIT_MAX`, `UPLOAD_RATE_LIMIT_WINDOW_MS`, `UPLOAD_CAMPAIGN_QUOTA_MB`, `UPLOAD_USER_QUOTA_MB`, `UPLOAD_MIN_FREE_MB`, `IMPORT_RATE_LIMIT_MAX`, `IMPORT_RATE_LIMIT_WINDOW_MS`, `CAMPAIGN_IMPORT_MAX_MB`, `TRUSTED_ORIGINS`, `DATA_DIR`, `DATABASE_PATH`, `COMPENDIUM_DIR`, `BACKUP_DIR`, `BACKUP_SHIP_DIR`, `INSTANCE_LOCK`, `MIGRATION_BACKUP`, `MIGRATION_BACKUP_DIR`, `MIGRATION_BACKUP_KEEP`, `MIGRATION_ROLLBACK`, `MIGRATION_ALLOW_NEWER_SCHEMA`, `HEALTH_MIN_FREE_MB`, `HEALTH_DETAIL_TOKEN`, `LOG_LEVEL`.
+Environment variables: `PORT`, `HOST`, `COOKIE_SECURE`, `NODE_ENV`, `ENABLE_CSP`, `ENFORCE_ORIGIN`, `TRUST_PROXY_HOPS`, `TRUST_PROXY_ADDRESSES`, `REGISTRATION_MODE` (`open`, `invite`, or `closed`), `BOOTSTRAP_TOKEN`, `AUTH_RATE_LIMIT_MAX`, `AUTH_RATE_LIMIT_WINDOW_MS`, `PASSWORD_RATE_LIMIT_MAX`, `PASSWORD_RATE_LIMIT_WINDOW_MS`, `UPLOAD_RATE_LIMIT_MAX`, `UPLOAD_RATE_LIMIT_WINDOW_MS`, `UPLOAD_CAMPAIGN_QUOTA_MB`, `UPLOAD_USER_QUOTA_MB`, `UPLOAD_MIN_FREE_MB`, `IMPORT_RATE_LIMIT_MAX`, `IMPORT_RATE_LIMIT_WINDOW_MS`, `CAMPAIGN_IMPORT_MAX_MB`, `TRUSTED_ORIGINS`, `DATA_DIR`, `DATABASE_PATH`, `COMPENDIUM_DIR`, `BACKUP_DIR`, `BACKUP_SHIP_DIR`, `INSTANCE_LOCK`, `MIGRATION_BACKUP`, `MIGRATION_BACKUP_DIR`, `MIGRATION_BACKUP_KEEP`, `MIGRATION_ROLLBACK`, `MIGRATION_ALLOW_NEWER_SCHEMA`, `HEALTH_MIN_FREE_MB`, `HEALTH_DETAIL_TOKEN`, `DEPLOY_HEALTH_TOKEN`, `LOG_LEVEL`.
 
 ---
 

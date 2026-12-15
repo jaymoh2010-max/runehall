@@ -55,6 +55,145 @@ backed up is `./data` (SQLite, uploads) and, if you want off-machine copies, `./
 For the table-facing handoff — campaign creation, player onboarding, and the session-1 checklist —
 see [FIRST-CAMPAIGN.md](FIRST-CAMPAIGN.md).
 
+## GitLab production gate (runehall.cavillis.com)
+
+Production is deployed from GitLab `master`. Treat `dev` as the integration branch and `master` as
+the promotion branch:
+
+1. Work lands on `dev` (or a short-lived branch merged into `dev`).
+2. `npm run check`, `npm run smoke`, `npm run e2e`, and the restore drill pass on the candidate.
+3. The promotion to `master` is explicitly approved.
+4. `master` is deployed, then health, login, uploads, and a table round-trip are checked.
+
+For the current home-server deployment, use [HOME-SERVER.md](HOME-SERVER.md): tag a release candidate on `dev`, test it in staging from a restored production backup, then merge to `master`, tag the final release, and deploy. The guide also covers rollback, backups, monitoring, and host hygiene.
+
+The GitHub workflow (`.github/workflows/ci.yml`) runs on GitHub `master`/`main` and pull
+requests. The GitLab pipeline in `.gitlab-ci.yml` runs the same
+check/smoke/restore-drill/E2E gates on `dev` and `master`. Keep both aligned when changing
+the release process.
+
+### Pre-deploy gate
+
+From a clean `master` checkout, install the browser once and run the repository gate:
+
+```bash
+npm ci
+npx playwright install --with-deps chromium
+npm run release:gate
+```
+
+It refuses a non-`master` branch or a dirty tree, then runs `check`, `verify:data`, `smoke`,
+`restore-drill`, and the browser E2E suite. Use `--skip-e2e` only when the same
+candidate already passed E2E in CI. The script does not deploy anything.
+
+### Pre-deploy
+
+```bash
+# On the host, before switching the running build:
+docker compose exec -T runehall npm run backup -- --keep 14
+docker compose exec -T runehall npm run restore-drill
+git fetch --all --tags
+git log --oneline -1
+```
+
+Confirm the candidate is the reviewed `master` commit, not a local change. Check free disk space for
+the database, uploads, backups, and migration snapshot.
+
+### Deploy
+
+Production deploys `master` only through an immutable release tag. The tag must
+already be an ancestor of `master`; `deploy.mjs` refuses a tag that exists only
+on `dev`.
+
+```bash
+git checkout master
+git pull --ff-only
+# The tag was created on the reviewed master commit during the release step.
+npm run deploy -- --tag <release-tag> --yes
+```
+
+The deploy script takes a pre-deploy backup, records the previously deployed
+tag, tags the previous image, checks out the immutable tag, rebuilds, and
+checks health. With `HEALTH_DETAIL_TOKEN` configured it calls
+`/api/admin/health` and requires `ok`, `degraded: false`, and writable uploads;
+without the token it falls back to the public `/api/health` liveness check. It
+writes the deployed tag to `.deployed-release` for the next rollback. For local
+development only, `docker compose up -d --build` on a working branch is fine;
+never use it for production.
+
+### Rollback
+
+- The deploy script tags the previously running image as `runehall:previous`.
+  To roll back the image, check out the previous release recorded in
+  `.deployed-release-previous`, then run `docker tag runehall:previous runehall:local`
+  and `docker compose up -d --no-build` (not `--build`, which would rebuild the
+  failed release).
+- Keep the pre-migration snapshot until the new build is verified. If migrations ran, restore that
+  snapshot instead of rolling back code only.
+- If the app fails to boot, stop it and follow the pre-migration database-only
+  restore procedure in `docs/BACKUP.md`. Do not run the full-archive restore
+  command against a database-only snapshot, and do not restore while the app is
+  running.
+
+### After deploy
+
+- Take a fresh backup.
+- Check the audit log for failed sign-ins or unexpected moderation actions.
+- Confirm the backup schedule and off-machine shipping are still running.
+- Record the deployed commit and verification result in the release notes or session log.
+
+### Health and instance lock
+
+`GET /api/health` is the public unauthenticated liveness endpoint and returns
+only `{ ok, name, time }`; it does not run filesystem probes or expose
+operational detail. `GET /api/admin/health` requires an administrator session
+(or `x-health-token` matching `HEALTH_DETAIL_TOKEN`) and returns
+database/compendium readiness plus:
+
+- schema version;
+- upload-directory writability;
+- free/total disk on the data volume;
+- SQLite WAL size;
+- connected socket count;
+- process id and uptime;
+- last local backup time and age;
+- a `degraded` flag for upload or low-disk warnings.
+
+With `HEALTH_DETAIL_TOKEN` configured, the deploy and staging scripts require
+the detailed endpoint to report `ok`, `degraded: false`, and writable uploads
+before reporting success; without it they verify public liveness.
+
+The lock file `data/runehall.lock` prevents a second server process from opening
+the same data directory; with a custom `DATABASE_PATH` it lives beside that
+database, so different `DATA_DIR` values cannot bypass it. It is refreshed by a
+heartbeat. Startup replaces a same-host lock whose PID is dead, but treats a fresh
+lock from another container
+hostname as live until its heartbeat is more than 30 seconds old. `npm run
+restore` checks the same lock before touching data, so a restore container cannot
+ignore the production container's lock through PID-namespace differences. Set
+`INSTANCE_LOCK=off` only for disposable test or development databases that
+intentionally run in parallel.
+
+An upgrade that crosses migration 58 (retired session/loot/shop/travel tables)
+refuses to run without a verified pre-migration snapshot. Keep that snapshot
+until the upgrade is verified.
+
+### Existing-campaign compatibility gate
+
+Runehall hosts ongoing campaigns. A release is not promotable unless it preserves every existing campaign, character, scene, token, chat entry, journal handout, and upload.
+
+Before promotion:
+
+1. **No destructive schema change.** Migrations in a release must be additive and nullable. Never drop, rename, or rewrite a column or table that existing campaign data uses. Use expand/contract: ship the new shape, backfill, verify, then remove the old shape in a later release.
+2. **Restore a production copy.** Restore the newest production backup into an isolated directory on the host — never the live data directory. Run the candidate build against that copy.
+3. **Exercise real data.** Sign in, open at least two existing campaigns, activate a scene with an uploaded map, open a player character sheet, send a chat message, open a journal handout, and confirm token art loads.
+4. **Check migrations.** Confirm the pre-migration snapshot was created and passed `PRAGMA integrity_check`, and that the schema version is the expected one.
+5. **Keep the rollback path.** Retain the previous image/commit and the pre-migration snapshot until the post-deploy checks pass.
+
+Deploy between sessions, not during active play. Announce the window, take a backup, deploy, and verify before players return.
+
+After deploy, repeat step 3 against production. If an existing campaign fails to load, roll back immediately instead of editing live rows.
+
 ## Option 1 — local production process
 
 ```bash
@@ -93,6 +232,8 @@ docker compose down
 ```
 
 To use a different host port, set `RUNEHALL_PORT=8080` before `docker compose up`.
+`deploy.mjs` uses that variable for its production health check; set
+`DEPLOY_HEALTH_URL` to override it entirely.
 
 ### Trusted LAN only (no proxy)
 
@@ -181,8 +322,6 @@ Security headers are always sent: `X-Content-Type-Options`, `X-Frame-Options`, `
 
 State-changing API requests from a foreign `Origin` are rejected in production. Same-origin requests and requests without an `Origin` header (CLI, health checks) are allowed.
 
-`GET /api/health` is a minimal unauthenticated liveness check. Detailed operational health is available at `GET /api/admin/health` for signed-in administrators, or with an `x-health-token` header matching `HEALTH_DETAIL_TOKEN`.
-
 ## Data and backups
 
 The Docker volume layout is:
@@ -205,7 +344,7 @@ docker compose exec runehall npm run cleanup-assets
 docker compose exec runehall npm run cleanup-assets -- --delete
 ```
 
-To update:
+To update a local, non-production checkout:
 
 ```bash
 docker compose exec runehall npm run backup
@@ -213,6 +352,9 @@ docker compose build --pull
 docker compose up -d
 curl http://127.0.0.1:3001/api/health
 ```
+
+For production, use the tagged `npm run deploy -- --tag <release-tag> --yes`
+path above. Do not deploy the tip of `master` or a `dev` branch directly.
 
 Pending schema migrations also take a database-only snapshot in
 `backups/pre-migration/` before they run. If an upgrade fails, the snapshot is
