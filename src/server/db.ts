@@ -136,6 +136,22 @@ export interface CampaignSessionRow {
   updated_at: number;
 }
 
+export interface CampaignScheduleRow {
+  campaign_id: string;
+  next_session_at: number | null;
+  duration_minutes: number;
+  note: string;
+  updated_at: number;
+  updated_by: string | null;
+}
+
+export interface CampaignScheduleRsvpRow {
+  campaign_id: string;
+  user_id: string;
+  status: string;
+  updated_at: number;
+}
+
 export interface CampaignSessionZeroRow {
   campaign_id: string;
   pitch: string;
@@ -195,6 +211,7 @@ export interface SceneRow {
   fog_revealed: string;
   templates: string;
   walls: string;
+  lights: string;
   los_enabled: number;
   wall_collision: number;
   ambient_light: string;
@@ -216,6 +233,7 @@ export interface TokenRow {
   image_url: string | null;
   character_id: string | null;
   encounter_id: string | null;
+  companion_id: string | null;
   monster_id: string | null;
   owner_id: string | null;
   x: number;

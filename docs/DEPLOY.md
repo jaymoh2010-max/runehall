@@ -55,17 +55,32 @@ backed up is `./data` (SQLite, uploads) and, if you want off-machine copies, `./
 For the table-facing handoff — campaign creation, player onboarding, and the session-1 checklist —
 see [FIRST-CAMPAIGN.md](FIRST-CAMPAIGN.md).
 
-## GitLab production gate (runehall.cavillis.com)
+## Public production gate (runehallvtt.com)
 
-Production is deployed from GitLab `master`. Treat `dev` as the integration branch and `master` as
-the promotion branch:
+Public production is <https://runehallvtt.com>, hosted on an Oracle Cloud
+Infrastructure Always Free compute instance in `us-ashburn-1` (Ashburn) behind
+Caddy with Let's Encrypt HTTPS. The app runs on loopback port 3001. The legacy
+home instance `runehall.cavillis.com` is untouched and is not part of the public
+deploy path. Treat `dev` as the integration branch and `master` as the promotion
+branch:
 
 1. Work lands on `dev` (or a short-lived branch merged into `dev`).
-2. `npm run check`, `npm run smoke`, `npm run e2e`, and the restore drill pass on the candidate.
-3. The promotion to `master` is explicitly approved.
-4. `master` is deployed, then health, login, uploads, and a table round-trip are checked.
+2. `npm run check`, `npm run smoke`, `npm run e2e`, `npm run restore-drill`, and
+   relevant simulations pass on the candidate.
+3. Promotion to `master` is explicitly approved. Merge on GitHub and use the
+   GitLab protected-branch merge-request flow; both `master` branches carry the
+   same promoted tree (merge SHAs can differ because the histories diverge).
+4. Deploy the reviewed `master` commit on the Oracle host between sessions, then
+   check health, login, uploads, and a table round-trip. See
+   [HOME-SERVER.md](HOME-SERVER.md) for the current Oracle topology, manual
+   pull/build deploy, rollback, backups, and off-machine sync.
 
-For the current home-server deployment, use [HOME-SERVER.md](HOME-SERVER.md): tag a release candidate on `dev`, test it in staging from a restored production backup, then merge to `master`, tag the final release, and deploy. The guide also covers rollback, backups, monitoring, and host hygiene.
+The tagged-release scripts (`npm run deploy -- --tag ...`), staging Compose
+stack, and `npm run staging:restore` were built for the earlier home-server
+target. They remain available as optional tools on a separate admin host, but
+the public Oracle instance is currently updated with the manual pull/build flow
+in [HOME-SERVER.md](HOME-SERVER.md); no tagged release has been deployed to
+public production.
 
 The GitHub workflow (`.github/workflows/ci.yml`) runs on GitHub `master`/`main` and pull
 requests. The GitLab pipeline in `.gitlab-ci.yml` runs the same
@@ -99,11 +114,14 @@ git log --oneline -1
 Confirm the candidate is the reviewed `master` commit, not a local change. Check free disk space for
 the database, uploads, backups, and migration snapshot.
 
-### Deploy
+### Scripted tagged deploy (optional home-server tooling)
 
-Production deploys `master` only through an immutable release tag. The tag must
-already be an ancestor of `master`; `deploy.mjs` refuses a tag that exists only
-on `dev`.
+The public Oracle host is currently updated with the manual pull/build steps in
+[HOME-SERVER.md](HOME-SERVER.md). The tagged-release script below remains for
+the earlier home-server/staging flow on a host with a clean `master` checkout
+and Node/npm. It deploys `master` only through an immutable release tag; the tag
+must already be an ancestor of `master`, and `deploy.mjs` refuses a tag that
+exists only on `dev`.
 
 ```bash
 git checkout master
@@ -121,7 +139,10 @@ writes the deployed tag to `.deployed-release` for the next rollback. For local
 development only, `docker compose up -d --build` on a working branch is fine;
 never use it for production.
 
-### Rollback
+### Rollback (scripted tagged flow)
+
+For the current Oracle manual deploy, use the previous-image rollback steps in
+[HOME-SERVER.md](HOME-SERVER.md). For the scripted tag flow:
 
 - The deploy script tags the previously running image as `runehall:previous`.
   To roll back the image, check out the previous release recorded in
@@ -353,8 +374,12 @@ docker compose up -d
 curl http://127.0.0.1:3001/api/health
 ```
 
-For production, use the tagged `npm run deploy -- --tag <release-tag> --yes`
-path above. Do not deploy the tip of `master` or a `dev` branch directly.
+Public production uses the manual reviewed-`master` pull/build/health flow in
+[HOME-SERVER.md](HOME-SERVER.md); do not deploy an unreviewed `dev` branch or
+local changes. The tagged `npm run deploy -- --tag <release-tag> --yes` path is
+optional tooling for the earlier home-server/staging target, not the public
+Oracle deploy; see [HOME-SERVER.md](HOME-SERVER.md) for the current rollback
+steps.
 
 Pending schema migrations also take a database-only snapshot in
 `backups/pre-migration/` before they run. If an upgrade fails, the snapshot is
@@ -445,7 +470,24 @@ WantedBy=timers.target
 
 Windows Task Scheduler: create a daily task with the program `npm.cmd`, arguments `run backup -- --keep 14`, and start-in set to the project folder.
 
-For Docker, run the same command from the host schedule:
+For the public Oracle host, the same retention policy runs daily at 03:15 UTC
+inside the checkout at `/home/ubuntu/runehall`:
+
+```cron
+15 3 * * * cd /home/ubuntu/runehall && /usr/bin/docker compose exec -T runehall npm run backup -- --keep 14 >> /home/ubuntu/runehall-backup.log 2>&1
+```
+
+A second daily job at 03:30 UTC runs `/home/ubuntu/runehall-offsite-sync.sh`,
+which checks for a valid local backup manifest and copies archives with
+`rclone copy` (not `sync`) to the private OCI Object Storage bucket
+`runehall-backups` using instance-principal auth (`oracle-runehall` rclone
+remote, dynamic group `runehall-backup-dg`, policy `runehall-backup-policy`).
+Copying keeps earlier off-machine archives when local retention prunes them;
+prune off-machine history separately only after verifying the newest copy.
+See [HOME-SERVER.md](HOME-SERVER.md) for the off-machine setup and
+verification.
+
+For Docker on a home server, run the same command from the host schedule:
 
 ```bash
 docker compose exec -T runehall npm run backup -- --keep 14
@@ -464,9 +506,23 @@ npm run restore-drill
 
 It creates real campaign and upload data in a temporary directory, takes a live backup, ships it, rejects a corrupted copy, restores into a fresh directory, and boots the restored server to compare the data. The CI workflow runs it on a fresh runner, so it also serves as the clean-machine check.
 
-For a real host, run this manual drill at least once after setup:
+For the regular restore drill, run `docker compose exec -T runehall npm run
+restore-drill` or `npm run restore-drill` from the admin checkout/CI. The drill
+uses temporary isolated directories and verifies a backup, corrupted-archive
+refusal, live-lock refusal, and restored-server startup without touching live
+production data.
 
-Docker flow:
+The optional staging Compose stack (`docker-compose.staging.yml` plus
+`npm run staging:restore`) can restore a production backup into isolated
+`./data-staging` directories to exercise a candidate build against real data;
+never point staging or a drill at `./data`.
+
+The commands below are for **disaster recovery**, not a routine drill: they
+replace live data with a chosen backup. Stop production, verify the chosen
+archive first, and keep the safety copy created by `restore` until the host is
+healthy again.
+
+Docker disaster recovery:
 
 ```bash
 docker compose stop
@@ -474,7 +530,7 @@ docker compose run --rm runehall npm run restore -- --from /app/backups/<backup-
 docker compose start
 ```
 
-Native flow:
+Native disaster recovery:
 
 1. Stop the server (`npm start`).
 2. Move the current `data/` directory aside.
@@ -494,7 +550,10 @@ Then complete the same checks for either flow:
 ## Known hosting gaps
 
 - SQLite is the only database adapter. One process and one machine is the supported deployment.
-- Password recovery is local only; there is no email provider integration.
+- Public Oracle deploys are manual SSH pull/build steps; there is no automated CI deploy or automatic rollback.
+- The off-machine OCI Object Storage sync is a host cron/rclone job; its age is not yet exposed by `/api/admin/health`, and no external uptime monitor is configured by default.
+- The legacy home instance at `runehall.cavillis.com` remains separate and untouched; retiring it is a manual operator decision.
+- Password recovery is local only; there is no email provider integration yet. Accounts may optionally store a private recovery email in Account Settings for future use (never sent mail and never required).
 - Audit entries are stored locally with configurable retention and CSV export; they are not forwarded to an external log service.
 - Uploaded assets live on local disk; use the backup archive to move them between machines.
 - There is no built-in scheduler. Use cron, a systemd timer, or Task Scheduler.

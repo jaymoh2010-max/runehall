@@ -27,6 +27,16 @@ export interface TokenMoveRow {
   hidden: boolean;
 }
 
+export interface TokenEffectUndoSnapshot {
+  before: TokenRow;
+  after: {
+    hp_current: number | null;
+    conditions: string;
+    turn_effects: string;
+    updated_at: number;
+  };
+}
+
 export type UndoSnapshot =
   | {
       kind: "scene-activate";
@@ -71,6 +81,12 @@ export type UndoSnapshot =
       kind: "characters";
       label: string;
       rows: CharacterUndoSnapshot[];
+    }
+  | {
+      kind: "table-effect";
+      label: string;
+      characters: CharacterUndoSnapshot[];
+      tokens: TokenEffectUndoSnapshot[];
     };
 
 const snapshots = new Map<string, UndoSnapshot>();

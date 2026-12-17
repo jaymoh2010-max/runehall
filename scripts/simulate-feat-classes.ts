@@ -29,7 +29,7 @@ import { contextForDraft } from "../src/server/compendium";
 import { activeGrantChoiceGroups } from "../src/shared/classGrantChoices";
 import { selectedClassGrants } from "../src/shared/classGrants";
 import { isDedicationFeat } from "./lib/simFilters";
-import { verifyFeatEffect } from "./lib/simEffects";
+import { verifyFeatEffect, type EffectVerification } from "./lib/simEffects";
 import {
   SKILLS,
   SKILL_BY_ID,
@@ -564,6 +564,11 @@ function runEffectSamples(): void {
 
   for (const feat of effectFeats) {
     let tested = false;
+    let failedSample: {
+      className: string;
+      verification: EffectVerification;
+      choice: string | null;
+    } | null = null;
     for (const baseline of baselines) {
       if (feat.category === "class" && !featClassAccess(feat, baseline.context).allowed) continue;
       if (baseline.derived.selectedFeats.some((entry) => entry.id === feat.id)) continue;
@@ -616,41 +621,40 @@ function runEffectSamples(): void {
         }
       }
 
+      const unobservable =
+        verification.required && !verification.passed.length && !verification.skipped.length;
+      if (verification.failed.length || unobservable) {
+        // Another baseline may not already have an identical bonus (for
+        // example, a level-7+ Fighter already has +2 circumstance to initiative).
+        failedSample ??= { className: baseline.className, verification, choice };
+        continue;
+      }
       report.effectSamples.tested++;
       report.effectPassed += verification.passed.length;
-      report.effectFailed += verification.failed.length;
       report.effectSkipped += verification.skipped.length;
-      if (verification.failed.length) {
-        report.effectSamples.failed++;
-        report.failures.push({
-          className: `(effect sample: ${baseline.className})`,
-          featName: feat.name,
-          featId: feat.id,
-          kind: "effect",
-          reason: verification.failed.slice(0, 3).join("; "),
-        });
-      } else if (
-        verification.required &&
-        !verification.passed.length &&
-        !verification.skipped.length
-      ) {
-        report.effectSamples.failed++;
-        report.failures.push({
-          className: `(effect sample: ${baseline.className})`,
-          featName: feat.name,
-          featId: feat.id,
-          kind: "effect",
-          reason: `Fully automated feat produced no observable sheet change (choice ${choice ?? "none"}${
-            verification.skipped.length ? `; ${verification.skipped.join("; ")}` : ""
-          }).`,
-        });
-      }
       tested = true;
       break;
     }
     if (!tested) {
-      report.effectSamples.skipped++;
-      report.effectSamples.skippedNames.push(feat.name);
+      if (failedSample) {
+        const { className, verification, choice } = failedSample;
+        report.effectSamples.tested++;
+        report.effectFailed += verification.failed.length;
+        report.effectSkipped += verification.skipped.length;
+        report.effectSamples.failed++;
+        report.failures.push({
+          className: `(effect sample: ${className})`,
+          featName: feat.name,
+          featId: feat.id,
+          kind: "effect",
+          reason: verification.failed.length
+            ? verification.failed.slice(0, 3).join("; ")
+            : `Fully automated feat produced no observable sheet change (choice ${choice ?? "none"}).`,
+        });
+      } else {
+        report.effectSamples.skipped++;
+        report.effectSamples.skippedNames.push(feat.name);
+      }
     }
   }
 }

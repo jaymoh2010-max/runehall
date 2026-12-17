@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useSession } from "../stores";
 import { useRegistrationStatus } from "../useRegistrationStatus";
+import { HighContrastToggle } from "../components/HighContrastToggle";
 
 export function LandingPage() {
   const user = useSession((state) => state.user);
@@ -31,6 +32,7 @@ export function LandingPage() {
           </span>
         </Link>
         <div className="landing-nav-actions">
+          <HighContrastToggle />
           {user ? (
             <Link className="btn btn-primary btn-md" to="/campaigns">
               Enter the hall <ChevronRight size={16} />

@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { applyLongRest, longRestHealing } from "../src/shared/rest";
-import { clearRecoveryImmunities } from "../src/shared/recovery";
+import {
+  BATTLE_MEDICINE_IMMUNITY_MS,
+  clearRecoveryImmunities,
+  isImmuneToBattleMedicine,
+  prepareDailyRecoveryState,
+} from "../src/shared/recovery";
 import { emptyCharacterDraft } from "../src/shared/rules";
 import type { CharacterDraft, DerivedCharacter } from "../src/shared/types";
 
@@ -195,14 +200,28 @@ describe("PF2e long rest", () => {
 
   it("keeps one-day Battle Medicine immunity through an eight-hour rest", () => {
     const draft = hero(5);
+    const start = 1_000_000;
     draft.play.treatWoundsImmune = true;
-    draft.play.battleMedicineImmuneBy = ["usr_healer"];
+    draft.play.battleMedicineImmunities = [
+      { healerId: "usr_healer", expiresAt: start + BATTLE_MEDICINE_IMMUNITY_MS },
+    ];
     const result = applyLongRest(draft, derived);
     // Treat Wounds immunity lasts 1 hour and expires during the rest.
     expect(result.draft.play.treatWoundsImmune).toBe(false);
-    // Battle Medicine immunity lasts 1 day and is cleared by daily preparations.
-    expect(result.draft.play.battleMedicineImmuneBy).toEqual(["usr_healer"]);
-    expect(clearRecoveryImmunities(result.draft).play.battleMedicineImmuneBy).toEqual([]);
+    // Battle Medicine immunity lasts 1 day from treatment, so an 8-hour rest
+    // and morning preparations keep it active.
+    expect(result.draft.play.battleMedicineImmunities).toEqual([
+      { healerId: "usr_healer", expiresAt: start + BATTLE_MEDICINE_IMMUNITY_MS },
+    ]);
+    expect(isImmuneToBattleMedicine(result.draft, "usr_healer", start + 8 * 60 * 60 * 1000)).toBe(
+      true
+    );
+    const prepared = prepareDailyRecoveryState(result.draft, start + 9 * 60 * 60 * 1000);
+    expect(isImmuneToBattleMedicine(prepared, "usr_healer", start + 9 * 60 * 60 * 1000)).toBe(true);
+    expect(
+      isImmuneToBattleMedicine(prepared, "usr_healer", start + BATTLE_MEDICINE_IMMUNITY_MS)
+    ).toBe(false);
+    expect(clearRecoveryImmunities(prepared).play.battleMedicineImmunities).toEqual([]);
   });
 
   it("does not rest a dead character back to life", () => {

@@ -14,12 +14,14 @@ import {
   X,
 } from "lucide-react";
 import type {
+  CampaignSchedule,
   CampaignSummary,
   CampaignTable,
   JournalEntry,
   PublicUser,
   Token,
 } from "../../shared/types";
+import { emptySchedule } from "../../shared/sessionSchedule";
 import { PLAYER_POINTER_COLORS, pointerInitials } from "../../shared/pointer";
 import { api } from "../api";
 import { errorMessage, useSession, useToasts } from "../stores";
@@ -30,6 +32,10 @@ import { SoundPanel } from "../components/table/SoundPanel";
 import { PlayerMap } from "../components/play/PlayerMap";
 import { PlayerSheetPanel } from "../components/play/PlayerSheetPanel";
 import { JournalBody } from "../components/JournalBody";
+import { SessionScheduleCard } from "../components/campaign/SessionScheduleCard";
+import { SafetyPanel } from "../components/campaign/SafetyPanel";
+import { HighContrastToggle } from "../components/HighContrastToggle";
+import { MapScreenReaderSummary } from "../components/table/MapScreenReaderSummary";
 import {
   Badge,
   Button,
@@ -228,8 +234,10 @@ function PlayerShell({
   } = useCampaignTable({ initial, campaignId: initial.campaign.id, toast });
   const [tab, setTab] = useState<ShellTab>("map");
   const [soundOpen, setSoundOpen] = useState(false);
+  const [schedule, setSchedule] = useState<CampaignSchedule>(initial.schedule ?? emptySchedule());
   const [journal, setJournal] = useState<JournalEntry[]>(initial.journal);
   const [selectedCharacterId, setSelectedCharacterId] = useState<string | null>(null);
+  const [tokenSheetOpen, setTokenSheetOpen] = useState(false);
   const online = connectionStatus === "online";
 
   const myCharacters = useMemo(
@@ -243,6 +251,17 @@ function PlayerShell({
   const selectedToken = sceneTokens.find((token) => token.id === selectedTokenId) ?? null;
   const pointerColor =
     presence.find((entry) => entry.userId === user.id)?.color ?? PLAYER_POINTER_COLORS[0];
+
+  const selectTokenFromMap = (id: string | null, _additive?: boolean) => {
+    setSelectedTokenId(id);
+    setTokenSheetOpen(Boolean(id));
+  };
+  // Keyboard selection keeps focus on the map so arrow keys can move an owned
+  // token without the token-sheet focus trap intercepting them.
+  const selectTokenFromKeyboard = (id: string) => {
+    setSelectedTokenId(id);
+    setTokenSheetOpen(false);
+  };
 
   useEffect(() => {
     const socket = getSocket();
@@ -258,11 +277,16 @@ function PlayerShell({
       toast("That campaign was deleted.", "info");
       navigate("/play");
     };
+    const onScheduleUpdated = (next: CampaignSchedule) => {
+      if (next) setSchedule(next);
+    };
+    socket.on("schedule:updated", onScheduleUpdated);
     socket.on("journal:created", upsert);
     socket.on("journal:updated", upsert);
     socket.on("journal:deleted", remove);
     socket.on("campaign:deleted", onDeleted);
     return () => {
+      socket.off("schedule:updated", onScheduleUpdated);
       socket.off("journal:created", upsert);
       socket.off("journal:updated", upsert);
       socket.off("journal:deleted", remove);
@@ -272,17 +296,22 @@ function PlayerShell({
 
   useEffect(() => {
     const socket = getSocket();
-    const refreshJournal = () => {
-      api<CampaignTable>(`/api/campaigns/${initial.campaign.id}/table`)
-        .then((table) => setJournal(table.journal))
-        .catch(() => {
-          // The next reconnect or table refresh will retry.
-        });
+    const refreshOnConnect = () => {
+      void Promise.all([
+        api<CampaignTable>(`/api/campaigns/${initial.campaign.id}/table`).then((table) =>
+          setJournal(table.journal)
+        ),
+        api<{ schedule: CampaignSchedule }>(`/api/campaigns/${initial.campaign.id}/schedule`).then(
+          (result) => setSchedule(result.schedule ?? emptySchedule())
+        ),
+      ]).catch(() => {
+        // The next reconnect or table refresh will retry.
+      });
     };
-    socket.on("connect", refreshJournal);
-    if (socket.connected) refreshJournal();
+    socket.on("connect", refreshOnConnect);
+    if (socket.connected) refreshOnConnect();
     return () => {
-      socket.off("connect", refreshJournal);
+      socket.off("connect", refreshOnConnect);
     };
   }, [initial.campaign.id]);
 
@@ -396,6 +425,12 @@ function PlayerShell({
             </option>
           ))}
         </select>
+        <HighContrastToggle className="play-header-button" />
+        <SafetyPanel
+          campaignId={initial.campaign.id}
+          campaignName={initial.campaign.name}
+          buttonClassName="btn btn-ghost btn-sm"
+        />
         <button
           type="button"
           className={`play-header-button ${soundOpen ? "is-active" : ""}`}
@@ -432,6 +467,8 @@ function PlayerShell({
             {activeScene ? (
               <PlayerMap
                 campaignId={initial.campaign.id}
+                mapLayersEnabled={initial.campaign.mapLayersEnabled ?? true}
+                mapLayers={initial.campaign.mapLayers}
                 scene={activeScene}
                 tokens={sceneTokens}
                 characters={characters}
@@ -442,7 +479,8 @@ function PlayerShell({
                 pointerColor={pointerColor}
                 selfPointerLabel={pointerInitials(user.displayName, false)}
                 online={online}
-                onSelectToken={setSelectedTokenId}
+                onSelectToken={selectTokenFromMap}
+                onKeyboardSelectToken={selectTokenFromKeyboard}
                 onSelectTokens={selectTokens}
                 onOpenCharacter={openCharacter}
                 onMoveToken={moveToken}
@@ -461,11 +499,31 @@ function PlayerShell({
                 <Dices size={14} /> {initiative.length} in initiative
               </div>
             ) : null}
+            <MapScreenReaderSummary
+              sceneName={activeScene?.name ?? "No scene"}
+              width={activeScene?.width ?? 0}
+              height={activeScene?.height ?? 0}
+              gridSize={activeScene?.gridSize ?? 70}
+              tokens={sceneTokens}
+              isGm={false}
+              selectedTokenId={selectedTokenId}
+              initiative={initiative}
+              round={round}
+              turnIndex={turnIndex}
+            />
           </div>
         ) : null}
 
         {tab === "sheet" ? (
           <div className="play-panel-scroll">
+            <SessionScheduleCard
+              campaignId={initial.campaign.id}
+              schedule={schedule}
+              isGm={initial.campaign.role === "gm"}
+              userId={user.id}
+              onScheduleChange={setSchedule}
+              compact
+            />
             {myCharacters.length > 1 ? (
               <label className="play-character-picker">
                 <span>Character</span>
@@ -522,6 +580,22 @@ function PlayerShell({
                         </span>
                       </div>
                     </header>
+                    {entry.attachments.length ? (
+                      <div className="handout-gallery">
+                        {entry.attachments.map((attachment) => (
+                          <a
+                            key={attachment.id}
+                            className="handout-thumb"
+                            href={attachment.url}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            <img src={attachment.url} alt={attachment.name} loading="lazy" />
+                            <span>{attachment.name}</span>
+                          </a>
+                        ))}
+                      </div>
+                    ) : null}
                     <JournalBody content={entry.content} />
                   </article>
                 ))}
@@ -546,6 +620,7 @@ function PlayerShell({
             aria-current={tab === entry.id ? "page" : undefined}
             onClick={() => {
               setTab(entry.id);
+              setTokenSheetOpen(false);
               if (entry.id !== "map") setSelectedTokenId(null);
             }}
           >
@@ -555,10 +630,13 @@ function PlayerShell({
         ))}
       </nav>
 
-      {selectedToken && tab === "map" ? (
+      {selectedToken && tokenSheetOpen && tab === "map" ? (
         <TokenSheet
           token={selectedToken}
-          onClose={() => setSelectedTokenId(null)}
+          onClose={() => {
+            setTokenSheetOpen(false);
+            setSelectedTokenId(null);
+          }}
           onOpenCharacter={
             selectedToken.characterId &&
             myCharacters.some((character) => character.id === selectedToken.characterId)

@@ -6,7 +6,9 @@ import {
   Calculator,
   ChevronDown,
   CircleAlert,
+  Crosshair,
   Dices,
+  FolderInput,
   Heart,
   Minus,
   Moon,
@@ -37,11 +39,13 @@ import type {
   DegreeOfSuccess,
   DerivedAttack,
   DerivedCharacter,
+  DiceRollMeta,
   Equipment,
   RollResult,
   RunesmithRune,
   SaveKey,
   Spell,
+  Token,
 } from "../../../shared/types";
 import { PROFICIENCY_NAMES } from "../../../shared/types";
 import { filterAvailableActions } from "../../../shared/actionAvailability";
@@ -91,22 +95,25 @@ import {
 } from "../../../shared/itemSpellcasting";
 import { activateItemOnDraft, itemUseInfo } from "../../../shared/itemActivation";
 import { SpellPicker } from "../builder/pickers";
+import { applyConditionChanges } from "../../../shared/conditions";
 import { applyHpEditToDraft } from "../../../shared/damage";
 import {
-  clearRecoveryImmunities,
   hasRecoveryFeat,
   medicineRank,
+  prepareDailyRecoveryState,
   RECOVERY_ACTIVITIES,
   recoveryActivityLabel,
   recoveryDcsForRank,
   type RecoveryActivity,
 } from "../../../shared/recovery";
+import { conditionBaseName } from "../../../shared/tokens";
 import { applyAttackPenalty, rollFormula, upgradeDegreeOfSuccess } from "../../../shared/dice";
 import type { LongRestResult } from "../../../shared/rest";
 import {
   canRestoreSpellUse,
   cantripCastRank,
   castSpell,
+  resetSpellUses,
   restoreSpellUse,
   setApparitionPipsUsed,
   setFontPipsUsed,
@@ -117,6 +124,7 @@ import {
   spellRequiresAttackRoll,
   spellRollParts,
   type SpellCastChoice,
+  type SpellRollPart,
 } from "../../../shared/spellcasting";
 import {
   parseSpellArea,
@@ -159,11 +167,15 @@ import {
 } from "../../../shared/sustain";
 import { api, ApiError, formatCp } from "../../api";
 import { useConditionOptions } from "../../conditionOptions";
-import { errorMessage, useToasts } from "../../stores";
+import { errorMessage, useSession, useToasts } from "../../stores";
+import { CharacterExportButtons } from "../CharacterExportButtons";
+import { MoveCampaignWizard } from "../MoveCampaignWizard";
 import { DailyPreparationsModal } from "../DailyPreparationsModal";
 import { DiceRollOverlay } from "../DiceRollOverlay";
 import { LongRestModal } from "../LongRestModal";
 import { AfflictionPicker } from "./AfflictionPicker";
+import { CompanionWorkspace } from "./CompanionWorkspace";
+import { RollTargetPicker } from "../table/RollTargetPicker";
 import { TurnEffectsEditor } from "../table/TurnEffectsEditor";
 
 const CharacterBuilderPage = lazy(() =>
@@ -176,6 +188,7 @@ import { CompendiumPreviewModal, parseCompendiumPreviewHref } from "../Compendiu
 import { KitContentsModal } from "./KitContentsModal";
 import { MathModal } from "./MathModal";
 import { RememberRail } from "./RememberRail";
+import { LegalityLedger } from "./LegalityLedger";
 import {
   Avatar,
   Badge,
@@ -193,6 +206,20 @@ import {
 
 type SheetTab =
   "weapons" | "defense" | "gear" | "spells" | "feats" | "actions" | "details" | "status";
+
+function damageRollMeta(
+  damageType: string | undefined,
+  extra: NonNullable<DiceRollMeta["damage"]> = {}
+): DiceRollMeta {
+  const damage: NonNullable<DiceRollMeta["damage"]> = { ...extra };
+  if (damageType) damage.damageType = damageType;
+  return Object.keys(damage).length ? { rollKind: "damage", damage } : { rollKind: "damage" };
+}
+
+function spellPartRollMeta(part: SpellRollPart): DiceRollMeta {
+  if (part.healing) return { rollKind: "heal" };
+  return damageRollMeta(part.type, part.splash ? { splash: true } : {});
+}
 
 const TABS: { id: SheetTab; label: string }[] = [
   { id: "weapons", label: "Weapons" },
@@ -453,6 +480,9 @@ export function CharacterSheetView({
   onClose,
   onRoll,
   onCastArea,
+  sceneTokens,
+  rollTargetId: controlledRollTargetId,
+  onRollTargetChange,
 }: {
   characterId: string;
   mode?: "page" | "overlay";
@@ -465,15 +495,25 @@ export function CharacterSheetView({
     dc: number | null,
     gmOnly: boolean,
     requestId?: string | null,
-    upgradeSuccess?: boolean
+    upgradeSuccess?: boolean,
+    meta?: DiceRollMeta
   ) => void;
   onCastArea?: (request: CastAreaRequest) => void;
+  /** Active-scene tokens for the optional roll target picker when hosted in the table overlay. */
+  sceneTokens?: Token[];
+  /** Optional controlled roll target so the table can remember it between sheet openings. */
+  rollTargetId?: string | null;
+  onRollTargetChange?: (tokenId: string | null) => void;
 }) {
   const toast = useToasts((state) => state.push);
+  const currentUser = useSession((state) => state.user);
   const navigate = useNavigate();
   const [character, setCharacter] = useState<CharacterRecord | null>(null);
   const [draft, setDraft] = useState<CharacterDraft | null>(null);
   const sheetRef = useRef<HTMLDivElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const hasOnRoll = Boolean(onRoll);
   const [context, setContext] = useState<CharacterContext | null>(null);
   const [derived, setDerived] = useState<DerivedCharacter | null>(null);
   const classData = context?.classData ?? null;
@@ -486,6 +526,7 @@ export function CharacterSheetView({
   const [showFullPlan, setShowFullPlan] = useState(false);
   const [builderOpen, setBuilderOpen] = useState(false);
   const [restOpen, setRestOpen] = useState(false);
+  const [moveOpen, setMoveOpen] = useState(false);
   const [prepOpen, setPrepOpen] = useState(false);
   const [mathOpen, setMathOpen] = useState(false);
   const [previewPath, setPreviewPath] = useState<string | null>(null);
@@ -496,6 +537,13 @@ export function CharacterSheetView({
     result: RollResult;
   } | null>(null);
   const rollRevealId = useRef(0);
+  const [internalRollTargetId, setInternalRollTargetId] = useState<string | null>(null);
+  const rollTargetId =
+    controlledRollTargetId !== undefined ? controlledRollTargetId : internalRollTargetId;
+  const setRollTargetId = onRollTargetChange ?? setInternalRollTargetId;
+  const [targetPickerOpen, setTargetPickerOpen] = useState(false);
+  const [targetPickerTokens, setTargetPickerTokens] = useState<Token[]>([]);
+  const [targetPickerLoading, setTargetPickerLoading] = useState(false);
   const [hpInput, setHpInput] = useState("");
   const hpInputRef = useRef<HTMLInputElement>(null);
   const [tempHpInput, setTempHpInput] = useState("0");
@@ -503,7 +551,6 @@ export function CharacterSheetView({
   const [recoveryDc, setRecoveryDc] = useState("");
   const [recoveryTargetId, setRecoveryTargetId] = useState("");
   const [recoveryTargets, setRecoveryTargets] = useState<CharacterRecord[]>([]);
-  const recoveryTargetsLoaded = useRef(false);
   const [recoveryBusy, setRecoveryBusy] = useState(false);
   const [recoveryResult, setRecoveryResult] = useState<RecoveryResult | null>(null);
   const [trayOpen, setTrayOpen] = useState(false);
@@ -674,6 +721,16 @@ export function CharacterSheetView({
   const forceSaveRef = useRef(false);
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const canEdit = Boolean(character?.permissions?.canEdit);
+  const pickerTokens = sceneTokens ?? targetPickerTokens;
+  const selectedRollTarget = rollTargetId
+    ? (pickerTokens.find((token) => token.id === rollTargetId) ?? null)
+    : null;
+  const activeRollTargetId = selectedRollTarget?.id ?? null;
+
+  useEffect(() => {
+    if (!sceneTokens || !rollTargetId) return;
+    if (!sceneTokens.some((token) => token.id === rollTargetId)) setRollTargetId(null);
+  }, [sceneTokens, rollTargetId, setRollTargetId]);
 
   const requestClose = useCallback(() => {
     if (!onClose) return;
@@ -838,13 +895,15 @@ export function CharacterSheetView({
     setConflict(null);
     setSaveError("");
     setDetailsDirty(false);
-    recoveryTargetsLoaded.current = false;
+  }, [characterId, defaultHiddenRolls]);
+
+  useEffect(() => {
     setRecoveryTargets([]);
     setRecoveryTargetId("");
     setRecoveryResult(null);
     setRecoveryDc("");
     setRecoveryActivity("treat-wounds");
-  }, [characterId, defaultHiddenRolls]);
+  }, [characterId, character?.campaignId]);
 
   useEffect(() => {
     if (!draft) return;
@@ -852,8 +911,7 @@ export function CharacterSheetView({
   }, [draft]);
 
   useEffect(() => {
-    if (tab !== "status" || !character?.campaignId || recoveryTargetsLoaded.current) return;
-    recoveryTargetsLoaded.current = true;
+    if (tab !== "status" || !character?.campaignId) return;
     const campaignId = character.campaignId;
     const selfId = character.id;
     let cancelled = false;
@@ -866,7 +924,6 @@ export function CharacterSheetView({
       })
       .catch(() => {
         // Keep self-treatment available even if the campaign roster cannot load.
-        if (!cancelled) recoveryTargetsLoaded.current = false;
       });
     return () => {
       cancelled = true;
@@ -931,7 +988,7 @@ export function CharacterSheetView({
     const campaignId = character?.campaignId;
     if (!campaignId) return;
     const socket = getSocket();
-    const leave = mode === "page" && !onRoll ? joinCampaign(campaignId) : () => undefined;
+    const leave = mode === "page" && !hasOnRoll ? joinCampaign(campaignId) : () => undefined;
     const onCharacterUpdated = (payload: { characterId: string }) => {
       if (
         payload.characterId === characterId &&
@@ -943,12 +1000,24 @@ export function CharacterSheetView({
         void load({ silent: true });
       }
     };
+    const onCharacterRemoved = (payload: { characterId: string }) => {
+      if (payload.characterId !== characterId) return;
+      if (mode === "overlay") onCloseRef.current?.();
+      else void load({ silent: true });
+    };
+    const onErrorToast = (payload: { message?: string }) => {
+      if (mode === "page" && payload?.message) toast(payload.message, "error");
+    };
+    socket.on("error:toast", onErrorToast);
     socket.on("character:updated", onCharacterUpdated);
+    socket.on("character:removed", onCharacterRemoved);
     return () => {
+      socket.off("error:toast", onErrorToast);
       socket.off("character:updated", onCharacterUpdated);
+      socket.off("character:removed", onCharacterRemoved);
       leave();
     };
-  }, [character?.campaignId, characterId, conflict, load, mode, onRoll, prepOpen]);
+  }, [character?.campaignId, characterId, conflict, hasOnRoll, load, mode, prepOpen]);
 
   useEffect(() => {
     if (tab !== "gear") return;
@@ -1061,20 +1130,56 @@ export function CharacterSheetView({
     rollRevealId.current += 1;
     setRollReveal({ id: rollRevealId.current, result });
   }, []);
+  const openRollTargetPicker = async () => {
+    if (!canEdit) return;
+    if (sceneTokens) {
+      setTargetPickerOpen(true);
+      return;
+    }
+    if (!character?.campaignId) {
+      toast("Roll targets are available when this character belongs to a campaign.", "info");
+      return;
+    }
+    if (targetPickerLoading) return;
+    setTargetPickerLoading(true);
+    try {
+      const table = await api<{ tokens: Token[]; activeSceneId: string | null }>(
+        `/api/campaigns/${character.campaignId}/table`
+      );
+      const tokens = table.tokens.filter((token) => token.sceneId === table.activeSceneId);
+      setTargetPickerTokens(tokens);
+      if (rollTargetId && !tokens.some((token) => token.id === rollTargetId)) {
+        setRollTargetId(null);
+      }
+      setTargetPickerOpen(true);
+    } catch (err) {
+      toast(errorMessage(err), "error");
+    } finally {
+      setTargetPickerLoading(false);
+    }
+  };
+
   const postRoll = useCallback(
     (
       formula: string,
       label: string,
       dc: number | null = targetDc,
       gmOnly = sheetSecret,
-      upgradeSuccess = false
+      upgradeSuccess = false,
+      meta?: DiceRollMeta
     ) => {
       if (!canEdit) {
         toast("Only this character's owner or the GM can roll from this sheet.", "error");
         return;
       }
+      const targetEligible =
+        meta?.rollKind === "attack" || meta?.rollKind === "damage" || meta?.rollKind === "heal";
+      const rollMeta: DiceRollMeta | undefined =
+        meta && targetEligible && activeRollTargetId
+          ? { ...meta, targetTokenIds: [activeRollTargetId] }
+          : meta;
       if (onRoll) {
-        onRoll(formula, label, dc, gmOnly, null, upgradeSuccess);
+        onRoll(formula, label, dc, gmOnly, null, upgradeSuccess, rollMeta);
         if (mode === "overlay") requestClose();
         return;
       }
@@ -1105,8 +1210,12 @@ export function CharacterSheetView({
           label,
           dc,
           visibility: gmOnly ? "gm" : "all",
+          characterId: character.id,
           requestId: null,
           upgradeSuccess,
+          ...(rollMeta?.targetTokenIds?.length ? { targetTokenIds: rollMeta.targetTokenIds } : {}),
+          ...(rollMeta?.rollKind ? { rollKind: rollMeta.rollKind } : {}),
+          ...(rollMeta?.damage ? { damage: rollMeta.damage } : {}),
         },
         (message) => {
           if (!message) {
@@ -1131,10 +1240,12 @@ export function CharacterSheetView({
     [
       canEdit,
       character?.campaignId,
+      character?.id,
       mode,
       onRoll,
       requestClose,
       revealRoll,
+      activeRollTargetId,
       sheetSecret,
       targetDc,
       toast,
@@ -1360,7 +1471,7 @@ export function CharacterSheetView({
   };
 
   const addCondition = () => {
-    if (!draft) return;
+    if (!draft || !derived) return;
     const name = conditionName.trim();
     if (!name) return;
     const entry: CharacterCondition = {
@@ -1369,32 +1480,29 @@ export function CharacterSheetView({
       duration:
         conditionDuration === "" ? null : Math.max(0, Math.round(Number(conditionDuration))),
     };
-    void persist((currentDraft) => ({
-      ...currentDraft,
-      play: {
-        ...currentDraft.play,
-        conditions: [
-          ...currentDraft.play.conditions.filter(
-            (condition) => condition.name.toLowerCase() !== name.toLowerCase()
-          ),
-          entry,
-        ],
-      },
-    }));
+    void persist((currentDraft) => {
+      const nextConditions = [
+        ...currentDraft.play.conditions.filter(
+          (condition) => condition.name.toLowerCase() !== name.toLowerCase()
+        ),
+        entry,
+      ];
+      return applyConditionChanges(currentDraft, nextConditions, { maxHp: derived.maxHp });
+    });
     setConditionName("");
     setConditionValue("");
     setConditionDuration("");
   };
 
   const removeCondition = (index: number) => {
-    if (!draft) return;
-    void persist((currentDraft) => ({
-      ...currentDraft,
-      play: {
-        ...currentDraft.play,
-        conditions: currentDraft.play.conditions.filter((_condition, at) => at !== index),
-      },
-    }));
+    if (!draft || !derived) return;
+    void persist((currentDraft) =>
+      applyConditionChanges(
+        currentDraft,
+        currentDraft.play.conditions.filter((_condition, at) => at !== index),
+        { maxHp: derived.maxHp }
+      )
+    );
   };
 
   const selectAfflictionPreset = (presetId: string) => {
@@ -1697,7 +1805,9 @@ export function CharacterSheetView({
     if (!saved) return;
     for (const note of result.notes) toast(note, "success");
     if (result.healingFormula) {
-      postRoll(result.healingFormula, `${item.name} healing`, null);
+      postRoll(result.healingFormula, `${item.name} healing`, null, undefined, false, {
+        rollKind: "heal",
+      });
     }
   };
 
@@ -1789,7 +1899,7 @@ export function CharacterSheetView({
       }
       if (note) toast(note, "info");
     }
-    postRoll(formula, label);
+    postRoll(formula, label, undefined, undefined, false, { rollKind: "attack" });
   };
 
   const openGive = async (entry: CharacterEquipment) => {
@@ -2955,7 +3065,7 @@ export function CharacterSheetView({
 
   const applyPreparations = async (next: CharacterDraft) => {
     const saved = await persist((currentDraft) =>
-      clearRecoveryImmunities(applyDailyPreparations(currentDraft, next))
+      prepareDailyRecoveryState(applyDailyPreparations(currentDraft, next), Date.now())
     );
     if (!saved) return;
     setPrepOpen(false);
@@ -3062,6 +3172,9 @@ export function CharacterSheetView({
   const recoveryDcs = recoveryDcsForRank(recoveryMedicineRank, recoveryActivity);
   const recoveryHasBattleMedicine = hasRecoveryFeat(derived, "Battle Medicine");
   const selectedFeatIds = new Set(derived.selectedFeats.map((feat) => feat.id));
+  const prerequisiteOverrideByFeat = new Map(
+    (derived.prerequisiteOverrides ?? []).map((entry) => [entry.featId, entry])
+  );
   const activeItemCategory =
     ITEM_CATEGORIES.find((entry) => entry.id === itemCategory) ?? ITEM_CATEGORIES[0];
   const itemSubcategories = activeItemCategory.subcategories ?? [];
@@ -3184,6 +3297,22 @@ export function CharacterSheetView({
           ) : null}
         </div>
         <div className="pb-topbar-right">
+          {canEdit ? (
+            <button
+              type="button"
+              className={`pb-button pb-target-button ${selectedRollTarget ? "is-on" : ""}`}
+              title="Optional: attach an active-scene token to attack, damage, and healing rolls. Untargeted rolls stay one click."
+              disabled={targetPickerLoading}
+              onClick={() => void openRollTargetPicker()}
+            >
+              <Crosshair size={14} />{" "}
+              {targetPickerLoading
+                ? "Loading targets."
+                : selectedRollTarget
+                  ? `Target: ${selectedRollTarget.name}`
+                  : "Target: none"}
+            </button>
+          ) : null}
           <div className="pb-dc-control">
             <label>
               <span>DC</span>
@@ -3290,6 +3419,10 @@ export function CharacterSheetView({
           </div>
 
           <RememberRail items={remember} />
+          <LegalityLedger
+            issues={derived.validation}
+            overrides={derived.prerequisiteOverrides ?? []}
+          />
 
           <div className="pb-build-heading">
             <span>Character plan</span>
@@ -3643,6 +3776,9 @@ export function CharacterSheetView({
                         <span>
                           {signed(attack.attackBonus)} to hit · {attack.damageFormula}{" "}
                           {attack.damageType}
+                          {attack.twoHandDamageFormula
+                            ? ` · Two-handed ${attack.twoHandDamageFormula}`
+                            : ""}
                         </span>
                         <span className="pb-tags">
                           {attack.traits.slice(0, 4).map((trait) => (
@@ -3749,11 +3885,43 @@ export function CharacterSheetView({
                           type="button"
                           className="pb-small-button"
                           onClick={() =>
-                            postRoll(attack.damageFormula, `${attack.name} damage`, null)
+                            postRoll(
+                              attack.damageFormula,
+                              `${attack.name} damage`,
+                              null,
+                              undefined,
+                              false,
+                              damageRollMeta(
+                                attack.damageType,
+                                attack.traits.includes("nonlethal") ? { nonlethal: true } : {}
+                              )
+                            )
                           }
                         >
                           {attack.damageFormula} {attack.damageType}
                         </button>
+                        {attack.twoHandDamageFormula ? (
+                          <button
+                            type="button"
+                            className="pb-small-button"
+                            title="Two-handed damage (requires wielding the weapon with two hands)"
+                            onClick={() =>
+                              postRoll(
+                                attack.twoHandDamageFormula!,
+                                `${attack.name} two-handed damage`,
+                                null,
+                                undefined,
+                                false,
+                                damageRollMeta(
+                                  attack.damageType,
+                                  attack.traits.includes("nonlethal") ? { nonlethal: true } : {}
+                                )
+                              )
+                            }
+                          >
+                            2H {attack.twoHandDamageFormula} {attack.damageType}
+                          </button>
+                        ) : null}
                         {attack.criticalFormula ? (
                           <button
                             type="button"
@@ -3764,7 +3932,15 @@ export function CharacterSheetView({
                               postRoll(
                                 attack.criticalFormula!,
                                 `${attack.name} critical damage`,
-                                null
+                                null,
+                                undefined,
+                                false,
+                                damageRollMeta(attack.damageType, {
+                                  critical: true,
+                                  ...(attack.traits.includes("nonlethal")
+                                    ? { nonlethal: true }
+                                    : {}),
+                                })
                               )
                             }
                           >
@@ -3782,7 +3958,10 @@ export function CharacterSheetView({
                               postRoll(
                                 extra.formula,
                                 `${attack.name} ${extra.label} (${extra.type})`,
-                                null
+                                null,
+                                undefined,
+                                false,
+                                damageRollMeta(extra.type)
                               )
                             }
                           >
@@ -3866,6 +4045,12 @@ export function CharacterSheetView({
                     </button>
                   </div>
                 ))}
+                <p className="pb-hint">
+                  Reflex alternatives: {signed(derived.reflexAlternates.vsDamagingEffect)} vs
+                  damaging effects (Bulwark); {signed(derived.reflexAlternates.vsAreaEffect)} vs
+                  area effects (cover +{derived.reflexAlternates.coverBonus});{" "}
+                  {signed(derived.reflexAlternates.vsDamagingAreaEffect)} vs damaging area effects.
+                </p>
                 {derived.shield ? (
                   <div className="pb-callout">
                     <Shield size={16} />
@@ -4634,7 +4819,14 @@ export function CharacterSheetView({
                         type="button"
                         aria-label="Roll spell attack"
                         onClick={() =>
-                          postRoll(`1d20${signed(derived.spellAttack ?? 0)}`, "Spell attack")
+                          postRoll(
+                            `1d20${signed(derived.spellAttack ?? 0)}`,
+                            "Spell attack",
+                            undefined,
+                            undefined,
+                            false,
+                            { rollKind: "attack" }
+                          )
                         }
                       >
                         <Dices size={12} />
@@ -4654,6 +4846,31 @@ export function CharacterSheetView({
                     </div>
                   ) : null}
                 </div>
+                {canEdit ? (
+                  <div className="row-between pb-prep-actions">
+                    <span className="tiny muted">
+                      Spell ledger: {draft.spells.castLog.length} recorded cast
+                      {draft.spells.castLog.length === 1 ? "" : "s"}. Restore undoes one cast; reset
+                      clears spells, focus, and daily item uses.
+                    </span>
+                    <button
+                      type="button"
+                      className="pb-small-button"
+                      onClick={() => {
+                        void (async () => {
+                          const saved = await persist((currentDraft) =>
+                            resetSpellUses(currentDraft, {
+                              focusPointsMax: derived.focusPointsMax,
+                            })
+                          );
+                          if (saved) toast("Spell uses reset.", "success");
+                        })();
+                      }}
+                    >
+                      Reset spell uses
+                    </button>
+                  </div>
+                ) : null}
                 {preparedCaster ? (
                   <div className="row-between pb-prep-actions">
                     <span className="tiny muted">
@@ -4990,7 +5207,11 @@ export function CharacterSheetView({
                                 onClick={() =>
                                   postRoll(
                                     `1d20${signed(profile.attack ?? 0)}`,
-                                    `${spell.name} spell attack`
+                                    `${spell.name} spell attack`,
+                                    undefined,
+                                    undefined,
+                                    false,
+                                    { rollKind: "attack" }
                                   )
                                 }
                               >
@@ -5003,7 +5224,11 @@ export function CharacterSheetView({
                                 onClick={() =>
                                   postRoll(
                                     applyAttackPenalty(`1d20${signed(profile.attack ?? 0)}`, 5),
-                                    `${spell.name} spell attack (2nd)`
+                                    `${spell.name} spell attack (2nd)`,
+                                    undefined,
+                                    undefined,
+                                    false,
+                                    { rollKind: "attack" }
                                   )
                                 }
                               >
@@ -5016,7 +5241,11 @@ export function CharacterSheetView({
                                 onClick={() =>
                                   postRoll(
                                     applyAttackPenalty(`1d20${signed(profile.attack ?? 0)}`, 10),
-                                    `${spell.name} spell attack (3rd)`
+                                    `${spell.name} spell attack (3rd)`,
+                                    undefined,
+                                    undefined,
+                                    false,
+                                    { rollKind: "attack" }
                                   )
                                 }
                               >
@@ -5111,7 +5340,16 @@ export function CharacterSheetView({
                                   ? `Roll after a successful attack: ${part.rollLabel}`
                                   : part.rollLabel
                               }
-                              onClick={() => postRoll(part.formula, part.rollLabel, null)}
+                              onClick={() =>
+                                postRoll(
+                                  part.formula,
+                                  part.rollLabel,
+                                  null,
+                                  undefined,
+                                  false,
+                                  spellPartRollMeta(part)
+                                )
+                              }
                             >
                               <Dices size={12} /> {part.healing ? "Heal" : "Damage"} {part.label}
                             </button>
@@ -5211,17 +5449,35 @@ export function CharacterSheetView({
             {tab === "feats" ? (
               <div className="pb-stack">
                 {derived.selectedFeats.length ? (
-                  derived.selectedFeats.map((feat) => (
-                    <div className="pb-feat-row" key={feat.id}>
-                      <Link to={`/library/feat/${feat.id}`}>
-                        <strong>{feat.name}</strong>
-                        <span>
-                          Level {feat.level} · {feat.traits.slice(0, 3).join(", ") || "Feat"}
-                        </span>
-                      </Link>
-                      {selectedFeatIds.has(feat.id) ? <Badge tone="gold">Selected</Badge> : null}
-                    </div>
-                  ))
+                  derived.selectedFeats.map((feat) => {
+                    const override = prerequisiteOverrideByFeat.get(feat.id);
+                    return (
+                      <div key={feat.id}>
+                        <div className="pb-feat-row">
+                          <Link to={`/library/feat/${feat.id}`}>
+                            <strong>{feat.name}</strong>
+                            <span>
+                              Level {feat.level} · {feat.traits.slice(0, 3).join(", ") || "Feat"}
+                            </span>
+                          </Link>
+                          {selectedFeatIds.has(feat.id) ? (
+                            <Badge tone="gold">Selected</Badge>
+                          ) : null}
+                          {override ? <Badge tone="gold">GM override</Badge> : null}
+                        </div>
+                        {override ? (
+                          <p className="pb-hint">
+                            GM prerequisite override
+                            {override.active ? "" : " (not currently needed)"}
+                            {override.note ? `: ${override.note}` : "."}
+                            {override.waived.length
+                              ? ` Waived: ${override.waived.join("; ")}.`
+                              : ""}
+                          </p>
+                        ) : null}
+                      </div>
+                    );
+                  })
                 ) : (
                   <p className="pb-empty">No feats selected.</p>
                 )}
@@ -5383,7 +5639,14 @@ export function CharacterSheetView({
                                   className="pb-small-button"
                                   aria-label={`Roll ${ability.name} attack`}
                                   onClick={() =>
-                                    postRoll(ability.attack!.formula, `${ability.name} attack`)
+                                    postRoll(
+                                      ability.attack!.formula,
+                                      `${ability.name} attack`,
+                                      undefined,
+                                      undefined,
+                                      false,
+                                      { rollKind: "attack" }
+                                    )
                                   }
                                 >
                                   <Dices size={13} /> Attack {signed(ability.attack.bonus)}
@@ -5399,7 +5662,10 @@ export function CharacterSheetView({
                                     postRoll(
                                       damage.formula,
                                       `${ability.name} ${damage.label}`,
-                                      null
+                                      null,
+                                      undefined,
+                                      false,
+                                      damageRollMeta(damage.type)
                                     )
                                   }
                                 >
@@ -5614,76 +5880,27 @@ export function CharacterSheetView({
                   <h3>Senses</h3>
                   <p>{derived.senses.join(", ") || "Normal"}</p>
                 </div>
-                {draft.companions.length ? (
-                  <div>
-                    <h3>Companions &amp; summons</h3>
-                    <div className="stack" style={{ gap: 8 }}>
-                      {draft.companions.map((companion) => {
-                        const monster = companion.monsterId
-                          ? (context.monsters?.[companion.monsterId] ?? null)
-                          : null;
-                        const hpMax = companion.hpMax ?? monster?.hp ?? null;
-                        const ac = companion.ac ?? monster?.ac ?? null;
-                        return (
-                          <div key={companion.id} className="companion-row">
-                            <div className="companion-row-head">
-                              <strong>{companion.name || "Companion"}</strong>
-                              <span className="tiny muted">
-                                {COMPANION_KIND_LABELS[companion.kind] ?? companion.kind} · level{" "}
-                                {companion.level}
-                              </span>
-                            </div>
-                            <div className="tiny muted">
-                              HP {companion.hpCurrent ?? "—"} / {hpMax ?? "—"} · AC {ac ?? "—"}
-                            </div>
-                            {monster ? (
-                              <div className="companion-statblock">
-                                <div className="tiny muted">
-                                  Fort {signed(monster.fortitude)} · Ref {signed(monster.reflex)} ·
-                                  Will {signed(monster.will)} · Per {signed(monster.perception)}
-                                </div>
-                                {monster.attacks.length ? (
-                                  <div className="tiny">
-                                    {monster.attacks
-                                      .map(
-                                        (attack) =>
-                                          `${attack.name} ${signed(attack.bonus)} (${attack.damage})`
-                                      )
-                                      .join(" · ")}
-                                  </div>
-                                ) : null}
-                                {monster.abilities.length ? (
-                                  <details>
-                                    <summary className="tiny gold-text">
-                                      {monster.abilities.length} abilities
-                                    </summary>
-                                    {monster.abilities.map((ability, abilityIndex) => (
-                                      <div
-                                        key={`${ability.name}-${abilityIndex}`}
-                                        className="companion-ability"
-                                      >
-                                        <strong>{ability.name}</strong>
-                                        {ability.actions ? (
-                                          <span className="tiny muted"> · {ability.actions}</span>
-                                        ) : null}
-                                        {ability.description ? (
-                                          <RichText html={ability.description} />
-                                        ) : (
-                                          <p className="tiny muted">No additional rules text.</p>
-                                        )}
-                                      </div>
-                                    ))}
-                                  </details>
-                                ) : null}
-                              </div>
-                            ) : null}
-                            {companion.notes ? <p className="tiny">{companion.notes}</p> : null}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ) : null}
+                <CompanionWorkspace
+                  companions={draft.companions}
+                  monsters={context.monsters ?? {}}
+                  canEdit={canEdit}
+                  campaignId={character.campaignId}
+                  onSave={async (companions) => persist((current) => ({ ...current, companions }))}
+                  onRoll={(formula, label, kind) =>
+                    postRoll(
+                      formula,
+                      label,
+                      null,
+                      undefined,
+                      false,
+                      kind === "check"
+                        ? { rollKind: "check" }
+                        : kind === "attack"
+                          ? { rollKind: "attack" }
+                          : { rollKind: "damage" }
+                    )
+                  }
+                />
                 {derived.notes.length ? (
                   <div>
                     <h3>Manual tracking</h3>
@@ -5790,6 +6007,33 @@ export function CharacterSheetView({
                     </button>
                   </div>
                 </div>
+                <div className="pb-subsection portability-panel">
+                  <div className="pb-status-head">
+                    <h3>Export &amp; portability</h3>
+                    <span>Saved sheet</span>
+                  </div>
+                  <CharacterExportButtons characterId={character.id} characterName={draft.name} />
+                  {currentUser?.id === character.userId ? (
+                    <div className="row wrap" style={{ gap: 8 }}>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        icon={<FolderInput size={14} />}
+                        onClick={() => setMoveOpen(true)}
+                      >
+                        Move campaign
+                      </Button>
+                      <span className="tiny muted">
+                        Moving unlinks linked tokens on the old campaign maps.
+                      </span>
+                    </div>
+                  ) : null}
+                  <p className="pb-hint">
+                    Runehall JSON keeps the full Runehall draft. Pathbuilder JSON can be imported
+                    back through Runehall or Pathbuilder. Foundry JSON carries PF2e actor numbers
+                    and embedded items for Foundry VTT.
+                  </p>
+                </div>
               </div>
             ) : null}
 
@@ -5800,25 +6044,43 @@ export function CharacterSheetView({
                   <span>Tracked by hand</span>
                 </div>
                 <div className="pb-condition-list">
-                  {draft.play.conditions.length ? (
-                    draft.play.conditions.map((condition, index) => (
-                      <div className="pb-condition" key={`${condition.name}-${index}`}>
-                        <Tag tone="red">
-                          {condition.name}
-                          {condition.value ? ` ${condition.value}` : ""}
-                          {condition.duration ? ` (${condition.duration}r)` : ""}
-                        </Tag>
-                        {canEdit ? (
-                          <button
-                            type="button"
-                            aria-label={`Remove ${condition.name}`}
-                            onClick={() => removeCondition(index)}
-                          >
-                            <X size={13} />
-                          </button>
-                        ) : null}
-                      </div>
-                    ))
+                  {draft.play.conditions.length ||
+                  (derived.bulk.encumbered &&
+                    !draft.play.conditions.some(
+                      (condition) => conditionBaseName(condition.name) === "encumbered"
+                    )) ? (
+                    <>
+                      {draft.play.conditions.map((condition, index) => (
+                        <div className="pb-condition" key={`${condition.name}-${index}`}>
+                          <Tag tone="red">
+                            {condition.name}
+                            {condition.value ? ` ${condition.value}` : ""}
+                            {condition.duration ? ` (${condition.duration}r)` : ""}
+                          </Tag>
+                          {canEdit ? (
+                            <button
+                              type="button"
+                              aria-label={`Remove ${condition.name}`}
+                              onClick={() => removeCondition(index)}
+                            >
+                              <X size={13} />
+                            </button>
+                          ) : null}
+                        </div>
+                      ))}
+                      {derived.bulk.encumbered &&
+                      !draft.play.conditions.some(
+                        (condition) => conditionBaseName(condition.name) === "encumbered"
+                      ) ? (
+                        <div className="pb-condition">
+                          <Tag tone="red">Encumbered</Tag>
+                          <span className="tiny muted">
+                            From carried Bulk ({derived.bulk.total}/{derived.bulk.capacity}): Clumsy
+                            1 and −10 feet Speed.
+                          </span>
+                        </div>
+                      ) : null}
+                    </>
                   ) : (
                     <p className="pb-empty">No conditions.</p>
                   )}
@@ -5955,8 +6217,8 @@ export function CharacterSheetView({
                   </div>
                   <p className="pb-hint">
                     Treat Wounds and Battle Medicine use this character&apos;s Medicine modifier.
-                    Stabilize is untrained and requires a dying target. Immunity and Battle Medicine
-                    cooldowns are enforced by the server.
+                    Stabilize is untrained and requires a dying target. Battle Medicine immunity
+                    lasts 1 day (1 hour with Robust Health) and expires automatically.
                   </p>
                   {recoveryResult ? (
                     <div className="pb-recovery-result">
@@ -6229,6 +6491,19 @@ export function CharacterSheetView({
         onRest={(result) => void takeLongRest(result)}
         elevated={mode === "overlay"}
       />
+      {character && moveOpen ? (
+        <MoveCampaignWizard
+          open
+          character={character}
+          elevated={mode === "overlay"}
+          onClose={() => setMoveOpen(false)}
+          onMoved={() => {
+            setMoveOpen(false);
+            if (mode === "overlay") onClose?.();
+            else void load({ silent: true });
+          }}
+        />
+      ) : null}
       {runesmithEtchTarget ? (
         <Modal
           open
@@ -6712,7 +6987,14 @@ export function CharacterSheetView({
                         variant="secondary"
                         icon={<Dices size={12} />}
                         onClick={() =>
-                          postRoll(`1d20${signed(attack)}`, `${spell.name} spell attack`)
+                          postRoll(
+                            `1d20${signed(attack)}`,
+                            `${spell.name} spell attack`,
+                            undefined,
+                            undefined,
+                            false,
+                            { rollKind: "attack" }
+                          )
                         }
                       >
                         Attack {signed(attack)}
@@ -6723,7 +7005,11 @@ export function CharacterSheetView({
                         onClick={() =>
                           postRoll(
                             applyAttackPenalty(`1d20${signed(attack)}`, 5),
-                            `${spell.name} spell attack (2nd)`
+                            `${spell.name} spell attack (2nd)`,
+                            undefined,
+                            undefined,
+                            false,
+                            { rollKind: "attack" }
                           )
                         }
                       >
@@ -6735,7 +7021,11 @@ export function CharacterSheetView({
                         onClick={() =>
                           postRoll(
                             applyAttackPenalty(`1d20${signed(attack)}`, 10),
-                            `${spell.name} spell attack (3rd)`
+                            `${spell.name} spell attack (3rd)`,
+                            undefined,
+                            undefined,
+                            false,
+                            { rollKind: "attack" }
                           )
                         }
                       >
@@ -6749,7 +7039,16 @@ export function CharacterSheetView({
                       size="sm"
                       variant="ghost"
                       title={part.rollLabel}
-                      onClick={() => postRoll(part.formula, part.rollLabel, null)}
+                      onClick={() =>
+                        postRoll(
+                          part.formula,
+                          part.rollLabel,
+                          null,
+                          undefined,
+                          false,
+                          spellPartRollMeta(part)
+                        )
+                      }
                     >
                       {part.healing ? "Heal" : "Damage"} {part.label}
                     </Button>
@@ -7253,6 +7552,19 @@ export function CharacterSheetView({
         href={previewPath}
         elevated={mode === "overlay"}
         onClose={() => setPreviewPath(null)}
+      />
+      <RollTargetPicker
+        open={targetPickerOpen}
+        title="Roll target"
+        subtitle="Choose a token on the active scene to attach to attack, damage, and healing rolls. Choose Roll untargeted to clear it; nothing is applied until the GM confirms from the roll card."
+        tokens={pickerTokens}
+        selectedTokenId={rollTargetId}
+        elevated={mode === "overlay"}
+        onClose={() => setTargetPickerOpen(false)}
+        onChoose={(token) => {
+          setRollTargetId(token?.id ?? null);
+          setTargetPickerOpen(false);
+        }}
       />
       {rollReveal ? (
         <DiceRollOverlay

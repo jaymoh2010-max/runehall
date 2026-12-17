@@ -24,6 +24,10 @@ enforcement mechanism, and so a table can see what it is choosing to trust.
 - Upload type, size, dimension, quota, and campaign access checks.
 - Schema migration names and checksums, so a database from another branch or an
   edited migration is refused instead of being silently changed.
+- GM-only roll-card effects: players can attach only target tokens they can see
+  to their own rolls, cannot preview or apply effects, and the GM's apply
+  action validates the roll message, target tokens, effect fields, and undo
+  guards before changing HP or conditions.
 
 ## What the table is trusted to do
 
@@ -76,10 +80,109 @@ visible rather than surprising.
 ## Accountability
 
 The admin audit log records security-relevant actions, including campaign
-changes, awards, transfers, and campaign character duplication. It has
-retention controls and CSV export. It is an accountability aid, not a
-prevention mechanism: a trusted player can still edit their own sheet, and the
-host can still change the database directly.
+changes, awards, transfers, campaign character duplication, character campaign
+moves, and GM prerequisite overrides. It has retention controls and CSV export.
+It is an accountability aid, not a prevention mechanism: a trusted player can
+still edit their own sheet, and the host can still change the database
+directly.
+
+### GM prerequisite overrides
+
+A campaign GM can record a note-backed prerequisite override on a feat in the
+builder. The override waives the feat's mechanical prerequisites, including
+table-verification warnings, and appears in the builder Review ledger, the
+sheet Rules ledger, and the Feats tab. It never bypasses class or archetype
+access restrictions. Players cannot add, change, or remove overrides for a
+campaign character, but a player save that leaves the existing override map
+unchanged is accepted. Override changes are audited as
+`character.prerequisite_override`, and standalone characters follow the same
+owner-controlled gate as level advancement.
+
+### Roll-card effects are assistive, GM-confirmed, and undoable
+
+Roll targeting is optional: untargeted rolls remain the default, and a table
+can ignore roll-card application entirely and keep using the token panel's
+manual damage and condition controls. When the GM chooses to use the card's
+**Apply…** dialog, the server calculates a preview without mutating anything;
+nothing changes until the GM explicitly confirms. Damage, healing, and
+conditions are the only supported effects. Hit/miss, damage outcomes, prose
+condition extraction, action economy, movement, and condition-duration
+enforcement remain manual table decisions.
+
+The server validates that the card is a roll in that campaign, that targets are
+campaign tokens (rejecting duplicate linked-character targets), and that only
+the GM can preview or apply. Accepted effects reuse the same HP, damage-defense,
+condition, and linked-token sync helpers as manual edits, write a
+`campaign.roll_apply` audit entry, and offer the one-step GM undo slot. Undo
+refuses instead of overwriting a token or character that changed after the
+apply. Roll-card application is convenience bookkeeping, not a claim that the
+server validated the table's ruling.
+
+### Browser-local accessibility preferences and PWA cache
+
+High-contrast preference lives in browser `localStorage` (`runehall:display:v1`)
+and is never sent to the server, broadcast, exported, or included in campaign
+archives. `auto` follows the operating system's `prefers-contrast` setting; an
+explicit high or normal choice overrides it for that browser.
+
+The production service worker caches only the static app shell (the shell
+document, offline page, manifest, icons, and same-origin hashed/static assets)
+so the installed app can open without a network connection. It deliberately
+never handles or caches `/api/`, `/uploads/`, `/socket.io`, or
+`/audio-library/` traffic. The offline shell is presentation only: authenticated
+table state still comes from live API/socket snapshots, and offline table edits
+stay blocked behind the existing offline guard. Service-worker registration is
+production-only, and source/development sessions do not install it.
+
+Map keyboard controls, screen-reader summaries, tiling, and 640x360/200% reflow
+are client-side presentation layers. Keyboard token moves use the same
+permission, visibility, grid, collision, mount, and socket rules as pointer
+moves and add no new tactical enforcement or automation.
+
+### UVTT map imports are table-supplied geometry
+
+Universal VTT import parses the uploaded file in the browser and sends the
+extracted image plus any normalized walls, doors, and scene lights the GM
+chooses to include through the normal GM-only scene-creation path. Uploads
+start simple with just the map image and calibrated grid; walls, doors, lights,
+ambient light, advanced layers/line-of-sight, and wall collision are opt-in
+checkboxes. The server validates image type/size, geometry limits, and field
+shapes, but it does not certify the map's licensing or the tactical correctness
+of its walls, doors, or lights; those remain table decisions. Imported data
+stays behind the campaign/scene map-layer switches: turning off walls or
+lighting keeps the stored geometry inert, and collision stays off until the GM
+enables it. Hidden-scene and player-vision filtering still applies on the
+server.
+
+### Safety notes and scheduling are table-facing, not enforcement
+
+Next-session schedule and RSVP data are shared with campaign members and included
+in campaign export/import so a table can coordinate sessions. They are simple
+planning fields, not reminders or attendance enforcement. The safety panel is
+deliberately local-only: its pause reminder and private note live in the
+player's browser storage, never reach the server or other players, and are not
+included in exports. Tables that need formal safety tooling should still agree
+on their own out-of-band process.
+
+### Character exports are snapshots; moves unlink old-map tokens
+
+Character export routes use the saved server draft and the same `canView`
+permission as the sheet; they do not export browser-local safety notes or
+accept a client-supplied draft. The Runehall JSON is the complete supported
+Runehall character format. Pathbuilder and Foundry exports are convenience
+snapshots: Runehall maps the fields those formats can carry (Pathbuilder import
+still reports anything it cannot resolve rather than guessing, and Foundry
+carries a `flags.runehall` envelope for provenance and state without a native
+Foundry field).
+
+Moving a character between campaigns is owner-only. The server requires
+membership in the destination campaign, the character's current revision, and
+passes the draft through the destination campaign's content/ruleset validator
+before saving. The move is audit logged as `character.move_campaign`. Tokens
+linked to that character or its companions in the source campaign are unlinked
+and unowned (they stay as ordinary tokens on the old maps), matching pending
+starts and initiative ownership are cleared, and both campaigns receive live
+updates. This is campaign bookkeeping, not movement or combat enforcement.
 
 ## Stricter hosting
 

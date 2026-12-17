@@ -217,9 +217,8 @@ export function applyLongRest(
         afflictions,
         sustainedSpells: [],
         treatWoundsImmune: false,
-        // Battle Medicine immunity lasts 1 day (1 hour with Robust Health),
-        // which can outlast an 8-hour rest. Daily preparations clear it via
-        // clearRecoveryImmunities(), so resting must not reset it here.
+        // Battle Medicine immunity lasts 1 day (1 hour with Robust Health) and
+        // expires by timestamp; resting must not reset it here.
         shieldRaised: false,
       },
     }),

@@ -17,6 +17,7 @@ const scene = (overrides: Partial<Scene> = {}): Scene => ({
   revealed: [],
   templates: [],
   walls: [],
+  lights: [],
   losEnabled: true,
   wallCollision: false,
   ambientLight: "bright",
@@ -188,6 +189,29 @@ describe("server-side player vision", () => {
         "p1"
       ).has("monster")
     ).toBe(true);
+    // An imported scene light illuminates the area even without a carried torch.
+    expect(
+      playerVisibleTokenIds(
+        scene({
+          ambientLight: "darkness",
+          lights: [
+            {
+              id: "uvtt_light_1",
+              x: 250,
+              y: 50,
+              brightRadius: 20,
+              dimRadius: 50,
+              color: "#ffd27d",
+              intensity: 1,
+              shadows: true,
+            },
+          ],
+        }),
+        [origin, monster],
+        lighting,
+        "p1"
+      ).has("monster")
+    ).toBe(true);
   });
 
   it("honors per-player vision scope and owner-private tokens", () => {
@@ -228,5 +252,18 @@ describe("server-side player vision", () => {
       new Set(["visible"])
     );
     expect(playerVisibleTokenIds(scene({ visible: false }), tokens, lighting, "p1").size).toBe(0);
+  });
+
+  it("uses party vision for GM player-preview summaries even in per-player scope", () => {
+    const visionScene = scene({ visionScope: "per-player" });
+    const tokens = [
+      token("p1-token", { ownerId: "p1", characterId: "c1", x: 50, y: 50, visionRadius: 20 }),
+      token("p2-token", { ownerId: "p2", characterId: "c2", x: 150, y: 50, visionRadius: 20 }),
+      token("monster", { x: 220, y: 50 }),
+    ];
+    expect(playerVisibleTokenIds(visionScene, tokens, lighting, "p1").has("monster")).toBe(false);
+    expect(
+      playerVisibleTokenIds(visionScene, tokens, lighting, "gm", { preview: true }).has("monster")
+    ).toBe(true);
   });
 });

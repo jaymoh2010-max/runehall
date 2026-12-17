@@ -111,6 +111,7 @@ import {
   type DivineFontChoice,
 } from "../../../../shared/rules";
 import { innateUsesMax } from "../../../../shared/innate";
+import { resetSpellUses } from "../../../../shared/spellcasting";
 import { WIZARD_CURRICULUM_SPELLS } from "../../../../shared/classSpellData";
 import {
   WIZARD_CURRICULUM_PICK_KEY,
@@ -747,7 +748,9 @@ export function SpellsStep({ draft, update, derived, context, setStep, openPicke
               <h3>Spell slots</h3>
               <p className="muted small">
                 Click a pip to mark it spent. Spell uses reset on a long rest or during daily
-                preparations.
+                preparations. Cast ledger: {draft.spells.castLog.length} recorded cast
+                {draft.spells.castLog.length === 1 ? "" : "s"}. Reset cleared every slot, focus
+                point, innate/studious/multiclass use, cast ledger entry, and daily item use.
               </p>
             </div>
             <div className="row" style={{ gap: 6 }}>
@@ -755,20 +758,9 @@ export function SpellsStep({ draft, update, derived, context, setStep, openPicke
                 size="sm"
                 variant="ghost"
                 onClick={() =>
-                  update((current) => ({
-                    ...current,
-                    spells: {
-                      ...current.spells,
-                      slotsUsed: {},
-                      divineFontUsed: 0,
-                      preparedUsed: {},
-                      fontUsed: {},
-                      apparitionUsed: {},
-                      multiclassSlotsUsed: {},
-                      innateUsed: {},
-                      studiousUsed: {},
-                    },
-                  }))
+                  update((current) =>
+                    resetSpellUses(current, { focusPointsMax: derived.focusPointsMax })
+                  )
                 }
               >
                 Reset spell uses

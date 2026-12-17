@@ -12,6 +12,7 @@ import {
   normalizeTokenVisionMode,
 } from "../shared/lighting";
 import { normalizeWalls } from "../shared/walls";
+import { normalizeSceneLights } from "../shared/sceneLights";
 import { playerVisibleTokenIds, type PlayerVisionScene } from "../shared/playerVision";
 import type { MapLayerSettings, Token } from "../shared/types";
 import { db, type SceneRow, type TokenRow } from "./db";
@@ -81,6 +82,7 @@ function sceneVision(scene: SceneRow): PlayerVisionScene {
     fogEnabled: Number(scene.fog_enabled) !== 0,
     revealed: parseJson<string[]>(scene.fog_revealed, []),
     walls: normalizeWalls(parseJson(scene.walls, [])),
+    lights: normalizeSceneLights(parseJson(scene.lights ?? "[]", [])),
     losEnabled: Number(scene.los_enabled) !== 0,
     ambientLight: normalizeAmbientLight(scene.ambient_light),
     visionScope: normalizePartyVisionScope(scene.vision_scope),

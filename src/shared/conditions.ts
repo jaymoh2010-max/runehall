@@ -1,4 +1,10 @@
-import type { AbilityKey, CharacterCondition, ConditionModifiers, SaveKey } from "./types";
+import type {
+  AbilityKey,
+  CharacterCondition,
+  CharacterDraft,
+  ConditionModifiers,
+  SaveKey,
+} from "./types";
 
 /**
  * PF2e conditions that change numbers on the sheet. Status penalties do not
@@ -136,7 +142,7 @@ export function conditionModifiers(
   if (drained) {
     addNote(
       `Drained ${drained}`,
-      `−${drained} status penalty to Constitution checks and DCs; −${drained * Math.max(1, context.level)} max HP; current HP is capped at the new maximum.`
+      `-${drained} status penalty to Constitution checks and DCs; -${drained * Math.max(1, context.level)} max HP. Gaining Drained also removes current HP equal to your level times the new value; losing it does not restore HP.`
     );
   }
   if (fatigued) addNote("Fatigued", "−1 status penalty to AC and saving throws.");
@@ -210,6 +216,42 @@ export function conditionModifiers(
     doomed,
     incapacitated: dying > 0 || unconscious || has("paralyzed") || has("petrified") || has("dead"),
     notes,
+  };
+}
+
+function highestConditionValue(conditions: CharacterCondition[], name: string): number {
+  const active = mergeConditions(conditions);
+  const match = active.get(normalizeName(name));
+  return match ? match.value : 0;
+}
+
+/**
+ * Replace a character's conditions and apply PF2e Drained HP changes:
+ * gaining or increasing Drained removes level x added value from current HP;
+ * reducing or removing Drained leaves current HP unchanged. When the draft was
+ * at full HP (hp: null), the current HP is materialized first so a reduced
+ * Drained value does not implicitly heal from the larger maximum.
+ */
+export function applyConditionChanges(
+  draft: CharacterDraft,
+  nextConditions: CharacterCondition[],
+  options: { maxHp: number }
+): CharacterDraft {
+  const oldDrained = highestConditionValue(draft.play.conditions, "drained");
+  const nextDrained = highestConditionValue(nextConditions, "drained");
+  const base: CharacterDraft = {
+    ...draft,
+    play: { ...draft.play, conditions: nextConditions },
+  };
+  if (oldDrained === nextDrained) return base;
+  const maximum = Math.max(1, Math.round(options.maxHp));
+  const currentHp =
+    draft.play.hp === null ? maximum : Math.max(0, Math.min(maximum, Math.round(draft.play.hp)));
+  const addedDrained = Math.max(0, nextDrained - oldDrained);
+  const nextHp = Math.max(0, currentHp - addedDrained * Math.max(1, Math.round(draft.level)));
+  return {
+    ...base,
+    play: { ...base.play, hp: nextHp },
   };
 }
 

@@ -70,9 +70,12 @@ import {
   flexibleBoosts,
   grantedTrainedSkills,
   normalizeCharacterDraft,
+  clearFeatPrerequisiteOverride,
+  featPrerequisiteStatus,
   requiredExtraSkills,
   selectedChoiceOptions,
   selectedDeitySkill,
+  setFeatPrerequisiteOverride,
   signed,
   skillRankCap,
   spellRepertoireLimits,
@@ -140,6 +143,76 @@ import {
 import type { BuilderProps } from "../shared";
 import { StepHeading, ValidationNote, SearchInput, MiniFeatureList } from "../shared";
 
+function FeatOverrideEditor({
+  featId,
+  featName,
+  storedNote,
+  active,
+  waived,
+  canOverride,
+  onSet,
+  onClear,
+}: {
+  featId: string;
+  featName: string;
+  storedNote: string | undefined;
+  active: boolean;
+  waived: string[];
+  canOverride: boolean;
+  onSet: (note: string) => void;
+  onClear: () => void;
+}) {
+  const [note, setNote] = useState(storedNote ?? "");
+  useEffect(() => {
+    setNote(storedNote ?? "");
+  }, [featId, storedNote]);
+  if (storedNote === undefined && !canOverride) return null;
+  const stored = storedNote !== undefined;
+  return (
+    <div className="prereq-override" data-testid={`feat-override-${featId}`}>
+      <div className="row-between" style={{ gap: 8, flexWrap: "wrap" }}>
+        <strong>GM prerequisite override</strong>
+        {stored ? (
+          <Badge tone={active ? "gold" : "neutral"}>{active ? "Active" : "Not needed"}</Badge>
+        ) : null}
+      </div>
+      {stored ? (
+        <p className="tiny muted">
+          {storedNote ? `Recorded note: ${storedNote}` : "No note recorded."}
+        </p>
+      ) : null}
+      {waived.length ? (
+        <p className="tiny danger-text">{waived.join("; ")}</p>
+      ) : (
+        <p className="tiny muted">All listed prerequisites are currently met.</p>
+      )}
+      {canOverride ? (
+        <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+          <Input
+            value={note}
+            aria-label={`Override note for ${featName}`}
+            placeholder="GM note (optional)"
+            maxLength={300}
+            onChange={(event) => setNote(event.target.value)}
+          />
+          <Button
+            size="sm"
+            variant={stored ? "ghost" : "secondary"}
+            onClick={() => onSet(note.trim())}
+          >
+            {stored ? "Update override" : "Allow prerequisites"}
+          </Button>
+          {stored ? (
+            <Button size="sm" variant="ghost" onClick={onClear}>
+              Remove override
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export function FeatsStep({
   draft,
   update,
@@ -148,6 +221,7 @@ export function FeatsStep({
   setStep,
   openPicker,
   campaignRuleset,
+  canOverridePrerequisites,
 }: BuilderProps) {
   const classData = context.classData;
   const ancestry = context.ancestry;
@@ -435,6 +509,43 @@ export function FeatsStep({
                   <strong>Requires:</strong> {heritageChosenFeat.prerequisites.join("; ")}
                 </p>
               ) : null}
+              {(() => {
+                const evaluation = featPrerequisiteStatus(
+                  heritageChosenFeat,
+                  draft,
+                  context,
+                  derived
+                );
+                const stored =
+                  draft.featPrerequisiteOverrides &&
+                  heritageChosenFeat.id in draft.featPrerequisiteOverrides
+                    ? draft.featPrerequisiteOverrides[heritageChosenFeat.id]
+                    : undefined;
+                const waived = evaluation.checks
+                  .filter((check) => check.status !== "met")
+                  .map((check) => check.text);
+                if (!waived.length && stored === undefined) return null;
+                return (
+                  <FeatOverrideEditor
+                    featId={heritageChosenFeat.id}
+                    featName={heritageChosenFeat.name}
+                    storedNote={stored}
+                    active={Boolean(evaluation.override)}
+                    waived={waived}
+                    canOverride={canOverridePrerequisites}
+                    onSet={(note) =>
+                      update((current) =>
+                        setFeatPrerequisiteOverride(current, heritageChosenFeat.id, note)
+                      )
+                    }
+                    onClear={() =>
+                      update((current) =>
+                        clearFeatPrerequisiteOverride(current, heritageChosenFeat.id)
+                      )
+                    }
+                  />
+                );
+              })()}
             </div>
           ) : null}
           {heritageNotes(heritage).map((note) => (
@@ -599,6 +710,17 @@ export function FeatsStep({
             : draft.feats[slot.category];
           const featId = bucket?.[String(slot.level)];
           const feat = featId ? context.feats[featId] : null;
+          const featEvaluation = feat
+            ? featPrerequisiteStatus(feat, draft, context, derived)
+            : null;
+          const storedOverride =
+            feat && draft.featPrerequisiteOverrides && feat.id in draft.featPrerequisiteOverrides
+              ? draft.featPrerequisiteOverrides[feat.id]
+              : undefined;
+          const waivedChecks =
+            featEvaluation?.checks
+              .filter((check) => check.status !== "met")
+              .map((check) => check.text) ?? [];
           const choice = feat ? featChoice(feat.id) : undefined;
           const needsWeaponChoice =
             feat?.id === WEAPON_PROFICIENCY_ID && Number(classData?.attacks.martial ?? 0) >= 1;
@@ -654,7 +776,7 @@ export function FeatsStep({
                           const key = slot.freeArchetype ? "freeArchetype" : slot.category;
                           const bucket = { ...current.feats[key] };
                           delete bucket[String(slot.level)];
-                          return {
+                          const removed = {
                             ...current,
                             feats: { ...current.feats, [key]: bucket },
                             featChoices: Object.fromEntries(
@@ -664,6 +786,12 @@ export function FeatsStep({
                               )
                             ),
                           };
+                          // Players cannot change the override map; leaving a stale
+                          // override behind is harmless because it only applies to a
+                          // selected/granted feat.
+                          return canOverridePrerequisites
+                            ? clearFeatPrerequisiteOverride(removed, feat.id)
+                            : removed;
                         })
                       }
                     >
@@ -684,6 +812,22 @@ export function FeatsStep({
                     <div className="prereq-inline">
                       <strong>Requires:</strong> {feat.prerequisites.join("; ")}
                     </div>
+                  ) : null}
+                  {feat && (waivedChecks.length || storedOverride !== undefined) ? (
+                    <FeatOverrideEditor
+                      featId={feat.id}
+                      featName={feat.name}
+                      storedNote={storedOverride}
+                      active={Boolean(featEvaluation?.override)}
+                      waived={waivedChecks}
+                      canOverride={canOverridePrerequisites}
+                      onSet={(note) =>
+                        update((current) => setFeatPrerequisiteOverride(current, feat.id, note))
+                      }
+                      onClear={() =>
+                        update((current) => clearFeatPrerequisiteOverride(current, feat.id))
+                      }
+                    />
                   ) : null}
                   {choice ? (
                     <Field label={choice.prompt} hint="Runehall applies your choice to the sheet.">
@@ -838,8 +982,10 @@ export function FeatsStep({
       <div className="info-box">
         <BookOpen size={16} />
         <p>
-          Feats whose prerequisites are not met are hidden. Complex story or campaign prerequisites
-          are shown as warnings so you can verify them with your GM.{" "}
+          Feats whose prerequisites are not met are hidden unless the GM uses a prerequisite
+          override. Complex story or campaign prerequisites are shown as warnings so you can verify
+          them with your GM. A GM override is recorded with an optional note and shown in the
+          builder and sheet ledger; it cannot bypass class or archetype access.{" "}
           {campaignRuleset
             ? `This campaign uses ${rulesetLabel(campaignRuleset)}; the GM controls which sources are available.`
             : "The feat picker starts with core sources; use Expanded sources there to see the full compendium."}

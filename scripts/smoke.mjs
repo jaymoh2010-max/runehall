@@ -219,6 +219,52 @@ async function main() {
   }
   log("security headers and same-origin enforcement are active");
 
+  const manifestResponse = await fetch(`${base}/manifest.webmanifest`);
+  const manifest = await manifestResponse.json();
+  const manifestType = manifestResponse.headers.get("content-type") ?? "";
+  if (!manifestResponse.ok || !manifestType.includes("json")) {
+    throw new Error(
+      `PWA manifest was not served as JSON (${manifestResponse.status}, ${manifestType})`
+    );
+  }
+  if (manifestResponse.headers.get("cache-control") !== "no-cache") {
+    throw new Error("PWA manifest was not served with no-cache");
+  }
+  if (!manifest.icons?.some((icon) => icon.sizes === "192x192" && icon.type === "image/png")) {
+    throw new Error("PWA manifest is missing its 192px PNG icon");
+  }
+  const offlineResponse = await fetch(`${base}/offline.html`);
+  if (!offlineResponse.ok || offlineResponse.headers.get("cache-control") !== "no-cache") {
+    throw new Error("Offline shell was not served with no-cache");
+  }
+  const serviceWorkerResponse = await fetch(`${base}/sw.js`);
+  if (
+    !serviceWorkerResponse.ok ||
+    serviceWorkerResponse.headers.get("cache-control") !== "no-cache"
+  ) {
+    throw new Error("Service worker was not served with no-cache");
+  }
+  const serviceWorkerSource = await serviceWorkerResponse.text();
+  if (
+    !serviceWorkerSource.includes("runehall-shell-") ||
+    !serviceWorkerSource.includes("/socket.io")
+  ) {
+    throw new Error("Service worker cache guard is missing");
+  }
+  const indexResponse = await fetch(`${base}/`);
+  if (!indexResponse.ok || indexResponse.headers.get("cache-control") !== "no-cache") {
+    throw new Error("App shell index was not served with no-cache");
+  }
+  const indexHtml = await indexResponse.text();
+  const assetPath = indexHtml.match(/\/assets\/[^"']+\.js/)?.[0];
+  if (!assetPath) throw new Error("App shell index has no entry script asset");
+  const assetResponse = await fetch(`${base}${assetPath}`);
+  const assetCache = assetResponse.headers.get("cache-control") ?? "";
+  if (!assetResponse.ok || !assetCache.includes("immutable")) {
+    throw new Error(`Hashed asset was not cacheable (${assetResponse.status}, ${assetCache})`);
+  }
+  log("PWA manifest, no-cache service worker, offline shell, and immutable assets are served");
+
   const blockedBootstrap = await fetch(`${base}/api/auth/register`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -258,10 +304,44 @@ async function main() {
   if (!gm.isAdmin) throw new Error("The first account did not become the instance administrator");
   if (player.isAdmin) throw new Error("A later account was incorrectly made an administrator");
 
+  const anonymousRecovery = await fetch(`${base}/api/auth/recovery-email`);
+  if (anonymousRecovery.status !== 401) {
+    throw new Error(`Anonymous recovery email read returned ${anonymousRecovery.status}`);
+  }
+  const invalidRecovery = await fetch(`${base}/api/auth/recovery-email`, {
+    method: "PUT",
+    headers: { "content-type": "application/json", cookie: gmCookie },
+    body: JSON.stringify({ recoveryEmail: "not-an-address" }),
+  });
+  if (invalidRecovery.status !== 400) {
+    throw new Error(`Invalid recovery email returned ${invalidRecovery.status}`);
+  }
+  const savedRecovery = await api("/api/auth/recovery-email", {
+    method: "PUT",
+    cookie: gmCookie,
+    body: { recoveryEmail: " Smoke.GM@Example.TEST " },
+  });
+  if (savedRecovery.payload.recoveryEmail !== "Smoke.GM@example.test") {
+    throw new Error("Recovery email was not trimmed/normalized");
+  }
+  const savedMe = await api("/api/auth/me", { cookie: gmCookie });
+  if (Object.hasOwn(savedMe.payload.user, "recoveryEmail")) {
+    throw new Error("Public session leaked the private recovery email");
+  }
+  const removedRecovery = await api("/api/auth/recovery-email", {
+    method: "PUT",
+    cookie: gmCookie,
+    body: { recoveryEmail: null },
+  });
+  if (removedRecovery.payload.recoveryEmail !== null) {
+    throw new Error("Recovery email was not removable");
+  }
+  log("optional recovery email is private, validated, and removable");
+
   const healthDetail = await api("/api/admin/health", { cookie: gmCookie });
-  if (healthDetail.payload.schemaVersion !== 68) {
+  if (healthDetail.payload.schemaVersion !== 72) {
     throw new Error(
-      `Admin health schema version was ${healthDetail.payload.schemaVersion}, expected 68`
+      `Admin health schema version was ${healthDetail.payload.schemaVersion}, expected 72`
     );
   }
   if (healthDetail.payload.uploads?.status !== "ok") {
@@ -372,6 +452,7 @@ async function main() {
     "auth.register",
     "auth.login",
     "auth.password_change",
+    "auth.recovery_email_update",
     "admin.invite_create",
   ]) {
     if (!actions.has(required)) throw new Error(`Audit log is missing ${required}`);
@@ -541,6 +622,56 @@ async function main() {
     throw new Error("Campaign revision did not advance after a character save");
   }
   log("character saves use optimistic revisions and reject stale writes");
+
+  const overrideDraft = JSON.parse(JSON.stringify(forcedSave.payload.character.data));
+  overrideDraft.featPrerequisiteOverrides = {
+    "feat:KxaYlC50zzHysJj8": "smoke GM override",
+  };
+  const forbiddenOverride = await fetch(`${base}/api/characters/${character.id}`, {
+    method: "PUT",
+    headers: { "content-type": "application/json", cookie: playerCookie },
+    body: JSON.stringify({ data: overrideDraft, force: true }),
+  });
+  if (forbiddenOverride.status !== 403) {
+    throw new Error(`A player changed a GM prerequisite override (${forbiddenOverride.status})`);
+  }
+  await api(`/api/characters/${character.id}`, {
+    method: "PUT",
+    cookie: gmCookie,
+    body: { data: overrideDraft, force: true },
+  });
+  const overrideAudit = await api("/api/admin/audit?limit=50", { cookie: gmCookie });
+  if (
+    !overrideAudit.payload.entries.some(
+      (entry) =>
+        entry.action === "character.prerequisite_override" &&
+        entry.targetId === character.id &&
+        entry.detail.includes("smoke GM override")
+    )
+  ) {
+    throw new Error("GM prerequisite override was not recorded in the audit log");
+  }
+  const playerKeepsOverride = JSON.parse(JSON.stringify(overrideDraft));
+  playerKeepsOverride.play.hp = 9;
+  const keptOverrideSave = await api(`/api/characters/${character.id}`, {
+    method: "PUT",
+    cookie: playerCookie,
+    body: { data: playerKeepsOverride, force: true },
+  });
+  if (
+    keptOverrideSave.payload.character.data.featPrerequisiteOverrides?.["feat:KxaYlC50zzHysJj8"] !==
+    "smoke GM override"
+  ) {
+    throw new Error(
+      "An unchanged GM prerequisite override blocked or disappeared on a player save"
+    );
+  }
+  await api(`/api/characters/${character.id}`, {
+    method: "PUT",
+    cookie: gmCookie,
+    body: { data: forcedSave.payload.character.data, force: true },
+  });
+  log("GM prerequisite overrides are GM-only, audited, and preserved on player saves");
 
   const restDraft = JSON.parse(JSON.stringify(forcedSave.payload.character.data));
   restDraft.play.hp = 0;
@@ -739,6 +870,60 @@ async function main() {
     throw new Error(
       `Pathbuilder import left names unmatched: ${pathbuilderImport.payload.report.unmatched.join(", ")}`
     );
+  }
+  const pathbuilderExport = await api(`/api/characters/${importedHero.id}/export/pathbuilder`, {
+    cookie: playerCookie,
+  });
+  if (
+    pathbuilderExport.payload.success !== true ||
+    pathbuilderExport.payload.build?.name !== "Smoke Pathbuilder Hero"
+  ) {
+    throw new Error("Pathbuilder export did not contain the expected build");
+  }
+  const pathbuilderRoundTrip = await api("/api/characters/import/pathbuilder", {
+    method: "POST",
+    cookie: playerCookie,
+    body: { json: pathbuilderExport.payload },
+  });
+  const roundTripHero = pathbuilderRoundTrip.payload.character;
+  if (
+    !roundTripHero?.id ||
+    roundTripHero.name !== "Smoke Pathbuilder Hero" ||
+    roundTripHero.data?.ancestryId !== importedHero.data.ancestryId ||
+    roundTripHero.data?.classId !== importedHero.data.classId ||
+    roundTripHero.data?.level !== importedHero.data.level ||
+    pathbuilderRoundTrip.payload.report?.unmatched?.length
+  ) {
+    throw new Error("Pathbuilder export did not round-trip through the import route");
+  }
+  await api(`/api/characters/${roundTripHero.id}`, { method: "DELETE", cookie: playerCookie });
+  const runehallExport = await api(`/api/characters/${importedHero.id}/export/runehall`, {
+    cookie: playerCookie,
+  });
+  if (
+    runehallExport.payload.format !== "runehall-character" ||
+    runehallExport.payload.data?.name !== "Smoke Pathbuilder Hero"
+  ) {
+    throw new Error("Runehall character export did not contain the expected draft");
+  }
+  const foundryExport = await api(`/api/characters/${importedHero.id}/export/foundry`, {
+    cookie: playerCookie,
+  });
+  if (
+    foundryExport.payload.type !== "character" ||
+    foundryExport.payload.name !== "Smoke Pathbuilder Hero" ||
+    foundryExport.payload.flags?.runehall?.format !== "runehall-foundry-actor" ||
+    !Array.isArray(foundryExport.payload.items) ||
+    !foundryExport.payload.items.some((item) => item.type === "class" && item.name === "Fighter")
+  ) {
+    throw new Error("Foundry actor export did not contain the expected actor data");
+  }
+  const forbiddenExport = await fetch(
+    `${base}/api/characters/${importedHero.id}/export/pathbuilder`,
+    { headers: { cookie: gmCookie } }
+  );
+  if (forbiddenExport.status !== 403) {
+    throw new Error(`An unrelated user could export a character (${forbiddenExport.status})`);
   }
   const doubleEncoded = await api("/api/characters/import/pathbuilder", {
     method: "POST",
@@ -1144,6 +1329,284 @@ async function main() {
   await emitAck(playerSocket, "campaign:join", { campaignId: campaign.id });
   log("both realtime sockets joined the campaign");
 
+  const moveTargetCampaign = (
+    await api("/api/campaigns", {
+      method: "POST",
+      cookie: gmCookie,
+      body: { name: "Smoke Move Target", ruleset: "core" },
+    })
+  ).payload.campaign;
+  await api("/api/campaigns/join", {
+    method: "POST",
+    cookie: playerCookie,
+    body: { code: moveTargetCampaign.inviteCode },
+  });
+  const movingHeroInitial = (
+    await api("/api/characters", {
+      method: "POST",
+      cookie: playerCookie,
+      body: { name: "Smoke Moving Hero", campaignId: campaign.id },
+    })
+  ).payload.character;
+  const movingHero = (
+    await api(`/api/characters/${movingHeroInitial.id}`, {
+      method: "PUT",
+      cookie: playerCookie,
+      body: {
+        expectedRevision: movingHeroInitial.revision,
+        data: {
+          ...movingHeroInitial.data,
+          companions: [
+            {
+              id: "comp_smoke_move",
+              name: "Move Wolf",
+              kind: "animal",
+              level: 1,
+              hpCurrent: 8,
+              hpMax: 8,
+              ac: 15,
+              monsterId: null,
+              commands: "",
+              notes: "",
+            },
+          ],
+        },
+      },
+    })
+  ).payload.character;
+  const movingToken = await emitAck(gmSocket, "token:create", {
+    campaignId: campaign.id,
+    sceneId: scene.id,
+    token: { name: "Smoke Moving Hero", characterId: movingHero.id, x: 220, y: 220, size: 1 },
+  });
+  const movingCompanionToken = await emitAck(gmSocket, "token:create", {
+    campaignId: campaign.id,
+    sceneId: scene.id,
+    token: {
+      name: "Move Wolf",
+      companionId: "comp_smoke_move",
+      x: 260,
+      y: 220,
+      size: 1,
+    },
+  });
+  if (!movingToken || !movingCompanionToken) {
+    throw new Error("Could not place linked tokens for the move-campaign smoke test");
+  }
+  const foreignCompanionOwnerInitial = (
+    await api("/api/characters", {
+      method: "POST",
+      cookie: gmCookie,
+      body: { name: "Smoke Companion Owner", campaignId: campaign.id },
+    })
+  ).payload.character;
+  const foreignCompanionOwner = (
+    await api(`/api/characters/${foreignCompanionOwnerInitial.id}`, {
+      method: "PUT",
+      cookie: gmCookie,
+      body: {
+        expectedRevision: foreignCompanionOwnerInitial.revision,
+        data: {
+          ...foreignCompanionOwnerInitial.data,
+          companions: [
+            {
+              id: "comp_smoke_foreign",
+              name: "Foreign Wolf",
+              kind: "animal",
+              level: 1,
+              hpCurrent: 8,
+              hpMax: 8,
+              ac: 15,
+              monsterId: null,
+              commands: "",
+              notes: "",
+            },
+          ],
+        },
+      },
+    })
+  ).payload.character;
+  const collidingCompanionSave = await fetch(`${base}/api/characters/${movingHero.id}`, {
+    method: "PUT",
+    headers: { "content-type": "application/json", cookie: playerCookie },
+    body: JSON.stringify({
+      expectedRevision: movingHero.revision,
+      data: {
+        ...movingHero.data,
+        companions: [
+          {
+            ...movingHero.data.companions[0],
+            id: "comp_smoke_foreign",
+          },
+        ],
+      },
+    }),
+  });
+  if (collidingCompanionSave.status !== 409) {
+    throw new Error(
+      `A duplicate companion ID across characters was accepted (${collidingCompanionSave.status})`
+    );
+  }
+  const foreignCompanionToken = await emitAck(playerSocket, "token:create", {
+    campaignId: campaign.id,
+    sceneId: scene.id,
+    token: { companionId: "comp_smoke_foreign", x: 300, y: 220, size: 1 },
+  });
+  if (foreignCompanionToken !== null) {
+    throw new Error("A player placed another character's companion token");
+  }
+  const companionAndForeignCharacter = await emitAck(playerSocket, "token:create", {
+    campaignId: campaign.id,
+    sceneId: scene.id,
+    token: {
+      companionId: "comp_smoke_move",
+      characterId: foreignCompanionOwner.id,
+      x: 300,
+      y: 220,
+      size: 1,
+    },
+  });
+  if (companionAndForeignCharacter !== null) {
+    throw new Error("A player attached a companion to another player's character token");
+  }
+  log("companion IDs and companion token placement are owner-scoped");
+  const staleMove = await fetch(`${base}/api/characters/${movingHero.id}/move-campaign`, {
+    method: "POST",
+    headers: { "content-type": "application/json", cookie: playerCookie },
+    body: JSON.stringify({
+      campaignId: moveTargetCampaign.id,
+      expectedRevision: movingHero.revision - 1,
+    }),
+  });
+  if (staleMove.status !== 409) {
+    throw new Error(`A stale character move was accepted (${staleMove.status})`);
+  }
+  const stolenMove = await fetch(`${base}/api/characters/${quartermaster.id}/move-campaign`, {
+    method: "POST",
+    headers: { "content-type": "application/json", cookie: playerCookie },
+    body: JSON.stringify({
+      campaignId: moveTargetCampaign.id,
+      expectedRevision: quartermaster.revision,
+    }),
+  });
+  if (stolenMove.status !== 403) {
+    throw new Error(`A player moved another owner's character (${stolenMove.status})`);
+  }
+  const outOfScopeHero = (
+    await api("/api/characters", {
+      method: "POST",
+      cookie: playerCookie,
+      body: { name: "Smoke Out Of Scope", campaignId: campaign.id },
+    })
+  ).payload.character;
+  const outOfScopeSaved = await api(`/api/characters/${outOfScopeHero.id}`, {
+    method: "PUT",
+    cookie: playerCookie,
+    body: {
+      expectedRevision: outOfScopeHero.revision,
+      data: { ...outOfScopeHero.data, ancestryId: "anc:Cg1AMgp3zrGmimWd" },
+    },
+  });
+  const blockedMove = await fetch(`${base}/api/characters/${outOfScopeHero.id}/move-campaign`, {
+    method: "POST",
+    headers: { "content-type": "application/json", cookie: playerCookie },
+    body: JSON.stringify({
+      campaignId: moveTargetCampaign.id,
+      expectedRevision: outOfScopeSaved.payload.character.revision,
+    }),
+  });
+  if (blockedMove.status !== 409) {
+    throw new Error(
+      `An out-of-ruleset character moved into a core campaign (${blockedMove.status})`
+    );
+  }
+  const removedEvent = waitForEvent(
+    playerSocket,
+    "character:removed",
+    (event) => event.characterId === movingHero.id
+  );
+  const createdEvent = waitForEvent(
+    playerSocket,
+    "character:created",
+    (event) => event.character?.id === movingHero.id
+  );
+  const movedResult = await api(`/api/characters/${movingHero.id}/move-campaign`, {
+    method: "POST",
+    cookie: playerCookie,
+    body: {
+      campaignId: moveTargetCampaign.id,
+      expectedRevision: movingHero.revision,
+    },
+  });
+  await Promise.all([removedEvent, createdEvent]);
+  if (
+    movedResult.payload.character?.campaignId !== moveTargetCampaign.id ||
+    movedResult.payload.fromCampaignId !== campaign.id ||
+    movedResult.payload.unlinkedTokens !== 2
+  ) {
+    throw new Error("Move-campaign response did not report the new campaign and unlinked tokens");
+  }
+  const sourceAfterMove = await api(`/api/campaigns/${campaign.id}/table`, {
+    cookie: gmCookie,
+  });
+  const targetAfterMove = await api(`/api/campaigns/${moveTargetCampaign.id}/table`, {
+    cookie: gmCookie,
+  });
+  if (
+    sourceAfterMove.payload.characters.some((entry) => entry.id === movingHero.id) ||
+    !targetAfterMove.payload.characters.some((entry) => entry.id === movingHero.id)
+  ) {
+    throw new Error("Moved character did not leave the source party and join the target party");
+  }
+  for (const tokenId of [movingToken.id, movingCompanionToken.id]) {
+    const token = sourceAfterMove.payload.tokens.find((entry) => entry.id === tokenId);
+    if (
+      !token ||
+      token.characterId !== null ||
+      token.companionId !== null ||
+      token.ownerId !== null
+    ) {
+      throw new Error("Linked tokens were not unlinked from the source campaign after a move");
+    }
+  }
+  const unlinkedTokenDeletes = Promise.all(
+    [movingToken.id, movingCompanionToken.id].map((tokenId) =>
+      waitForEvent(gmSocket, "token:deleted", (event) => event.tokenId === tokenId)
+    )
+  );
+  for (const tokenId of [movingToken.id, movingCompanionToken.id]) {
+    gmSocket.emit("token:delete", { campaignId: campaign.id, tokenId });
+  }
+  await unlinkedTokenDeletes;
+  const blockedCharacter = await api(`/api/characters/${outOfScopeHero.id}`, {
+    cookie: playerCookie,
+  });
+  if (blockedCharacter.payload.character.campaignId !== campaign.id) {
+    throw new Error("A rejected character move changed the character's campaign");
+  }
+  const moveAudit = await api("/api/admin/audit?action=character.move_campaign&limit=10", {
+    cookie: gmCookie,
+  });
+  if (!moveAudit.payload.entries.some((entry) => entry.targetId === movingHero.id)) {
+    throw new Error("Move campaign was not recorded in the audit log");
+  }
+  await api(`/api/characters/${outOfScopeHero.id}`, {
+    method: "DELETE",
+    cookie: playerCookie,
+  });
+  await api(`/api/characters/${movingHero.id}`, {
+    method: "DELETE",
+    cookie: playerCookie,
+  });
+  await api(`/api/campaigns/${moveTargetCampaign.id}`, {
+    method: "DELETE",
+    cookie: gmCookie,
+    body: { confirmName: moveTargetCampaign.name },
+  });
+  log(
+    "move-campaign validates ruleset, revision, ownership, broadcasts, and unlinks linked tokens"
+  );
+
   const liveHandout = waitForEvent(
     playerSocket,
     "journal:created",
@@ -1329,6 +1792,97 @@ async function main() {
     walls: [smokeWall],
   });
   log("GM walls persist, hidden walls stay GM-only, and scene settings are saved");
+
+  const uvttSceneResponse = await api(`/api/campaigns/${campaign.id}/scenes`, {
+    method: "POST",
+    cookie: gmCookie,
+    body: {
+      name: "Smoke UVTT Scene",
+      width: 300,
+      height: 200,
+      gridSize: 50,
+      gridOffsetX: 0,
+      gridOffsetY: 0,
+      walls: [
+        { id: "uvtt_wall_1", x1: 25, y1: 25, x2: 175, y2: 25, kind: "wall", hidden: false },
+        {
+          id: "uvtt_door_1",
+          x1: 175,
+          y1: 25,
+          x2: 225,
+          y2: 25,
+          kind: "door",
+          open: false,
+          hidden: false,
+        },
+      ],
+      lights: [
+        {
+          id: "uvtt_light_1",
+          x: 75,
+          y: 75,
+          brightRadius: 75,
+          dimRadius: 150,
+          color: "#cd7b39",
+          intensity: 0.8,
+          shadows: true,
+        },
+      ],
+      losEnabled: true,
+      wallCollision: false,
+      ambientLight: "darkness",
+      mapLayers: { walls: true, props: false, lighting: true, collision: false },
+    },
+  });
+  const uvttSceneId = uvttSceneResponse.payload.scene?.id;
+  if (
+    !uvttSceneId ||
+    uvttSceneResponse.payload.scene.width !== 300 ||
+    uvttSceneResponse.payload.scene.height !== 200 ||
+    uvttSceneResponse.payload.scene.gridSize !== 50 ||
+    uvttSceneResponse.payload.scene.walls?.length !== 2 ||
+    uvttSceneResponse.payload.scene.lights?.[0]?.id !== "uvtt_light_1" ||
+    uvttSceneResponse.payload.scene.losEnabled !== true ||
+    uvttSceneResponse.payload.scene.ambientLight !== "darkness"
+  ) {
+    throw new Error("UVTT scene fields did not persist");
+  }
+  const uvttPlayerTable = await api(`/api/campaigns/${campaign.id}/table`, {
+    cookie: playerCookie,
+  });
+  const uvttPlayerScene = uvttPlayerTable.payload.scenes.find((entry) => entry.id === uvttSceneId);
+  if (
+    uvttPlayerScene?.lights?.length !== 1 ||
+    uvttPlayerScene?.lights?.[0]?.dimRadius !== 150 ||
+    uvttPlayerScene?.walls?.length !== 2 ||
+    uvttPlayerScene?.lights?.[0]?.color !== "#cd7b39"
+  ) {
+    throw new Error("UVTT scene lights/walls were missing from the player snapshot");
+  }
+  const uvttDuplicate = await api(`/api/scenes/${uvttSceneId}/duplicate`, {
+    method: "POST",
+    cookie: gmCookie,
+  });
+  if (
+    uvttDuplicate.payload.scene?.lights?.length !== 1 ||
+    uvttDuplicate.payload.scene?.walls?.length !== 2
+  ) {
+    throw new Error("Scene duplicate did not copy UVTT walls and lights");
+  }
+  const uvttCleared = await api(`/api/scenes/${uvttSceneId}`, {
+    method: "PATCH",
+    cookie: gmCookie,
+    body: { lights: [] },
+  });
+  if (uvttCleared.payload.scene?.lights?.length !== 0) {
+    throw new Error("Scene lights could not be cleared");
+  }
+  await api(`/api/scenes/${uvttDuplicate.payload.scene.id}`, {
+    method: "DELETE",
+    cookie: gmCookie,
+  });
+  await api(`/api/scenes/${uvttSceneId}`, { method: "DELETE", cookie: gmCookie });
+  log("UVTT scene grid, walls, doors, and lights persist, reach players, duplicate, and clear");
 
   const smokeProp = {
     id: "prop_smoke",
@@ -2027,6 +2581,45 @@ async function main() {
   ) {
     throw new Error("Sheet conditions did not update the linked token");
   }
+  const drainedBase = await api(`/api/characters/${character.id}`, { cookie: playerCookie });
+  const drainedDraft = JSON.parse(JSON.stringify(drainedBase.payload.character.data));
+  const maxHpBeforeDrained = drainedBase.payload.character.summary?.hp ?? 0;
+  drainedDraft.play.hp = null;
+  drainedDraft.play.conditions = [];
+  await api(`/api/characters/${character.id}`, {
+    method: "PUT",
+    cookie: playerCookie,
+    body: { data: drainedDraft, force: true },
+  });
+  const drainedUpdate = waitForEvent(
+    gmSocket,
+    "character:updated",
+    (payload) =>
+      payload.characterId === character.id &&
+      payload.summary.conditions.some((condition) => condition.startsWith("Drained 1"))
+  );
+  gmSocket.emit("token:update", {
+    campaignId: campaign.id,
+    token: { id: token.id, conditions: [{ name: "Drained", value: 1, duration: null }] },
+  });
+  await drainedUpdate;
+  const drainedCharacter = await api(`/api/characters/${character.id}`, { cookie: playerCookie });
+  const expectedDrainedHp = Math.max(
+    0,
+    maxHpBeforeDrained - Math.max(1, Math.round(drainedDraft.level ?? 1))
+  );
+  if (drainedCharacter.payload.character.data.play.hp !== expectedDrainedHp) {
+    throw new Error("Token Drained condition did not remove level x value current HP");
+  }
+  const drainedTokenTable = await api(`/api/campaigns/${campaign.id}/table`, { cookie: gmCookie });
+  const drainedToken = drainedTokenTable.payload.tokens.find((entry) => entry.id === token.id);
+  if (
+    !drainedToken?.conditions?.some(
+      (condition) => condition.name === "Drained" && condition.value === 1
+    )
+  ) {
+    throw new Error("Token Drained condition did not persist");
+  }
   log("sheet and token conditions share one source of truth");
 
   const tempSheet = await api(`/api/characters/${character.id}`, { cookie: playerCookie });
@@ -2441,7 +3034,83 @@ async function main() {
   ) {
     throw new Error("GM could not end the session with a recap");
   }
-  log("quests track status and sessions start/end with a recap");
+  const scheduleForbidden = await fetch(`${base}/api/campaigns/${campaign.id}/schedule`, {
+    method: "PUT",
+    headers: { "content-type": "application/json", cookie: playerCookie },
+    body: JSON.stringify({ nextSessionAt: Date.UTC(2026, 11, 20, 19, 0) }),
+  });
+  if (scheduleForbidden.status !== 403) {
+    throw new Error("A player could set the next-session schedule");
+  }
+  const scheduledAt = Date.UTC(2026, 11, 20, 19, 0);
+  const scheduleSaved = await api(`/api/campaigns/${campaign.id}/schedule`, {
+    method: "PUT",
+    cookie: gmCookie,
+    body: {
+      nextSessionAt: scheduledAt,
+      durationMinutes: 150,
+      note: "Bring snacks & dice; be ready",
+    },
+  });
+  if (
+    scheduleSaved.payload.schedule?.nextSessionAt !== scheduledAt ||
+    scheduleSaved.payload.schedule?.durationMinutes !== 150 ||
+    scheduleSaved.payload.schedule?.rsvps?.length < 2
+  ) {
+    throw new Error("GM could not schedule the next session");
+  }
+  const playerScheduleView = await api(`/api/campaigns/${campaign.id}/schedule`, {
+    cookie: playerCookie,
+  });
+  const rsvpSaved = await api(`/api/campaigns/${campaign.id}/schedule/rsvp`, {
+    method: "PUT",
+    cookie: playerCookie,
+    body: { status: "yes" },
+  });
+  const playerRsvp = rsvpSaved.payload.schedule?.rsvps?.find((entry) => entry.userId === player.id);
+  if (
+    playerScheduleView.payload.schedule?.nextSessionAt !== scheduledAt ||
+    playerRsvp?.status !== "yes" ||
+    rsvpSaved.payload.schedule?.rsvps?.find((entry) => entry.userId === gm.id)?.status !== null
+  ) {
+    throw new Error("Member schedule view or RSVP did not persist");
+  }
+  const icsResponse = await fetch(`${base}/api/campaigns/${campaign.id}/schedule.ics`, {
+    headers: { cookie: playerCookie },
+  });
+  const icsText = await icsResponse.text();
+  if (
+    icsResponse.status !== 200 ||
+    !String(icsResponse.headers.get("content-type")).includes("text/calendar") ||
+    !icsText.includes("DTSTART:20261220T190000Z") ||
+    !icsText.includes("DTEND:20261220T213000Z") ||
+    !icsText.includes("SUMMARY:") ||
+    !icsText.includes("Bring snacks")
+  ) {
+    throw new Error("Next-session ICS export was not generated correctly");
+  }
+  const recapResponse = await fetch(`${base}/api/campaigns/${campaign.id}/recap`, {
+    headers: { cookie: playerCookie },
+  });
+  const recapText = await recapResponse.text();
+  if (
+    recapResponse.status !== 200 ||
+    !String(recapResponse.headers.get("content-type")).includes("text/markdown") ||
+    !recapText.includes("## Session log") ||
+    !recapText.includes("The brass key was recovered.") ||
+    !recapText.includes("2026-12-20 19:00 UTC")
+  ) {
+    throw new Error("Campaign recap export did not include schedule and session log");
+  }
+  const clearedSchedule = await api(`/api/campaigns/${campaign.id}/schedule`, {
+    method: "PUT",
+    cookie: gmCookie,
+    body: { nextSessionAt: null, durationMinutes: 180, note: "" },
+  });
+  if (clearedSchedule.payload.schedule?.nextSessionAt !== null) {
+    throw new Error("GM could not clear the next-session schedule");
+  }
+  log("next-session scheduling, RSVPs, ICS, and recap export work for members");
 
   const recoveryDraft = JSON.parse(JSON.stringify(forcedSave.payload.character.data));
   recoveryDraft.skills.trained = [
@@ -2451,7 +3120,7 @@ async function main() {
   recoveryDraft.play.tempHp = 0;
   recoveryDraft.play.conditions = [];
   recoveryDraft.play.treatWoundsImmune = false;
-  recoveryDraft.play.battleMedicineImmuneBy = [];
+  recoveryDraft.play.battleMedicineImmunities = [];
   await api(`/api/characters/${character.id}`, {
     method: "PUT",
     cookie: playerCookie,
@@ -2492,6 +3161,48 @@ async function main() {
   if (clearedRecovery.payload.character.data.play.treatWoundsImmune !== false) {
     throw new Error("Clearing recovery immunity did not update the character");
   }
+  const battleMedicineDraft = JSON.parse(JSON.stringify(recoveryDraft));
+  battleMedicineDraft.feats = {
+    ...battleMedicineDraft.feats,
+    extras: [...(battleMedicineDraft.feats?.extras ?? []), "feat:wYerMk6F1RZb0Fwt"],
+  };
+  battleMedicineDraft.play.battleMedicineImmunities = [
+    { healerId: character.id, expiresAt: Date.now() - 1_000 },
+  ];
+  await api(`/api/characters/${character.id}`, {
+    method: "PUT",
+    cookie: playerCookie,
+    body: { data: battleMedicineDraft, force: true },
+  });
+  const battleMedicine = await api(`/api/characters/${character.id}/recovery`, {
+    method: "POST",
+    cookie: playerCookie,
+    body: { activity: "battle-medicine", targetId: character.id, dc: 15 },
+  });
+  const battleEnvelope = battleMedicine.payload.character.data.play.battleMedicineImmunities;
+  if (
+    !Array.isArray(battleEnvelope) ||
+    battleEnvelope.length !== 1 ||
+    battleEnvelope[0]?.healerId !== character.id ||
+    battleEnvelope[0]?.expiresAt < Date.now() + 23 * 60 * 60 * 1000
+  ) {
+    throw new Error("Battle Medicine did not replace an expired immunity with a one-day expiry");
+  }
+  const immuneBattleMedicine = await fetch(`${base}/api/characters/${character.id}/recovery`, {
+    method: "POST",
+    headers: { "content-type": "application/json", cookie: playerCookie },
+    body: JSON.stringify({ activity: "battle-medicine", targetId: character.id, dc: 15 }),
+  });
+  if (immuneBattleMedicine.status !== 400) {
+    throw new Error("Battle Medicine ignored an active timed immunity");
+  }
+  const clearedBattleMedicine = await api(`/api/characters/${character.id}/recovery/clear`, {
+    method: "POST",
+    cookie: playerCookie,
+  });
+  if (clearedBattleMedicine.payload.character.data.play.battleMedicineImmunities?.length !== 0) {
+    throw new Error("Clearing recovery immunity did not clear Battle Medicine");
+  }
   // A critical failure deals 1d8 damage, which can kill this 1-HP smoke
   // character and block the start-of-turn healing test below. Reset the
   // fixture to the known living baseline regardless of the rolled degree.
@@ -2500,7 +3211,7 @@ async function main() {
     cookie: playerCookie,
     body: { data: recoveryDraft, force: true },
   });
-  log("Treat Wounds rolls on the server and tracks immunity");
+  log("Treat Wounds and Battle Medicine roll on the server and track timed immunity");
 
   const libraryResponse = await fetch(`${base}/api/campaigns/${campaign.id}/audio/library`, {
     headers: { cookie: gmCookie },
@@ -3240,6 +3951,234 @@ async function main() {
   }
   reconnectedPlayer.close();
   log("disconnected client caught up from the authoritative snapshot");
+
+  // Assistive combat: optional roll targets, GM-confirmed application, and undo.
+  const rollPlayerSocket = await connectSocket(playerCookie);
+  await emitAck(rollPlayerSocket, "campaign:join", { campaignId: campaign.id });
+  const targetedRoll = await emitAck(gmSocket, "dice:roll", {
+    campaignId: campaign.id,
+    formula: "2d6+3",
+    label: "Smoke targeting damage",
+    rollKind: "damage",
+    damage: { damageType: "fire" },
+    targetTokenIds: [goblinOne.id, "tok_missing"],
+  });
+  if (
+    !targetedRoll?.data?.targets?.some((target) => target.tokenId === goblinOne.id) ||
+    targetedRoll.data.targets.length !== 1 ||
+    targetedRoll.data.rollKind !== "damage" ||
+    targetedRoll.data.damage?.damageType !== "fire"
+  ) {
+    throw new Error("Targeted roll did not record the resolved target and metadata");
+  }
+  const untargetedRoll = await emitAck(rollPlayerSocket, "dice:roll", {
+    campaignId: campaign.id,
+    formula: "1d20",
+    label: "Smoke untargeted roll",
+    rollKind: "attack",
+  });
+  if (untargetedRoll?.data?.targets?.length) {
+    throw new Error("An untargeted roll unexpectedly attached targets");
+  }
+  const hiddenRollTarget = await emitAck(gmSocket, "token:create", {
+    campaignId: campaign.id,
+    sceneId: scene.id,
+    token: { name: "Hidden Roll Target", x: 40, y: 40, hidden: true, hpCurrent: 5, hpMax: 5 },
+  });
+  const hiddenTargetRoll = await emitAck(rollPlayerSocket, "dice:roll", {
+    campaignId: campaign.id,
+    formula: "1d20",
+    label: "Smoke hidden target roll",
+    rollKind: "attack",
+    targetTokenIds: [hiddenRollTarget.id],
+  });
+  if (hiddenTargetRoll?.data?.targets?.length) {
+    throw new Error("A player roll attached a hidden token target");
+  }
+  gmSocket.emit("token:delete", { campaignId: campaign.id, tokenId: hiddenRollTarget.id });
+  log("roll targets resolve visible tokens and stay optional");
+
+  const damageEffect = { kind: "damage", amount: 4, damageType: "fire" };
+  const deniedApply = await emitAck(rollPlayerSocket, "roll:apply", {
+    campaignId: campaign.id,
+    messageId: targetedRoll.id,
+    tokenIds: [goblinOne.id],
+    effect: damageEffect,
+    preview: true,
+  });
+  if (deniedApply?.ok) throw new Error("A player could preview a roll-card effect");
+  const previewDamage = await emitAck(gmSocket, "roll:apply", {
+    campaignId: campaign.id,
+    messageId: targetedRoll.id,
+    tokenIds: [goblinOne.id],
+    effect: damageEffect,
+    preview: true,
+  });
+  if (
+    !previewDamage?.ok ||
+    previewDamage.preview.length !== 1 ||
+    previewDamage.preview[0].hpBefore !== 6 ||
+    previewDamage.preview[0].hpAfter !== 2
+  ) {
+    throw new Error("Roll-card damage preview did not report the expected HP change");
+  }
+  const previewTable = await api(`/api/campaigns/${campaign.id}/table`, { cookie: gmCookie });
+  const previewGoblin = previewTable.payload.tokens.find((entry) => entry.id === goblinOne.id);
+  if (previewGoblin?.hpCurrent !== 6) {
+    throw new Error("Previewing a roll-card effect changed token HP");
+  }
+  const zeroDamage = await emitAck(gmSocket, "roll:apply", {
+    campaignId: campaign.id,
+    messageId: targetedRoll.id,
+    tokenIds: [goblinOne.id],
+    effect: { kind: "damage", amount: 0 },
+    preview: true,
+  });
+  if (zeroDamage?.ok) throw new Error("Zero damage was accepted by roll-card apply");
+  const damageUndoOffer = waitForEvent(
+    gmSocket,
+    "campaign:undo-available",
+    (event) => typeof event.label === "string" && event.label.startsWith("4 fire damage")
+  );
+  const appliedDamage = await emitAck(gmSocket, "roll:apply", {
+    campaignId: campaign.id,
+    messageId: targetedRoll.id,
+    tokenIds: [goblinOne.id],
+    effect: damageEffect,
+  });
+  await damageUndoOffer;
+  if (!appliedDamage?.ok || appliedDamage.preview[0]?.hpAfter !== 2 || !appliedDamage.undoLabel) {
+    throw new Error("Roll-card damage was not applied");
+  }
+  const appliedTable = await api(`/api/campaigns/${campaign.id}/table`, { cookie: gmCookie });
+  if (appliedTable.payload.tokens.find((entry) => entry.id === goblinOne.id)?.hpCurrent !== 2) {
+    throw new Error("Applied roll-card damage did not update the token");
+  }
+  const damageUndo = await emitAck(gmSocket, "campaign:undo", { campaignId: campaign.id });
+  if (!damageUndo?.ok) throw new Error("The GM could not undo applied roll-card damage");
+  const damageUndoneTable = await api(`/api/campaigns/${campaign.id}/table`, {
+    cookie: gmCookie,
+  });
+  if (
+    damageUndoneTable.payload.tokens.find((entry) => entry.id === goblinOne.id)?.hpCurrent !== 6
+  ) {
+    throw new Error("Undo did not restore roll-card damage");
+  }
+  log("GM previews, applies, and undoes roll-card damage");
+
+  gmSocket.emit("token:update", {
+    campaignId: campaign.id,
+    token: { id: goblinTwo.id, hpCurrent: 2 },
+  });
+  await delay(120);
+  const previewHeal = await emitAck(gmSocket, "roll:apply", {
+    campaignId: campaign.id,
+    messageId: untargetedRoll.id,
+    tokenIds: [goblinTwo.id],
+    effect: { kind: "heal", amount: 3 },
+    preview: true,
+  });
+  if (!previewHeal?.ok || previewHeal.preview[0]?.hpAfter !== 5) {
+    throw new Error("Roll-card healing preview was not correct");
+  }
+  const healUndoOffer = waitForEvent(
+    gmSocket,
+    "campaign:undo-available",
+    (event) => typeof event.label === "string" && event.label.startsWith("3 healing")
+  );
+  const appliedHeal = await emitAck(gmSocket, "roll:apply", {
+    campaignId: campaign.id,
+    messageId: untargetedRoll.id,
+    tokenIds: [goblinTwo.id],
+    effect: { kind: "heal", amount: 3 },
+  });
+  await healUndoOffer;
+  if (!appliedHeal?.ok || appliedHeal.preview[0]?.hpAfter !== 5) {
+    throw new Error("Roll-card healing was not applied");
+  }
+  const healUndo = await emitAck(gmSocket, "campaign:undo", { campaignId: campaign.id });
+  if (!healUndo?.ok) throw new Error("The GM could not undo roll-card healing");
+  const healUndoneTable = await api(`/api/campaigns/${campaign.id}/table`, { cookie: gmCookie });
+  if (healUndoneTable.payload.tokens.find((entry) => entry.id === goblinTwo.id)?.hpCurrent !== 2) {
+    throw new Error("Undo did not restore the pre-heal hit points");
+  }
+  log("GM applies and undoes healing from an untargeted roll");
+
+  const conditionEffect = {
+    kind: "condition",
+    name: "Frightened",
+    value: 2,
+    duration: 3,
+  };
+  const previewCondition = await emitAck(gmSocket, "roll:apply", {
+    campaignId: campaign.id,
+    messageId: untargetedRoll.id,
+    tokenIds: [goblinTwo.id],
+    effect: conditionEffect,
+    preview: true,
+  });
+  if (
+    !previewCondition?.ok ||
+    !previewCondition.preview[0]?.conditionsAfter.some((label) => label.startsWith("Frightened 2"))
+  ) {
+    throw new Error("Roll-card condition preview was not correct");
+  }
+  const conditionUndoOffer = waitForEvent(
+    gmSocket,
+    "campaign:undo-available",
+    (event) => typeof event.label === "string" && event.label.startsWith("Frightened condition 2")
+  );
+  const appliedCondition = await emitAck(gmSocket, "roll:apply", {
+    campaignId: campaign.id,
+    messageId: untargetedRoll.id,
+    tokenIds: [goblinTwo.id],
+    effect: conditionEffect,
+  });
+  await conditionUndoOffer;
+  if (!appliedCondition?.ok) throw new Error("Roll-card condition was not applied");
+  const conditionedTable = await api(`/api/campaigns/${campaign.id}/table`, { cookie: gmCookie });
+  if (
+    !conditionedTable.payload.tokens
+      .find((entry) => entry.id === goblinTwo.id)
+      ?.conditions.some((entry) => entry.name === "Frightened" && entry.value === 2)
+  ) {
+    throw new Error("Applied roll-card condition was not stored on the token");
+  }
+  const conditionUndo = await emitAck(gmSocket, "campaign:undo", { campaignId: campaign.id });
+  if (!conditionUndo?.ok) throw new Error("The GM could not undo the roll-card condition");
+  log("GM applies and undoes conditions from a roll card");
+
+  const guardToken = await emitAck(gmSocket, "token:create", {
+    campaignId: campaign.id,
+    sceneId: scene.id,
+    token: { name: "Undo Guard Token", x: 80, y: 80, hpCurrent: 10, hpMax: 10 },
+  });
+  await emitAck(gmSocket, "roll:apply", {
+    campaignId: campaign.id,
+    messageId: untargetedRoll.id,
+    tokenIds: [guardToken.id],
+    effect: { kind: "damage", amount: 2 },
+  });
+  gmSocket.emit("token:update", {
+    campaignId: campaign.id,
+    token: { id: guardToken.id, hpCurrent: 7 },
+  });
+  await delay(120);
+  const guardedUndo = await emitAck(gmSocket, "campaign:undo", { campaignId: campaign.id });
+  if (guardedUndo?.ok) {
+    throw new Error("Undo overwrote a token that changed after the roll-card apply");
+  }
+  gmSocket.emit("token:delete", { campaignId: campaign.id, tokenId: guardToken.id });
+  const cleanupTable = await api(`/api/campaigns/${campaign.id}/table`, { cookie: gmCookie });
+  const cleanupGoblin = cleanupTable.payload.tokens.find((entry) => entry.id === goblinTwo.id);
+  if (cleanupGoblin?.hpCurrent === 2) {
+    gmSocket.emit("token:update", {
+      campaignId: campaign.id,
+      token: { id: goblinTwo.id, hpCurrent: 6 },
+    });
+  }
+  rollPlayerSocket.close();
+  log("roll-card undo refuses to overwrite a later token change");
 
   // One-step GM undo for common table and party mistakes.
   const undoToken = await emitAck(gmSocket, "token:create", {

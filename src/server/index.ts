@@ -225,7 +225,12 @@ if (hasClient) {
       const relative = path.relative(clientDir, filePath).replace(/\\/g, "/");
       if (relative.startsWith("assets/")) {
         reply.header("Cache-Control", "public, max-age=31536000, immutable");
-      } else if (relative === "index.html") {
+      } else if (
+        relative === "index.html" ||
+        relative === "sw.js" ||
+        relative === "manifest.webmanifest" ||
+        relative === "offline.html"
+      ) {
         reply.header("Cache-Control", "no-cache");
       } else {
         reply.header("Cache-Control", "public, max-age=3600");

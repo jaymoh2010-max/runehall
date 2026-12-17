@@ -439,6 +439,26 @@ export interface CampaignSession {
   updatedAt: number;
 }
 
+export type RsvpStatus = "yes" | "maybe" | "no";
+
+export interface CampaignScheduleRsvp {
+  userId: string;
+  displayName: string;
+  role: "gm" | "player";
+  status: RsvpStatus | null;
+  updatedAt: number | null;
+}
+
+/** Next-session planning shared with members; separate from the session log. */
+export interface CampaignSchedule {
+  nextSessionAt: number | null;
+  durationMinutes: number;
+  note: string;
+  updatedAt: number | null;
+  updatedBy: string | null;
+  rsvps: CampaignScheduleRsvp[];
+}
+
 export interface RitualData {
   /** Formatted primary-check text, e.g. "Religion (expert)". */
   primaryCheck: string;
@@ -886,6 +906,8 @@ export interface CharacterCompanion {
   ac: number | null;
   /** Optional bestiary entry used as the companion's statblock. */
   monsterId: string | null;
+  /** Free-text commands or reminders for the companion, one per line. */
+  commands?: string;
   notes: string;
 }
 
@@ -900,6 +922,12 @@ export interface CharacterDetails {
   beliefs: string;
   notes: string;
   languages: string[];
+}
+
+export interface BattleMedicineImmunity {
+  healerId: string;
+  /** Unix epoch milliseconds when this healer's Battle Medicine immunity expires. */
+  expiresAt: number;
 }
 
 export interface CharacterPlay {
@@ -924,8 +952,8 @@ export interface CharacterPlay {
   sustainedSpells: SustainedSpell[];
   /** The target has received Treat Wounds since their last daily reset. */
   treatWoundsImmune: boolean;
-  /** Character IDs of healers whose Battle Medicine this target is immune to. */
-  battleMedicineImmuneBy: string[];
+  /** Healer-specific Battle Medicine immunities with wall-clock expiry timestamps. */
+  battleMedicineImmunities: BattleMedicineImmunity[];
   /** Legacy XP value retained in saved drafts; not shown or awarded. */
   xp: number;
   shieldRaised: boolean;
@@ -1097,6 +1125,12 @@ export interface CharacterDraft {
   grantChoices: Record<string, string[]>;
   /** Per-feat option picks for choice-driven feats, keyed by feat id. */
   featChoices: Record<string, string[]>;
+  /**
+   * GM prerequisite overrides keyed by feat id. The value is an optional note.
+   * Present keys allow selecting a feat whose mechanical prerequisites are not
+   * met; class access is still enforced.
+   */
+  featPrerequisiteOverrides: Record<string, string>;
   /** Commander tactics known in the folio and prepared for the day. */
   commander: {
     folio: string[];
@@ -1219,6 +1253,13 @@ export interface CharacterSummary {
   spellDc: number | null;
   /** Saving throws that upgrade a success to a critical success (Evasion, Juggernaut). */
   saveUpgrades?: Record<"fortitude" | "reflex" | "will", boolean>;
+  /** Alternate Reflex modifiers for Bulwark and cover; older summaries omit this. */
+  reflexAlternates?: {
+    vsDamagingEffect: number;
+    vsAreaEffect: number;
+    vsDamagingAreaEffect: number;
+    coverBonus: number;
+  };
   heroPoints: number;
   focusPoints: number;
   conditions: string[];
@@ -1262,6 +1303,17 @@ export interface ValidationIssue {
   severity: Severity;
   message: string;
   step?: string;
+}
+
+/** A stored GM prerequisite override, as shown in the builder/sheet ledger. */
+export interface PrerequisiteOverrideSummary {
+  featId: string;
+  featName: string;
+  note: string;
+  /** True when the override is currently waiving an unmet or unverified prerequisite. */
+  active: boolean;
+  /** Prerequisite text that is currently waived or awaited from the table. */
+  waived: string[];
 }
 
 export type AmmoKind = "arrows" | "bolts" | "sling" | "firearm";
@@ -1457,6 +1509,8 @@ export interface DerivedCharacter {
   } | null;
   maxSpellRank: number;
   validation: ValidationIssue[];
+  /** Stored GM feat-prerequisite overrides for selected or granted feats. */
+  prerequisiteOverrides?: PrerequisiteOverrideSummary[];
   /** Condition math already folded into AC, saves, checks, DCs, HP, and Speed. */
   conditionEffects: ConditionModifiers;
   /** Transparent math for the sheet's "Show the math" view. */
@@ -1750,6 +1804,8 @@ export interface Scene {
   templates: AoeTemplate[];
   /** GM-drawn walls and doors. Walls and closed doors block sight. */
   walls: Wall[];
+  /** Imported scene-level lights (for example from Universal VTT). */
+  lights: SceneLight[];
   /** Use wall-based line-of-sight fog for players instead of manual reveal only. */
   losEnabled: boolean;
   /** When enabled, walls and closed doors block token movement. */
@@ -1811,6 +1867,24 @@ export interface Wall {
   hidden: boolean;
 }
 
+/** A point light placed on the scene map (imported from UVTT or authored). */
+export interface SceneLight {
+  id: string;
+  /** Center position in scene pixels. */
+  x: number;
+  y: number;
+  /** Radius of bright light in scene pixels. */
+  brightRadius: number;
+  /** Outer radius of dim light in scene pixels. */
+  dimRadius: number;
+  /** CSS hex color used to tint the light. */
+  color: string;
+  /** Relative brightness multiplier, 0..2. */
+  intensity: number;
+  /** Whether walls occlude this light. */
+  shadows: boolean;
+}
+
 export type AmbientLight = "bright" | "dim" | "darkness";
 export type TokenVisionMode = "normal" | "low-light" | "darkvision";
 export type PartyVisionScope = "shared" | "per-player";
@@ -1845,6 +1919,8 @@ export interface Token {
   characterId: string | null;
   /** Bestiary source for an unlinked monster token, used for defenses. */
   monsterId?: string | null;
+  /** Companion workspace entry this table token is linked to. */
+  companionId?: string | null;
   ownerId: string | null;
   ownerName?: string;
   x: number;
@@ -2047,6 +2123,7 @@ export interface CampaignTable {
   scenes: Scene[];
   tokens: Token[];
   activeSceneId: string | null;
+  schedule?: CampaignSchedule;
   initiative: InitiativeEntry[];
   round: number;
   turnIndex: number;
@@ -2089,7 +2166,78 @@ export interface RollResult {
   degreeUpgraded?: boolean;
   /** Set when this roll answered a GM request. */
   requestId?: string | null;
+  /** Character sheet that produced the roll, when known. */
+  characterId?: string | null;
+  /** Optional target tokens chosen when the roll was made. */
+  targets?: RollTarget[];
+  /** Optional roll category used by the GM roll-card apply flow. */
+  rollKind?: RollKind;
+  /** Optional damage metadata captured from the sheet/token roll. */
+  damage?: RollDamageInfo;
 }
+
+export type RollKind = "attack" | "damage" | "heal" | "check" | "other";
+
+export interface RollTarget {
+  tokenId: string;
+  name: string;
+}
+
+export interface RollDamageInfo {
+  damageType?: string;
+  critical?: boolean;
+  nonlethal?: boolean;
+  area?: boolean;
+  material?: string | null;
+  magical?: boolean;
+  precision?: boolean;
+  splash?: boolean;
+}
+
+/** Optional metadata attached to a dice roll for targeting/apply-card flows. */
+export interface DiceRollMeta {
+  targetTokenIds?: string[];
+  rollKind?: RollKind;
+  damage?: RollDamageInfo;
+}
+
+export type RollApplyEffect =
+  | {
+      kind: "damage";
+      amount: number;
+      damageType?: string;
+      critical?: boolean;
+      nonlethal?: boolean;
+      area?: boolean;
+      material?: string | null;
+      magical?: boolean;
+      precision?: boolean;
+      splash?: boolean;
+    }
+  | { kind: "heal"; amount: number }
+  | {
+      kind: "condition";
+      name: string;
+      value: number | null;
+      duration: number | null;
+    };
+
+export interface RollApplyPreview {
+  tokenId: string;
+  name: string;
+  hpBefore: number | null;
+  hpAfter: number | null;
+  tempHpBefore: number;
+  tempHpAfter: number;
+  conditionsBefore: string[];
+  conditionsAfter: string[];
+  notes: string[];
+  /** Damage actually applied after defenses, or healing actually restored. */
+  amount: number;
+}
+
+export type RollApplyAck =
+  { ok: true; preview: RollApplyPreview[]; undoLabel?: string } | { ok: false; error: string };
 
 /** A GM request for someone at the table to make a roll. */
 export interface RollRequest {
@@ -2238,8 +2386,24 @@ export interface ClientToServerEvents {
       requestId?: string | null;
       /** Upgrade a success to a critical success (Evasion, Juggernaut). */
       upgradeSuccess?: boolean;
+      /** Optional target tokens chosen before the roll. */
+      targetTokenIds?: string[];
+      /** Optional roll category for the sheet's GM apply-card flow. */
+      rollKind?: RollKind;
+      /** Optional damage metadata captured from the sheet/token roll. */
+      damage?: RollDamageInfo;
     },
     ack?: (message: ChatMessage | null) => void
+  ) => void;
+  "roll:apply": (
+    payload: {
+      campaignId: string;
+      messageId: string;
+      tokenIds: string[];
+      effect: RollApplyEffect;
+      preview?: boolean;
+    },
+    ack?: (result: RollApplyAck) => void
   ) => void;
   "dice:request": (
     payload: {
@@ -2357,6 +2521,7 @@ export interface ServerToClientEvents {
   "journal:updated": (entry: JournalEntry) => void;
   "journal:deleted": (payload: { entryId: string }) => void;
   "sessions:updated": (sessions: CampaignSession[]) => void;
+  "schedule:updated": (schedule: import("./types").CampaignSchedule) => void;
   "join-request:created": (payload: {
     requestId: string;
     characterName: string;

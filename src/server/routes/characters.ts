@@ -27,14 +27,17 @@ import {
 } from "../../shared/content";
 import { equipment } from "../compendium";
 import { contextForCampaign, contextForCharacter } from "../campaignContext";
-import { importPathbuilder } from "../pathbuilder";
+import { importPathbuilder, exportPathbuilder } from "../pathbuilder";
 import { extractPathbuilderBuild } from "../pathbuilderInput";
-import { db, type CampaignRow, type CharacterRow, type TokenRow } from "../db";
+import { exportFoundryActor } from "../foundryExport";
+import { db, transaction, type CampaignRow, type CharacterRow, type TokenRow } from "../db";
 import { serializeCharacter, serializeToken, touchCampaign } from "../serialize";
 import { broadcastCampaignSummary } from "../campaignEvents";
 import { sendGmChatNotice } from "../chatNotices";
 import { tokenEventsFor } from "../tokenEvents";
 import { emitTokenUpdatedFromApp } from "../tokenBroadcasts";
+import { broadcastCampaignInitiative, type TypedServer } from "../socket";
+import { userRoom } from "../rooms";
 import { canUseUploadReference } from "../uploadAccess";
 import { characterUndoSnapshot, offerUndo } from "../undo";
 import {
@@ -58,6 +61,7 @@ import {
   applyRecoveryToDraft,
   clearRecoveryImmunities,
   hasRecoveryFeat,
+  isImmuneToBattleMedicine,
   medicineRank,
   recoveryActivityLabel,
   recoveryDcsForRank,
@@ -66,6 +70,17 @@ import {
 } from "../../shared/recovery";
 import { logAudit } from "../audit";
 import { newId, now, parseJson, safeInt, safeString, sanitizeUserText } from "../util";
+
+function sameOverrideMap(left: Record<string, string>, right: Record<string, string>): boolean {
+  const leftKeys = Object.keys(left);
+  const rightKeys = Object.keys(right);
+  return (
+    leftKeys.length === rightKeys.length &&
+    leftKeys.every(
+      (key) => Object.prototype.hasOwnProperty.call(right, key) && left[key] === right[key]
+    )
+  );
+}
 
 function parseDraft(raw: unknown, fallbackName = "New Hero"): CharacterDraft {
   const draft = normalizeCharacterDraft(raw, fallbackName);
@@ -78,6 +93,79 @@ function parseDraft(raw: unknown, fallbackName = "New Hero"): CharacterDraft {
 
 function summarize(draft: CharacterDraft, campaignId: string | null = null): CharacterSummary {
   return characterSummary(draft, contextForCampaign(campaignId, draft));
+}
+
+function storedCompanionIds(raw: string): string[] {
+  const parsed = parseJson<{ companions?: unknown }>(raw, {});
+  if (!Array.isArray(parsed.companions)) return [];
+  return parsed.companions
+    .map((entry) =>
+      entry &&
+      typeof entry === "object" &&
+      typeof (entry as Record<string, unknown>).id === "string"
+        ? ((entry as Record<string, unknown>).id as string).trim()
+        : ""
+    )
+    .filter(Boolean);
+}
+
+function companionIdConflicts(
+  campaignId: string,
+  companionIds: string[],
+  excludeCharacterId = ""
+): string[] {
+  if (!companionIds.length) return [];
+  const wanted = new Set(companionIds);
+  const rows = db
+    .prepare("SELECT id, data FROM characters WHERE campaign_id = ? AND id != ?")
+    .all(campaignId, excludeCharacterId) as { id: string; data: string }[];
+  const conflicts = new Set<string>();
+  for (const other of rows) {
+    for (const id of storedCompanionIds(other.data)) {
+      if (wanted.has(id)) conflicts.add(id);
+    }
+  }
+  return [...conflicts];
+}
+
+function characterExportFilename(name: string, suffix: string): string {
+  const base =
+    name
+      .replace(/[^a-z0-9-_ ]/gi, "")
+      .trim()
+      .replace(/\s+/g, "-") || "character";
+  return `${base}${suffix}`;
+}
+
+function unlinkedInitiative(
+  campaignId: string,
+  tokens: TokenRow[],
+  movedCharacterId?: string
+): string | null {
+  const state = db
+    .prepare("SELECT initiative FROM campaign_state WHERE campaign_id = ?")
+    .get(campaignId) as { initiative: string } | undefined;
+  const entries = parseJson<Array<Record<string, unknown>>>(state?.initiative ?? "[]", []);
+  if (!Array.isArray(entries)) return null;
+  const tokenIds = new Set(tokens.map((token) => token.id));
+  let changed = false;
+  for (const entry of entries) {
+    if (!entry || typeof entry !== "object") continue;
+    const pending = entry.pendingStart as { characterId?: string } | null | undefined;
+    if (movedCharacterId && pending?.characterId === movedCharacterId) {
+      delete entry.pendingStart;
+      changed = true;
+    }
+    if (
+      typeof entry.tokenId === "string" &&
+      tokenIds.has(entry.tokenId) &&
+      entry.ownerId !== null
+    ) {
+      entry.ownerId = null;
+      changed = true;
+    }
+  }
+  return changed ? JSON.stringify(entries) : null;
 }
 
 export function syncCharacterDraft(
@@ -112,6 +200,37 @@ export function syncCharacterDraft(
       serializeToken(updatedToken),
       Boolean(token.hidden)
     );
+  }
+  const companionIds = draft.companions.map((companion) => companion.id).filter(Boolean);
+  if (companionIds.length) {
+    const companionTokens = db
+      .prepare(
+        `SELECT t.* FROM tokens t JOIN scenes s ON s.id = t.scene_id
+         WHERE s.campaign_id = ? AND t.owner_id = ? AND t.companion_id IN (${companionIds.map(() => "?").join(", ")})`
+      )
+      .all(row.campaign_id, row.user_id, ...companionIds) as TokenRow[];
+    for (const token of companionTokens) {
+      const companion = draft.companions.find((entry) => entry.id === token.companion_id);
+      if (!companion) continue;
+      db.prepare(
+        "UPDATE tokens SET name = ?, hp_max = ?, hp_current = ?, ac = ?, monster_id = ?, updated_at = ? WHERE id = ?"
+      ).run(
+        companion.name || token.name,
+        companion.hpMax,
+        companion.hpCurrent ?? companion.hpMax,
+        companion.ac,
+        companion.monsterId,
+        now(),
+        token.id
+      );
+      const updatedToken = db
+        .prepare("SELECT * FROM tokens WHERE id = ?")
+        .get(token.id) as TokenRow;
+      tokenEventsFor(app, row.campaign_id).updated(
+        serializeToken(updatedToken),
+        Boolean(token.hidden)
+      );
+    }
   }
   const revisionRow = db.prepare("SELECT revision FROM characters WHERE id = ?").get(row.id) as
     { revision: number } | undefined;
@@ -364,6 +483,49 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
     });
   });
 
+  app.get("/api/characters/:id/export/:format", async (request, reply) => {
+    if (!request.user) return reply.code(401).send({ error: "Sign in to continue." });
+    const { id, format } = request.params as { id: string; format: string };
+    const row = getCharacter(id);
+    if (!row) return reply.code(404).send({ error: "Character not found." });
+    if (!canViewCharacter(row, request.user.id)) {
+      return reply.code(403).send({ error: "You can't export that character." });
+    }
+    if (!["runehall", "pathbuilder", "foundry"].includes(format)) {
+      return reply.code(400).send({ error: "Unknown character export format." });
+    }
+    const draft = parseDraft(parseJson(row.data, {}), row.name);
+    const context = contextForCharacter(row, draft);
+    const exportedAt = new Date().toISOString();
+    let payload: unknown;
+    let suffix: string;
+    if (format === "runehall") {
+      payload = {
+        format: "runehall-character",
+        version: 1,
+        exportedAt,
+        data: draft,
+      };
+      suffix = ".runehall.json";
+    } else if (format === "pathbuilder") {
+      payload = exportPathbuilder(draft, context);
+      suffix = ".pathbuilder.json";
+    } else {
+      payload = exportFoundryActor(draft, context, {
+        characterId: row.id,
+        exportedAt,
+      });
+      suffix = ".foundry.json";
+    }
+    return reply
+      .header("Content-Type", "application/json; charset=utf-8")
+      .header(
+        "Content-Disposition",
+        `attachment; filename="${characterExportFilename(draft.name, suffix)}"`
+      )
+      .send(payload);
+  });
+
   app.put("/api/characters/:id", async (request, reply) => {
     if (!request.user) return reply.code(401).send({ error: "Sign in to continue." });
     const { id } = request.params as { id: string };
@@ -396,6 +558,19 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
     }
     const existingDraft = parseDraft(parseJson(row.data, {}), row.name);
     const draft = parseDraft(body.data, row.name);
+    if (row.campaign_id) {
+      const conflicts = companionIdConflicts(
+        row.campaign_id,
+        draft.companions.map((companion) => companion.id),
+        row.id
+      );
+      if (conflicts.length) {
+        return reply.code(409).send({
+          error:
+            "That companion ID is already used by another character in this campaign. Reload the sheet and try again.",
+        });
+      }
+    }
     if (
       draft.portraitUrl !== existingDraft.portraitUrl &&
       !canUseUploadReference(db, request.user.id, row.campaign_id, draft.portraitUrl)
@@ -408,6 +583,14 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
       return reply
         .code(403)
         .send({ error: "Only the GM can change a campaign character's level." });
+    }
+    const beforeOverrides = existingDraft.featPrerequisiteOverrides ?? {};
+    const afterOverrides = draft.featPrerequisiteOverrides ?? {};
+    const overrideChanged = !sameOverrideMap(beforeOverrides, afterOverrides);
+    if (overrideChanged && !canAdvanceCharacter(row, request.user.id)) {
+      return reply.code(403).send({
+        error: "Only the GM can override feat prerequisites for a campaign character.",
+      });
     }
     if (row.campaign_id) {
       const campaign = getCampaign(row.campaign_id);
@@ -430,26 +613,57 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
     }
     const summary = characterSummary(draft, contextForCharacter(row, draft));
     const updatedAt = now();
-    const update =
-      !force && expectedRevision !== null
-        ? db
-            .prepare(
-              "UPDATE characters SET name = ?, data = ?, summary = ?, updated_at = ?, revision = revision + 1 WHERE id = ? AND revision = ?"
-            )
-            .run(
-              draft.name,
-              JSON.stringify(draft),
-              JSON.stringify(summary),
-              updatedAt,
-              id,
-              expectedRevision
-            )
-        : db
-            .prepare(
-              "UPDATE characters SET name = ?, data = ?, summary = ?, updated_at = ?, revision = revision + 1 WHERE id = ?"
-            )
-            .run(draft.name, JSON.stringify(draft), JSON.stringify(summary), updatedAt, id);
-    if (Number(update.changes ?? 0) === 0 && !force && expectedRevision !== null) {
+    const campaignId = row.campaign_id;
+    const remainingCompanions = new Set(draft.companions.map((companion) => companion.id));
+    const removedIds = existingDraft.companions
+      .map((companion) => companion.id)
+      .filter((companionId) => !remainingCompanions.has(companionId));
+    const removedTokens: TokenRow[] = [];
+    let initiativeChanged = false;
+    const saved = transaction(() => {
+      const update =
+        !force && expectedRevision !== null
+          ? db
+              .prepare(
+                "UPDATE characters SET name = ?, data = ?, summary = ?, updated_at = ?, revision = revision + 1 WHERE id = ? AND revision = ?"
+              )
+              .run(
+                draft.name,
+                JSON.stringify(draft),
+                JSON.stringify(summary),
+                updatedAt,
+                id,
+                expectedRevision
+              )
+          : db
+              .prepare(
+                "UPDATE characters SET name = ?, data = ?, summary = ?, updated_at = ?, revision = revision + 1 WHERE id = ?"
+              )
+              .run(draft.name, JSON.stringify(draft), JSON.stringify(summary), updatedAt, id);
+      if (!Number(update.changes)) return false;
+      if (campaignId && removedIds.length) {
+        const tokens = db
+          .prepare(
+            `SELECT t.* FROM tokens t JOIN scenes s ON s.id = t.scene_id
+           WHERE s.campaign_id = ? AND t.owner_id = ? AND t.companion_id IN (${removedIds.map(() => "?").join(", ")})`
+          )
+          .all(campaignId, row.user_id, ...removedIds) as TokenRow[];
+        const unlink = db.prepare(
+          "UPDATE tokens SET companion_id = NULL, owner_id = NULL, updated_at = ? WHERE id = ?"
+        );
+        for (const token of tokens) unlink.run(updatedAt, token.id);
+        removedTokens.push(...tokens);
+        const initiative = tokens.length ? unlinkedInitiative(campaignId, tokens) : null;
+        if (initiative !== null) {
+          db.prepare(
+            "UPDATE campaign_state SET initiative = ?, updated_at = ? WHERE campaign_id = ?"
+          ).run(initiative, updatedAt, campaignId);
+          initiativeChanged = true;
+        }
+      }
+      return true;
+    });
+    if (!saved) {
       const current = getCharacter(id) ?? row;
       const owner = getUser(current.user_id);
       return reply.code(409).send({
@@ -464,6 +678,34 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
     const updated = getCharacter(id);
     const owner = getUser(updated!.user_id);
     syncCharacterDraft(app, row, draft, summary);
+    if (campaignId) {
+      for (const before of removedTokens) {
+        const after = db.prepare("SELECT * FROM tokens WHERE id = ?").get(before.id) as TokenRow;
+        emitTokenUpdatedFromApp(app, campaignId, before, after);
+      }
+      if (initiativeChanged)
+        broadcastCampaignInitiative(app.io as unknown as TypedServer, campaignId);
+    }
+    if (overrideChanged) {
+      const changedFeatIds = [
+        ...new Set([...Object.keys(beforeOverrides), ...Object.keys(afterOverrides)]),
+      ]
+        .filter((featId) => beforeOverrides[featId] !== afterOverrides[featId])
+        .slice(0, 20);
+      const details = changedFeatIds.map((featId) =>
+        featId in afterOverrides
+          ? `${featId} allowed${afterOverrides[featId] ? ` (${afterOverrides[featId]})` : ""}`
+          : `${featId} override removed`
+      );
+      logAudit({
+        action: "character.prerequisite_override",
+        actor: request.user,
+        targetType: "character",
+        targetId: id,
+        detail: `${draft.name}: ${details.join("; ")}`.slice(0, 2000),
+        request,
+      });
+    }
     if (row.campaign_id) {
       const actorRole = getCampaignRole(row.campaign_id, request.user.id);
       const currencyChanged =
@@ -628,9 +870,10 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
         error: `${target.name} is already immune to Treat Wounds. Wait an hour, take a long rest, or clear the immunity.`,
       });
     }
+    const actionTime = now();
     if (
       activity === "battle-medicine" &&
-      targetDraft.play.battleMedicineImmuneBy.includes(healer.id)
+      isImmuneToBattleMedicine(targetDraft, healer.id, actionTime)
     ) {
       return reply.code(400).send({
         error: `${target.name} is already immune to ${healer.name}'s Battle Medicine.`,
@@ -670,6 +913,7 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
       healerId: healer.id,
       robustHealth,
       continualRecovery,
+      now: actionTime,
     });
     targetDraft = applied.draft;
     const summary = summarize(targetDraft, target.campaign_id);
@@ -747,6 +991,195 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
         canView: true,
         canAdvance: canAdvanceCharacter(updated, request.user.id),
       }),
+    });
+  });
+
+  app.post("/api/characters/:id/move-campaign", async (request, reply) => {
+    if (!request.user) return reply.code(401).send({ error: "Sign in to continue." });
+    const { id } = request.params as { id: string };
+    const source = getCharacter(id);
+    if (!source) return reply.code(404).send({ error: "Character not found." });
+    if (source.user_id !== request.user.id) {
+      return reply
+        .code(403)
+        .send({ error: "Only the character's owner can move it between campaigns." });
+    }
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    const targetId = safeString(body.campaignId, "", 120) || safeString(body.toCampaignId, "", 120);
+    if (!targetId) return reply.code(400).send({ error: "Choose a destination campaign." });
+    const target = getCampaign(targetId);
+    if (!target) return reply.code(404).send({ error: "Destination campaign not found." });
+    if (!getMembership(target.id, request.user.id)) {
+      return reply
+        .code(403)
+        .send({ error: "You can only move a character to a campaign you belong to." });
+    }
+    if (source.campaign_id === target.id) {
+      return reply.code(400).send({ error: "That character is already in that campaign." });
+    }
+    const expectedRevision =
+      typeof body.expectedRevision === "number" && Number.isFinite(body.expectedRevision)
+        ? Math.round(body.expectedRevision)
+        : null;
+    if (expectedRevision === null) {
+      return reply.code(400).send({
+        error: "Include expectedRevision with the move.",
+      });
+    }
+    if (Number(source.revision) !== expectedRevision) {
+      return reply.code(409).send({
+        error: "This character changed somewhere else. Reload before moving it.",
+        character: serializeCharacter(source, request.user.displayName, {
+          canEdit: true,
+          canView: true,
+          canAdvance: canAdvanceCharacter(source, request.user.id),
+        }),
+      });
+    }
+
+    let draft: CharacterDraft;
+    try {
+      draft = normalizeCharacterDraft(parseJson(source.data, {}), source.name);
+    } catch {
+      return reply.code(400).send({ error: "That character's draft could not be read." });
+    }
+    const ruleset = normalizeCampaignRuleset(target.ruleset);
+    draft.contentMode = rulesetContentMode(ruleset);
+    draft.includeLegacy = rulesetIncludesLegacy(ruleset);
+    const targetContext = contextForCampaign(target.id, draft);
+    const violations = characterContentViolations(
+      draft,
+      targetContext,
+      draft.contentMode,
+      draft.includeLegacy
+    );
+    if (violations.length) {
+      return reply.code(409).send({
+        error: characterContentViolationMessage(violations, ruleset),
+        violations,
+      });
+    }
+    const summary = characterSummary(draft, targetContext);
+    const conflicts = companionIdConflicts(
+      target.id,
+      draft.companions.map((companion) => companion.id)
+    );
+    if (conflicts.length) {
+      return reply.code(409).send({
+        error:
+          "That companion ID is already used by another character in the destination campaign. Remove or re-add the companion before moving.",
+      });
+    }
+    const sourceCampaignId = source.campaign_id;
+    const sourceCampaign = sourceCampaignId ? getCampaign(sourceCampaignId) : null;
+    const companionIds = draft.companions.map((companion) => companion.id).filter(Boolean);
+    const linkedTokens = sourceCampaignId
+      ? (db
+          .prepare(
+            `SELECT t.* FROM tokens t JOIN scenes s ON s.id = t.scene_id
+             WHERE s.campaign_id = ?
+               AND (t.character_id = ?${
+                 companionIds.length
+                   ? ` OR (t.owner_id = ? AND t.companion_id IN (${companionIds.map(() => "?").join(", ")}))`
+                   : ""
+               })`
+          )
+          .all(
+            sourceCampaignId,
+            source.id,
+            ...(companionIds.length ? [source.user_id, ...companionIds] : [])
+          ) as TokenRow[])
+      : [];
+    const initiativeJson = sourceCampaignId
+      ? unlinkedInitiative(sourceCampaignId, linkedTokens, source.id)
+      : null;
+
+    const updatedAt = now();
+    const moved = transaction(() => {
+      const update = db
+        .prepare(
+          `UPDATE characters
+           SET campaign_id = ?, data = ?, summary = ?, updated_at = ?, revision = revision + 1
+           WHERE id = ? AND revision = ?`
+        )
+        .run(
+          target.id,
+          JSON.stringify(draft),
+          JSON.stringify(summary),
+          updatedAt,
+          source.id,
+          expectedRevision
+        );
+      if (Number(update.changes ?? 0) === 0) return false;
+      if (linkedTokens.length) {
+        db.prepare(
+          `UPDATE tokens
+           SET character_id = NULL, companion_id = NULL, owner_id = NULL, updated_at = ?
+           WHERE id IN (${linkedTokens.map(() => "?").join(", ")})`
+        ).run(updatedAt, ...linkedTokens.map((token) => token.id));
+      }
+      if (sourceCampaignId && initiativeJson !== null) {
+        db.prepare(
+          "UPDATE campaign_state SET initiative = ?, updated_at = ? WHERE campaign_id = ?"
+        ).run(initiativeJson, updatedAt, sourceCampaignId);
+      }
+      return true;
+    });
+    if (!moved) {
+      const current = getCharacter(source.id) ?? source;
+      return reply.code(409).send({
+        error: "This character changed somewhere else. Reload before moving it.",
+        character: serializeCharacter(current, request.user.displayName, {
+          canEdit: true,
+          canView: true,
+          canAdvance: canAdvanceCharacter(current, request.user.id),
+        }),
+      });
+    }
+
+    const updated = getCharacter(source.id)!;
+    const serialized = serializeCharacter(updated, request.user.displayName, {
+      canEdit: true,
+      canView: true,
+      canAdvance: canAdvanceCharacter(updated, request.user.id),
+    });
+    if (sourceCampaignId) {
+      touchCampaign(sourceCampaignId);
+      broadcastCampaignSummary(app, getCampaign(sourceCampaignId)!);
+      app.broadcastCampaign(sourceCampaignId, "character:removed", { characterId: source.id });
+      for (const beforeToken of linkedTokens) {
+        const afterToken = db.prepare("SELECT * FROM tokens WHERE id = ?").get(beforeToken.id) as
+          TokenRow | undefined;
+        if (afterToken) emitTokenUpdatedFromApp(app, sourceCampaignId, beforeToken, afterToken);
+      }
+      if (initiativeJson !== null) {
+        broadcastCampaignInitiative(app.io as unknown as TypedServer, sourceCampaignId);
+      }
+    }
+    touchCampaign(target.id);
+    app.broadcastCampaign(target.id, "character:created", {
+      character: { ...serialized, permissions: undefined },
+    });
+    broadcastCampaignSummary(app, getCampaign(target.id)!);
+    app.io?.to(userRoom(request.user.id)).emit("character:moved", {
+      character: serialized,
+      fromCampaignId: sourceCampaignId,
+      toCampaignId: target.id,
+      unlinkedTokens: linkedTokens.length,
+    });
+    logAudit({
+      action: "character.move_campaign",
+      actor: request.user,
+      targetType: "character",
+      targetId: source.id,
+      detail: `${draft.name}: ${sourceCampaign?.name ?? "Unassigned"} -> ${target.name}; unlinked ${linkedTokens.length} token${linkedTokens.length === 1 ? "" : "s"} in the source campaign`,
+      request,
+    });
+    return reply.send({
+      character: serialized,
+      fromCampaignId: sourceCampaignId,
+      toCampaignId: target.id,
+      unlinkedTokens: linkedTokens.length,
     });
   });
 
@@ -1243,6 +1676,7 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
     }
     const draft = normalizeCharacterDraft(parseJson(row.data, {}), row.name);
     draft.name = `${draft.name} (copy)`;
+    for (const companion of draft.companions) companion.id = newId("comp");
     if (draft.portraitUrl) draft.portraitUrl = null;
     if (row.campaign_id) {
       const campaign = getCampaign(row.campaign_id);
@@ -1302,16 +1736,38 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
     if (!canEditCharacter(row, request.user.id)) {
       return reply.code(403).send({ error: "You can't delete that character." });
     }
-    const linkedTokens = row.campaign_id
+    const draft = parseDraft(parseJson(row.data, {}), row.name);
+    const companionIds = draft.companions.map((companion) => companion.id).filter(Boolean);
+    const characterTokens = row.campaign_id
       ? (db
           .prepare(
             `SELECT t.* FROM tokens t JOIN scenes s ON s.id = t.scene_id
-             WHERE t.character_id = ? AND s.campaign_id = ?`
+             WHERE s.campaign_id = ? AND t.character_id = ?`
           )
-          .all(id, row.campaign_id) as TokenRow[])
+          .all(row.campaign_id, id) as TokenRow[])
       : [];
+    const companionTokens = row.campaign_id
+      ? row.campaign_id && companionIds.length
+        ? (db
+            .prepare(
+              `SELECT t.* FROM tokens t JOIN scenes s ON s.id = t.scene_id
+               WHERE s.campaign_id = ? AND t.owner_id = ? AND t.companion_id IN (${companionIds
+                 .map(() => "?")
+                 .join(", ")})`
+            )
+            .all(row.campaign_id, row.user_id, ...companionIds) as TokenRow[])
+        : []
+      : [];
+    const linkedTokens = [...characterTokens, ...companionTokens];
     db.prepare("DELETE FROM characters WHERE id = ?").run(id);
     if (row.campaign_id) {
+      if (companionTokens.length) {
+        db.prepare(
+          `UPDATE tokens SET companion_id = NULL, owner_id = NULL, updated_at = ? WHERE id IN (${companionTokens
+            .map(() => "?")
+            .join(", ")})`
+        ).run(now(), ...companionTokens.map((token) => token.id));
+      }
       touchCampaign(row.campaign_id);
       app.broadcastCampaign(row.campaign_id, "character:removed", { characterId: id });
       for (const beforeToken of linkedTokens) {

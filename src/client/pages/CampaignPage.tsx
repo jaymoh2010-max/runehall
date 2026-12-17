@@ -27,6 +27,7 @@ import type {
   CampaignMember,
   CampaignAsset,
   CampaignRuleset,
+  CampaignSchedule,
   CampaignSession,
   CampaignSummary,
   CampaignTable,
@@ -40,6 +41,7 @@ import type {
 } from "../../shared/types";
 import { CAMPAIGN_RULESET_OPTIONS, rulesetLabel } from "../../shared/content";
 import { QUEST_STATUS_OPTIONS } from "../../shared/journal";
+import { emptySchedule } from "../../shared/sessionSchedule";
 import { SIMPLE_MAP_LAYERS } from "../../shared/mapLayers";
 import { api, copyText, formatDate, uploadImage } from "../api";
 import { connectSocket, joinCampaign } from "../socket";
@@ -67,6 +69,7 @@ import { VttTable } from "../components/table/VttTable";
 import { InviteModal } from "../components/campaign/InviteModal";
 import { AwardTreasureModal } from "../components/campaign/AwardTreasureModal";
 import { CorePartyPanel } from "../components/campaign/CorePartyPanel";
+import { SafetyPanel } from "../components/campaign/SafetyPanel";
 import { FirstRunChecklist } from "../components/campaign/FirstRunChecklist";
 import { UndoBar } from "../components/campaign/UndoBar";
 import { JournalBody } from "../components/JournalBody";
@@ -88,6 +91,7 @@ interface CampaignDetails {
   characters: CharacterRecord[];
   joinRequests?: CampaignJoinRequest[];
   sessions?: CampaignSession[];
+  schedule?: CampaignSchedule;
 }
 
 const TABS: { id: Tab; label: string; icon: React.ReactNode; gmOnly?: boolean }[] = [
@@ -112,6 +116,7 @@ export function CampaignPage() {
   const [characters, setCharacters] = useState<CharacterRecord[]>([]);
   const [joinRequests, setJoinRequests] = useState<CampaignJoinRequest[]>([]);
   const [sessions, setSessions] = useState<CampaignSession[]>([]);
+  const [schedule, setSchedule] = useState<CampaignSchedule>(emptySchedule);
   const [sessionBusy, setSessionBusy] = useState(false);
   const [endSessionOpen, setEndSessionOpen] = useState(false);
   const [sessionTitle, setSessionTitle] = useState("");
@@ -152,9 +157,32 @@ export function CampaignPage() {
   const [settingsPlayerItemGrant, setSettingsPlayerItemGrant] = useState(false);
   const [settingsMapLayersEnabled, setSettingsMapLayersEnabled] = useState(true);
   const [settingsMapLayers, setSettingsMapLayers] = useState<MapLayerSettings>(SIMPLE_MAP_LAYERS);
+  const settingsDirtyRef = useRef<Set<string>>(new Set());
+  const campaignRoleRef = useRef<CampaignSummary["role"] | null>(null);
+  const markSettingDirty = (key: string) => settingsDirtyRef.current.add(key);
+  const applyCampaignSettings = (next: CampaignSummary, preserveDirty = false) => {
+    const dirty = preserveDirty ? settingsDirtyRef.current : null;
+    const set = <T,>(key: string, setter: (value: T) => void, value: T) => {
+      if (!dirty || !dirty.has(key)) setter(value);
+    };
+    set("name", setSettingsName, next.name);
+    set("description", setSettingsDescription, next.description);
+    set("ruleset", setSettingsRuleset, next.ruleset);
+    set("freeArchetype", setSettingsFreeArchetype, next.freeArchetype);
+    set(
+      "automaticBonusProgression",
+      setSettingsAutomaticBonusProgression,
+      next.automaticBonusProgression
+    );
+    set("playerItemGrant", setSettingsPlayerItemGrant, next.playerItemGrant);
+    set("mapLayersEnabled", setSettingsMapLayersEnabled, next.mapLayersEnabled ?? true);
+    set("mapLayers", setSettingsMapLayers, next.mapLayers ?? SIMPLE_MAP_LAYERS);
+    if (!preserveDirty) settingsDirtyRef.current.clear();
+  };
   const [inviteOpen, setInviteOpen] = useState(false);
   const [awardOpen, setAwardOpen] = useState(false);
   const [levelingId, setLevelingId] = useState<string | null>(null);
+  const [characterCreating, setCharacterCreating] = useState(false);
   const [restBusy, setRestBusy] = useState(false);
   const [undoLabel, setUndoLabel] = useState<string | null>(null);
 
@@ -175,20 +203,15 @@ export function CampaignPage() {
         api<CampaignTable>(`/api/campaigns/${id}/table`),
       ]);
       setCampaign(details.campaign);
+      campaignRoleRef.current = details.campaign.role;
       setMembers(details.members);
       setCharacters(details.characters);
       setJoinRequests(details.joinRequests ?? []);
       setSessions(details.sessions ?? []);
+      setSchedule(details.schedule ?? emptySchedule());
       setTableData(table);
       setUndoLabel(table.undoLabel ?? null);
-      setSettingsName(details.campaign.name);
-      setSettingsDescription(details.campaign.description);
-      setSettingsRuleset(details.campaign.ruleset);
-      setSettingsFreeArchetype(details.campaign.freeArchetype);
-      setSettingsAutomaticBonusProgression(details.campaign.automaticBonusProgression);
-      setSettingsPlayerItemGrant(details.campaign.playerItemGrant);
-      setSettingsMapLayersEnabled(details.campaign.mapLayersEnabled ?? true);
-      setSettingsMapLayers(details.campaign.mapLayers ?? SIMPLE_MAP_LAYERS);
+      applyCampaignSettings(details.campaign);
       setSelectedJournalId((current) => current ?? table.journal[0]?.id ?? null);
     } catch (err) {
       setError(errorMessage(err));
@@ -234,10 +257,13 @@ export function CampaignPage() {
       .then((details) => {
         if (cancelled) return;
         setCampaign(details.campaign);
+        campaignRoleRef.current = details.campaign.role;
         setMembers(details.members);
         setCharacters(details.characters);
         setJoinRequests(details.joinRequests ?? []);
         setSessions(details.sessions ?? []);
+        setSchedule(details.schedule ?? emptySchedule());
+        applyCampaignSettings(details.campaign, true);
       })
       .catch(() => undefined);
     return () => {
@@ -252,29 +278,8 @@ export function CampaignPage() {
     if (!id) return;
     setUndoLabel(null);
     const socket = connectSocket();
-    const applySummary = (summary: CampaignSummary) => {
-      if (summary.id !== id) return;
-      setCampaign(summary);
-      setTableData((current) =>
-        current ? { ...current, campaign: { ...current.campaign, ...summary } } : current
-      );
-    };
-    const refreshDetails = () => {
-      api<CampaignDetails>(`/api/campaigns/${id}`)
-        .then((details) => {
-          setCampaign(details.campaign);
-          setMembers(details.members);
-          setCharacters(details.characters);
-          setJoinRequests(details.joinRequests ?? []);
-          setSessions(details.sessions ?? []);
-        })
-        .catch(() => undefined);
-    };
-    const onConnect = () => {
-      // A reconnect may have missed journal, party, or settings events. Pull the
-      // authoritative details once the socket is back.
-      void refreshDetails();
-      void api<CampaignTable>(`/api/campaigns/${id}/table`)
+    const refreshTable = () =>
+      api<CampaignTable>(`/api/campaigns/${id}/table`)
         .then((table) => {
           setTableData((current) =>
             current
@@ -288,6 +293,42 @@ export function CampaignPage() {
           setUndoLabel(table.undoLabel ?? null);
         })
         .catch(() => undefined);
+    const refreshDetails = () =>
+      api<CampaignDetails>(`/api/campaigns/${id}`)
+        .then((details) => {
+          setCampaign(details.campaign);
+          campaignRoleRef.current = details.campaign.role;
+          setMembers(details.members);
+          setCharacters(details.characters);
+          setJoinRequests(details.joinRequests ?? []);
+          setSessions(details.sessions ?? []);
+          setSchedule(details.schedule ?? emptySchedule());
+          applyCampaignSettings(details.campaign, true);
+        })
+        .catch(() => undefined);
+    const applySummary = (summary: CampaignSummary) => {
+      if (summary.id !== id) return;
+      const roleChanged =
+        campaignRoleRef.current !== null && campaignRoleRef.current !== summary.role;
+      campaignRoleRef.current = summary.role;
+      setCampaign(summary);
+      // Sync fields the GM has not edited, while preserving in-progress edits.
+      applyCampaignSettings(summary, true);
+      setTableData((current) =>
+        current ? { ...current, campaign: { ...current.campaign, ...summary } } : current
+      );
+      if (roleChanged) {
+        // A GM transfer changes which journals are visible. Reload the
+        // authoritative role-scoped snapshot instead of keeping cached entries.
+        void refreshDetails();
+        void refreshTable();
+      }
+    };
+    const onConnect = () => {
+      // A reconnect may have missed journal, party, or settings events. Pull the
+      // authoritative details once the socket is back.
+      void refreshDetails();
+      void refreshTable();
     };
     const onCharacterRemoved = ({ characterId }: { characterId: string }) => {
       setCharacters((current) => current.filter((character) => character.id !== characterId));
@@ -368,6 +409,7 @@ export function CampaignPage() {
     socket.on("character:created", onCharacterCreated);
     socket.on("character:removed", onCharacterRemoved);
     const onSessionsUpdated = (next: CampaignSession[]) => setSessions(next);
+    const onScheduleUpdated = (next: CampaignSchedule) => setSchedule(next);
     const onUndoAvailable = ({ label }: { label: string | null }) => setUndoLabel(label);
     const onCampaignDeleted = ({ campaignId }: { campaignId?: string }) => {
       if (campaignId && campaignId !== id) return;
@@ -381,12 +423,15 @@ export function CampaignPage() {
     socket.on("scene:updated", onSceneUpdated);
     socket.on("scene:deleted", onSceneDeleted);
     socket.on("sessions:updated", onSessionsUpdated);
+    socket.on("schedule:updated", onScheduleUpdated);
     socket.on("join-request:created", refreshDetails);
     socket.on("join-request:updated", refreshDetails);
     socket.on("campaign:undo-available", onUndoAvailable);
     socket.on("campaign:deleted", onCampaignDeleted);
     socket.on("connect", onConnect);
-    const leaveCampaignRoom = joinCampaign(id);
+    const leaveCampaignRoom = joinCampaign(id, (ack) => {
+      if ((ack as { ok?: boolean } | undefined)?.ok) void refreshDetails();
+    });
     return () => {
       socket.off("campaign:updated", applySummary);
       socket.off("character:updated", onCharacterUpdated);
@@ -399,6 +444,7 @@ export function CampaignPage() {
       socket.off("scene:updated", onSceneUpdated);
       socket.off("scene:deleted", onSceneDeleted);
       socket.off("sessions:updated", onSessionsUpdated);
+      socket.off("schedule:updated", onScheduleUpdated);
       socket.off("join-request:created", refreshDetails);
       socket.off("join-request:updated", refreshDetails);
       socket.off("campaign:undo-available", onUndoAvailable);
@@ -446,7 +492,8 @@ export function CampaignPage() {
   };
 
   const createCharacter = async () => {
-    if (!campaign) return;
+    if (!campaign || characterCreating) return;
+    setCharacterCreating(true);
     try {
       const result = await api<{ character: CharacterRecord }>("/api/characters", {
         method: "POST",
@@ -455,6 +502,7 @@ export function CampaignPage() {
       navigate(`/characters/${result.character.id}/edit`);
     } catch (err) {
       toast(errorMessage(err), "error");
+      setCharacterCreating(false);
     }
   };
 
@@ -636,6 +684,8 @@ export function CampaignPage() {
         },
       });
       setCampaign(result.campaign);
+      campaignRoleRef.current = result.campaign.role;
+      applyCampaignSettings(result.campaign);
       setTableData((current) =>
         current
           ? {
@@ -1008,6 +1058,11 @@ export function CampaignPage() {
           </div>
         </div>
         <div className="campaign-top-actions">
+          <SafetyPanel
+            campaignId={campaign.id}
+            campaignName={campaign.name}
+            buttonClassName="btn btn-ghost btn-md"
+          />
           <Link className="btn btn-secondary btn-md" to={`/play/${campaign.id}`}>
             <Smartphone size={15} /> Player shell
           </Link>
@@ -1039,6 +1094,8 @@ export function CampaignPage() {
           <Button
             variant="primary"
             icon={<FilePlus2 size={15} />}
+            loading={characterCreating}
+            disabled={characterCreating}
             onClick={() => void createCharacter()}
           >
             Create a character
@@ -1115,6 +1172,7 @@ export function CampaignPage() {
           <CorePartyPanel
             characters={characters}
             isGm={isGm}
+            creatingCharacter={characterCreating}
             onNewCharacter={createCharacter}
             onLevelUp={(characterId) => void levelUpCharacters(characterId)}
             onAwardTreasure={() => setAwardOpen(true)}
@@ -1127,6 +1185,11 @@ export function CampaignPage() {
             sessionBusy={sessionBusy}
             levelingId={levelingId}
             resting={restBusy}
+            campaignId={campaign.id}
+            campaignName={campaign.name}
+            schedule={schedule}
+            userId={user?.id ?? ""}
+            onScheduleChange={setSchedule}
           />
         ) : null}
 
@@ -1319,14 +1382,20 @@ export function CampaignPage() {
                 <Field label="Campaign name">
                   <Input
                     value={settingsName}
-                    onChange={(event) => setSettingsName(event.target.value)}
+                    onChange={(event) => {
+                      markSettingDirty("name");
+                      setSettingsName(event.target.value);
+                    }}
                     disabled={!isGm}
                   />
                 </Field>
                 <Field label="Premise">
                   <Textarea
                     value={settingsDescription}
-                    onChange={(event) => setSettingsDescription(event.target.value)}
+                    onChange={(event) => {
+                      markSettingDirty("description");
+                      setSettingsDescription(event.target.value);
+                    }}
                     disabled={!isGm}
                   />
                 </Field>
@@ -1341,7 +1410,10 @@ export function CampaignPage() {
                 >
                   <Select
                     value={settingsRuleset}
-                    onChange={(event) => setSettingsRuleset(event.target.value as CampaignRuleset)}
+                    onChange={(event) => {
+                      markSettingDirty("ruleset");
+                      setSettingsRuleset(event.target.value as CampaignRuleset);
+                    }}
                     disabled={!isGm}
                   >
                     {CAMPAIGN_RULESET_OPTIONS.map((option) => (
@@ -1355,7 +1427,10 @@ export function CampaignPage() {
                   <Checkbox
                     label="Free Archetype variant"
                     checked={settingsFreeArchetype}
-                    onChange={setSettingsFreeArchetype}
+                    onChange={(value) => {
+                      markSettingDirty("freeArchetype");
+                      setSettingsFreeArchetype(value);
+                    }}
                     disabled={!isGm}
                   />
                   <p className="tiny muted">
@@ -1367,7 +1442,10 @@ export function CampaignPage() {
                   <Checkbox
                     label="Automatic Bonus Progression"
                     checked={settingsAutomaticBonusProgression}
-                    onChange={setSettingsAutomaticBonusProgression}
+                    onChange={(value) => {
+                      markSettingDirty("automaticBonusProgression");
+                      setSettingsAutomaticBonusProgression(value);
+                    }}
                     disabled={!isGm}
                   />
                   <p className="tiny muted">
@@ -1379,7 +1457,10 @@ export function CampaignPage() {
                   <Checkbox
                     label="Players may add gear without paying"
                     checked={settingsPlayerItemGrant}
-                    onChange={setSettingsPlayerItemGrant}
+                    onChange={(value) => {
+                      markSettingDirty("playerItemGrant");
+                      setSettingsPlayerItemGrant(value);
+                    }}
                     disabled={!isGm}
                   />
                   <p className="tiny muted">
@@ -1391,7 +1472,10 @@ export function CampaignPage() {
                   <Checkbox
                     label="Enable advanced map layers"
                     checked={settingsMapLayersEnabled}
-                    onChange={setSettingsMapLayersEnabled}
+                    onChange={(value) => {
+                      markSettingDirty("mapLayersEnabled");
+                      setSettingsMapLayersEnabled(value);
+                    }}
                     disabled={!isGm}
                   />
                   <p className="tiny muted">
@@ -1409,33 +1493,37 @@ export function CampaignPage() {
                       <Checkbox
                         label="Walls and doors"
                         checked={settingsMapLayers.walls}
-                        onChange={(value) =>
-                          setSettingsMapLayers((current) => ({ ...current, walls: value }))
-                        }
+                        onChange={(value) => {
+                          markSettingDirty("mapLayers");
+                          setSettingsMapLayers((current) => ({ ...current, walls: value }));
+                        }}
                         disabled={!isGm}
                       />
                       <Checkbox
                         label="Props"
                         checked={settingsMapLayers.props}
-                        onChange={(value) =>
-                          setSettingsMapLayers((current) => ({ ...current, props: value }))
-                        }
+                        onChange={(value) => {
+                          markSettingDirty("mapLayers");
+                          setSettingsMapLayers((current) => ({ ...current, props: value }));
+                        }}
                         disabled={!isGm}
                       />
                       <Checkbox
                         label="Token lighting and vision"
                         checked={settingsMapLayers.lighting}
-                        onChange={(value) =>
-                          setSettingsMapLayers((current) => ({ ...current, lighting: value }))
-                        }
+                        onChange={(value) => {
+                          markSettingDirty("mapLayers");
+                          setSettingsMapLayers((current) => ({ ...current, lighting: value }));
+                        }}
                         disabled={!isGm}
                       />
                       <Checkbox
                         label="Wall and prop collision"
                         checked={settingsMapLayers.collision}
-                        onChange={(value) =>
-                          setSettingsMapLayers((current) => ({ ...current, collision: value }))
-                        }
+                        onChange={(value) => {
+                          markSettingDirty("mapLayers");
+                          setSettingsMapLayers((current) => ({ ...current, collision: value }));
+                        }}
                         disabled={!isGm}
                       />
                     </div>

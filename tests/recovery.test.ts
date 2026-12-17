@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { emptyCharacterDraft } from "../src/shared/rules";
 import {
+  BATTLE_MEDICINE_IMMUNITY_MS,
+  ROBUST_HEALTH_BATTLE_MEDICINE_IMMUNITY_MS,
   applyRecoveryToDraft,
   clearRecoveryImmunities,
   hasRecoveryFeat,
+  isImmuneToBattleMedicine,
   medicineRank,
   recoveryDcsForRank,
   recoveryHealingFormula,
@@ -134,15 +137,35 @@ describe("Treat Wounds", () => {
 });
 
 describe("Battle Medicine", () => {
-  it("shares the healing table and records the healer-specific immunity", () => {
+  it("shares the healing table and records a timed healer-specific immunity", () => {
     const result = apply(hero(20), {
       activity: "battle-medicine",
       degree: "success",
       healing: 12,
+      now: 1_000_000,
     });
     expect(result.healed).toBe(12);
-    expect(result.draft.play.battleMedicineImmuneBy).toContain("healer-1");
+    expect(result.draft.play.battleMedicineImmunities).toEqual([
+      { healerId: "healer-1", expiresAt: 1_000_000 + BATTLE_MEDICINE_IMMUNITY_MS },
+    ]);
+    expect(isImmuneToBattleMedicine(result.draft, "healer-1", 1_000_000)).toBe(true);
+    expect(
+      isImmuneToBattleMedicine(result.draft, "healer-1", 1_000_000 + BATTLE_MEDICINE_IMMUNITY_MS)
+    ).toBe(false);
     expect(result.draft.play.treatWoundsImmune).toBe(false);
+  });
+
+  it("uses a one-hour immunity with Robust Health", () => {
+    const result = apply(hero(20), {
+      activity: "battle-medicine",
+      degree: "success",
+      healing: 12,
+      now: 2_000_000,
+      robustHealth: true,
+    });
+    expect(result.draft.play.battleMedicineImmunities).toEqual([
+      { healerId: "healer-1", expiresAt: 2_000_000 + ROBUST_HEALTH_BATTLE_MEDICINE_IMMUNITY_MS },
+    ]);
   });
 
   it("does not damage the target on a critical failure", () => {
@@ -150,10 +173,13 @@ describe("Battle Medicine", () => {
       activity: "battle-medicine",
       degree: "critical-failure",
       damage: 8,
+      now: 1_000_000,
     });
     expect(result.damage).toBe(0);
     expect(result.draft.play.hp).toBe(20);
-    expect(result.draft.play.battleMedicineImmuneBy).toContain("healer-1");
+    expect(result.draft.play.battleMedicineImmunities).toEqual([
+      { healerId: "healer-1", expiresAt: 1_000_000 + BATTLE_MEDICINE_IMMUNITY_MS },
+    ]);
   });
 });
 
@@ -192,7 +218,11 @@ describe("Stabilize", () => {
       activity: "stabilize",
       degree: "critical-failure",
     });
-    expect(dead.draft.play.conditions.some((entry) => entry.name === "Dead")).toBe(true);
+    const deadConditions = dead.draft.play.conditions.map((entry) => entry.name);
+    expect(deadConditions).toContain("Dead");
+    expect(deadConditions).not.toContain("Dying");
+    expect(deadConditions).not.toContain("Unconscious");
+    expect(deadConditions).not.toContain("Doomed");
   });
 
   it("does nothing to a target that is not dying", () => {
@@ -206,9 +236,9 @@ describe("recovery immunity reset", () => {
   it("clears both immunity types together", () => {
     const draft = hero(20);
     draft.play.treatWoundsImmune = true;
-    draft.play.battleMedicineImmuneBy = ["healer-1"];
+    draft.play.battleMedicineImmunities = [{ healerId: "healer-1", expiresAt: 5_000_000 }];
     const cleared = clearRecoveryImmunities(draft);
     expect(cleared.play.treatWoundsImmune).toBe(false);
-    expect(cleared.play.battleMedicineImmuneBy).toEqual([]);
+    expect(cleared.play.battleMedicineImmunities).toEqual([]);
   });
 });

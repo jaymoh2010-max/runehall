@@ -5,6 +5,7 @@ import {
   BookUser,
   Copy,
   Crown,
+  FolderInput,
   Plus,
   ScrollText,
   Sparkles,
@@ -18,6 +19,7 @@ import type { CampaignRuleset, CampaignSummary, CharacterRecord } from "../../sh
 import { CAMPAIGN_RULESET_OPTIONS, rulesetLabel } from "../../shared/content";
 import { api, copyText, formatDate } from "../api";
 import { errorMessage, useSession, useToasts } from "../stores";
+import { MoveCampaignWizard } from "../components/MoveCampaignWizard";
 import {
   Avatar,
   Badge,
@@ -61,6 +63,7 @@ export function DashboardPage() {
   const [busy, setBusy] = useState(false);
   const [demoBusy, setDemoBusy] = useState(false);
   const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
+  const [movingCharacter, setMovingCharacter] = useState<CharacterRecord | null>(null);
   const duplicateInFlightRef = useRef(false);
   const [importPayload, setImportPayload] = useState<Record<string, unknown> | null>(null);
   const [importPreview, setImportPreview] = useState<{
@@ -251,24 +254,20 @@ export function DashboardPage() {
     }
   };
 
-  const joinCampaign = async (event: FormEvent) => {
+  const joinCampaign = (event: FormEvent) => {
     event.preventDefault();
-    setBusy(true);
     setFormError("");
-    try {
-      const result = await api<{ campaign: CampaignSummary }>("/api/campaigns/join", {
-        method: "POST",
-        body: { code: invite },
-      });
-      setJoinOpen(false);
-      setInvite("");
-      toast(`Joined ${result.campaign.name}.`, "success");
-      navigate(`/campaigns/${result.campaign.id}`);
-    } catch (err) {
-      setFormError(errorMessage(err));
-    } finally {
-      setBusy(false);
+    const trimmed = invite.trim();
+    if (!trimmed) {
+      setFormError("Enter an invite code.");
+      return;
     }
+    // Let the invite screen offer existing unassigned heroes or a new/imported
+    // character before the account becomes a member.
+    const code = /\/join\/([^/?#]+)/i.exec(trimmed)?.[1] ?? trimmed;
+    setJoinOpen(false);
+    setInvite("");
+    navigate(`/join/${encodeURIComponent(code)}`);
   };
 
   const createCharacter = async (event: FormEvent) => {
@@ -579,6 +578,15 @@ export function DashboardPage() {
                   <Link to={`/characters/${character.id}/edit`} className="btn btn-ghost btn-sm">
                     Edit
                   </Link>
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    title="Move to another campaign"
+                    aria-label={`Move ${character.name} to another campaign`}
+                    onClick={() => setMovingCharacter(character)}
+                  >
+                    <FolderInput size={14} />
+                  </button>
                   <button
                     type="button"
                     className="icon-btn"
@@ -962,6 +970,30 @@ export function DashboardPage() {
           </div>
         )}
       </Modal>
+      {movingCharacter ? (
+        <MoveCampaignWizard
+          open
+          character={movingCharacter}
+          onClose={() => setMovingCharacter(null)}
+          onMoved={(moved) => {
+            const previousCampaignId = movingCharacter.campaignId;
+            setCharacters((current) =>
+              current.map((entry) => (entry.id === moved.id ? moved : entry))
+            );
+            setCampaigns((current) =>
+              current.map((campaign) => {
+                let delta = 0;
+                if (previousCampaignId && campaign.id === previousCampaignId) delta -= 1;
+                if (campaign.id === moved.campaignId) delta += 1;
+                return delta
+                  ? { ...campaign, characterCount: Math.max(0, campaign.characterCount + delta) }
+                  : campaign;
+              })
+            );
+            setMovingCharacter(null);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

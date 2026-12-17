@@ -90,7 +90,9 @@ export function computeVision(
         const reachableLights =
           ambient === "bright"
             ? []
-            : lights.filter((light) => hasLineOfSight(light, point, blocking));
+            : lights.filter(
+                (light) => light.shadows === false || hasLineOfSight(light, point, blocking)
+              );
         const level: LightLevel =
           ambient === "bright"
             ? "bright"

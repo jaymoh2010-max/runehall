@@ -25,6 +25,7 @@ import {
   type MathBreakdown,
   type MathPart,
   type ProficiencyRank,
+  type PrerequisiteOverrideSummary,
   type SaveKey,
   type Severity,
   type SkillId,
@@ -405,10 +406,10 @@ function mathBreakdown(total: number, parts: MathPart[], notes?: string[]): Math
   };
 }
 
-export function skillRankCap(level: number): number {
+export function skillRankCap(level: number, earlyExpert = false): number {
   if (level >= 15) return 4;
   if (level >= 7) return 3;
-  if (level >= 3) return 2;
+  if (level >= 3 || (earlyExpert && level >= 2)) return 2;
   return 1;
 }
 
@@ -1803,6 +1804,7 @@ export function emptyCharacterDraft(name = "New Hero"): CharacterDraft {
     classChoices: {},
     grantChoices: {},
     featChoices: {},
+    featPrerequisiteOverrides: {},
     commander: {
       folio: [],
       prepared: [],
@@ -1878,7 +1880,7 @@ export function emptyCharacterDraft(name = "New Hero"): CharacterDraft {
       regenerationDeactivatedBy: [],
       sustainedSpells: [],
       treatWoundsImmune: false,
-      battleMedicineImmuneBy: [],
+      battleMedicineImmunities: [],
       xp: 0,
       shieldRaised: false,
     },
@@ -1974,6 +1976,13 @@ export function normalizeCharacterDraft(input: unknown, fallbackName = "New Hero
   const featChoices: Record<string, string[]> = {};
   for (const [key, value] of Object.entries(featChoicesRaw))
     featChoices[key] = arr<string>(value).filter((x) => typeof x === "string");
+  const featPrerequisiteOverridesRaw = obj(raw.featPrerequisiteOverrides);
+  const featPrerequisiteOverrides: Record<string, string> = {};
+  for (const [key, value] of Object.entries(featPrerequisiteOverridesRaw).slice(0, 100)) {
+    const featId = key.trim().slice(0, 120);
+    if (!featId.startsWith("feat:") || typeof value !== "string") continue;
+    featPrerequisiteOverrides[featId] = value.trim().slice(0, 300);
+  }
   const commanderRaw = obj(raw.commander);
   const commander = {
     folio: [...new Set(arr<string>(commanderRaw.folio).filter((x) => typeof x === "string"))].slice(
@@ -2141,6 +2150,7 @@ export function normalizeCharacterDraft(input: unknown, fallbackName = "New Hero
     classChoices,
     grantChoices,
     featChoices,
+    featPrerequisiteOverrides,
     commander,
     runesmith,
     spells: {
@@ -2309,39 +2319,49 @@ export function normalizeCharacterDraft(input: unknown, fallbackName = "New Hero
     },
     equipment: equipmentEntries,
     customItems,
-    companions: arr<Record<string, unknown>>(raw.companions)
-      .filter((companion) => companion && typeof companion.name === "string")
-      .map((companion) => {
-        const kind = ["animal", "familiar", "eidolon", "summon"].includes(String(companion.kind))
-          ? (companion.kind as "animal" | "familiar" | "eidolon" | "summon")
-          : "animal";
-        const hpMax =
-          typeof companion.hpMax === "number" && Number.isFinite(companion.hpMax)
-            ? Math.max(1, Math.floor(companion.hpMax))
-            : null;
-        const rawHpCurrent =
-          typeof companion.hpCurrent === "number" && Number.isFinite(companion.hpCurrent)
-            ? Math.max(0, Math.floor(companion.hpCurrent))
-            : null;
-        return {
-          id:
-            typeof companion.id === "string"
-              ? companion.id
-              : `comp_${Math.random().toString(16).slice(2, 10)}`,
-          name: String(companion.name).slice(0, 80),
-          kind,
-          level: Math.max(1, Math.min(20, Math.floor(num(companion.level, 1)))),
-          hpCurrent:
-            hpMax !== null && rawHpCurrent !== null ? Math.min(rawHpCurrent, hpMax) : rawHpCurrent,
-          hpMax,
-          ac:
-            typeof companion.ac === "number" && Number.isFinite(companion.ac)
-              ? Math.max(0, Math.floor(companion.ac))
-              : null,
-          monsterId: typeof companion.monsterId === "string" ? companion.monsterId : null,
-          notes: str(companion.notes).slice(0, 4000),
-        };
-      }),
+    companions: (() => {
+      const seenIds = new Set<string>();
+      return arr<Record<string, unknown>>(raw.companions)
+        .filter((companion) => companion && typeof companion.name === "string")
+        .map((companion) => {
+          const kind = ["animal", "familiar", "eidolon", "summon"].includes(String(companion.kind))
+            ? (companion.kind as "animal" | "familiar" | "eidolon" | "summon")
+            : "animal";
+          const hpMax =
+            typeof companion.hpMax === "number" && Number.isFinite(companion.hpMax)
+              ? Math.max(1, Math.floor(companion.hpMax))
+              : null;
+          const rawHpCurrent =
+            typeof companion.hpCurrent === "number" && Number.isFinite(companion.hpCurrent)
+              ? Math.max(0, Math.floor(companion.hpCurrent))
+              : null;
+          let id = typeof companion.id === "string" ? companion.id.trim().slice(0, 120) : "";
+          if (!id || seenIds.has(id)) {
+            do {
+              id = `comp_${Math.random().toString(16).slice(2, 10)}`;
+            } while (seenIds.has(id));
+          }
+          seenIds.add(id);
+          return {
+            id,
+            name: String(companion.name).slice(0, 80),
+            kind,
+            level: Math.max(1, Math.min(20, Math.floor(num(companion.level, 1)))),
+            hpCurrent:
+              hpMax !== null && rawHpCurrent !== null
+                ? Math.min(rawHpCurrent, hpMax)
+                : rawHpCurrent,
+            hpMax,
+            ac:
+              typeof companion.ac === "number" && Number.isFinite(companion.ac)
+                ? Math.max(0, Math.floor(companion.ac))
+                : null,
+            monsterId: typeof companion.monsterId === "string" ? companion.monsterId : null,
+            commands: str(companion.commands).slice(0, 2000),
+            notes: str(companion.notes).slice(0, 4000),
+          };
+        });
+    })(),
     currency: {
       gp: Math.max(0, num(currency.gp, 0)),
       sp: Math.max(0, num(currency.sp, 0)),
@@ -2380,13 +2400,40 @@ export function normalizeCharacterDraft(input: unknown, fallbackName = "New Hero
       ...normalizeCharacterTurnEffects(play),
       sustainedSpells: normalizeSustainedSpells(play.sustainedSpells),
       treatWoundsImmune: play.treatWoundsImmune === true,
-      battleMedicineImmuneBy: [
-        ...new Set(
-          arr<string>(play.battleMedicineImmuneBy).filter(
+      battleMedicineImmunities: (() => {
+        const normalized = arr<Record<string, unknown>>(play.battleMedicineImmunities).flatMap(
+          (entry) => {
+            if (!entry || typeof entry !== "object") return [];
+            const healerId = typeof entry.healerId === "string" ? entry.healerId : "";
+            const expiresAt =
+              typeof entry.expiresAt === "number" && Number.isFinite(entry.expiresAt)
+                ? Math.round(entry.expiresAt)
+                : NaN;
+            if (!healerId || !Number.isFinite(expiresAt)) return [];
+            return [{ healerId, expiresAt }];
+          }
+        );
+        const byHealer = new Map<string, number>();
+        for (const entry of normalized) {
+          byHealer.set(
+            entry.healerId,
+            Math.max(byHealer.get(entry.healerId) ?? 0, entry.expiresAt)
+          );
+        }
+        if (byHealer.size === 0) {
+          // Legacy drafts stored only healer IDs. Keep them active for the
+          // normal 1-day window from first load so an upgrade cannot be abused
+          // to bypass an existing immunity.
+          const legacy = arr<string>(play.battleMedicineImmuneBy).filter(
             (value): value is string => typeof value === "string" && value.length > 0
-          )
-        ),
-      ].slice(0, 40),
+          );
+          const legacyExpiry = Date.now() + 24 * 60 * 60 * 1000;
+          for (const healerId of legacy) byHealer.set(healerId, legacyExpiry);
+        }
+        return [...byHealer.entries()]
+          .slice(0, 40)
+          .map(([healerId, expiresAt]) => ({ healerId, expiresAt }));
+      })(),
       xp: Math.max(0, num(play.xp, 0)),
       shieldRaised: Boolean(play.shieldRaised),
     },
@@ -2707,9 +2754,9 @@ export function requiredExtraSkills(draft: CharacterDraft, context: CharacterCon
   const classData = context.classData;
   if (!classData) return 0;
   // Class training grants extra skills from the 1st-level Intelligence
-  // modifier. Later milestone boosts do not retroactively add skills, but an
-  // apex Intelligence increase does: it grants an additional trained skill
-  // and language.
+  // modifier. Each milestone boost that increases the Intelligence modifier
+  // (Player Core) grants another trained skill and language, as does an apex
+  // Intelligence increase.
   const baseScores = baseAbilityScores({ ...draft, level: 1 }, context, false);
   let intMod = abilityMod(baseScores.int);
   if (context.automaticBonusProgression && draft.level >= 17 && draft.abpApex === "int") {
@@ -2719,7 +2766,15 @@ export function requiredExtraSkills(draft: CharacterDraft, context: CharacterCon
     !context.automaticBonusProgression &&
     equippedItemEffectModifiers(draft, context).apexAbilities?.[0];
   if (apex === "int") intMod = Math.max(intMod + 1, 4);
-  return Math.max(0, classData.trainedSkills.additional + intMod);
+  let milestoneSkills = 0;
+  for (const milestone of [5, 10, 15, 20]) {
+    if (draft.level < milestone) continue;
+    if (!(draft.boosts.levels[String(milestone)] ?? []).includes("int")) continue;
+    const before = baseAbilityScores({ ...draft, level: milestone - 1 }, context);
+    const after = baseAbilityScores({ ...draft, level: milestone }, context);
+    if (abilityMod(after.int) > abilityMod(before.int)) milestoneSkills += 1;
+  }
+  return Math.max(0, classData.trainedSkills.additional + intMod + milestoneSkills);
 }
 
 export interface FeatSlot {
@@ -2821,6 +2876,15 @@ export type PrerequisiteStatus = "met" | "unmet" | "unknown";
 export interface PrerequisiteCheck {
   text: string;
   status: PrerequisiteStatus;
+  /** Class/access restrictions cannot be waived by a prerequisite override. */
+  source?: "access" | "prerequisite";
+}
+
+export interface FeatPrerequisiteEvaluation {
+  status: PrerequisiteStatus;
+  checks: PrerequisiteCheck[];
+  /** Present when a GM override is actively waiving unmet/unverified prerequisites. */
+  override?: { note: string; waivedStatus: "unmet" | "unknown" };
 }
 
 const PREREQUISITE_RANKS: Record<string, number> = {
@@ -3307,6 +3371,7 @@ export function featPrerequisiteChecks(
   return (feat.prerequisites ?? []).map((text) => ({
     text,
     status: checkFeatPrerequisite(text, draft, context, derived),
+    source: "prerequisite" as const,
   }));
 }
 
@@ -3391,23 +3456,47 @@ export function featPrerequisiteStatus(
   draft: CharacterDraft,
   context: CharacterContext,
   derived: DerivedCharacter
-): { status: PrerequisiteStatus; checks: PrerequisiteCheck[] } {
+): FeatPrerequisiteEvaluation {
   const grantedByHeritage = heritageChosenFeatId(draft, context.heritage) === feat.id;
   const access =
     grantedByHeritage && !isOwnClassDedication(feat, context)
       ? { allowed: true }
       : featClassAccess(feat, context);
-  const checks: PrerequisiteCheck[] = [
-    ...(access.allowed
-      ? []
-      : [{ text: access.reason ?? "Not available to this class.", status: "unmet" as const }]),
-    ...featPrerequisiteChecks(feat, draft, context, derived),
-  ];
+  const accessChecks: PrerequisiteCheck[] = access.allowed
+    ? []
+    : [
+        {
+          text: access.reason ?? "Not available to this class.",
+          status: "unmet" as const,
+          source: "access" as const,
+        },
+      ];
+  const prerequisiteChecks = featPrerequisiteChecks(feat, draft, context, derived);
+  const checks: PrerequisiteCheck[] = [...accessChecks, ...prerequisiteChecks];
+  const accessStatus = combineStatuses(
+    accessChecks.map((check) => check.status),
+    "and"
+  );
+  const prerequisiteStatus = combineStatuses(
+    prerequisiteChecks.map((check) => check.status),
+    "and"
+  );
+  // A GM prerequisite override waives mechanical feat prerequisites, but it
+  // never bypasses class/archetype access restrictions. An empty string is a
+  // valid override note, so test key presence instead of truthiness.
+  const storedOverride =
+    draft.featPrerequisiteOverrides && feat.id in draft.featPrerequisiteOverrides
+      ? draft.featPrerequisiteOverrides[feat.id]
+      : undefined;
+  if (accessStatus === "met" && prerequisiteStatus !== "met" && storedOverride !== undefined) {
+    return {
+      status: "met",
+      checks,
+      override: { note: storedOverride, waivedStatus: prerequisiteStatus },
+    };
+  }
   return {
-    status: combineStatuses(
-      checks.map((check) => check.status),
-      "and"
-    ),
+    status: combineStatuses([accessStatus, prerequisiteStatus], "and"),
     checks,
   };
 }
@@ -4802,6 +4891,9 @@ export function computeCharacter(
   const increaseLevels = (classData?.skillIncreaseLevels ?? [])
     .filter((level) => level <= draft.level)
     .sort((a, b) => a - b);
+  // Rogues and Investigators gain a skill increase at 2nd level, which can
+  // raise a trained skill to expert a level earlier than other classes.
+  const earlyExpert = increaseLevels.includes(2);
   for (const level of increaseLevels) {
     const skill = draft.skills.increases[String(level)];
     if (!skill) {
@@ -4815,7 +4907,7 @@ export function computeCharacter(
     // A skill increase can either train an untrained skill or raise an
     // already-trained skill by one rank.
     ranks[skill] = Math.min(4, ranks[skill] + 1);
-    if (ranks[skill] > skillRankCap(level)) {
+    if (ranks[skill] > skillRankCap(level, earlyExpert)) {
       issue(
         "error",
         `${SKILL_BY_ID[skill as SkillId]?.name ?? skill} is above the proficiency rank allowed at level ${level}.`,
@@ -4824,7 +4916,7 @@ export function computeCharacter(
     }
   }
   for (const skill of SKILLS) {
-    if (ranks[skill.id] > skillRankCap(draft.level)) {
+    if (ranks[skill.id] > skillRankCap(draft.level, earlyExpert)) {
       issue(
         "error",
         `${skill.name} has a proficiency rank above what your level allows.`,
@@ -5072,8 +5164,14 @@ export function computeCharacter(
   const shieldBonus =
     draft.play.shieldRaised && shield?.shield ? Math.abs(shield.shield.acBonus || 2) : 0;
   let ac: number;
-  const armorPotency = Math.max(armorRunes.armorPotency, intrinsicArmor.armorPotency, abp.defense);
-  const armorResilient = Math.max(armorRunes.resilient, intrinsicArmor.resilient, abp.saves);
+  // ABP replaces fundamental rune bonuses instead of stacking with stronger
+  // imported or retained runes.
+  const armorPotency = context.automaticBonusProgression
+    ? abp.defense
+    : Math.max(armorRunes.armorPotency, intrinsicArmor.armorPotency);
+  const armorResilient = context.automaticBonusProgression
+    ? abp.saves
+    : Math.max(armorRunes.resilient, intrinsicArmor.resilient);
   const treatsAsArmor = (itemMods.notes ?? []).some((note) =>
     /maximum Dexterity modifier of \+5/i.test(note)
   );
@@ -5577,12 +5675,9 @@ export function computeCharacter(
       damageAbility = thief ? Math.max(abilityMods.str, abilityMods.dex) : abilityMods.str;
     }
     const intrinsic = intrinsicWeaponRunes(item);
-    const attackPotency = Math.max(
-      weapon.bonus || 0,
-      runes.weaponPotency,
-      intrinsic.weaponPotency,
-      abp.attack
-    );
+    const attackPotency = context.automaticBonusProgression
+      ? abp.attack
+      : Math.max(weapon.bonus || 0, runes.weaponPotency, intrinsic.weaponPotency);
     const kickback = item.traits.some((trait) => trait.toLowerCase() === "kickback");
     const kickbackPenalty = kickback && abilityMods.str < 2 ? -2 : 0;
     const kickbackDamage = kickback ? 1 : 0;
@@ -5593,12 +5688,9 @@ export function computeCharacter(
       kickbackPenalty +
       conditionEffects.checks[attackAbilityKey] +
       conditionEffects.attackCircumstance;
-    const damageDice = Math.max(
-      weapon.damage.dice,
-      runes.strikingDice,
-      intrinsic.strikingDice,
-      abp.damageDice
-    );
+    const damageDice = context.automaticBonusProgression
+      ? Math.max(weapon.damage.dice, abp.damageDice)
+      : Math.max(weapon.damage.dice, runes.strikingDice, intrinsic.strikingDice);
     const damageBase = `${damageDice}${weapon.damage.die}`;
     // A weapon's +N magic bonus is potency on the attack roll, never a flat
     // damage bonus. Striking dice are already included above.
@@ -6504,7 +6596,10 @@ export function computeCharacter(
       }
     } else {
       const expected = slot.category === "class" ? ["class", "archetype"] : [slot.category];
-      if (!expected.includes(feat.category)) {
+      // Player Core lets a general feat slot choose a skill feat. Skill feats
+      // carry the general trait (including dual-category feats like Pickpocket).
+      const generalSlotAllows = slot.category === "general" && feat.traits.includes("general");
+      if (!expected.includes(feat.category) && !generalSlotAllows) {
         issue(
           "error",
           `${feat.name} is a ${feat.category} feat and cannot fill a ${slot.category} feat slot.`,
@@ -6823,6 +6918,7 @@ export function computeCharacter(
             ? "Includes one extra curriculum spell slot at each rank."
             : null;
 
+  const prerequisiteOverrides: PrerequisiteOverrideSummary[] = [];
   const summary = {
     abilities,
     abilityMods,
@@ -6910,6 +7006,7 @@ export function computeCharacter(
         : null,
     maxSpellRank,
     validation,
+    prerequisiteOverrides,
     conditionEffects,
     math: {
       hp: hpMath,
@@ -6936,7 +7033,21 @@ export function computeCharacter(
   }
   addCheckedFeat(chosenHeritageFeat);
   for (const feat of checkedFeats) {
-    const { status, checks } = featPrerequisiteStatus(feat, draft, context, summary);
+    const evaluation = featPrerequisiteStatus(feat, draft, context, summary);
+    const { status, checks, override } = evaluation;
+    const storedOverride =
+      draft.featPrerequisiteOverrides && feat.id in draft.featPrerequisiteOverrides
+        ? draft.featPrerequisiteOverrides[feat.id]
+        : undefined;
+    if (storedOverride !== undefined || override) {
+      prerequisiteOverrides.push({
+        featId: feat.id,
+        featName: feat.name,
+        note: override?.note ?? storedOverride ?? "",
+        active: Boolean(override),
+        waived: checks.filter((check) => check.status !== "met").map((check) => check.text),
+      });
+    }
     if (status === "unmet") {
       const unmet = checks.filter((check) => check.status === "unmet").map((check) => check.text);
       issue("error", `${feat.name} prerequisites are not met: ${unmet.join("; ")}.`, "feats");
@@ -6945,10 +7056,48 @@ export function computeCharacter(
         .filter((check) => check.status === "unknown")
         .map((check) => check.text);
       issue("warning", `Verify ${feat.name} prerequisites: ${unknown.join("; ")}.`, "feats");
+    } else if (override) {
+      issue(
+        "warning",
+        `GM override applied to ${feat.name} prerequisites${override.note ? `: ${override.note}` : "."}`,
+        "feats"
+      );
     }
   }
 
   return summary;
+}
+
+export function hasFeatPrerequisiteOverride(draft: CharacterDraft, featId: string): boolean {
+  return Boolean(
+    draft.featPrerequisiteOverrides &&
+    Object.prototype.hasOwnProperty.call(draft.featPrerequisiteOverrides, featId)
+  );
+}
+
+export function setFeatPrerequisiteOverride(
+  draft: CharacterDraft,
+  featId: string,
+  note = ""
+): CharacterDraft {
+  if (!featId.startsWith("feat:")) return draft;
+  return {
+    ...draft,
+    featPrerequisiteOverrides: {
+      ...(draft.featPrerequisiteOverrides ?? {}),
+      [featId]: note.trim().slice(0, 300),
+    },
+  };
+}
+
+export function clearFeatPrerequisiteOverride(
+  draft: CharacterDraft,
+  featId: string
+): CharacterDraft {
+  if (!hasFeatPrerequisiteOverride(draft, featId)) return draft;
+  const next = { ...(draft.featPrerequisiteOverrides ?? {}) };
+  delete next[featId];
+  return { ...draft, featPrerequisiteOverrides: next };
 }
 
 export function equippedArmor(draft: CharacterDraft, context: CharacterContext): Equipment | null {
@@ -7008,6 +7157,7 @@ export function characterSummary(draft: CharacterDraft, context: CharacterContex
     classDc: derived.classDc,
     spellDc: derived.spellDc,
     saveUpgrades: derived.saveUpgrades,
+    reflexAlternates: derived.reflexAlternates,
     heroPoints: draft.play.heroPoints,
     focusPoints: draft.play.focusPoints,
     conditions: draft.play.conditions.map(
