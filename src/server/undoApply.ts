@@ -14,7 +14,11 @@ import {
 import { syncCharacterDraft } from "./routes/characters";
 import { touchCampaign } from "./serialize";
 import { loadSceneVisibilityState, sceneVisible, type SceneVisibilityState } from "./tokenEvents";
-import { emitSceneTokenChanges, type TokenChange } from "./tokenBroadcasts";
+import {
+  emitSceneTokenChanges,
+  emitTokenUpdatedFromApp,
+  type TokenChange,
+} from "./tokenBroadcasts";
 import { broadcastCampaignInitiative, type TypedServer } from "./socket";
 import { clearTurnUndo } from "./turnUndo";
 import { now, parseJson } from "./util";
@@ -280,6 +284,110 @@ function applyTemplates(
   return { ok: true, label: snapshot.label };
 }
 
+function applyTableEffect(
+  app: FastifyInstance,
+  campaignId: string,
+  snapshot: Extract<UndoSnapshot, { kind: "table-effect" }>
+): UndoResult {
+  const characterIds = snapshot.characters.map((row) => row.id);
+  const currentCharacters = characterIds.length
+    ? (db
+        .prepare(`SELECT * FROM characters WHERE id IN (${characterIds.map(() => "?").join(", ")})`)
+        .all(...characterIds) as CharacterRow[])
+    : [];
+  if (currentCharacters.length !== snapshot.characters.length) {
+    return { ok: false, error: "A character was removed, so that action cannot be undone." };
+  }
+  const currentCharacterById = new Map(currentCharacters.map((row) => [row.id, row]));
+  for (const row of snapshot.characters) {
+    if (currentCharacterById.get(row.id)?.revision !== row.afterRevision) {
+      return {
+        ok: false,
+        error: "A character changed after that action, so it cannot be undone safely.",
+      };
+    }
+  }
+  const currentTokens = snapshot.tokens.map((entry) => tokenRow(entry.before.id));
+  if (currentTokens.some((row) => !row)) {
+    return { ok: false, error: "A token was removed after that action, so it cannot be undone." };
+  }
+  for (let index = 0; index < snapshot.tokens.length; index += 1) {
+    const expected = snapshot.tokens[index]!;
+    const current = currentTokens[index]!;
+    if (
+      current.hp_current !== expected.after.hp_current ||
+      current.conditions !== expected.after.conditions ||
+      current.turn_effects !== expected.after.turn_effects ||
+      current.updated_at !== expected.after.updated_at
+    ) {
+      return {
+        ok: false,
+        error: "A token changed after that action, so it cannot be undone safely.",
+      };
+    }
+  }
+  const ts = now();
+  if (snapshot.characters.length) {
+    db.exec("BEGIN");
+    try {
+      for (const row of snapshot.characters) {
+        db.prepare(
+          "UPDATE characters SET data = ?, summary = ?, updated_at = ?, revision = revision + 1 WHERE id = ?"
+        ).run(row.data, row.summary, ts, row.id);
+      }
+      db.exec("COMMIT");
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+    for (const row of snapshot.characters) {
+      const current = currentCharacterById.get(row.id);
+      if (!current) continue;
+      let draft: CharacterDraft;
+      let summary: CharacterSummary | null = null;
+      try {
+        draft = JSON.parse(row.data) as CharacterDraft;
+        summary = row.summary ? (JSON.parse(row.summary) as CharacterSummary) : null;
+      } catch {
+        continue;
+      }
+      if (!summary) continue;
+      try {
+        syncCharacterDraft(
+          app,
+          { ...current, data: row.data, summary: row.summary },
+          draft,
+          summary
+        );
+      } catch {
+        // The database restore succeeded; a broadcast failure must not make
+        // the undo report a false failure.
+      }
+    }
+  }
+  for (let index = 0; index < snapshot.tokens.length; index += 1) {
+    const entry = snapshot.tokens[index]!;
+    const current = currentTokens[index]!;
+    db.prepare(
+      "UPDATE tokens SET hp_current = ?, conditions = ?, turn_effects = ?, updated_at = ? WHERE id = ?"
+    ).run(
+      entry.before.hp_current,
+      entry.before.conditions,
+      entry.before.turn_effects,
+      ts,
+      entry.before.id
+    );
+    const restored = tokenRow(entry.before.id);
+    if (restored) emitTokenUpdatedFromApp(app, campaignId, current, restored);
+  }
+  const campaign = db.prepare("SELECT * FROM campaigns WHERE id = ?").get(campaignId) as
+    CampaignRow | undefined;
+  if (campaign) broadcastCampaignSummary(app, campaign);
+  clearTurnUndo(campaignId);
+  touchCampaign(campaignId);
+  return { ok: true, label: snapshot.label };
+}
+
 function applyCharacters(
   app: FastifyInstance,
   campaignId: string,
@@ -360,6 +468,8 @@ export function applyUndo(
       return applyTemplates(app, campaignId, snapshot);
     case "characters":
       return applyCharacters(app, campaignId, snapshot);
+    case "table-effect":
+      return applyTableEffect(app, campaignId, snapshot);
     default:
       return { ok: false, error: "That action cannot be undone." };
   }

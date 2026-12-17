@@ -1,6 +1,6 @@
 # Runehall sprint plan
 
-**Status:** Sprints 0-9, the Rules-page explainer, and the audit fixes are accepted and merged to `dev`; Sprint 10 (Builder legality & spell state) is delivered on `dev` (17 December 2026), pending explicit promotion. The home-server release path remains available as optional tooling (10 December 2026).
+**Status:** Sprints 0-9, the Rules-page explainer, and the audit fixes are accepted and merged to `dev`; Sprint 10 (Builder legality & spell state) and Sprint 12 (Assistive combat) are delivered on `dev` (17 December 2026), pending explicit promotion. Sprint 11 (UVTT import) remains pending. The home-server release path remains available as optional tooling (10 December 2026).
 **Production:** <https://runehallvtt.com> on Oracle Cloud Infrastructure, deployed only from reviewed `master` commits after explicit approval; the legacy home instance `runehall.cavillis.com` is untouched.
 **Current truth:** [STATUS.md](STATUS.md). If this plan conflicts with STATUS, STATUS wins until both are updated.
 
@@ -63,7 +63,7 @@ Sprint 3 shipped as session-local undo with no schema change. If future server s
 | **9** | Rules correctness I (delivered on `dev`, pending promotion) | Drained HP, Battle Medicine expiry, Stabilize cleanup, Encumbered visibility, two-hand/Reflex-cover UI, docs. | Tests cover each; sheet shows the reason. |
 | **10** | Builder legality & spell state (delivered on `dev`, pending promotion) | Duplicate feats, cross-ancestry validation, GM override, reset spell uses, builder/sheet ledger. | Invalid builds blocked/flagged; reset clears every resource. |
 | **11** | UVTT import | `.dd2vtt`/`.uvtt` import with grid, walls, doors, lights, preview. | Sample files import and calibrate correctly. |
-| **12** | Assistive combat | Apply damage/heal/condition from roll cards with GM confirm/undo; target-aware rolls. | GM can apply and undo; no auto-application. |
+| **12** | Assistive combat (delivered on `dev`, pending promotion) | Apply damage/heal/condition from roll cards with GM confirm/undo; optional target-aware rolls with untargeted default. | GM can preview/apply and undo; no auto-application. |
 | **13** | Session continuity & safety | Next-session/RSVP/ICS, recap export, minimal local-only safety panel. | Session card and recap export work; safety panel is local. |
 | **14** | Companion workspace | Animal companion/familiar/eidolon statblock, token link, commands, manual advancement. | Companion can be added and used at the table. |
 | **15** | Interop & portability | Pathbuilder/Foundry character export; move-campaign wizard. | Round-trip tests pass. |
@@ -318,6 +318,18 @@ Uploaded prop art and a larger asset library are deferred.
 - **Coverage:** 4 new unit tests (1,158 total in 121 files), smoke override authorization/audit checks, and an isolated browser test covering builder picker override, Review ledger, sheet ledger/feat badge, and sheet reset clearing spell resources.
 - **Status:** delivered on `dev` with `npm run check`, `npm run smoke`, `npm run simulate:campaign`, and `npm run e2e` (84 tests) passing; pending explicit promotion to `master`.
 
+## Sprint 12 - Assistive combat (delivered 17 December 2026)
+
+**Goal:** let a table choose between more assistive application from roll cards and keeping everything manual, without adding tactical enforcement.
+
+- **Optional roll targeting:** sheet top-bar **Target** control opens an active-scene token picker with an explicit **Roll untargeted** option. Untargeted remains the default and one-click; a selected target is remembered across sheet overlay openings for the table session and attaches to attack, damage, and healing rolls. Server resolves targets to names and filters tokens the roller cannot see.
+- **Roll metadata:** roll messages store optional targets, roll kind, and damage metadata (type/defense flags) only to prefill the GM dialog; nothing is inferred as hit/miss or damage.
+- **GM apply dialog:** GM-only **Apply…** on roll cards supports damage/heal/condition with editable amount/type/material/defense flags or condition/value/round duration, target selection for targeted or untargeted cards, live preview, and explicit Confirm. Preview never mutates. Condition names are explicit GM input, not prose inference.
+- **Server/undo:** GM-only `roll:apply` validates the roll message and campaign targets, reuses HP/damage-defense/condition/linked-token helpers, logs `campaign.roll_apply`, and offers a `table-effect` one-step undo snapshot with token timestamp and character revision guards. Undo restores both linked characters and unlinked tokens.
+- **Manual boundary:** untargeted rolls, the token panel's manual damage/condition controls, monster-panel/dice-tray rolls, and manual target pick in the GM dialog all remain available. No automatic application, hit/miss, action economy, movement, or condition-duration enforcement was added.
+- **Coverage:** 5 new unit tests (1,163 in 122 files), smoke coverage for target resolution/hidden filtering/untargeted rolls/player denial/preview/apply damage-heal-condition/undo/undo guard, and browser coverage for untargeted rolls, target picker → targeted roll, preview/cancel, confirm apply/undo, and untargeted-card target selection (85 E2E tests). `npm run check`, `npm run smoke`, `npm run simulate:campaign`, and `npm run e2e` pass.
+- **Status:** delivered on `dev`; pending explicit promotion to `master`. Sprint 11 (UVTT import) remains pending.
+
 ## Parallel tracks
 
 ### Legal & privacy
@@ -405,3 +417,4 @@ Requested 10 December 2026. Delivered after the sprint queue; accepted and merge
 | 2026-12-16 | Public hosting moves to Oracle Cloud Infrastructure `runehallvtt.com` with a fresh public database and private OCI Object Storage backups via instance principal auth. | Keeps public traffic on the new domain within Always Free limits and avoids static storage keys or migrating home data. The legacy `runehall.cavillis.com` home instance stays untouched. |
 | 2026-12-17 | Sprint 9 correctness gaps delivered on `dev`; promotion still requires explicit approval. | Closes Drained HP, Battle Medicine expiry, Stabilize cleanup, Encumbered visibility, and two-hand/Reflex sheet visibility with tests before any live deploy. |
 | 2026-12-17 | Sprint 10 delivered on `dev`; GM prerequisite overrides are note-backed, GM-only for campaign characters, audited, and never bypass class access. | Keeps unstructured/story prerequisites table-trusted without hiding legality issues; spell reset now clears every tracked spell resource and cast-ledger entry. |
+| 2026-12-17 | Sprint 12 delivered on `dev`; roll targeting is optional and untargeted remains default, while GM-confirmed roll-card apply supports damage/heal/condition with preview and one-step undo. | Lets a table prefer structured confirmation without forcing automation; hit/miss, prose interpretation, movement, and action economy stay manual, and the token panel's manual path is unchanged. |

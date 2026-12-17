@@ -99,10 +99,14 @@ import type {
   PendingStartChoice,
   PresenceUser,
   PublicUser,
+  RollDamageInfo,
+  RollKind,
   RollResult,
+  RollTarget,
   ServerToClientEvents,
   Token,
 } from "../shared/types";
+import { applyRollCardEffect } from "./rollApply";
 import {
   serializeAudioState,
   serializeInitiative,
@@ -307,6 +311,68 @@ function sceneBelongs(sceneId: string, campaignId: string): SceneRow | null {
     .prepare("SELECT * FROM scenes WHERE id = ? AND campaign_id = ?")
     .get(sceneId, campaignId) as SceneRow | undefined;
   return row ?? null;
+}
+
+const ROLL_KINDS: RollKind[] = ["attack", "damage", "heal", "check", "other"];
+
+function sanitizeRollMetadata(
+  rawKind: unknown,
+  rawDamage: unknown
+): { rollKind?: RollKind; damage?: RollDamageInfo } {
+  const rollKind = ROLL_KINDS.includes(rawKind as RollKind) ? (rawKind as RollKind) : undefined;
+  let damage: RollDamageInfo | undefined;
+  if (rawDamage && typeof rawDamage === "object" && !Array.isArray(rawDamage)) {
+    const raw = rawDamage as Record<string, unknown>;
+    const info: RollDamageInfo = {};
+    const damageType = safeString(raw.damageType, "", 40).trim().toLowerCase();
+    if (damageType) info.damageType = damageType;
+    if (typeof raw.material === "string") {
+      info.material = safeString(raw.material, "", 40).trim().toLowerCase() || null;
+    }
+    for (const key of [
+      "critical",
+      "nonlethal",
+      "area",
+      "magical",
+      "precision",
+      "splash",
+    ] as const) {
+      if (typeof raw[key] === "boolean") info[key] = raw[key] as boolean;
+    }
+    if (Object.keys(info).length) damage = info;
+  }
+  return { rollKind, damage };
+}
+
+function resolveRollTargets(
+  campaignId: string,
+  userId: string,
+  role: "gm" | "player",
+  rawIds: unknown
+): RollTarget[] {
+  const ids = Array.isArray(rawIds)
+    ? [
+        ...new Set(
+          rawIds
+            .filter((id): id is string => typeof id === "string" && Boolean(id.trim()))
+            .map((id) => safeString(id, "", 120))
+        ),
+      ].slice(0, 20)
+    : [];
+  if (!ids.length) return [];
+  const hidden = role === "gm" ? new Set<string>() : hiddenTokenIdsForPlayer(campaignId, userId);
+  const placeholders = ids.map(() => "?").join(", ");
+  const rows = db
+    .prepare(
+      `SELECT t.* FROM tokens t JOIN scenes s ON s.id = t.scene_id
+       WHERE s.campaign_id = ? AND t.id IN (${placeholders})`
+    )
+    .all(campaignId, ...ids) as TokenRow[];
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  return ids
+    .map((id) => byId.get(id))
+    .filter((row): row is TokenRow => Boolean(row) && !hidden.has(row!.id))
+    .map((row) => ({ tokenId: row.id, name: row.name }));
 }
 
 function tokenRow(tokenId: string): TokenRow | null {
@@ -3574,7 +3640,19 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
     on(
       "dice:roll",
       (
-        { campaignId, formula, label, dc, visibility, characterId, requestId, upgradeSuccess },
+        {
+          campaignId,
+          formula,
+          label,
+          dc,
+          visibility,
+          characterId,
+          requestId,
+          upgradeSuccess,
+          targetTokenIds,
+          rollKind,
+          damage,
+        },
         ack
       ) => {
         if (!getMembership(campaignId, socket.data.user.id)) {
@@ -3594,6 +3672,12 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
             result.degree = upgradeDegreeOfSuccess(result.degree);
             result.degreeUpgraded = true;
           }
+          const role = getCampaignRole(campaignId, socket.data.user.id);
+          const targets =
+            role && targetTokenIds
+              ? resolveRollTargets(campaignId, socket.data.user.id, role, targetTokenIds)
+              : [];
+          const metadata = sanitizeRollMetadata(rollKind, damage);
           const id = newId("msg");
           const ts = now();
           const vis = visibility === "gm" ? "gm" : "all";
@@ -3608,8 +3692,11 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
             content,
             JSON.stringify({
               ...result,
-              characterId: characterId ?? null,
+              characterId: safeString(characterId, "", 120) || null,
               requestId: safeString(requestId, "", 80) || null,
+              ...(targets.length ? { targets } : {}),
+              ...(metadata.rollKind ? { rollKind: metadata.rollKind } : {}),
+              ...(metadata.damage ? { damage: metadata.damage } : {}),
             }),
             vis,
             ts
@@ -3633,6 +3720,34 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
         }
       }
     );
+
+    on("roll:apply", ({ campaignId, messageId, tokenIds, effect, preview }, ack) => {
+      if (getCampaignRole(campaignId, socket.data.user.id) !== "gm") {
+        const error = "Only the GM can apply roll-card effects.";
+        sendError(socket, error);
+        ack?.({ ok: false, error });
+        return;
+      }
+      const result = applyRollCardEffect(
+        app,
+        campaignId,
+        messageId,
+        Array.isArray(tokenIds) ? tokenIds : [],
+        effect,
+        preview === true
+      );
+      if (result.ok && preview !== true && result.undoLabel) {
+        logAudit({
+          action: "campaign.roll_apply",
+          actor: socket.data.user,
+          targetType: "campaign",
+          targetId: campaignId,
+          detail: `Roll card ${safeString(messageId, "", 120)}: ${result.undoLabel}`,
+          request: { ip: socket.handshake.address },
+        });
+      }
+      ack?.(result);
+    });
 
     on("dice:request", ({ campaignId, formula, label, dc, group }, ack) => {
       if (!requireGm(socket, campaignId)) {

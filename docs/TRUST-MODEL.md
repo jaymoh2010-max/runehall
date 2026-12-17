@@ -24,6 +24,10 @@ enforcement mechanism, and so a table can see what it is choosing to trust.
 - Upload type, size, dimension, quota, and campaign access checks.
 - Schema migration names and checksums, so a database from another branch or an
   edited migration is refused instead of being silently changed.
+- GM-only roll-card effects: players can attach only target tokens they can see
+  to their own rolls, cannot preview or apply effects, and the GM's apply
+  action validates the roll message, target tokens, effect fields, and undo
+  guards before changing HP or conditions.
 
 ## What the table is trusted to do
 
@@ -92,6 +96,26 @@ campaign character, but a player save that leaves the existing override map
 unchanged is accepted. Override changes are audited as
 `character.prerequisite_override`, and standalone characters follow the same
 owner-controlled gate as level advancement.
+
+### Roll-card effects are assistive, GM-confirmed, and undoable
+
+Roll targeting is optional: untargeted rolls remain the default, and a table
+can ignore roll-card application entirely and keep using the token panel's
+manual damage and condition controls. When the GM chooses to use the card's
+**Apply…** dialog, the server calculates a preview without mutating anything;
+nothing changes until the GM explicitly confirms. Damage, healing, and
+conditions are the only supported effects. Hit/miss, damage outcomes, prose
+condition extraction, action economy, movement, and condition-duration
+enforcement remain manual table decisions.
+
+The server validates that the card is a roll in that campaign, that targets are
+campaign tokens (rejecting duplicate linked-character targets), and that only
+the GM can preview or apply. Accepted effects reuse the same HP, damage-defense,
+condition, and linked-token sync helpers as manual edits, write a
+`campaign.roll_apply` audit entry, and offer the one-step GM undo slot. Undo
+refuses instead of overwriting a token or character that changed after the
+apply. Roll-card application is convenience bookkeeping, not a claim that the
+server validated the table's ruling.
 
 ## Stricter hosting
 

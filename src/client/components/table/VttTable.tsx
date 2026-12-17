@@ -4,6 +4,7 @@ import type {
   CampaignTable,
   CharacterRecord,
   DamageMetadata,
+  DiceRollMeta,
   InitiativeEntry,
   MapLayerSettings,
   Monster,
@@ -168,6 +169,7 @@ export function VttTable({
   const [partyOpen, setPartyOpen] = useState(true);
   const [rightOpen, setRightOpen] = useState(true);
   const [sheetCharacterId, setSheetCharacterId] = useState<string | null>(null);
+  const [sheetRollTargetId, setSheetRollTargetId] = useState<string | null>(null);
   const [myCharacterChoice, setMyCharacterChoice] = useState<string | null>(null);
   const [fullscreenMode, setFullscreenMode] = useState(false);
   const [templateKind, setTemplateKind] = useState<TemplateKind | null>(null);
@@ -1041,7 +1043,8 @@ export function VttTable({
     gmOnly: boolean,
     requestId?: string | null,
     upgradeSuccess?: boolean,
-    onResult?: (result: RollResult) => void
+    onResult?: (result: RollResult) => void,
+    meta?: DiceRollMeta
   ) => {
     if (!requireOnline()) return;
     getSocket().emit(
@@ -1054,6 +1057,9 @@ export function VttTable({
         visibility: gmOnly ? "gm" : "all",
         requestId: requestId ?? null,
         upgradeSuccess: upgradeSuccess === true,
+        ...(meta?.targetTokenIds?.length ? { targetTokenIds: meta.targetTokenIds } : {}),
+        ...(meta?.rollKind ? { rollKind: meta.rollKind } : {}),
+        ...(meta?.damage ? { damage: meta.damage } : {}),
       },
       (message) => {
         if (!message) {
@@ -2020,6 +2026,8 @@ export function VttTable({
             user={user}
             isGm={isGm && !previewAsPlayer}
             disabled={previewAsPlayer || connectionStatus !== "online"}
+            campaignId={campaignId}
+            tokens={sceneTokens}
             onSend={sendChat}
             onRoll={roll}
             onRequest={requestRoll}
@@ -2312,8 +2320,13 @@ export function VttTable({
           characterId={sheetCharacterId}
           mode="overlay"
           defaultHiddenRolls={isGm}
+          sceneTokens={sceneTokens}
+          rollTargetId={sheetRollTargetId}
+          onRollTargetChange={setSheetRollTargetId}
           onClose={() => setSheetCharacterId(null)}
-          onRoll={roll}
+          onRoll={(formula, label, dc, gmOnly, requestId, upgradeSuccess, meta) =>
+            roll(formula, label, dc, gmOnly, requestId, upgradeSuccess, undefined, meta)
+          }
           onCastArea={beginSpellArea}
         />
       ) : null}

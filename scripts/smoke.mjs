@@ -3372,6 +3372,234 @@ async function main() {
   reconnectedPlayer.close();
   log("disconnected client caught up from the authoritative snapshot");
 
+  // Assistive combat: optional roll targets, GM-confirmed application, and undo.
+  const rollPlayerSocket = await connectSocket(playerCookie);
+  await emitAck(rollPlayerSocket, "campaign:join", { campaignId: campaign.id });
+  const targetedRoll = await emitAck(gmSocket, "dice:roll", {
+    campaignId: campaign.id,
+    formula: "2d6+3",
+    label: "Smoke targeting damage",
+    rollKind: "damage",
+    damage: { damageType: "fire" },
+    targetTokenIds: [goblinOne.id, "tok_missing"],
+  });
+  if (
+    !targetedRoll?.data?.targets?.some((target) => target.tokenId === goblinOne.id) ||
+    targetedRoll.data.targets.length !== 1 ||
+    targetedRoll.data.rollKind !== "damage" ||
+    targetedRoll.data.damage?.damageType !== "fire"
+  ) {
+    throw new Error("Targeted roll did not record the resolved target and metadata");
+  }
+  const untargetedRoll = await emitAck(rollPlayerSocket, "dice:roll", {
+    campaignId: campaign.id,
+    formula: "1d20",
+    label: "Smoke untargeted roll",
+    rollKind: "attack",
+  });
+  if (untargetedRoll?.data?.targets?.length) {
+    throw new Error("An untargeted roll unexpectedly attached targets");
+  }
+  const hiddenRollTarget = await emitAck(gmSocket, "token:create", {
+    campaignId: campaign.id,
+    sceneId: scene.id,
+    token: { name: "Hidden Roll Target", x: 40, y: 40, hidden: true, hpCurrent: 5, hpMax: 5 },
+  });
+  const hiddenTargetRoll = await emitAck(rollPlayerSocket, "dice:roll", {
+    campaignId: campaign.id,
+    formula: "1d20",
+    label: "Smoke hidden target roll",
+    rollKind: "attack",
+    targetTokenIds: [hiddenRollTarget.id],
+  });
+  if (hiddenTargetRoll?.data?.targets?.length) {
+    throw new Error("A player roll attached a hidden token target");
+  }
+  gmSocket.emit("token:delete", { campaignId: campaign.id, tokenId: hiddenRollTarget.id });
+  log("roll targets resolve visible tokens and stay optional");
+
+  const damageEffect = { kind: "damage", amount: 4, damageType: "fire" };
+  const deniedApply = await emitAck(rollPlayerSocket, "roll:apply", {
+    campaignId: campaign.id,
+    messageId: targetedRoll.id,
+    tokenIds: [goblinOne.id],
+    effect: damageEffect,
+    preview: true,
+  });
+  if (deniedApply?.ok) throw new Error("A player could preview a roll-card effect");
+  const previewDamage = await emitAck(gmSocket, "roll:apply", {
+    campaignId: campaign.id,
+    messageId: targetedRoll.id,
+    tokenIds: [goblinOne.id],
+    effect: damageEffect,
+    preview: true,
+  });
+  if (
+    !previewDamage?.ok ||
+    previewDamage.preview.length !== 1 ||
+    previewDamage.preview[0].hpBefore !== 6 ||
+    previewDamage.preview[0].hpAfter !== 2
+  ) {
+    throw new Error("Roll-card damage preview did not report the expected HP change");
+  }
+  const previewTable = await api(`/api/campaigns/${campaign.id}/table`, { cookie: gmCookie });
+  const previewGoblin = previewTable.payload.tokens.find((entry) => entry.id === goblinOne.id);
+  if (previewGoblin?.hpCurrent !== 6) {
+    throw new Error("Previewing a roll-card effect changed token HP");
+  }
+  const zeroDamage = await emitAck(gmSocket, "roll:apply", {
+    campaignId: campaign.id,
+    messageId: targetedRoll.id,
+    tokenIds: [goblinOne.id],
+    effect: { kind: "damage", amount: 0 },
+    preview: true,
+  });
+  if (zeroDamage?.ok) throw new Error("Zero damage was accepted by roll-card apply");
+  const damageUndoOffer = waitForEvent(
+    gmSocket,
+    "campaign:undo-available",
+    (event) => typeof event.label === "string" && event.label.startsWith("4 fire damage")
+  );
+  const appliedDamage = await emitAck(gmSocket, "roll:apply", {
+    campaignId: campaign.id,
+    messageId: targetedRoll.id,
+    tokenIds: [goblinOne.id],
+    effect: damageEffect,
+  });
+  await damageUndoOffer;
+  if (!appliedDamage?.ok || appliedDamage.preview[0]?.hpAfter !== 2 || !appliedDamage.undoLabel) {
+    throw new Error("Roll-card damage was not applied");
+  }
+  const appliedTable = await api(`/api/campaigns/${campaign.id}/table`, { cookie: gmCookie });
+  if (appliedTable.payload.tokens.find((entry) => entry.id === goblinOne.id)?.hpCurrent !== 2) {
+    throw new Error("Applied roll-card damage did not update the token");
+  }
+  const damageUndo = await emitAck(gmSocket, "campaign:undo", { campaignId: campaign.id });
+  if (!damageUndo?.ok) throw new Error("The GM could not undo applied roll-card damage");
+  const damageUndoneTable = await api(`/api/campaigns/${campaign.id}/table`, {
+    cookie: gmCookie,
+  });
+  if (
+    damageUndoneTable.payload.tokens.find((entry) => entry.id === goblinOne.id)?.hpCurrent !== 6
+  ) {
+    throw new Error("Undo did not restore roll-card damage");
+  }
+  log("GM previews, applies, and undoes roll-card damage");
+
+  gmSocket.emit("token:update", {
+    campaignId: campaign.id,
+    token: { id: goblinTwo.id, hpCurrent: 2 },
+  });
+  await delay(120);
+  const previewHeal = await emitAck(gmSocket, "roll:apply", {
+    campaignId: campaign.id,
+    messageId: untargetedRoll.id,
+    tokenIds: [goblinTwo.id],
+    effect: { kind: "heal", amount: 3 },
+    preview: true,
+  });
+  if (!previewHeal?.ok || previewHeal.preview[0]?.hpAfter !== 5) {
+    throw new Error("Roll-card healing preview was not correct");
+  }
+  const healUndoOffer = waitForEvent(
+    gmSocket,
+    "campaign:undo-available",
+    (event) => typeof event.label === "string" && event.label.startsWith("3 healing")
+  );
+  const appliedHeal = await emitAck(gmSocket, "roll:apply", {
+    campaignId: campaign.id,
+    messageId: untargetedRoll.id,
+    tokenIds: [goblinTwo.id],
+    effect: { kind: "heal", amount: 3 },
+  });
+  await healUndoOffer;
+  if (!appliedHeal?.ok || appliedHeal.preview[0]?.hpAfter !== 5) {
+    throw new Error("Roll-card healing was not applied");
+  }
+  const healUndo = await emitAck(gmSocket, "campaign:undo", { campaignId: campaign.id });
+  if (!healUndo?.ok) throw new Error("The GM could not undo roll-card healing");
+  const healUndoneTable = await api(`/api/campaigns/${campaign.id}/table`, { cookie: gmCookie });
+  if (healUndoneTable.payload.tokens.find((entry) => entry.id === goblinTwo.id)?.hpCurrent !== 2) {
+    throw new Error("Undo did not restore the pre-heal hit points");
+  }
+  log("GM applies and undoes healing from an untargeted roll");
+
+  const conditionEffect = {
+    kind: "condition",
+    name: "Frightened",
+    value: 2,
+    duration: 3,
+  };
+  const previewCondition = await emitAck(gmSocket, "roll:apply", {
+    campaignId: campaign.id,
+    messageId: untargetedRoll.id,
+    tokenIds: [goblinTwo.id],
+    effect: conditionEffect,
+    preview: true,
+  });
+  if (
+    !previewCondition?.ok ||
+    !previewCondition.preview[0]?.conditionsAfter.some((label) => label.startsWith("Frightened 2"))
+  ) {
+    throw new Error("Roll-card condition preview was not correct");
+  }
+  const conditionUndoOffer = waitForEvent(
+    gmSocket,
+    "campaign:undo-available",
+    (event) => typeof event.label === "string" && event.label.startsWith("Frightened condition 2")
+  );
+  const appliedCondition = await emitAck(gmSocket, "roll:apply", {
+    campaignId: campaign.id,
+    messageId: untargetedRoll.id,
+    tokenIds: [goblinTwo.id],
+    effect: conditionEffect,
+  });
+  await conditionUndoOffer;
+  if (!appliedCondition?.ok) throw new Error("Roll-card condition was not applied");
+  const conditionedTable = await api(`/api/campaigns/${campaign.id}/table`, { cookie: gmCookie });
+  if (
+    !conditionedTable.payload.tokens
+      .find((entry) => entry.id === goblinTwo.id)
+      ?.conditions.some((entry) => entry.name === "Frightened" && entry.value === 2)
+  ) {
+    throw new Error("Applied roll-card condition was not stored on the token");
+  }
+  const conditionUndo = await emitAck(gmSocket, "campaign:undo", { campaignId: campaign.id });
+  if (!conditionUndo?.ok) throw new Error("The GM could not undo the roll-card condition");
+  log("GM applies and undoes conditions from a roll card");
+
+  const guardToken = await emitAck(gmSocket, "token:create", {
+    campaignId: campaign.id,
+    sceneId: scene.id,
+    token: { name: "Undo Guard Token", x: 80, y: 80, hpCurrent: 10, hpMax: 10 },
+  });
+  await emitAck(gmSocket, "roll:apply", {
+    campaignId: campaign.id,
+    messageId: untargetedRoll.id,
+    tokenIds: [guardToken.id],
+    effect: { kind: "damage", amount: 2 },
+  });
+  gmSocket.emit("token:update", {
+    campaignId: campaign.id,
+    token: { id: guardToken.id, hpCurrent: 7 },
+  });
+  await delay(120);
+  const guardedUndo = await emitAck(gmSocket, "campaign:undo", { campaignId: campaign.id });
+  if (guardedUndo?.ok) {
+    throw new Error("Undo overwrote a token that changed after the roll-card apply");
+  }
+  gmSocket.emit("token:delete", { campaignId: campaign.id, tokenId: guardToken.id });
+  const cleanupTable = await api(`/api/campaigns/${campaign.id}/table`, { cookie: gmCookie });
+  const cleanupGoblin = cleanupTable.payload.tokens.find((entry) => entry.id === goblinTwo.id);
+  if (cleanupGoblin?.hpCurrent === 2) {
+    gmSocket.emit("token:update", {
+      campaignId: campaign.id,
+      token: { id: goblinTwo.id, hpCurrent: 6 },
+    });
+  }
+  rollPlayerSocket.close();
+  log("roll-card undo refuses to overwrite a later token change");
+
   // One-step GM undo for common table and party mistakes.
   const undoToken = await emitAck(gmSocket, "token:create", {
     campaignId: campaign.id,

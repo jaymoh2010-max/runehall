@@ -6,6 +6,7 @@ import {
   Calculator,
   ChevronDown,
   CircleAlert,
+  Crosshair,
   Dices,
   Heart,
   Minus,
@@ -37,11 +38,13 @@ import type {
   DegreeOfSuccess,
   DerivedAttack,
   DerivedCharacter,
+  DiceRollMeta,
   Equipment,
   RollResult,
   RunesmithRune,
   SaveKey,
   Spell,
+  Token,
 } from "../../../shared/types";
 import { PROFICIENCY_NAMES } from "../../../shared/types";
 import { filterAvailableActions } from "../../../shared/actionAvailability";
@@ -120,6 +123,7 @@ import {
   spellRequiresAttackRoll,
   spellRollParts,
   type SpellCastChoice,
+  type SpellRollPart,
 } from "../../../shared/spellcasting";
 import {
   parseSpellArea,
@@ -167,6 +171,7 @@ import { DailyPreparationsModal } from "../DailyPreparationsModal";
 import { DiceRollOverlay } from "../DiceRollOverlay";
 import { LongRestModal } from "../LongRestModal";
 import { AfflictionPicker } from "./AfflictionPicker";
+import { RollTargetPicker } from "../table/RollTargetPicker";
 import { TurnEffectsEditor } from "../table/TurnEffectsEditor";
 
 const CharacterBuilderPage = lazy(() =>
@@ -197,6 +202,20 @@ import {
 
 type SheetTab =
   "weapons" | "defense" | "gear" | "spells" | "feats" | "actions" | "details" | "status";
+
+function damageRollMeta(
+  damageType: string | undefined,
+  extra: NonNullable<DiceRollMeta["damage"]> = {}
+): DiceRollMeta {
+  const damage: NonNullable<DiceRollMeta["damage"]> = { ...extra };
+  if (damageType) damage.damageType = damageType;
+  return Object.keys(damage).length ? { rollKind: "damage", damage } : { rollKind: "damage" };
+}
+
+function spellPartRollMeta(part: SpellRollPart): DiceRollMeta {
+  if (part.healing) return { rollKind: "heal" };
+  return damageRollMeta(part.type, part.splash ? { splash: true } : {});
+}
 
 const TABS: { id: SheetTab; label: string }[] = [
   { id: "weapons", label: "Weapons" },
@@ -457,6 +476,9 @@ export function CharacterSheetView({
   onClose,
   onRoll,
   onCastArea,
+  sceneTokens,
+  rollTargetId: controlledRollTargetId,
+  onRollTargetChange,
 }: {
   characterId: string;
   mode?: "page" | "overlay";
@@ -469,9 +491,15 @@ export function CharacterSheetView({
     dc: number | null,
     gmOnly: boolean,
     requestId?: string | null,
-    upgradeSuccess?: boolean
+    upgradeSuccess?: boolean,
+    meta?: DiceRollMeta
   ) => void;
   onCastArea?: (request: CastAreaRequest) => void;
+  /** Active-scene tokens for the optional roll target picker when hosted in the table overlay. */
+  sceneTokens?: Token[];
+  /** Optional controlled roll target so the table can remember it between sheet openings. */
+  rollTargetId?: string | null;
+  onRollTargetChange?: (tokenId: string | null) => void;
 }) {
   const toast = useToasts((state) => state.push);
   const navigate = useNavigate();
@@ -500,6 +528,13 @@ export function CharacterSheetView({
     result: RollResult;
   } | null>(null);
   const rollRevealId = useRef(0);
+  const [internalRollTargetId, setInternalRollTargetId] = useState<string | null>(null);
+  const rollTargetId =
+    controlledRollTargetId !== undefined ? controlledRollTargetId : internalRollTargetId;
+  const setRollTargetId = onRollTargetChange ?? setInternalRollTargetId;
+  const [targetPickerOpen, setTargetPickerOpen] = useState(false);
+  const [targetPickerTokens, setTargetPickerTokens] = useState<Token[]>([]);
+  const [targetPickerLoading, setTargetPickerLoading] = useState(false);
   const [hpInput, setHpInput] = useState("");
   const hpInputRef = useRef<HTMLInputElement>(null);
   const [tempHpInput, setTempHpInput] = useState("0");
@@ -678,6 +713,16 @@ export function CharacterSheetView({
   const forceSaveRef = useRef(false);
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const canEdit = Boolean(character?.permissions?.canEdit);
+  const pickerTokens = sceneTokens ?? targetPickerTokens;
+  const selectedRollTarget = rollTargetId
+    ? (pickerTokens.find((token) => token.id === rollTargetId) ?? null)
+    : null;
+  const activeRollTargetId = selectedRollTarget?.id ?? null;
+
+  useEffect(() => {
+    if (!sceneTokens || !rollTargetId) return;
+    if (!sceneTokens.some((token) => token.id === rollTargetId)) setRollTargetId(null);
+  }, [sceneTokens, rollTargetId, setRollTargetId]);
 
   const requestClose = useCallback(() => {
     if (!onClose) return;
@@ -1065,20 +1110,56 @@ export function CharacterSheetView({
     rollRevealId.current += 1;
     setRollReveal({ id: rollRevealId.current, result });
   }, []);
+  const openRollTargetPicker = async () => {
+    if (!canEdit) return;
+    if (sceneTokens) {
+      setTargetPickerOpen(true);
+      return;
+    }
+    if (!character?.campaignId) {
+      toast("Roll targets are available when this character belongs to a campaign.", "info");
+      return;
+    }
+    if (targetPickerLoading) return;
+    setTargetPickerLoading(true);
+    try {
+      const table = await api<{ tokens: Token[]; activeSceneId: string | null }>(
+        `/api/campaigns/${character.campaignId}/table`
+      );
+      const tokens = table.tokens.filter((token) => token.sceneId === table.activeSceneId);
+      setTargetPickerTokens(tokens);
+      if (rollTargetId && !tokens.some((token) => token.id === rollTargetId)) {
+        setRollTargetId(null);
+      }
+      setTargetPickerOpen(true);
+    } catch (err) {
+      toast(errorMessage(err), "error");
+    } finally {
+      setTargetPickerLoading(false);
+    }
+  };
+
   const postRoll = useCallback(
     (
       formula: string,
       label: string,
       dc: number | null = targetDc,
       gmOnly = sheetSecret,
-      upgradeSuccess = false
+      upgradeSuccess = false,
+      meta?: DiceRollMeta
     ) => {
       if (!canEdit) {
         toast("Only this character's owner or the GM can roll from this sheet.", "error");
         return;
       }
+      const targetEligible =
+        meta?.rollKind === "attack" || meta?.rollKind === "damage" || meta?.rollKind === "heal";
+      const rollMeta: DiceRollMeta | undefined =
+        meta && targetEligible && activeRollTargetId
+          ? { ...meta, targetTokenIds: [activeRollTargetId] }
+          : meta;
       if (onRoll) {
-        onRoll(formula, label, dc, gmOnly, null, upgradeSuccess);
+        onRoll(formula, label, dc, gmOnly, null, upgradeSuccess, rollMeta);
         if (mode === "overlay") requestClose();
         return;
       }
@@ -1109,8 +1190,12 @@ export function CharacterSheetView({
           label,
           dc,
           visibility: gmOnly ? "gm" : "all",
+          characterId: character.id,
           requestId: null,
           upgradeSuccess,
+          ...(rollMeta?.targetTokenIds?.length ? { targetTokenIds: rollMeta.targetTokenIds } : {}),
+          ...(rollMeta?.rollKind ? { rollKind: rollMeta.rollKind } : {}),
+          ...(rollMeta?.damage ? { damage: rollMeta.damage } : {}),
         },
         (message) => {
           if (!message) {
@@ -1135,10 +1220,12 @@ export function CharacterSheetView({
     [
       canEdit,
       character?.campaignId,
+      character?.id,
       mode,
       onRoll,
       requestClose,
       revealRoll,
+      activeRollTargetId,
       sheetSecret,
       targetDc,
       toast,
@@ -1698,7 +1785,9 @@ export function CharacterSheetView({
     if (!saved) return;
     for (const note of result.notes) toast(note, "success");
     if (result.healingFormula) {
-      postRoll(result.healingFormula, `${item.name} healing`, null);
+      postRoll(result.healingFormula, `${item.name} healing`, null, undefined, false, {
+        rollKind: "heal",
+      });
     }
   };
 
@@ -1790,7 +1879,7 @@ export function CharacterSheetView({
       }
       if (note) toast(note, "info");
     }
-    postRoll(formula, label);
+    postRoll(formula, label, undefined, undefined, false, { rollKind: "attack" });
   };
 
   const openGive = async (entry: CharacterEquipment) => {
@@ -3188,6 +3277,22 @@ export function CharacterSheetView({
           ) : null}
         </div>
         <div className="pb-topbar-right">
+          {canEdit ? (
+            <button
+              type="button"
+              className={`pb-button pb-target-button ${selectedRollTarget ? "is-on" : ""}`}
+              title="Optional: attach an active-scene token to attack, damage, and healing rolls. Untargeted rolls stay one click."
+              disabled={targetPickerLoading}
+              onClick={() => void openRollTargetPicker()}
+            >
+              <Crosshair size={14} />{" "}
+              {targetPickerLoading
+                ? "Loading targets."
+                : selectedRollTarget
+                  ? `Target: ${selectedRollTarget.name}`
+                  : "Target: none"}
+            </button>
+          ) : null}
           <div className="pb-dc-control">
             <label>
               <span>DC</span>
@@ -3760,7 +3865,17 @@ export function CharacterSheetView({
                           type="button"
                           className="pb-small-button"
                           onClick={() =>
-                            postRoll(attack.damageFormula, `${attack.name} damage`, null)
+                            postRoll(
+                              attack.damageFormula,
+                              `${attack.name} damage`,
+                              null,
+                              undefined,
+                              false,
+                              damageRollMeta(
+                                attack.damageType,
+                                attack.traits.includes("nonlethal") ? { nonlethal: true } : {}
+                              )
+                            )
                           }
                         >
                           {attack.damageFormula} {attack.damageType}
@@ -3774,7 +3889,13 @@ export function CharacterSheetView({
                               postRoll(
                                 attack.twoHandDamageFormula!,
                                 `${attack.name} two-handed damage`,
-                                null
+                                null,
+                                undefined,
+                                false,
+                                damageRollMeta(
+                                  attack.damageType,
+                                  attack.traits.includes("nonlethal") ? { nonlethal: true } : {}
+                                )
                               )
                             }
                           >
@@ -3791,7 +3912,15 @@ export function CharacterSheetView({
                               postRoll(
                                 attack.criticalFormula!,
                                 `${attack.name} critical damage`,
-                                null
+                                null,
+                                undefined,
+                                false,
+                                damageRollMeta(attack.damageType, {
+                                  critical: true,
+                                  ...(attack.traits.includes("nonlethal")
+                                    ? { nonlethal: true }
+                                    : {}),
+                                })
                               )
                             }
                           >
@@ -3809,7 +3938,10 @@ export function CharacterSheetView({
                               postRoll(
                                 extra.formula,
                                 `${attack.name} ${extra.label} (${extra.type})`,
-                                null
+                                null,
+                                undefined,
+                                false,
+                                damageRollMeta(extra.type)
                               )
                             }
                           >
@@ -4667,7 +4799,14 @@ export function CharacterSheetView({
                         type="button"
                         aria-label="Roll spell attack"
                         onClick={() =>
-                          postRoll(`1d20${signed(derived.spellAttack ?? 0)}`, "Spell attack")
+                          postRoll(
+                            `1d20${signed(derived.spellAttack ?? 0)}`,
+                            "Spell attack",
+                            undefined,
+                            undefined,
+                            false,
+                            { rollKind: "attack" }
+                          )
                         }
                       >
                         <Dices size={12} />
@@ -5048,7 +5187,11 @@ export function CharacterSheetView({
                                 onClick={() =>
                                   postRoll(
                                     `1d20${signed(profile.attack ?? 0)}`,
-                                    `${spell.name} spell attack`
+                                    `${spell.name} spell attack`,
+                                    undefined,
+                                    undefined,
+                                    false,
+                                    { rollKind: "attack" }
                                   )
                                 }
                               >
@@ -5061,7 +5204,11 @@ export function CharacterSheetView({
                                 onClick={() =>
                                   postRoll(
                                     applyAttackPenalty(`1d20${signed(profile.attack ?? 0)}`, 5),
-                                    `${spell.name} spell attack (2nd)`
+                                    `${spell.name} spell attack (2nd)`,
+                                    undefined,
+                                    undefined,
+                                    false,
+                                    { rollKind: "attack" }
                                   )
                                 }
                               >
@@ -5074,7 +5221,11 @@ export function CharacterSheetView({
                                 onClick={() =>
                                   postRoll(
                                     applyAttackPenalty(`1d20${signed(profile.attack ?? 0)}`, 10),
-                                    `${spell.name} spell attack (3rd)`
+                                    `${spell.name} spell attack (3rd)`,
+                                    undefined,
+                                    undefined,
+                                    false,
+                                    { rollKind: "attack" }
                                   )
                                 }
                               >
@@ -5169,7 +5320,16 @@ export function CharacterSheetView({
                                   ? `Roll after a successful attack: ${part.rollLabel}`
                                   : part.rollLabel
                               }
-                              onClick={() => postRoll(part.formula, part.rollLabel, null)}
+                              onClick={() =>
+                                postRoll(
+                                  part.formula,
+                                  part.rollLabel,
+                                  null,
+                                  undefined,
+                                  false,
+                                  spellPartRollMeta(part)
+                                )
+                              }
                             >
                               <Dices size={12} /> {part.healing ? "Heal" : "Damage"} {part.label}
                             </button>
@@ -5459,7 +5619,14 @@ export function CharacterSheetView({
                                   className="pb-small-button"
                                   aria-label={`Roll ${ability.name} attack`}
                                   onClick={() =>
-                                    postRoll(ability.attack!.formula, `${ability.name} attack`)
+                                    postRoll(
+                                      ability.attack!.formula,
+                                      `${ability.name} attack`,
+                                      undefined,
+                                      undefined,
+                                      false,
+                                      { rollKind: "attack" }
+                                    )
                                   }
                                 >
                                   <Dices size={13} /> Attack {signed(ability.attack.bonus)}
@@ -5475,7 +5642,10 @@ export function CharacterSheetView({
                                     postRoll(
                                       damage.formula,
                                       `${ability.name} ${damage.label}`,
-                                      null
+                                      null,
+                                      undefined,
+                                      false,
+                                      damageRollMeta(damage.type)
                                     )
                                   }
                                 >
@@ -6806,7 +6976,14 @@ export function CharacterSheetView({
                         variant="secondary"
                         icon={<Dices size={12} />}
                         onClick={() =>
-                          postRoll(`1d20${signed(attack)}`, `${spell.name} spell attack`)
+                          postRoll(
+                            `1d20${signed(attack)}`,
+                            `${spell.name} spell attack`,
+                            undefined,
+                            undefined,
+                            false,
+                            { rollKind: "attack" }
+                          )
                         }
                       >
                         Attack {signed(attack)}
@@ -6817,7 +6994,11 @@ export function CharacterSheetView({
                         onClick={() =>
                           postRoll(
                             applyAttackPenalty(`1d20${signed(attack)}`, 5),
-                            `${spell.name} spell attack (2nd)`
+                            `${spell.name} spell attack (2nd)`,
+                            undefined,
+                            undefined,
+                            false,
+                            { rollKind: "attack" }
                           )
                         }
                       >
@@ -6829,7 +7010,11 @@ export function CharacterSheetView({
                         onClick={() =>
                           postRoll(
                             applyAttackPenalty(`1d20${signed(attack)}`, 10),
-                            `${spell.name} spell attack (3rd)`
+                            `${spell.name} spell attack (3rd)`,
+                            undefined,
+                            undefined,
+                            false,
+                            { rollKind: "attack" }
                           )
                         }
                       >
@@ -6843,7 +7028,16 @@ export function CharacterSheetView({
                       size="sm"
                       variant="ghost"
                       title={part.rollLabel}
-                      onClick={() => postRoll(part.formula, part.rollLabel, null)}
+                      onClick={() =>
+                        postRoll(
+                          part.formula,
+                          part.rollLabel,
+                          null,
+                          undefined,
+                          false,
+                          spellPartRollMeta(part)
+                        )
+                      }
                     >
                       {part.healing ? "Heal" : "Damage"} {part.label}
                     </Button>
@@ -7347,6 +7541,19 @@ export function CharacterSheetView({
         href={previewPath}
         elevated={mode === "overlay"}
         onClose={() => setPreviewPath(null)}
+      />
+      <RollTargetPicker
+        open={targetPickerOpen}
+        title="Roll target"
+        subtitle="Choose a token on the active scene to attach to attack, damage, and healing rolls. Choose Roll untargeted to clear it; nothing is applied until the GM confirms from the roll card."
+        tokens={pickerTokens}
+        selectedTokenId={rollTargetId}
+        elevated={mode === "overlay"}
+        onClose={() => setTargetPickerOpen(false)}
+        onChoose={(token) => {
+          setRollTargetId(token?.id ?? null);
+          setTargetPickerOpen(false);
+        }}
       />
       {rollReveal ? (
         <DiceRollOverlay

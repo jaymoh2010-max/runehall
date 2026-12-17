@@ -2121,7 +2121,78 @@ export interface RollResult {
   degreeUpgraded?: boolean;
   /** Set when this roll answered a GM request. */
   requestId?: string | null;
+  /** Character sheet that produced the roll, when known. */
+  characterId?: string | null;
+  /** Optional target tokens chosen when the roll was made. */
+  targets?: RollTarget[];
+  /** Optional roll category used by the GM roll-card apply flow. */
+  rollKind?: RollKind;
+  /** Optional damage metadata captured from the sheet/token roll. */
+  damage?: RollDamageInfo;
 }
+
+export type RollKind = "attack" | "damage" | "heal" | "check" | "other";
+
+export interface RollTarget {
+  tokenId: string;
+  name: string;
+}
+
+export interface RollDamageInfo {
+  damageType?: string;
+  critical?: boolean;
+  nonlethal?: boolean;
+  area?: boolean;
+  material?: string | null;
+  magical?: boolean;
+  precision?: boolean;
+  splash?: boolean;
+}
+
+/** Optional metadata attached to a dice roll for targeting/apply-card flows. */
+export interface DiceRollMeta {
+  targetTokenIds?: string[];
+  rollKind?: RollKind;
+  damage?: RollDamageInfo;
+}
+
+export type RollApplyEffect =
+  | {
+      kind: "damage";
+      amount: number;
+      damageType?: string;
+      critical?: boolean;
+      nonlethal?: boolean;
+      area?: boolean;
+      material?: string | null;
+      magical?: boolean;
+      precision?: boolean;
+      splash?: boolean;
+    }
+  | { kind: "heal"; amount: number }
+  | {
+      kind: "condition";
+      name: string;
+      value: number | null;
+      duration: number | null;
+    };
+
+export interface RollApplyPreview {
+  tokenId: string;
+  name: string;
+  hpBefore: number | null;
+  hpAfter: number | null;
+  tempHpBefore: number;
+  tempHpAfter: number;
+  conditionsBefore: string[];
+  conditionsAfter: string[];
+  notes: string[];
+  /** Damage actually applied after defenses, or healing actually restored. */
+  amount: number;
+}
+
+export type RollApplyAck =
+  { ok: true; preview: RollApplyPreview[]; undoLabel?: string } | { ok: false; error: string };
 
 /** A GM request for someone at the table to make a roll. */
 export interface RollRequest {
@@ -2270,8 +2341,24 @@ export interface ClientToServerEvents {
       requestId?: string | null;
       /** Upgrade a success to a critical success (Evasion, Juggernaut). */
       upgradeSuccess?: boolean;
+      /** Optional target tokens chosen before the roll. */
+      targetTokenIds?: string[];
+      /** Optional roll category for the sheet's GM apply-card flow. */
+      rollKind?: RollKind;
+      /** Optional damage metadata captured from the sheet/token roll. */
+      damage?: RollDamageInfo;
     },
     ack?: (message: ChatMessage | null) => void
+  ) => void;
+  "roll:apply": (
+    payload: {
+      campaignId: string;
+      messageId: string;
+      tokenIds: string[];
+      effect: RollApplyEffect;
+      preview?: boolean;
+    },
+    ack?: (result: RollApplyAck) => void
   ) => void;
   "dice:request": (
     payload: {
