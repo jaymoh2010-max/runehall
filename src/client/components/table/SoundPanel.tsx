@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   ChevronDown,
   ChevronUp,
@@ -499,16 +500,9 @@ export function SoundPanel({
             </div>
           )}
           <p className="tiny muted" style={{ marginTop: 12 }}>
-            Bundled tracks are CC0 1.0 or CC BY 4.0. Author, license, and source links are stored
-            with each track; see{" "}
-            <a
-              href="https://github.com/jaymoh2010-max/runehall/blob/master/THIRD_PARTY_NOTICES.md"
-              target="_blank"
-              rel="noreferrer"
-            >
-              THIRD_PARTY_NOTICES.md
-            </a>{" "}
-            for the full credits.
+            Bundled tracks are CC0 1.0 or CC BY 4.0. Author, license, and source details are stored
+            with each track; see the <Link to="/third-party-notices">third-party notices</Link> for
+            the full credits.
           </p>
         </Modal>
       ) : null}

@@ -10,7 +10,6 @@ import {
   ScrollText,
   Sparkles,
   UserRoundCog,
-  Users,
 } from "lucide-react";
 import { useSession } from "../stores";
 import { useRegistrationStatus } from "../useRegistrationStatus";
@@ -91,10 +90,7 @@ export function LandingPage() {
           </div>
           <div className="hero-notes">
             <span>
-              <LockKeyhole size={14} /> Local-first and private
-            </span>
-            <span>
-              <Users size={14} /> Built for 4–10 players
+              <LockKeyhole size={14} /> Private and account-gated
             </span>
             <span>
               <BookOpen size={14} /> Remaster rules data
@@ -131,14 +127,6 @@ export function LandingPage() {
             <Link className="btn btn-primary btn-md" to="/demo">
               Open the demo showcase <ChevronRight size={15} />
             </Link>
-            <a
-              className="btn btn-secondary btn-md"
-              href="https://github.com/jaymoh2010-max/runehall"
-              target="_blank"
-              rel="noreferrer"
-            >
-              Self-host Runehall
-            </a>
           </div>
         </div>
         <Link className="landing-preview-shot" to="/demo" aria-label="Open the demo showcase">
@@ -203,7 +191,7 @@ export function LandingPage() {
       </section>
 
       <footer className="landing-footer">
-        <span>Runehall · A local-first Pathfinder 2e table</span>
+        <span>Runehall · A Pathfinder 2e table for your group</span>
         <span className="landing-footer-links">
           <Link to="/privacy">Privacy &amp; no AI</Link>
           <Link to="/rules">Rules</Link>
@@ -211,18 +199,11 @@ export function LandingPage() {
           <Link to="/demo">Demo</Link>
         </span>
         <span className="legal-note">
-          Independent, unofficial tool compatible with Pathfinder Second Edition. Runehall&apos;s
-          source code is MIT-licensed. The generated compendium preserves upstream source/license
-          metadata and is not blanket-licensed as Apache-2.0; see{" "}
-          <a
-            href="https://github.com/jaymoh2010-max/runehall/blob/master/THIRD_PARTY_NOTICES.md"
-            target="_blank"
-            rel="noreferrer"
-          >
-            third-party notices
-          </a>
-          . Pathfinder and all related marks are trademarks of Paizo Inc. Not affiliated with or
-          endorsed by Paizo.
+          Independent, unofficial tool compatible with Pathfinder Second Edition. Runehall is
+          MIT-licensed. The generated compendium preserves upstream source/license metadata and is
+          not blanket-licensed as Apache-2.0; see the{" "}
+          <Link to="/third-party-notices">third-party notices</Link>. Pathfinder and all related
+          marks are trademarks of Paizo Inc. Not affiliated with or endorsed by Paizo.
         </span>
       </footer>
     </div>
