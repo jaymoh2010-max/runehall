@@ -15,11 +15,13 @@ import type {
   RollRequest,
   RollResult,
   PresenceUser,
+  Token,
 } from "../../../shared/types";
 import { DEGREE_LABELS, applyRollMode, validateFormula, type RollMode } from "../../../shared/dice";
 import { filterChatMessages, rollResponsesForRequest, type ChatFilter } from "../../../shared/chat";
 import { formatTime } from "../../api";
 import { formatRollLabel } from "./rollHelpers";
+import { RollApplyModal } from "./RollApplyModal";
 import { Avatar, Badge, Button, Input, Tag } from "../ui";
 
 interface ChatPanelProps {
@@ -37,6 +39,10 @@ interface ChatPanelProps {
   ) => void;
   onRequest: (formula: string, label: string, dc: number | null) => void;
   disabled?: boolean;
+  /** Needed for the GM roll-card apply flow. */
+  campaignId?: string;
+  /** Active-scene tokens offered as targets in the GM roll-card apply flow. */
+  tokens?: Token[];
 }
 
 export function ChatPanel({
@@ -48,6 +54,8 @@ export function ChatPanel({
   onRoll,
   onRequest,
   disabled,
+  campaignId,
+  tokens = [],
 }: ChatPanelProps) {
   const [tab, setTab] = useState<"chat" | "dice">("chat");
   const [filter, setFilter] = useState<ChatFilter>("all");
@@ -60,6 +68,7 @@ export function ChatPanel({
   const [rollGmOnly, setRollGmOnly] = useState(isGm);
   const [rollError, setRollError] = useState("");
   const [activeRequestId, setActiveRequestId] = useState<string | null>(null);
+  const [applyMessage, setApplyMessage] = useState<ChatMessage | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const filteredMessages = filterChatMessages(messages, filter);
   const effectiveFormula = applyRollMode(formula.trim(), rollMode);
@@ -300,6 +309,7 @@ export function ChatPanel({
                 self={message.userId === user.id}
                 responses={rollResponsesForRequest(messages, message.id)}
                 onUseRequest={applyRequest}
+                onApplyRoll={isGm && campaignId ? (target) => setApplyMessage(target) : undefined}
               />
             ))}
           </div>
@@ -356,6 +366,16 @@ export function ChatPanel({
         ))}
         <span className="tiny muted">{presence.length} online</span>
       </div>
+      {applyMessage && applyMessage.data && "total" in applyMessage.data && campaignId ? (
+        <RollApplyModal
+          key={applyMessage.id}
+          campaignId={campaignId}
+          message={applyMessage}
+          roll={applyMessage.data}
+          tokens={tokens}
+          onClose={() => setApplyMessage(null)}
+        />
+      ) : null}
     </div>
   );
 }
@@ -365,11 +385,13 @@ function ChatMessageRow({
   self,
   responses,
   onUseRequest,
+  onApplyRoll,
 }: {
   message: ChatMessage;
   self: boolean;
   responses: ChatMessage[];
   onUseRequest: (request: RollRequest, requestId: string) => void;
+  onApplyRoll?: (message: ChatMessage) => void;
 }) {
   const data = message.data;
   if (message.type === "request" && data && !("total" in data)) {
@@ -403,7 +425,7 @@ function ChatMessageRow({
             </Badge>
           ) : null}
         </div>
-        <RollCard data={data} />
+        <RollCard data={data} onApply={onApplyRoll ? () => onApplyRoll(message) : undefined} />
       </div>
     );
   }
@@ -494,7 +516,7 @@ function RequestCard({
   );
 }
 
-export function RollCard({ data }: { data: RollResult }) {
+export function RollCard({ data, onApply }: { data: RollResult; onApply?: () => void }) {
   const tone =
     data.degree === "critical-success" || data.degree === "success"
       ? "success"
@@ -522,6 +544,18 @@ export function RollCard({ data }: { data: RollResult }) {
         {data.dc !== null ? <span className="tiny muted">vs DC {data.dc}</span> : null}
       </div>
       <div className="roll-card-breakdown">{data.breakdown}</div>
+      {data.targets?.length ? (
+        <div className="roll-card-targets">
+          Target: {data.targets.map((target) => target.name).join(", ")}
+        </div>
+      ) : null}
+      {onApply ? (
+        <div className="roll-card-actions">
+          <Button size="sm" variant="secondary" onClick={onApply}>
+            Apply…
+          </Button>
+        </div>
+      ) : null}
     </div>
   );
 }

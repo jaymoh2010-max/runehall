@@ -122,10 +122,14 @@ export function ReviewStep({
   context,
   setStep,
   onExport,
+  onExportFormat,
+  exportingFormat,
   onImport,
   onDelete,
 }: BuilderProps & {
   onExport: () => void;
+  onExportFormat?: (format: "pathbuilder" | "foundry") => void;
+  exportingFormat?: "pathbuilder" | "foundry" | null;
   onImport: () => void;
   onDelete: () => void;
 }) {
@@ -246,10 +250,22 @@ export function ReviewStep({
         </Card>
       </div>
 
-      {errors.length || warnings.length ? (
-        <Card className="issues-card">
+      {errors.length || warnings.length || (derived.prerequisiteOverrides ?? []).length ? (
+        <Card className="issues-card" data-testid="review-ledger">
           <h3>Outstanding items</h3>
           <div className="issues-list">
+            {(derived.prerequisiteOverrides ?? [])
+              .filter((entry) => entry.active)
+              .map((entry) => (
+                <div key={`override-${entry.featId}`} className="issue-row warning">
+                  <CircleAlert size={15} />
+                  <span>
+                    <strong>GM override:</strong> {entry.featName}
+                    {entry.note ? ` — ${entry.note}` : ""}
+                    {entry.waived.length ? ` (waived: ${entry.waived.join("; ")})` : ""}
+                  </span>
+                </div>
+              ))}
             {errors.map((issue, index) => (
               <button
                 key={`e-${index}`}
@@ -287,6 +303,28 @@ export function ReviewStep({
           <Button icon={<Download size={15} />} onClick={onExport}>
             Export JSON
           </Button>
+          {onExportFormat ? (
+            <>
+              <Button
+                icon={<Download size={15} />}
+                loading={exportingFormat === "pathbuilder"}
+                disabled={Boolean(exportingFormat) && exportingFormat !== "pathbuilder"}
+                aria-label="Export Pathbuilder JSON"
+                onClick={() => onExportFormat("pathbuilder")}
+              >
+                Pathbuilder JSON
+              </Button>
+              <Button
+                icon={<Download size={15} />}
+                loading={exportingFormat === "foundry"}
+                disabled={Boolean(exportingFormat) && exportingFormat !== "foundry"}
+                aria-label="Export Foundry JSON"
+                onClick={() => onExportFormat("foundry")}
+              >
+                Foundry JSON
+              </Button>
+            </>
+          ) : null}
           <Button icon={<FileUp size={15} />} onClick={onImport}>
             Import JSON
           </Button>

@@ -15,6 +15,7 @@ import {
 import { DEMO_HEROES, DEMO_MONSTERS } from "../../shared/demoArt";
 import { useSession } from "../stores";
 import { useRegistrationStatus } from "../useRegistrationStatus";
+import { HighContrastToggle } from "../components/HighContrastToggle";
 
 const SHOTS = [
   {
@@ -63,6 +64,7 @@ export function DemoPage() {
           </span>
         </Link>
         <div className="landing-nav-actions">
+          <HighContrastToggle />
           <Link className="btn btn-ghost btn-md" to="/">
             <ArrowLeft size={15} /> Home
           </Link>

@@ -157,7 +157,7 @@ Docker:
 docker compose exec -T runehall npm run backup -- --keep 14
 ```
 
-Use `npm run ship-backup` for filesystem destinations. For cloud APIs without a mounted filesystem, run rclone, restic, or your normal sync tool after the local backup. A copy on the same disk does not survive disk failure.
+Use `npm run ship-backup` for filesystem destinations. For cloud APIs without a mounted filesystem, run rclone, restic, or your normal sync tool after the local backup. A copy on the same disk does not survive disk failure. The public Oracle instance uses a daily `rclone sync` to private OCI Object Storage via instance-principal auth; see [HOME-SERVER.md](HOME-SERVER.md) for the schedule and verification steps.
 
 ### Restore drill
 

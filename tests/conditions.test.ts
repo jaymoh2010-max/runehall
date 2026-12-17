@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { conditionModifiers } from "../src/shared/conditions";
+import { applyConditionChanges, conditionModifiers } from "../src/shared/conditions";
 import type { CharacterCondition } from "../src/shared/types";
+import { emptyCharacterDraft } from "../src/shared/rules";
 
 const condition = (name: string, value: number | null = null): CharacterCondition => ({
   name,
@@ -130,5 +131,57 @@ describe("condition modifiers", () => {
     expect(result.incapacitated).toBe(true);
     expect(result.notes.some((note) => note.startsWith("Dying 2:"))).toBe(true);
     expect(result.notes.some((note) => note.startsWith("Wounded 1:"))).toBe(true);
+  });
+});
+
+describe("condition changes with Drained HP loss", () => {
+  function hero(maxHp = 60) {
+    const draft = emptyCharacterDraft("Drained Test");
+    draft.level = 5;
+    draft.play.hp = null;
+    return { draft, maxHp };
+  }
+
+  it("loses level x value current HP when gaining Drained", () => {
+    const { draft, maxHp } = hero(60);
+    const next = applyConditionChanges(draft, [condition("Drained", 1)], { maxHp });
+    expect(next.play.hp).toBe(55);
+    expect(conditionModifiers(next.play.conditions, { level: 5 }).maxHp).toBe(-5);
+  });
+
+  it("loses additional current HP when Drained increases", () => {
+    const { draft, maxHp } = hero(60);
+    const drainedOne = applyConditionChanges(draft, [condition("Drained", 1)], { maxHp });
+    const drainedTwo = applyConditionChanges(
+      { ...drainedOne, play: { ...drainedOne.play, hp: 30 } },
+      [condition("Drained", 2)],
+      { maxHp: maxHp - 5 }
+    );
+    expect(drainedTwo.play.hp).toBe(25);
+  });
+
+  it("does not heal current HP when Drained decreases or ends", () => {
+    const { draft, maxHp } = hero(60);
+    const drainedTwo = applyConditionChanges(draft, [condition("Drained", 2)], { maxHp });
+    expect(drainedTwo.play.hp).toBe(50);
+    const drainedOne = applyConditionChanges(drainedTwo, [condition("Drained", 1)], {
+      maxHp: 50,
+    });
+    expect(drainedOne.play.hp).toBe(50);
+    expect(conditionModifiers(drainedOne.play.conditions, { level: 5 }).maxHp).toBe(-5);
+    const cleared = applyConditionChanges(drainedOne, [], { maxHp: 55 });
+    expect(cleared.play.hp).toBe(50);
+  });
+
+  it("leaves full and wounded HP unchanged for non-Drained condition edits", () => {
+    const { draft, maxHp } = hero(60);
+    const frightened = applyConditionChanges(draft, [condition("Frightened", 1)], { maxHp });
+    expect(frightened.play.hp).toBeNull();
+    const wounded = applyConditionChanges(
+      { ...frightened, play: { ...frightened.play, hp: 32 } },
+      [condition("Frightened", 1), condition("Prone")],
+      { maxHp }
+    );
+    expect(wounded.play.hp).toBe(32);
   });
 });

@@ -476,6 +476,29 @@ describe("linked regeneration", () => {
     expect(cold.notes.some((note) => note.includes("Regeneration prevents death"))).toBe(true);
   });
 
+  it("keeps unlinked-token regeneration active against lethal damage until suppressed", () => {
+    const state = {
+      hp: 0,
+      conditions: [
+        { name: "Dying", value: 3, duration: null },
+        { name: "Unconscious", value: null, duration: null },
+      ],
+      regeneration: 10,
+      regenerationActive: true,
+      regenerationDeactivatedBy: ["fire"],
+    };
+    const cold = applyHpEditToState(state, 20, { type: "damage", amount: 1 });
+    expect(cold.dead).toBe(false);
+    expect(cold.dying).toBe(3);
+
+    const fire = applyHpEditToState(state, 20, {
+      type: "damage",
+      amount: 1,
+      damageTypes: ["fire"],
+    });
+    expect(fire.dead).toBe(true);
+  });
+
   it("caps recovery failures below the death threshold while active", () => {
     const draft = regenerating(0, [{ name: "Dying", value: 2, duration: null }]);
     const result = applyDyingRecovery(draft, "critical-failure", { regenerationActive: true });

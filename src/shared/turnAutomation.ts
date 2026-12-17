@@ -1,8 +1,11 @@
 import { applyDyingRecovery, applyHpEditToDraft, recoveryDcForDraft } from "./damage";
 import {
+  characterHasRegenerationSuppressed,
   characterRegenerationActive,
   characterTurnHealingParts,
   clearRegenerationSuppression,
+  normalizeDamageType,
+  normalizeDamageTypeList,
 } from "./characterTurnEffects";
 import { rollFormula, validateFormula } from "./dice";
 import type {
@@ -103,8 +106,8 @@ function label(prefix: string | undefined, suffix: string): string {
 /**
  * Start-of-turn effects. Fast healing and regeneration restore HP first, then
  * a still-dying character chooses between Heroic Recovery and a recovery check.
- * Regeneration suppression is cleared after the skipped healing so it skips
- * exactly one start-of-turn regeneration tick.
+ * Regeneration suppression lasts through this turn, including the recovery
+ * check, and is cleared at end of turn.
  */
 export function resolveStartOfTurn(
   draft: CharacterDraft,
@@ -124,18 +127,7 @@ export function resolveStartOfTurn(
     healing = applied.healed;
     notes.push(...applied.notes);
   }
-  let regenerationActive = characterRegenerationActive(draft.play);
-  if (!hasDead(current) && healingParts.suppressed && draft.play.regeneration > 0) {
-    current = {
-      ...current,
-      play: {
-        ...current.play,
-        conditions: clearRegenerationSuppression(current.play.conditions),
-      },
-    };
-    regenerationActive = characterRegenerationActive(current.play);
-  }
-
+  const regenerationActive = characterRegenerationActive(draft.play);
   const dyingBefore = dyingValue(current);
   if (dyingBefore <= 0 || hasDead(current)) {
     return {
@@ -218,10 +210,27 @@ export function resolveEndOfTurn(
       dead: true,
     };
   }
+  const wasSuppressed = characterHasRegenerationSuppressed(draft.play.conditions);
   const instances = draft.play.persistentDamage.filter(
     (instance) => validateFormula(instance.formula).ok
   );
   if (!instances.length) {
+    if (wasSuppressed) {
+      return {
+        draft: {
+          ...draft,
+          play: {
+            ...draft.play,
+            conditions: clearRegenerationSuppression(draft.play.conditions),
+          },
+        },
+        changed: true,
+        totalDamage: 0,
+        rolls: [],
+        notes: ["Regeneration suppression ends."],
+        dead: false,
+      };
+    }
     return {
       draft,
       changed: false,
@@ -318,9 +327,28 @@ export function resolveEndOfTurn(
     }
   }
 
+  let suppressionEnded = false;
+  if (wasSuppressed && characterHasRegenerationSuppressed(next.play.conditions)) {
+    const deactivatedBy = normalizeDamageTypeList(draft.play.regenerationDeactivatedBy);
+    const renewed =
+      totalDamage > 0 &&
+      instances.some((instance) => deactivatedBy.includes(normalizeDamageType(instance.type)));
+    if (!renewed) {
+      next = {
+        ...next,
+        play: {
+          ...next.play,
+          conditions: clearRegenerationSuppression(next.play.conditions),
+        },
+      };
+      notes.push("Regeneration suppression ends.");
+      suppressionEnded = true;
+    }
+  }
+
   return {
     draft: next,
-    changed: totalDamage > 0 || endedIds.size > 0,
+    changed: totalDamage > 0 || endedIds.size > 0 || suppressionEnded,
     totalDamage,
     rolls,
     notes,

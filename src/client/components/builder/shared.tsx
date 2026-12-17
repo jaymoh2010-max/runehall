@@ -130,6 +130,8 @@ export interface BuilderProps {
   contentModeLocked: boolean;
   legacyDefault: boolean;
   legacyLocked: boolean;
+  /** GMs (or standalone owners) may waive unmet feat prerequisites with a note. */
+  canOverridePrerequisites: boolean;
   openPicker: (picker: Picker) => void;
   onChoosePortrait: () => void;
   setStep: (step: StepId) => void;

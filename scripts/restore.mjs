@@ -480,4 +480,4 @@ console.log(`  Uploads:  ${uploadsDir}`);
 console.log(`  Compendium: ${restoredCompendium ? compendiumDir : "left unchanged"}`);
 console.log(`  Safety copy of previous data: ${safetyDir}`);
 console.log(`  Local rollback copy: ${liveDir}`);
-console.log("Start Runehall again with: npm run dev");
+console.log("Start Runehall with npm start (or docker compose up -d) and verify /api/health.");

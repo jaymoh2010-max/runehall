@@ -1,6 +1,8 @@
-import { CalendarClock, Play, Square } from "lucide-react";
+import { useState } from "react";
+import { CalendarClock, Download, Play, Square } from "lucide-react";
 import type { CampaignSession } from "../../../shared/types";
 import { formatDate } from "../../api";
+import { errorMessage, useToasts } from "../../stores";
 import { Badge, Button, Card, EmptyState, PageEyebrow } from "../ui";
 
 function formatDuration(startedAt: number, endedAt: number | null): string {
@@ -19,6 +21,8 @@ export function SessionLog({
   onStart,
   onEnd,
   busy,
+  campaignId,
+  campaignName,
 }: {
   sessions: CampaignSession[];
   isGm: boolean;
@@ -26,8 +30,36 @@ export function SessionLog({
   onStart: () => void;
   onEnd: () => void;
   busy: boolean;
+  campaignId?: string;
+  campaignName?: string;
 }) {
+  const toast = useToasts((state) => state.push);
+  const [exporting, setExporting] = useState(false);
   const history = sessions.filter((session) => session.status === "ended").reverse();
+  const exportRecap = async () => {
+    if (!campaignId || exporting) return;
+    setExporting(true);
+    try {
+      const response = await fetch(`/api/campaigns/${campaignId}/recap`, {
+        credentials: "include",
+      });
+      if (!response.ok) {
+        const payload = (await response.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(payload?.error ?? "Could not export the recap.");
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `${campaignName ? campaignName.replace(/[^a-z0-9-_ ]/gi, "").trim() || "campaign" : "campaign"}-recap.md`;
+      anchor.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      toast(errorMessage(err), "error");
+    } finally {
+      setExporting(false);
+    }
+  };
 
   return (
     <section className="session-log" aria-labelledby="session-log-title">
@@ -40,17 +72,29 @@ export function SessionLog({
             campaign history together.
           </p>
         </div>
-        {isGm ? (
-          activeSession ? (
-            <Button variant="gold" icon={<Square size={14} />} loading={busy} onClick={onEnd}>
-              End session {activeSession.number}
+        <div className="row wrap" style={{ gap: 8 }}>
+          {campaignId ? (
+            <Button
+              variant="ghost"
+              icon={<Download size={14} />}
+              loading={exporting}
+              onClick={() => void exportRecap()}
+            >
+              Export recap
             </Button>
-          ) : (
-            <Button variant="primary" icon={<Play size={14} />} loading={busy} onClick={onStart}>
-              Start session
-            </Button>
-          )
-        ) : null}
+          ) : null}
+          {isGm ? (
+            activeSession ? (
+              <Button variant="gold" icon={<Square size={14} />} loading={busy} onClick={onEnd}>
+                End session {activeSession.number}
+              </Button>
+            ) : (
+              <Button variant="primary" icon={<Play size={14} />} loading={busy} onClick={onStart}>
+                Start session
+              </Button>
+            )
+          ) : null}
+        </div>
       </div>
 
       {activeSession ? (

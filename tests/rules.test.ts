@@ -510,6 +510,21 @@ describe("PF2e character rules", () => {
         (base.skills.find((skill) => skill.id === "religion")?.mod ?? 0)
     ).toBe(1);
 
+    const stronger = structuredClone(draft);
+    stronger.equipment[0].runes = ["item:rvItjGQaYT7Luwtm", "item:woxl2FrrgAcJDu0t"];
+    stronger.equipment[1].runes = ["item:6ELjUFY0sEJ7nZlZ", "item:WKcvvaZ0LxwYreb7"];
+    const withStrongerRunes = computeCharacter(stronger, {
+      ...gearContext,
+      automaticBonusProgression: true,
+    });
+    expect(withStrongerRunes.attacks.find((attack) => attack.name === "Longsword")).toMatchObject({
+      attackBonus: progressed.attacks.find((attack) => attack.name === "Longsword")?.attackBonus,
+      damageFormula: progressed.attacks.find((attack) => attack.name === "Longsword")
+        ?.damageFormula,
+    });
+    expect(withStrongerRunes.ac).toBe(progressed.ac);
+    expect(withStrongerRunes.saves).toEqual(progressed.saves);
+
     draft.level = 17;
     draft.abpApex = "str";
     const apexBase = computeCharacter(draft, gearContext);
@@ -777,17 +792,40 @@ describe("PF2e character rules", () => {
   it("normalizes recovery immunity fields and keeps them out of unrelated drafts", () => {
     const defaults = emptyCharacterDraft("Defaults");
     expect(defaults.play.treatWoundsImmune).toBe(false);
-    expect(defaults.play.battleMedicineImmuneBy).toEqual([]);
+    expect(defaults.play.battleMedicineImmunities).toEqual([]);
 
     const draft = normalizeCharacterDraft({
       name: "Recovering",
       play: {
         treatWoundsImmune: true,
-        battleMedicineImmuneBy: ["char_a", "char_a", 7, "", "char_b"],
+        battleMedicineImmunities: [
+          { healerId: "char_a", expiresAt: 1000 },
+          { healerId: "char_a", expiresAt: 2000 },
+          { healerId: 7, expiresAt: 3000 },
+          { healerId: "char_b", expiresAt: Number.NaN },
+          { healerId: "char_b", expiresAt: 4000 },
+        ],
       },
     });
     expect(draft.play.treatWoundsImmune).toBe(true);
-    expect(draft.play.battleMedicineImmuneBy).toEqual(["char_a", "char_b"]);
+    expect(draft.play.battleMedicineImmunities).toEqual([
+      { healerId: "char_a", expiresAt: 2000 },
+      { healerId: "char_b", expiresAt: 4000 },
+    ]);
+
+    const legacy = normalizeCharacterDraft({
+      name: "Legacy Recovering",
+      play: {
+        battleMedicineImmuneBy: ["char_a", "char_a", 7, "", "char_b"],
+      },
+    });
+    expect(legacy.play.battleMedicineImmunities.map((entry) => entry.healerId)).toEqual([
+      "char_a",
+      "char_b",
+    ]);
+    expect(
+      legacy.play.battleMedicineImmunities.every((entry) => entry.expiresAt > Date.now())
+    ).toBe(true);
   });
 
   it("preserves companion bestiary links when normalizing", () => {
@@ -1000,6 +1038,36 @@ describe("PF2e character rules", () => {
     expect(derived.validation.some((issue) => issue.message.includes("already trained"))).toBe(
       false
     );
+  });
+
+  it("allows a Rogue's 2nd-level skill increase to reach expert", () => {
+    const rogue = classes.find((entry) => entry.name === "Rogue")!;
+    const draft = emptyCharacterDraft("Skill Test");
+    draft.level = 2;
+    draft.classId = rogue.id;
+    draft.skills.increases["2"] = "stealth";
+    const derived = computeCharacter(draft, contextForDraft(draft));
+    expect(
+      derived.validation.some((issue) => issue.message.includes("proficiency rank allowed"))
+    ).toBe(false);
+  });
+
+  it("grants an extra trained skill when a milestone Intelligence boost raises the modifier", () => {
+    const { draft, context } = buildCleric();
+    const before = requiredExtraSkills({ ...draft, level: 4 }, context);
+    draft.level = 5;
+    draft.boosts.levels["5"] = ["int", "str", "dex", "con"];
+    expect(requiredExtraSkills(draft, context)).toBe(before + 1);
+  });
+
+  it("accepts dual general/skill feats such as Pickpocket in a general slot", () => {
+    const { draft, context } = buildCleric();
+    draft.level = 3;
+    draft.feats.general["3"] = "feat:jDdOqFmZLwE4dblQ";
+    const derived = computeCharacter(draft, context);
+    expect(
+      derived.validation.some((issue) => issue.message.includes("cannot fill a general feat slot"))
+    ).toBe(false);
   });
 
   it("uses the bounded and focus slot tables", () => {
@@ -1841,6 +1909,103 @@ describe("PF2e character rules", () => {
         issue.message.includes("requires two other Acrobat archetype feats")
       )
     ).toBe(true);
+  });
+
+  it("allows a recorded GM prerequisite override and keeps it visible in the ledger", () => {
+    const rogue = classes.find((entry) => entry.name === "Rogue")!;
+    const titan = feats.find((entry) => entry.name === "Titan Wrestler")!;
+    const draft = emptyCharacterDraft("Override Rogue");
+    draft.classId = rogue.id;
+    draft.feats.skill["1"] = titan.id;
+    const context: CharacterContext = {
+      classData: rogue,
+      feats: { [titan.id]: titan },
+      featNames: feats.map((feat) => feat.name.toLowerCase()),
+      spells: {},
+      equipment: {},
+    };
+    const blocked = computeCharacter(draft, context);
+    expect(
+      blocked.validation.some(
+        (issue) =>
+          issue.severity === "error" &&
+          issue.message.includes("Titan Wrestler prerequisites are not met")
+      )
+    ).toBe(true);
+    expect(blocked.prerequisiteOverrides).toEqual([]);
+
+    const overridden = {
+      ...draft,
+      featPrerequisiteOverrides: { [titan.id]: "GM granted for backstory" },
+    };
+    const derived = computeCharacter(overridden, context);
+    expect(featPrerequisiteStatus(titan, overridden, context, derived).status).toBe("met");
+    expect(
+      derived.validation.some(
+        (issue) => issue.severity === "error" && issue.message.includes("Titan Wrestler")
+      )
+    ).toBe(false);
+    expect(
+      derived.validation.some(
+        (issue) =>
+          issue.severity === "warning" &&
+          issue.message.includes(
+            "GM override applied to Titan Wrestler prerequisites: GM granted for backstory"
+          )
+      )
+    ).toBe(true);
+    expect(derived.prerequisiteOverrides).toEqual([
+      {
+        featId: titan.id,
+        featName: titan.name,
+        note: "GM granted for backstory",
+        active: true,
+        waived: ["trained in Athletics"],
+      },
+    ]);
+  });
+
+  it("does not let a prerequisite override bypass class access", () => {
+    const rogue = classes.find((entry) => entry.name === "Rogue")!;
+    const doubleSlice = feats.find((entry) => entry.name === "Double Slice")!;
+    const draft = emptyCharacterDraft("Access Override Rogue");
+    draft.classId = rogue.id;
+    draft.level = 2;
+    draft.feats.class["2"] = doubleSlice.id;
+    draft.featPrerequisiteOverrides = { [doubleSlice.id]: "GM note" };
+    const context: CharacterContext = {
+      classData: rogue,
+      feats: { [doubleSlice.id]: doubleSlice },
+      featNames: feats.map((feat) => feat.name.toLowerCase()),
+      spells: {},
+      equipment: {},
+    };
+    const derived = computeCharacter(draft, context);
+    expect(featPrerequisiteStatus(doubleSlice, draft, context, derived).status).toBe("unmet");
+    expect(
+      derived.validation.some(
+        (issue) =>
+          issue.severity === "error" &&
+          issue.message.includes(`${doubleSlice.name} is not available to Rogue`)
+      )
+    ).toBe(true);
+  });
+
+  it("normalizes stored feat prerequisite overrides", () => {
+    const draft = normalizeCharacterDraft({
+      name: "Override Normalization",
+      featPrerequisiteOverrides: {
+        "feat:approved": "  approved note  ",
+        "feat:blank": "   ",
+        "bad-key": "ignored",
+        "feat:number": 7,
+      },
+    });
+    expect(draft.featPrerequisiteOverrides).toEqual({
+      "feat:approved": "approved note",
+      "feat:blank": "",
+    });
+    expect(emptyCharacterDraft("Defaults").featPrerequisiteOverrides).toEqual({});
   });
 
   it("validates prerequisites on a feat granted by another feat", () => {

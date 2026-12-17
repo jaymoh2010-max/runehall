@@ -187,6 +187,8 @@ export interface SearchOptions {
   usage?: string[];
   runeOnly?: boolean;
   ritual?: boolean;
+  /** Library browsing includes focus spells; builders keep them in focus pickers. */
+  includeFocus?: boolean;
 }
 
 function matchesText(text: string, q: string | undefined): boolean {
@@ -242,7 +244,14 @@ export function searchFeats(opts: SearchOptions) {
     if (opts.recommended && (feat.rarity !== "common" || feat.playtest)) return false;
     if (opts.levelMin !== undefined && feat.level < opts.levelMin) return false;
     if (opts.levelMax !== undefined && feat.level > opts.levelMax) return false;
-    if (categories.length && !categories.includes(feat.category)) return false;
+    if (
+      categories.length &&
+      !categories.some(
+        (category) =>
+          category === feat.category || (category === "general" && feat.traits.includes("general"))
+      )
+    )
+      return false;
     if (!matchesTraits(feat.traits, traits.length ? traits : undefined)) return false;
     if (rarities.length && !rarities.includes(feat.rarity)) return false;
     if (!matchesText(`${feat.name} ${feat.traits.join(" ")} ${feat.source}`, opts.q)) return false;
@@ -267,8 +276,8 @@ export function searchSpells(
     if (opts.recommended && (spell.rarity !== "common" || spell.playtest)) return false;
     if (opts.ritual !== undefined && Boolean(spell.ritual) !== opts.ritual) return false;
     // Focus spells belong in the focus picker, not ordinary, multiclass, or
-    // innate spell lists.
-    if (!wantsFocus && spell.traits.includes("focus")) return false;
+    // innate spell lists. Library browsing opts in explicitly.
+    if (!wantsFocus && !opts.includeFocus && spell.traits.includes("focus")) return false;
     if (opts.rank !== undefined && spell.rank !== opts.rank) return false;
     if (opts.rankMin !== undefined && spell.rank < opts.rankMin) return false;
     if (opts.rankMax !== undefined && spell.rank > opts.rankMax) return false;
@@ -530,6 +539,7 @@ const searchCandidates: SearchCandidate[] = (() => {
   add(feats, "feat", (item: Feat) => item.level);
   add(spells, "spell", (item: Spell) => item.rank);
   add(equipment, "equipment", (item: Equipment) => item.level);
+  add(runes, "rune", (item: RunesmithRune) => item.level);
   add(deities, "deity", () => null);
   add(domains, "domain", () => null);
   add(conditions, "condition", () => null);

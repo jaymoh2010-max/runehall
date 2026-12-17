@@ -22,7 +22,8 @@ export type CompendiumEntryKind =
   | "familiarAbility"
   | "boonCurse"
   | "trait"
-  | "affliction";
+  | "affliction"
+  | "rune";
 
 export const COMPENDIUM_KIND_ORDER: CompendiumEntryKind[] = [
   "feat",
@@ -44,6 +45,7 @@ export const COMPENDIUM_KIND_ORDER: CompendiumEntryKind[] = [
   "boonCurse",
   "trait",
   "affliction",
+  "rune",
 ];
 
 export const COMPENDIUM_KIND_LABELS: Record<CompendiumEntryKind, string> = {
@@ -66,6 +68,7 @@ export const COMPENDIUM_KIND_LABELS: Record<CompendiumEntryKind, string> = {
   boonCurse: "Boon or curse",
   trait: "Trait",
   affliction: "Affliction",
+  rune: "Runesmith rune",
 };
 
 export const COMPENDIUM_KIND_PLURALS: Record<CompendiumEntryKind, string> = {
@@ -88,6 +91,7 @@ export const COMPENDIUM_KIND_PLURALS: Record<CompendiumEntryKind, string> = {
   boonCurse: "Boons & curses",
   trait: "Traits",
   affliction: "Afflictions",
+  rune: "Runesmith runes",
 };
 
 export interface CompendiumSearchItem {
@@ -131,6 +135,7 @@ const ID_PREFIXES: Record<string, CompendiumEntryKind> = {
   boon: "boonCurse",
   trait: "trait",
   aff: "affliction",
+  rune: "rune",
 };
 
 export function isCompendiumEntryKind(value: unknown): value is CompendiumEntryKind {

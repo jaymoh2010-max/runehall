@@ -28,6 +28,10 @@ describe("lighting", () => {
     expect(lightLevelAt(100, 100, "darkness", [torch])).toBe("bright");
     expect(lightLevelAt(130, 100, "darkness", [torch])).toBe("dim");
     expect(lightLevelAt(160, 100, "darkness", [torch])).toBe("darkness");
+    const lamp = { x: 100, y: 100, radius: 10, dimRadius: 50 };
+    expect(lightLevelAt(108, 100, "darkness", [lamp])).toBe("bright");
+    expect(lightLevelAt(130, 100, "darkness", [lamp])).toBe("dim");
+    expect(lightLevelAt(151, 100, "darkness", [lamp])).toBe("darkness");
   });
 
   it("turns light levels into what each sense can see", () => {

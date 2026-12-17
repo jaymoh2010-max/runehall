@@ -1,8 +1,17 @@
-import type { CharacterRecord, PointerMarker, Scene, Token } from "../../../shared/types";
+import { effectiveMapLayers } from "../../../shared/mapLayers";
+import type {
+  CharacterRecord,
+  MapLayerSettings,
+  PointerMarker,
+  Scene,
+  Token,
+} from "../../../shared/types";
 import { SceneCanvas } from "../table/SceneCanvas";
 
 export function PlayerMap({
   campaignId,
+  mapLayersEnabled,
+  mapLayers,
   scene,
   tokens,
   characters,
@@ -14,6 +23,7 @@ export function PlayerMap({
   selfPointerLabel,
   online,
   onSelectToken,
+  onKeyboardSelectToken,
   onSelectTokens,
   onOpenCharacter,
   onMoveToken,
@@ -21,6 +31,8 @@ export function PlayerMap({
   onPointerEnd,
 }: {
   campaignId: string;
+  mapLayersEnabled: boolean;
+  mapLayers: MapLayerSettings;
   scene: Scene;
   tokens: Token[];
   characters: CharacterRecord[];
@@ -32,6 +44,7 @@ export function PlayerMap({
   selfPointerLabel: string;
   online: boolean;
   onSelectToken: (id: string | null, additive?: boolean) => void;
+  onKeyboardSelectToken?: (id: string) => void;
   onSelectTokens: (ids: string[], additive?: boolean) => void;
   onOpenCharacter: (id: string) => void;
   onMoveToken: (tokenId: string, x: number, y: number) => void;
@@ -39,17 +52,32 @@ export function PlayerMap({
   onPointerEnd: () => void;
 }) {
   const noop = () => undefined;
+  const layers = effectiveMapLayers(mapLayersEnabled, mapLayers, scene.mapLayers ?? null);
+  // The phone map must honor the same GM layer switches as the desktop table.
+  const canvasScene: Scene = {
+    ...scene,
+    walls: layers.walls ? scene.walls : [],
+    lights: layers.lighting ? (scene.lights ?? []) : [],
+    props: layers.props ? scene.props : [],
+    wallCollision: layers.collision && layers.walls ? scene.wallCollision : false,
+    propCollision: layers.collision && layers.props ? scene.propCollision : false,
+    losEnabled: layers.lighting ? scene.losEnabled : false,
+  };
+  const canvasTokens = layers.lighting
+    ? tokens
+    : tokens.map((token) => ({ ...token, lightRadius: 0, visionRadius: 0 }));
   return (
     <div className="play-map" data-campaign-id={campaignId} data-online={online ? "1" : "0"}>
       <SceneCanvas
-        scene={scene}
-        tokens={tokens}
+        scene={canvasScene}
+        tokens={canvasTokens}
         characters={characters}
         isGm={false}
         userId={userId}
         selectedTokenId={selectedTokenId}
         selectedTokenIds={selectedTokenIds}
         onSelectToken={onSelectToken}
+        onKeyboardSelectToken={onKeyboardSelectToken}
         onSelectTokens={onSelectTokens}
         onOpenCharacter={onOpenCharacter}
         onMoveToken={onMoveToken}
