@@ -8,7 +8,6 @@ import {
   Dices,
   KeyRound,
   Map,
-  Server,
   ShieldCheck,
   Sparkles,
   Users,
@@ -174,35 +173,21 @@ export function DemoPage() {
             <h2>Want the real thing?</h2>
             <p>
               Create an account, make a campaign, and invite your table with a link or QR code.
-              Runehall is free to use and can be self-hosted.
+              Runehall is free to use for your table.
             </p>
           </div>
           <div className="row wrap" style={{ gap: 8 }}>
             <Link className="btn btn-primary btn-lg" to={accountTarget}>
               {user ? "Open your campaigns" : accountLabel}
             </Link>
-            <a
-              className="btn btn-secondary btn-lg"
-              href="https://github.com/jaymoh2010-max/runehall"
-              target="_blank"
-              rel="noreferrer"
-            >
-              <Server size={16} /> Self-host
-            </a>
           </div>
         </section>
 
         <p className="demo-legal">
-          Demo screenshots use the bundled open/free map and portrait libraries; see{" "}
-          <a
-            href="https://github.com/jaymoh2010-max/runehall/blob/master/THIRD_PARTY_NOTICES.md"
-            target="_blank"
-            rel="noreferrer"
-          >
-            third-party notices
-          </a>
-          . Pathfinder and related marks are trademarks of Paizo Inc. Runehall is independent and
-          unofficial. <Link to="/privacy">Privacy &amp; no AI</Link> ·{" "}
+          Demo screenshots use the bundled open/free map and portrait libraries; see the{" "}
+          <Link to="/third-party-notices">third-party notices</Link>. Pathfinder and related marks
+          are trademarks of Paizo Inc. Runehall is independent and unofficial.{" "}
+          <Link to="/privacy">Privacy &amp; no AI</Link> ·{" "}
           <Link to="/automation">Automation coverage</Link>.
         </p>
       </main>

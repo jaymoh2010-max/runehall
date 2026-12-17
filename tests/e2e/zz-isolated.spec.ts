@@ -1190,6 +1190,28 @@ test("automation coverage and privacy pages explain the trust layer", async ({ p
     page.getByText("Oracle Cloud Infrastructure", { exact: false }).first()
   ).toBeVisible();
   await expect(page.getByRole("heading", { name: "Licensing" })).toBeVisible();
+  await expect(page.locator('a[href*="github.com"], a[href*="gitlab.com"]')).toHaveCount(0);
+  await page.getByRole("link", { name: "license map" }).click();
+  await expect(page).toHaveURL(/\/licenses$/);
+  await expect(page.getByRole("heading", { name: "License map", level: 1 })).toBeVisible();
+  await expect(page.locator('a[href*="github.com"], a[href*="gitlab.com"]')).toHaveCount(0);
+  await page.getByRole("link", { name: "Third-party notices" }).click();
+  await expect(page).toHaveURL(/\/third-party-notices$/);
+  await expect(page.getByRole("heading", { name: "Third-party notices", level: 1 })).toBeVisible();
+  await expect(page.locator('a[href*="github.com"], a[href*="gitlab.com"]')).toHaveCount(0);
+});
+
+test("public pages point traffic to the site and omit self-hosting calls to action", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.getByText("4–10 players", { exact: false })).toHaveCount(0);
+  await expect(page.getByText("Local-first", { exact: false })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /self-host/i })).toHaveCount(0);
+  await expect(page.locator('a[href*="github.com"], a[href*="gitlab.com"]')).toHaveCount(0);
+  await page.goto("/demo");
+  await expect(page.getByRole("link", { name: /self-host/i })).toHaveCount(0);
+  await expect(page.locator('a[href*="github.com"], a[href*="gitlab.com"]')).toHaveCount(0);
 });
 
 test("public rules and automation reference pages work without an account", async ({ browser }) => {
