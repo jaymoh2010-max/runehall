@@ -115,10 +115,10 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 ## Sprint 11 delivered (17 December 2026)
 
 - **Universal VTT parser:** `src/shared/uvtt.ts` imports `.dd2vtt`, `.uvtt`, and `.df2vtt` JSON files with `resolution` grid calibration (`map_origin`, `map_size`, `pixels_per_grid`), embedded base64/data-URL map images (PNG, JPEG, WebP, GIF, or AVIF, up to 15 MB), `line_of_sight` and `objects_line_of_sight` polylines as walls, `portals` as doors with their open/closed state, `lights` as scene lights (range, intensity, ARGB/RGB color, shadows), and `environment` ambient/baked-lighting metadata. Malformed geometry is skipped with counts/warnings; walls cap at 500 segments and lights at 200.
-- **Import preview and creation:** Scene Manager accepts a UVTT file alongside image uploads, extracts and previews the embedded map with SVG wall, door, and light overlays, shows square/grid/wall/door/light/ambient stats and warnings, pre-fills the scene name and grid/dimension/offset fields, and creates the scene with the extracted image plus thumbnail. UVTT imports enable the walls and lighting layers and dynamic line-of-sight when geometry, lights, or dark/colored ambient lighting are present; collision stays off unless the GM opts in.
+- **Import preview and creation:** Scene Manager accepts a UVTT file alongside image uploads, extracts and previews the embedded map with SVG wall, door, and light overlays, shows square/grid/wall/door/light/ambient stats and warnings, and pre-fills the scene name, grid, dimensions, and offsets. Uploads start simple: only the map image and UVTT grid are used by default. The preview exposes per-feature checkboxes for **Use UVTT grid**, **Import walls**, **Import doors**, **Import map lights**, **Use map ambient light**, **Enable walls and lighting layers**, and **Walls block movement**; enabling a geometry/light feature turns on the layers checkbox, turning off every feature returns layers/collision to off, and collision is off by default. Checking a feature updates the SVG overlay immediately, and the scene is created with only the selected features plus the extracted image and thumbnail.
 - **Scene lights:** additive migration 69 adds `scenes.lights` (JSON array, default `'[]'`). Lights persist through create, patch/clear, duplicate, campaign export/import, and player snapshots. They render as tinted point lights on the table and player maps, contribute to server-side player visibility and cover/concealment checks, and respect the scene's lighting layer. Scene Edit shows the imported light count and can clear map lights.
 - **Compatibility:** existing scenes, built-in maps, custom uploads, and archives default to no map lights; no existing fields change. Map-layer gates still apply, so turning off the lighting layer keeps stored lights inert.
-- **Coverage:** 6 new UVTT/scene-light unit tests (1,169 total in 123 files), lighting and player-vision assertions for explicit dim radii and scene lights, smoke coverage for migration 69 and UVTT scene metadata persistence/player snapshot/duplicate/clear, and an isolated browser test that uploads a sample `.dd2vtt`, checks the wall/door/light preview, creates a calibrated scene, verifies canvas walls, and clears imported lights in Scene Edit (86 E2E tests). `npm run check`, `npm run smoke`, `npm run simulate:campaign`, and `npm run e2e` pass.
+- **Coverage:** 7 new UVTT/scene-light unit tests (1,170 total in 123 files), including per-option import data and a simple all-off scene, plus lighting and player-vision assertions for explicit dim radii and scene lights. Smoke covers schema 69 and UVTT scene metadata persistence/player snapshot/duplicate/clear. The isolated browser test uploads a sample `.dd2vtt`, checks the simple default, toggles grid/walls/doors/lights/ambient/layers/collision options and preview overlays, creates a simple scene, enables the features to create a calibrated scene with canvas walls, and clears imported lights in Scene Edit (86 E2E tests). `npm run check`, `npm run smoke`, `npm run simulate:campaign`, and `npm run e2e` pass.
 - **Status:** Implemented on `dev`, pending explicit promotion to `master`.
 
 ## Sprint 12 delivered (17 December 2026)
@@ -276,14 +276,14 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 
 | Check | Snapshot |
 | --- | --- |
-| Unit tests | 1,169 passing in 123 files |
+| Unit tests | 1,170 passing in 123 files |
 | Browser E2E | 86 passing |
 | Smoke | Passes, including GM/player sockets, recovery, timed Battle Medicine immunity, token Drained HP loss, GM prerequisite override enforcement/audit, roll targeting/hidden-token filtering/preview/apply/undo, UVTT scene metadata/walls/lights persistence, turn automation, stale turn-undo guard, bulk delete undo, general undo, fog-hidden token filtering, health/version, automation coverage, map-layer settings, and imports |
 | Campaign simulation | 20 passed, 0 failed |
 | Party simulation | 23 passed, 0 failed (7 campaigns, 29 characters, levels 1–20) |
 | Feat audit | 103,008 class/feat combinations classified; 4,511 tested, 0 failures |
 | Restore drill | Pass end-to-end, including corrupted-archive, same-host, and cross-host live-instance-lock refusal |
-| Bundle | 122.6 KB entry JS gzip; 47.3 KB entry CSS gzip (budgets 180/50) |
+| Bundle | 122.7 KB entry JS gzip; 47.3 KB entry CSS gzip (budgets 180/50) |
 | Schema | Migration 69 (`scene_lights`) |
 | Source size | ~45.6k client TS/TSX (~63k with CSS), ~17.6k server, ~29k shared, ~15.5k scripts, ~24.4k test lines |
 | Surface | 123 API routes, 45 inbound socket handlers |

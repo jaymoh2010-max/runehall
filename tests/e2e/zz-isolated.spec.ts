@@ -2075,14 +2075,99 @@ test("UVTT import previews and creates a calibrated scene with walls, doors, and
 
   const preview = scenes.getByTestId("uvtt-preview");
   await expect(preview).toBeVisible({ timeout: 15_000 });
-  await expect(preview.locator(".uvtt-wall-line")).toHaveCount(5);
-  await expect(preview.locator(".uvtt-door-line")).toHaveCount(2);
-  await expect(preview.locator(".uvtt-light-ring")).toHaveCount(2);
   await expect(scenes.locator(".uvtt-summary")).toContainText("5 wall segments, 2 doors, 2 lights");
   await expect(scenes.locator(".uvtt-summary")).toContainText("6 × 4 squares at 50px grid");
   await expect(scenes.locator(".uvtt-summary")).toContainText("Ambient light: darkness");
   await expect(scenes.getByLabel("Scene name")).toHaveValue("uvtt-sample");
   await expect(scenes.getByLabel("Grid size (px)")).toHaveValue("50");
+  const gridOption = scenes.getByRole("checkbox", { name: "Use UVTT grid (50px)" });
+  const wallsOption = scenes.getByRole("checkbox", { name: "Import walls (5)" });
+  const doorsOption = scenes.getByRole("checkbox", { name: "Import doors (2)" });
+  const lightsOption = scenes.getByRole("checkbox", { name: "Import map lights (2)" });
+  const ambientOption = scenes.getByRole("checkbox", {
+    name: "Use map ambient light (darkness)",
+  });
+  const layersOption = scenes.getByRole("checkbox", {
+    name: "Enable walls and lighting layers",
+  });
+  const collisionOption = scenes.getByRole("checkbox", { name: "Walls block movement" });
+  await expect(gridOption).toBeChecked();
+  await expect(wallsOption).not.toBeChecked();
+  await expect(doorsOption).not.toBeChecked();
+  await expect(lightsOption).not.toBeChecked();
+  await expect(ambientOption).not.toBeChecked();
+  await expect(layersOption).not.toBeChecked();
+  await expect(collisionOption).not.toBeChecked();
+  await expect(preview.locator(".uvtt-wall-line")).toHaveCount(0);
+  await expect(preview.locator(".uvtt-door-line")).toHaveCount(0);
+  await expect(preview.locator(".uvtt-light-ring")).toHaveCount(0);
+  await gridOption.uncheck();
+  await expect(scenes.getByLabel("Grid size (px)")).toHaveValue("70");
+  await gridOption.check();
+  await expect(scenes.getByLabel("Grid size (px)")).toHaveValue("50");
+  await scenes.getByLabel("Scene name").fill("UVTT Simple");
+  await scenes.getByRole("button", { name: "Create scene" }).click();
+  await expect(scenes).toBeHidden({ timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: "UVTT Simple" })).toBeVisible({
+    timeout: 15_000,
+  });
+  const simpleTable = (await (
+    await page.request.get(`/api/campaigns/${campaignId}/table`)
+  ).json()) as {
+    scenes: {
+      name: string;
+      width: number;
+      height: number;
+      gridSize: number;
+      walls: unknown[];
+      lights: unknown[];
+      losEnabled: boolean;
+      ambientLight: string;
+      mapLayers: { walls: boolean; props: boolean; lighting: boolean; collision: boolean };
+    }[];
+  };
+  const simpleScene = simpleTable.scenes.find((entry) => entry.name === "UVTT Simple");
+  expect(simpleScene).toMatchObject({
+    width: 300,
+    height: 200,
+    gridSize: 50,
+    losEnabled: false,
+    ambientLight: "bright",
+    mapLayers: { walls: false, props: false, lighting: false, collision: false },
+  });
+  expect(simpleScene?.walls).toHaveLength(0);
+  expect(simpleScene?.lights).toHaveLength(0);
+
+  await page.getByRole("button", { name: "Scenes", exact: true }).click();
+  await expect(scenes).toBeVisible();
+  await scenes.getByRole("button", { name: "New scene" }).click();
+  await scenes.locator('input[type="file"]').setInputFiles("tests/fixtures/uvtt-sample.dd2vtt");
+  await expect(preview).toBeVisible({ timeout: 15_000 });
+  await wallsOption.check();
+  await expect(layersOption).toBeChecked();
+  await doorsOption.check();
+  await lightsOption.check();
+  await ambientOption.check();
+  await expect(preview.locator(".uvtt-wall-line")).toHaveCount(5);
+  await expect(preview.locator(".uvtt-door-line")).toHaveCount(2);
+  await expect(preview.locator(".uvtt-light-ring")).toHaveCount(2);
+  await expect(collisionOption).toBeEnabled();
+  await collisionOption.check();
+  await expect(collisionOption).toBeChecked();
+  await collisionOption.uncheck();
+  await wallsOption.uncheck();
+  await expect(preview.locator(".uvtt-wall-line")).toHaveCount(0);
+  await wallsOption.check();
+  await expect(preview.locator(".uvtt-wall-line")).toHaveCount(5);
+  await doorsOption.uncheck();
+  await expect(preview.locator(".uvtt-door-line")).toHaveCount(0);
+  await doorsOption.check();
+  await lightsOption.uncheck();
+  await expect(preview.locator(".uvtt-light-ring")).toHaveCount(0);
+  await lightsOption.check();
+  await layersOption.uncheck();
+  await expect(collisionOption).toBeDisabled();
+  await layersOption.check();
   await scenes.getByLabel("Scene name").fill("UVTT Crypt");
   await scenes.getByRole("button", { name: "Create scene" }).click();
   await expect(scenes).toBeHidden({ timeout: 15_000 });

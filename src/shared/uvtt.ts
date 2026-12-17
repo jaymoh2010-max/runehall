@@ -196,6 +196,63 @@ function luminance(hex: string): number {
   return (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255;
 }
 
+export interface UvttImportOptions {
+  /** Use the file's grid size and offsets instead of the default grid fields. */
+  grid: boolean;
+  /** Import line-of-sight and object wall segments. */
+  walls: boolean;
+  /** Import portals as doors. */
+  doors: boolean;
+  /** Import map lights. */
+  lights: boolean;
+  /** Use the file's ambient light instead of bright light. */
+  ambient: boolean;
+  /** Enable the walls/lighting layers and dynamic line-of-sight for imported data. */
+  layers: boolean;
+  /** Make imported walls and doors block token movement. */
+  collision: boolean;
+}
+
+export interface UvttSceneImportData {
+  walls: Wall[];
+  lights: SceneLight[];
+  ambientLight: AmbientLight;
+  losEnabled: boolean;
+  wallCollision: boolean;
+  mapLayers: MapLayerSettings;
+}
+
+/**
+ * UVTT uploads start simple: the embedded map image and calibrated grid are
+ * used, while walls, doors, lights, ambient light, advanced layers, and
+ * collision stay opt-in for the GM.
+ */
+export const SIMPLE_UVTT_IMPORT_OPTIONS: UvttImportOptions = {
+  grid: true,
+  walls: false,
+  doors: false,
+  lights: false,
+  ambient: false,
+  layers: false,
+  collision: false,
+};
+
+export function defaultUvttImportOptions(
+  map: Pick<UvttImport, "stats" | "ambientLight" | "bakedLighting">
+): UvttImportOptions {
+  void map;
+  return { ...SIMPLE_UVTT_IMPORT_OPTIONS };
+}
+
+export function uvttGridSettings(
+  map: Pick<UvttImport, "gridSize" | "gridOffsetX" | "gridOffsetY">,
+  useGrid: boolean
+): { gridSize: number; gridOffsetX: number; gridOffsetY: number } {
+  return useGrid
+    ? { gridSize: map.gridSize, gridOffsetX: map.gridOffsetX, gridOffsetY: map.gridOffsetY }
+    : { gridSize: 70, gridOffsetX: 0, gridOffsetY: 0 };
+}
+
 export function uvttUsesDynamicLighting(
   map: Pick<UvttImport, "stats" | "ambientLight" | "bakedLighting">
 ): boolean {
@@ -211,6 +268,33 @@ export function uvttMapLayers(
     props: false,
     lighting: uvttUsesDynamicLighting(map),
     collision: false,
+  };
+}
+
+export function uvttSceneImportData(
+  map: Pick<UvttImport, "walls" | "lights" | "ambientLight">,
+  options: UvttImportOptions
+): UvttSceneImportData {
+  const walls = map.walls.filter((wall) => (wall.kind === "door" ? options.doors : options.walls));
+  const lights = options.lights ? map.lights : [];
+  const ambientLight = options.ambient ? map.ambientLight : "bright";
+  const hasGeometry = walls.length > 0;
+  const wallsLayer = options.layers && hasGeometry;
+  const lightingLayer =
+    options.layers && (hasGeometry || lights.length > 0 || ambientLight !== "bright");
+  const collision = options.collision && wallsLayer;
+  return {
+    walls,
+    lights,
+    ambientLight,
+    losEnabled: lightingLayer,
+    wallCollision: collision,
+    mapLayers: {
+      walls: wallsLayer,
+      props: false,
+      lighting: lightingLayer,
+      collision,
+    },
   };
 }
 

@@ -2,8 +2,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  defaultUvttImportOptions,
   parseUvtt,
+  uvttGridSettings,
   uvttMapLayers,
+  uvttSceneImportData,
   uvttUsesDynamicLighting,
   type UvttImport,
 } from "../src/shared/uvtt";
@@ -193,6 +196,96 @@ describe("Universal VTT parsing", () => {
     expect(parsed.map.stats.skipped).toBeGreaterThanOrEqual(2);
     expect(parsed.map.warnings.some((warning) => /limited to 500/.test(warning))).toBe(true);
     expect(parsed.map.warnings.some((warning) => /zero-range/.test(warning))).toBe(true);
+  });
+
+  it("lets the GM opt out of grid, walls, doors, lights, ambient light, layers, and collision", () => {
+    const parsed = parseUvtt(fixtureText);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    const defaults = defaultUvttImportOptions(parsed.map);
+    expect(defaults).toEqual({
+      grid: true,
+      walls: false,
+      doors: false,
+      lights: false,
+      ambient: false,
+      layers: false,
+      collision: false,
+    });
+    const simple = uvttSceneImportData(parsed.map, defaults);
+    expect(simple).toEqual({
+      walls: [],
+      lights: [],
+      ambientLight: "bright",
+      losEnabled: false,
+      wallCollision: false,
+      mapLayers: { walls: false, props: false, lighting: false, collision: false },
+    });
+    const allOptions = {
+      grid: true,
+      walls: true,
+      doors: true,
+      lights: true,
+      ambient: true,
+      layers: true,
+      collision: false,
+    };
+    const imported = uvttSceneImportData(parsed.map, allOptions);
+    expect(imported.walls).toHaveLength(7);
+    expect(imported.lights).toHaveLength(2);
+    expect(imported.ambientLight).toBe("darkness");
+    expect(imported.losEnabled).toBe(true);
+    expect(imported.wallCollision).toBe(false);
+    expect(imported.mapLayers).toEqual({
+      walls: true,
+      props: false,
+      lighting: true,
+      collision: false,
+    });
+    expect(uvttGridSettings(parsed.map, true)).toEqual({
+      gridSize: 50,
+      gridOffsetX: 0,
+      gridOffsetY: 0,
+    });
+    expect(uvttGridSettings(parsed.map, false)).toEqual({
+      gridSize: 70,
+      gridOffsetX: 0,
+      gridOffsetY: 0,
+    });
+
+    const plain = uvttSceneImportData(parsed.map, {
+      grid: false,
+      walls: false,
+      doors: false,
+      lights: false,
+      ambient: false,
+      layers: false,
+      collision: true,
+    });
+    expect(plain).toEqual({
+      walls: [],
+      lights: [],
+      ambientLight: "bright",
+      losEnabled: false,
+      wallCollision: false,
+      mapLayers: { walls: false, props: false, lighting: false, collision: false },
+    });
+
+    const doorsOnly = uvttSceneImportData(parsed.map, {
+      ...allOptions,
+      walls: false,
+      doors: true,
+      lights: false,
+      ambient: false,
+    });
+    expect(doorsOnly.walls).toHaveLength(2);
+    expect(doorsOnly.walls.every((wall) => wall.kind === "door")).toBe(true);
+    expect(doorsOnly.lights).toEqual([]);
+    expect(doorsOnly.ambientLight).toBe("bright");
+
+    const colliding = uvttSceneImportData(parsed.map, { ...allOptions, collision: true });
+    expect(colliding.wallCollision).toBe(true);
+    expect(colliding.mapLayers.collision).toBe(true);
   });
 
   it("rejects invalid JSON, resolution, grid, and embedded image data", () => {

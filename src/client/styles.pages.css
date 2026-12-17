@@ -15770,6 +15770,11 @@ body.table-fullscreen-active {
   gap: 4px;
   text-align: left;
 }
+.uvtt-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 4px 12px;
+}
 .uvtt-summary p {
   margin: 0;
 }

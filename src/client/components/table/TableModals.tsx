@@ -43,10 +43,13 @@ import {
 } from "../../../shared/builtinMaps";
 import { tokenTurnEffectsFromMonster } from "../../../shared/tokenTurnEffects";
 import {
+  defaultUvttImportOptions,
   parseUvtt,
-  uvttMapLayers,
-  uvttUsesDynamicLighting,
+  SIMPLE_UVTT_IMPORT_OPTIONS,
+  uvttGridSettings,
+  uvttSceneImportData,
   type UvttImport,
+  type UvttImportOptions,
 } from "../../../shared/uvtt";
 import { uvttImageFile } from "../../uvttImport";
 import {
@@ -545,6 +548,9 @@ export function SceneManagerModal({
   const [uploadPreview, setUploadPreview] = useState<string | null>(null);
   const [uvttImport, setUvttImport] = useState<UvttImport | null>(null);
   const [uvttFile, setUvttFile] = useState<File | null>(null);
+  const [uvttOptions, setUvttOptions] = useState<UvttImportOptions>({
+    ...SIMPLE_UVTT_IMPORT_OPTIONS,
+  });
   const [gridOffsetX, setGridOffsetX] = useState("0");
   const [gridOffsetY, setGridOffsetY] = useState("0");
   const [selectedBuiltinId, setSelectedBuiltinId] = useState<string | null>(null);
@@ -574,6 +580,7 @@ export function SceneManagerModal({
       setFile(null);
       setUvttImport(null);
       setUvttFile(null);
+      setUvttOptions({ ...SIMPLE_UVTT_IMPORT_OPTIONS });
       setUploadPreview(null);
       setGridOffsetX("0");
       setGridOffsetY("0");
@@ -591,6 +598,7 @@ export function SceneManagerModal({
     setFile(null);
     setUvttImport(null);
     setUvttFile(null);
+    setUvttOptions({ ...SIMPLE_UVTT_IMPORT_OPTIONS });
     setUploadPreview(null);
     setSelectedBuiltinId(map?.id ?? null);
     if (!map) {
@@ -635,11 +643,13 @@ export function SceneManagerModal({
         const previewUrl = URL.createObjectURL(extracted);
         setUvttImport(parsed.map);
         setUvttFile(extracted);
+        setUvttOptions(defaultUvttImportOptions(parsed.map));
         setUploadPreview(previewUrl);
+        const grid = uvttGridSettings(parsed.map, true);
         setDimensions({ width: parsed.map.width, height: parsed.map.height });
-        setGridSize(String(parsed.map.gridSize));
-        setGridOffsetX(String(parsed.map.gridOffsetX));
-        setGridOffsetY(String(parsed.map.gridOffsetY));
+        setGridSize(String(grid.gridSize));
+        setGridOffsetX(String(grid.gridOffsetX));
+        setGridOffsetY(String(grid.gridOffsetY));
         const baseName = picked.name.replace(/\.(dd2vtt|uvtt|df2vtt)$/i, "");
         setName((current) => (current.trim() ? current : baseName));
         const image = new Image();
@@ -669,6 +679,34 @@ export function SceneManagerModal({
     image.src = url;
   };
 
+  const uvttHasLayerContent = (options: UvttImportOptions): boolean =>
+    options.walls ||
+    options.doors ||
+    options.lights ||
+    (options.ambient && uvttImport?.ambientLight !== "bright");
+
+  const setUvttOption = (key: keyof UvttImportOptions, value: boolean) => {
+    setUvttOptions((current) => {
+      const next = { ...current, [key]: value };
+      if (key === "walls" || key === "doors" || key === "lights" || key === "ambient") {
+        if (value) next.layers = true;
+        if (!uvttHasLayerContent(next)) {
+          next.layers = false;
+          next.collision = false;
+        }
+        if (!next.walls && !next.doors) next.collision = false;
+      }
+      if (key === "layers" && !value) next.collision = false;
+      return next;
+    });
+    if (key === "grid" && uvttImport) {
+      const grid = uvttGridSettings(uvttImport, value);
+      setGridSize(String(grid.gridSize));
+      setGridOffsetX(String(grid.gridOffsetX));
+      setGridOffsetY(String(grid.gridOffsetY));
+    }
+  };
+
   const create = async (event: FormEvent) => {
     event.preventDefault();
     if (!canManage) {
@@ -691,8 +729,9 @@ export function SceneManagerModal({
           thumbnailUrl = thumbnail.url;
         }
       }
-      const mapLayers = uvttImport
-        ? uvttMapLayers(uvttImport)
+      const uvttData = uvttImport ? uvttSceneImportData(uvttImport, uvttOptions) : null;
+      const mapLayers = uvttData
+        ? uvttData.mapLayers
         : file
           ? SIMPLE_MAP_LAYERS
           : selectedBuiltin
@@ -711,16 +750,16 @@ export function SceneManagerModal({
           gridOffsetY: Number(gridOffsetY) || 0,
           activate: activateOnCreate,
           visible: visibleOnCreate,
-          // Built-in tactical maps opt in; UVTT imports enable the layers they carry;
-          // plain custom uploads and blank scenes start simple.
+          // Built-in tactical maps opt in; UVTT imports apply only the GM's
+          // chosen options; plain custom uploads and blank scenes start simple.
           mapLayers,
-          ...(uvttImport
+          ...(uvttData
             ? {
-                walls: uvttImport.walls,
-                lights: uvttImport.lights,
-                losEnabled: uvttUsesDynamicLighting(uvttImport),
-                wallCollision: false,
-                ambientLight: uvttImport.ambientLight,
+                walls: uvttData.walls,
+                lights: uvttData.lights,
+                losEnabled: uvttData.losEnabled,
+                wallCollision: uvttData.wallCollision,
+                ambientLight: uvttData.ambientLight,
               }
             : {}),
         },
@@ -979,39 +1018,45 @@ export function SceneManagerModal({
                     preserveAspectRatio="none"
                     aria-hidden="true"
                   >
-                    {uvttImport.walls
-                      .filter((wall) => wall.kind === "wall")
-                      .map((wall) => (
-                        <line
-                          key={wall.id}
-                          x1={wall.x1}
-                          y1={wall.y1}
-                          x2={wall.x2}
-                          y2={wall.y2}
-                          className="uvtt-wall-line"
-                        />
-                      ))}
-                    {uvttImport.walls
-                      .filter((wall) => wall.kind === "door")
-                      .map((wall) => (
-                        <line
-                          key={wall.id}
-                          x1={wall.x1}
-                          y1={wall.y1}
-                          x2={wall.x2}
-                          y2={wall.y2}
-                          className="uvtt-door-line"
-                        />
-                      ))}
-                    {uvttImport.lights.map((light) => (
-                      <circle
-                        key={light.id}
-                        cx={light.x}
-                        cy={light.y}
-                        r={light.dimRadius}
-                        className="uvtt-light-ring"
-                      />
-                    ))}
+                    {uvttOptions.walls
+                      ? uvttImport.walls
+                          .filter((wall) => wall.kind === "wall")
+                          .map((wall) => (
+                            <line
+                              key={wall.id}
+                              x1={wall.x1}
+                              y1={wall.y1}
+                              x2={wall.x2}
+                              y2={wall.y2}
+                              className="uvtt-wall-line"
+                            />
+                          ))
+                      : null}
+                    {uvttOptions.doors
+                      ? uvttImport.walls
+                          .filter((wall) => wall.kind === "door")
+                          .map((wall) => (
+                            <line
+                              key={wall.id}
+                              x1={wall.x1}
+                              y1={wall.y1}
+                              x2={wall.x2}
+                              y2={wall.y2}
+                              className="uvtt-door-line"
+                            />
+                          ))
+                      : null}
+                    {uvttOptions.lights
+                      ? uvttImport.lights.map((light) => (
+                          <circle
+                            key={light.id}
+                            cx={light.x}
+                            cy={light.y}
+                            r={light.dimRadius}
+                            className="uvtt-light-ring"
+                          />
+                        ))
+                      : null}
                   </svg>
                 </div>
               ) : uploadPreview ? (
@@ -1060,6 +1105,53 @@ export function SceneManagerModal({
                   {uvttImport.mapSize.y} squares at {uvttImport.gridSize}px grid. Ambient light:{" "}
                   {uvttImport.ambientLight}
                   {uvttImport.bakedLighting ? " (baked lighting in image)" : ""}.
+                </p>
+                <div className="uvtt-options" role="group" aria-label="UVTT import options">
+                  <Checkbox
+                    label={`Use UVTT grid (${uvttImport.gridSize}px)`}
+                    checked={uvttOptions.grid}
+                    onChange={(value) => setUvttOption("grid", value)}
+                  />
+                  <Checkbox
+                    label={`Import walls (${uvttImport.stats.walls})`}
+                    checked={uvttOptions.walls}
+                    disabled={uvttImport.stats.walls === 0}
+                    onChange={(value) => setUvttOption("walls", value)}
+                  />
+                  <Checkbox
+                    label={`Import doors (${uvttImport.stats.doors})`}
+                    checked={uvttOptions.doors}
+                    disabled={uvttImport.stats.doors === 0}
+                    onChange={(value) => setUvttOption("doors", value)}
+                  />
+                  <Checkbox
+                    label={`Import map lights (${uvttImport.stats.lights})`}
+                    checked={uvttOptions.lights}
+                    disabled={uvttImport.stats.lights === 0}
+                    onChange={(value) => setUvttOption("lights", value)}
+                  />
+                  <Checkbox
+                    label={`Use map ambient light (${uvttImport.ambientLight})`}
+                    checked={uvttOptions.ambient}
+                    onChange={(value) => setUvttOption("ambient", value)}
+                  />
+                  <Checkbox
+                    label="Enable walls and lighting layers"
+                    checked={uvttOptions.layers}
+                    disabled={!uvttHasLayerContent(uvttOptions)}
+                    onChange={(value) => setUvttOption("layers", value)}
+                  />
+                  <Checkbox
+                    label="Walls block movement"
+                    checked={uvttOptions.collision}
+                    disabled={!uvttOptions.layers || (!uvttOptions.walls && !uvttOptions.doors)}
+                    onChange={(value) => setUvttOption("collision", value)}
+                  />
+                </div>
+                <p className="tiny muted">
+                  Starts simple: the embedded map and UVTT grid are used, and every extra feature
+                  stays off until you enable it. Unchecked features are skipped when the scene is
+                  created; grid, dimensions, and offsets remain editable below.
                 </p>
                 {uvttImport.warnings.length ? (
                   <ul className="uvtt-warnings tiny muted">
