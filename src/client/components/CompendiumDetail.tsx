@@ -25,6 +25,7 @@ import {
   type BoonCurse,
   type TraitEntry,
   type Affliction,
+  type RunesmithRune,
 } from "../../shared/types";
 import { titleCase, traitLabel, signed, weaponDamageLabel } from "../../shared/rules";
 import type { DomainEntry } from "../../shared/domains";
@@ -61,7 +62,8 @@ export type CompendiumEntry =
   | FamiliarAbility
   | BoonCurse
   | TraitEntry
-  | Affliction;
+  | Affliction
+  | RunesmithRune;
 
 interface CompendiumDetailProps {
   kind: CompendiumEntryKind;
@@ -1048,6 +1050,37 @@ function renderBody(kind: CompendiumEntryKind, entry: CompendiumEntry): ReactNod
                   <li key={index}>{stage}</li>
                 ))}
               </ol>
+            </section>
+          ) : null}
+        </>
+      );
+    }
+    case "rune": {
+      const rune = entry as RunesmithRune;
+      return (
+        <>
+          <MetaGrid>
+            <Meta label="Level">{rune.level}</Meta>
+            <Meta label="Usage">{rune.usage || "—"}</Meta>
+            {rune.diacritic ? <Meta label="Type">Diacritic</Meta> : null}
+          </MetaGrid>
+          <Description html={rune.description} empty="No rune description is stored." />
+          {rune.invocation ? (
+            <section className="compendium-section">
+              <h3>Invocation</h3>
+              <RichText html={rune.invocation} />
+            </section>
+          ) : null}
+          {rune.heightening ? (
+            <section className="compendium-section">
+              <h3>Heightening</h3>
+              <RichText html={rune.heightening} />
+            </section>
+          ) : null}
+          {rune.special ? (
+            <section className="compendium-section">
+              <h3>Special</h3>
+              <RichText html={rune.special} />
             </section>
           ) : null}
         </>

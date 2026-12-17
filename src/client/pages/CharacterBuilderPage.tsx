@@ -826,6 +826,10 @@ export function CharacterBuilderPage({
       const hp =
         level > current.level ? levelUpCurrentHp(current.play.hp, before, after) : current.play.hp;
       const wealthBudgetCp = current.wealthBudgetCp === null ? null : startingWealthCp(level);
+      // applyLevel has already applied the new maximum HP to current HP. Keep
+      // the effect below from treating that same level-up as a separate max-HP
+      // increase and adding it a second time.
+      if (level > current.level) previousMaxHpRef.current = after;
       return {
         ...afterDraft,
         wealthBudgetCp,
@@ -936,6 +940,15 @@ export function CharacterBuilderPage({
                       ? "Save failed"
                       : "Unsaved changes"}
               </span>
+              {saveState === "error" ? (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => void saveDraft()}
+                >
+                  Retry save
+                </button>
+              ) : null}
               {campaignRuleset ? <Badge tone="gold">{rulesetLabel(campaignRuleset)}</Badge> : null}
             </span>
           </div>

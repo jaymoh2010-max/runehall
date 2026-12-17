@@ -328,13 +328,13 @@ export function SkillsStep({ draft, update, derived, context, setStep }: Builder
       <Card className="skill-increases">
         <h3>Skill increases</h3>
         <p className="muted small" style={{ marginTop: 3 }}>
-          Each increase raises a trained skill by one rank. Higher ranks unlock at 3rd, 7th, and
-          15th level.
+          Each increase raises a trained skill by one rank. Expert normally unlocks at 3rd level
+          (2nd for Rogues and Investigators), master at 7th, and legendary at 15th.
         </p>
         <div className="increase-list">
           {increaseLevels.map((level) => {
             const value = draft.skills.increases[String(level)] ?? "";
-            const cap = skillRankCap(level);
+            const cap = skillRankCap(level, increaseLevels.includes(2));
             const options = SKILLS.filter(
               (skill) =>
                 skill.id === value ||

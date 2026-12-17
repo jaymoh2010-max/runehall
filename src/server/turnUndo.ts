@@ -31,6 +31,8 @@ export interface TurnUndoSnapshot {
   label: string;
   round: number;
   turnIndex: number;
+  /** Active combatant before the advance. Used to survive manual reordering. */
+  activeEntryId?: string | null;
   /** Pending start-of-turn choices before the advance, keyed by entry id. */
   pendingStart: Record<string, PendingStartChoice | null>;
   tokens: TurnUndoTokenSnapshot[];
@@ -65,6 +67,7 @@ export function loadTurnUndo(campaignId: string): TurnUndoSnapshot | null {
       label: typeof parsed.label === "string" ? parsed.label : "",
       round: Number(parsed.round),
       turnIndex: Number(parsed.turnIndex),
+      ...(typeof parsed.activeEntryId === "string" ? { activeEntryId: parsed.activeEntryId } : {}),
       pendingStart: parsed.pendingStart as Record<string, PendingStartChoice | null>,
       tokens: parsed.tokens,
       characters: parsed.characters,

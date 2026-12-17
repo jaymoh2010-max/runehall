@@ -160,6 +160,24 @@ describe("Pathbuilder import", () => {
     expect(draft.backgroundId).toBe(scholar.id);
   });
 
+  it("reconstructs skill increases at ranks that are legal for each level", () => {
+    const { draft, report } = importPathbuilder({
+      ...build,
+      level: 7,
+      proficiencies: {
+        ...build.proficiencies,
+        acrobatics: 6,
+        athletics: 4,
+      },
+    });
+    expect(draft.skills.increases).toEqual({
+      "3": "acrobatics",
+      "5": "athletics",
+      "7": "acrobatics",
+    });
+    expect(report.warnings.join(" ")).not.toContain("skill ranks could not be reconstructed");
+  });
+
   it("prefers an exact Champion cause over feat-name substrings", () => {
     const { draft } = importPathbuilder({
       ...build,
@@ -353,6 +371,35 @@ describe("Pathbuilder import", () => {
     expect(draft.spells.preparedByRank["3"]).toEqual(Array.from({ length: 5 }, () => heal.id));
     expect(draft.spells.prepared.filter((id) => id === heal.id)).toHaveLength(6);
     expect(draft.spells.fontChoice).toBe("heal");
+  });
+
+  it("keeps font preparations when ordinary and font slots share a rank", () => {
+    const { draft } = importPathbuilder({
+      ...build,
+      class: "Cleric",
+      keyability: "wis",
+      spellCasters: [
+        {
+          name: "Cleric",
+          magicTradition: "divine",
+          spellcastingType: "prepared",
+          perDay: [5, 2, 0],
+          spells: [
+            { spellLevel: 1, list: ["Bless", "Heal"] },
+            { spellLevel: 1, list: ["Heal", "Heal", "Heal", "Heal"] },
+          ],
+        },
+        {
+          name: "Cleric Font",
+          magicTradition: "divine",
+          spellcastingType: "prepared",
+          perDay: [0, 1, 0],
+          spells: [{ spellLevel: 1, list: ["Heal", "Heal", "Heal", "Heal"] }],
+        },
+      ],
+    });
+    expect(draft.spells.preparedByRank["1"]).toHaveLength(6);
+    expect(draft.spells.preparedByRank["1"]?.filter((id) => id === heal.id)).toHaveLength(5);
   });
 
   it("routes focus-only casters to the focus list", () => {

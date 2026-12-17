@@ -1219,6 +1219,13 @@ export interface CharacterSummary {
   spellDc: number | null;
   /** Saving throws that upgrade a success to a critical success (Evasion, Juggernaut). */
   saveUpgrades?: Record<"fortitude" | "reflex" | "will", boolean>;
+  /** Alternate Reflex modifiers for Bulwark and cover; older summaries omit this. */
+  reflexAlternates?: {
+    vsDamagingEffect: number;
+    vsAreaEffect: number;
+    vsDamagingAreaEffect: number;
+    coverBonus: number;
+  };
   heroPoints: number;
   focusPoints: number;
   conditions: string[];

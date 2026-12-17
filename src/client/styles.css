@@ -2059,9 +2059,35 @@ hr {
   }
 }
 @media (max-width: 620px) {
+  .app-shell {
+    --topbar-h: 106px;
+  }
   .topbar {
-    padding: 0 14px;
-    gap: 10px;
+    height: var(--topbar-h);
+    flex-wrap: wrap;
+    align-content: center;
+    padding: 6px 10px;
+    gap: 2px 8px;
+  }
+  .topbar > .brand {
+    order: 0;
+  }
+  .topbar-user {
+    order: 1;
+    margin-left: auto;
+  }
+  .topnav {
+    order: 2;
+    flex: 1 1 auto;
+    gap: 0;
+  }
+  .topnav-link[href="/admin"] {
+    display: none;
+  }
+  .global-search {
+    order: 3;
+    flex: 1 1 100px;
+    min-width: 0;
   }
   .brand-word {
     font-size: 0.9rem;
@@ -2106,6 +2132,13 @@ hr {
   .modal-foot {
     padding-left: 16px;
     padding-right: 16px;
+  }
+  .modal-foot {
+    flex-wrap: wrap;
+  }
+  .modal-foot .btn {
+    flex: 1 1 auto;
+    white-space: normal;
   }
   .toast-stack {
     right: 12px;

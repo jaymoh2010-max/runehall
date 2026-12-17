@@ -13898,6 +13898,25 @@ body.table-fullscreen-active {
     grid-template-columns: 1fr;
   }
 }
+@media (max-width: 380px) {
+  .demo-page .landing-nav {
+    padding: 12px;
+    gap: 8px;
+  }
+  .demo-page .landing-nav-actions {
+    gap: 6px;
+    min-width: 0;
+  }
+  .demo-page .landing-nav-actions .btn {
+    min-height: 40px;
+    padding-left: 10px;
+    padding-right: 10px;
+    white-space: normal;
+  }
+  .demo-page .landing-nav-actions .btn-primary svg {
+    display: none;
+  }
+}
 
 /* Show the math */
 .math-modal {

@@ -432,6 +432,8 @@ function PlayerShell({
             {activeScene ? (
               <PlayerMap
                 campaignId={initial.campaign.id}
+                mapLayersEnabled={initial.campaign.mapLayersEnabled ?? true}
+                mapLayers={initial.campaign.mapLayers}
                 scene={activeScene}
                 tokens={sceneTokens}
                 characters={characters}
@@ -522,6 +524,22 @@ function PlayerShell({
                         </span>
                       </div>
                     </header>
+                    {entry.attachments.length ? (
+                      <div className="handout-gallery">
+                        {entry.attachments.map((attachment) => (
+                          <a
+                            key={attachment.id}
+                            className="handout-thumb"
+                            href={attachment.url}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            <img src={attachment.url} alt={attachment.name} loading="lazy" />
+                            <span>{attachment.name}</span>
+                          </a>
+                        ))}
+                      </div>
+                    ) : null}
                     <JournalBody content={entry.content} />
                   </article>
                 ))}

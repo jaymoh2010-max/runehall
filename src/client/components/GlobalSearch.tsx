@@ -32,6 +32,9 @@ export function GlobalSearch() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      // A modal owns keyboard focus while it is open; do not pull focus to the
+      // background search field behind it.
+      if (document.querySelector('[aria-modal="true"]')) return;
       const target = event.target as HTMLElement | null;
       const typing = target
         ? target.tagName === "INPUT" ||

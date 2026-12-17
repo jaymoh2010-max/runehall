@@ -117,7 +117,7 @@ export function JoinCampaignPage() {
   }, [code, user?.id]);
 
   useEffect(() => {
-    if (!user || !invite || invite.alreadyMember) {
+    if (!user || !invite) {
       setCharacters([]);
       return;
     }
@@ -347,6 +347,23 @@ export function JoinCampaignPage() {
               ? "You're the GM for this campaign."
               : "Your seat is saved. Jump back in whenever you're ready."}
           </p>
+          {characters.length ? (
+            <div style={{ marginTop: 18 }}>
+              <p className="muted small">Bring an existing unassigned hero to this table:</p>
+              <div className="row wrap" style={{ justifyContent: "center", marginTop: 8 }}>
+                {characters.map((character) => (
+                  <Button
+                    key={character.id}
+                    variant="secondary"
+                    loading={busy}
+                    onClick={() => void joinWithCharacter(character)}
+                  >
+                    Bring {character.name}
+                  </Button>
+                ))}
+              </div>
+            </div>
+          ) : null}
           <div className="row wrap" style={{ justifyContent: "center", marginTop: 20 }}>
             <Link to={`/campaigns/${campaign.id}`} className="btn btn-primary btn-lg">
               Enter campaign <ArrowRight size={16} />

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { automationForEquipment } from "../src/shared/automation";
 import { ITEM_EFFECTS, collectItemEffects, mergeEffects } from "../src/shared/effects";
 import {
+  characterSummary,
   computeCharacter,
   emptyCharacterDraft,
   intrinsicArmorRunes,
@@ -253,6 +254,8 @@ describe("curated item effects", () => {
     expect(covered.reflexAlternates.vsDamagingAreaEffect).toBe(
       covered.reflexAlternates.vsDamagingEffect + 4
     );
+    const summary = characterSummary(draft, context([alkenstarPhalanx]));
+    expect(summary.reflexAlternates).toEqual(derived.reflexAlternates);
   });
 
   it("applies Apex Intelligence to trained skills and records the language", () => {

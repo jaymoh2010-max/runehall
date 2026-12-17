@@ -251,24 +251,22 @@ export function DashboardPage() {
     }
   };
 
-  const joinCampaign = async (event: FormEvent) => {
+  const joinCampaign = (event: FormEvent) => {
     event.preventDefault();
-    setBusy(true);
     setFormError("");
-    try {
-      const result = await api<{ campaign: CampaignSummary }>("/api/campaigns/join", {
-        method: "POST",
-        body: { code: invite },
-      });
-      setJoinOpen(false);
-      setInvite("");
-      toast(`Joined ${result.campaign.name}.`, "success");
-      navigate(`/campaigns/${result.campaign.id}`);
-    } catch (err) {
-      setFormError(errorMessage(err));
-    } finally {
-      setBusy(false);
+    const trimmed = invite.trim();
+    if (!trimmed) {
+      setFormError("Enter an invite code.");
+      return;
     }
+    // Let the invite screen offer existing unassigned heroes or a new/imported
+    // character before the account becomes a member.
+    const code = trimmed.includes("/JOIN/")
+      ? trimmed.split("/JOIN/").pop()!.split(/[/?#]/)[0]
+      : trimmed;
+    setJoinOpen(false);
+    setInvite("");
+    navigate(`/join/${encodeURIComponent(code)}`);
   };
 
   const createCharacter = async (event: FormEvent) => {

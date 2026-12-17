@@ -7,6 +7,7 @@ import { SessionLog } from "./SessionLog";
 export function CorePartyPanel({
   characters,
   isGm,
+  creatingCharacter,
   onNewCharacter,
   onLevelUp,
   onLevelUpParty,
@@ -22,6 +23,7 @@ export function CorePartyPanel({
 }: {
   characters: CharacterRecord[];
   isGm: boolean;
+  creatingCharacter?: boolean;
   onNewCharacter: () => void;
   onLevelUp: (characterId: string) => void;
   onLevelUpParty: () => void;
@@ -76,7 +78,13 @@ export function CorePartyPanel({
               Long rest party
             </Button>
           ) : null}
-          <Button variant="primary" icon={<Plus size={15} />} onClick={onNewCharacter}>
+          <Button
+            variant="primary"
+            icon={<Plus size={15} />}
+            loading={creatingCharacter}
+            disabled={creatingCharacter}
+            onClick={onNewCharacter}
+          >
             New character
           </Button>
         </div>
@@ -151,7 +159,13 @@ export function CorePartyPanel({
             title="No heroes yet"
             description="Create the first character for this campaign."
             action={
-              <Button variant="primary" icon={<Plus size={15} />} onClick={onNewCharacter}>
+              <Button
+                variant="primary"
+                icon={<Plus size={15} />}
+                loading={creatingCharacter}
+                disabled={creatingCharacter}
+                onClick={onNewCharacter}
+              >
                 Create a character
               </Button>
             }
