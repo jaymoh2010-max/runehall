@@ -1117,6 +1117,16 @@ test("campaign load failure offers a retry", async ({ page }) => {
 
 test("a new account can start and open the built-in demo campaign", async ({ page }) => {
   test.setTimeout(60_000);
+  const loadedImageCount = (images: (HTMLElement | SVGElement)[]) =>
+    images.filter((image) => image instanceof HTMLImageElement && image.naturalWidth > 0).length;
+
+  await page.goto("/demo");
+  const showcaseImage = page.locator(".demo-hero-art img");
+  const showcasePortraits = page.locator(".demo-party-card .demo-portrait");
+  await expect(showcasePortraits).toHaveCount(6);
+  await expect.poll(() => showcaseImage.evaluateAll(loadedImageCount)).toBe(1);
+  await expect.poll(() => showcasePortraits.evaluateAll(loadedImageCount)).toBe(6);
+
   const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   const registered = await page.request.post("/api/auth/register", {
     data: {
@@ -1140,6 +1150,9 @@ test("a new account can start and open the built-in demo campaign", async ({ pag
     page.getByRole("heading", { name: "The Sunken Vault (demo)", exact: true })
   ).toBeVisible({ timeout: 15_000 });
   await expect(page.locator(".party-card")).toHaveCount(4);
+  const partyPortraits = page.locator('.party-card img[src^="/portraits/"]');
+  await expect(partyPortraits).toHaveCount(4);
+  await expect.poll(() => partyPortraits.evaluateAll(loadedImageCount)).toBe(4);
   await expect(page.locator(".campaign-first-run")).toBeVisible();
   await expect(page.getByText("Alden Voss", { exact: true })).toBeVisible();
 
@@ -1151,6 +1164,11 @@ test("a new account can start and open the built-in demo campaign", async ({ pag
   await expect(
     page.getByRole("heading", { name: "Gloomwater Cavern — The Sunken Vault" })
   ).toBeVisible();
+  const heroTokens = page.locator('.scene-token img[src^="/portraits/"]');
+  const monsterTokens = page.locator('.scene-token img[src^="/tokens/demo/"]');
+  await expect(heroTokens).toHaveCount(4);
+  await expect(monsterTokens).toHaveCount(3);
+  await expect.poll(() => heroTokens.or(monsterTokens).evaluateAll(loadedImageCount)).toBe(7);
 
   await page.getByRole("button", { name: "Encounters", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Encounters" });
