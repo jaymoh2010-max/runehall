@@ -13794,16 +13794,22 @@ body.table-fullscreen-active {
 .demo-party-card small {
   color: var(--muted);
 }
-.demo-party-index {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
+.demo-portrait {
+  width: 48px;
+  height: 48px;
+  object-fit: cover;
   border-radius: 50%;
   border: 1px solid var(--line-strong);
-  color: var(--gold);
-  font-family: var(--font-head);
   flex: none;
+}
+.demo-encounter-heading {
+  margin: 22px 0 0;
+}
+.demo-party.demo-encounter {
+  margin-top: 10px;
+}
+.demo-monster-card .demo-portrait {
+  border-color: var(--gold);
 }
 .demo-facts {
   display: flex;

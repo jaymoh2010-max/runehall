@@ -10,6 +10,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { DEMO_HEROES, DEMO_MONSTERS } from "../src/shared/demoArt";
 
 const root = process.cwd();
 const source = path.join(root, "data", "demo", "runehall.db");
@@ -18,9 +19,8 @@ fs.copyFileSync(source, copy);
 process.env.DATABASE_PATH = copy;
 
 const { db } = await import("../src/server/db");
-const { serializeArchivedToken, serializeCharacter, serializeScene } = await import(
-  "../src/server/serialize"
-);
+const { serializeArchivedToken, serializeCharacter, serializeScene } =
+  await import("../src/server/serialize");
 
 type Row = Record<string, unknown>;
 
@@ -50,9 +50,17 @@ const characters = (
     .all(campaign.id) as Row[]
 ).map((row) => {
   const character = serializeCharacter(row as never);
+  const portraitUrl =
+    DEMO_HEROES.find((hero) => hero.name === character.name)?.portraitUrl ??
+    character.data.portraitUrl;
   // The importer maps the exporting GM's id to the account that creates the
   // demo, so every pregen belongs to that account until players are invited.
-  return { ...character, userId: gmId };
+  return {
+    ...character,
+    userId: gmId,
+    data: { ...character.data, portraitUrl },
+    summary: { ...character.summary, portraitUrl },
+  };
 });
 
 const tokens = (
@@ -63,6 +71,9 @@ const tokens = (
   const token = serializeArchivedToken(row as never);
   return {
     ...token,
+    imageUrl:
+      DEMO_MONSTERS.find((monster) => monster.id === token.monsterId)?.portraitUrl ??
+      token.imageUrl,
     ownerId: token.characterId ? gmId : null,
     hpCurrent: token.hpMax,
     sortOrder: index,

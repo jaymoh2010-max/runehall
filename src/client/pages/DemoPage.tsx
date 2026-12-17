@@ -13,6 +13,7 @@ import {
   Sparkles,
   Users,
 } from "lucide-react";
+import { DEMO_HEROES, DEMO_MONSTERS } from "../../shared/demoArt";
 import { useSession } from "../stores";
 import { useRegistrationStatus } from "../useRegistrationStatus";
 
@@ -132,24 +133,31 @@ export function DemoPage() {
             <p>Everything shown is synthetic demo data; player data is not exposed.</p>
           </div>
           <div className="demo-party">
-            {["Alden Voss", "Nym Quickstep", "Elowen Starfall", "Torvald Ironbraid"].map(
-              (name, index) => (
-                <div className="demo-party-card" key={name}>
-                  <span className="demo-party-index">{index + 1}</span>
-                  <div>
-                    <strong>{name}</strong>
-                    <small>Level 4 pregen</small>
-                  </div>
+            {DEMO_HEROES.map(({ name, role, portraitUrl }) => (
+              <div className="demo-party-card" key={name}>
+                <img className="demo-portrait" src={portraitUrl} alt="" />
+                <div>
+                  <strong>{name}</strong>
+                  <small>Level 4 {role}</small>
                 </div>
-              )
-            )}
+              </div>
+            ))}
+          </div>
+          <h3 className="demo-encounter-heading">Cavern Ambush</h3>
+          <div className="demo-party demo-encounter">
+            {DEMO_MONSTERS.map(({ id, name, count, portraitUrl }) => (
+              <div className="demo-party-card demo-monster-card" key={id}>
+                <img className="demo-portrait" src={portraitUrl} alt="" />
+                <div>
+                  <strong>{count > 1 ? `${name}s` : name}</strong>
+                  <small>{count === 1 ? "1 combatant" : `${count} combatants`}</small>
+                </div>
+              </div>
+            ))}
           </div>
           <div className="demo-facts">
             <span>
               <Map size={15} /> Gloomwater Cavern
-            </span>
-            <span>
-              <Users size={15} /> Cavern troll + 2 giant bats
             </span>
             <span>
               <BookOpen size={15} /> Shared journal and handouts
