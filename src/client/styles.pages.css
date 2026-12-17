@@ -14425,6 +14425,14 @@ body.table-fullscreen-active {
   align-items: center;
   gap: 3px;
 }
+.legal-document {
+  padding: 22px;
+  overflow-wrap: anywhere;
+}
+.legal-document .journal-body h2:first-child,
+.legal-document > div > h2:first-child {
+  margin-top: 0;
+}
 .privacy-footer {
   display: flex;
   align-items: center;

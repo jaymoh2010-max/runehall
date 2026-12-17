@@ -6,6 +6,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { Crop, ImagePlus, RotateCcw, Trash2, Upload, UserRound } from "lucide-react";
+import { Link } from "react-router-dom";
 import { uploadImage } from "../api";
 import { errorMessage } from "../stores";
 import { BUILTIN_PORTRAITS, type BuiltinPortrait, type PortraitRole } from "../../shared/portraits";
@@ -407,7 +408,8 @@ export function PortraitPicker({
             </div>
             <p className="portrait-picker-credit">
               Painted portraits by WarheadDnC (free commercial use) and illustrations by Oozejar /
-              Gourdin Konbo Club (CC BY-SA 4.0). See <code>public/portraits/ATTRIBUTION.md</code>.
+              Gourdin Konbo Club (CC BY-SA 4.0). See the{" "}
+              <Link to="/third-party-notices">third-party notices</Link>.
             </p>
           </>
         ) : (

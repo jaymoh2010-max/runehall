@@ -20,6 +20,9 @@ const DemoPage = lazy(() =>
 const PrivacyPage = lazy(() =>
   import("./pages/PrivacyPage").then((module) => ({ default: module.PrivacyPage }))
 );
+const LegalPage = lazy(() =>
+  import("./pages/LegalPage").then((module) => ({ default: module.LegalPage }))
+);
 const PlayerShellPage = lazy(() =>
   import("./pages/PlayerShellPage").then((module) => ({ default: module.PlayerShellPage }))
 );
@@ -101,6 +104,8 @@ export default function App() {
             <Route path="/join/:code" element={<JoinCampaignPage />} />
             <Route path="/demo" element={<DemoPage />} />
             <Route path="/privacy" element={<PrivacyPage />} />
+            <Route path="/licenses" element={<LegalPage kind="licenses" />} />
+            <Route path="/third-party-notices" element={<LegalPage kind="notices" />} />
             <Route
               path="/play"
               element={

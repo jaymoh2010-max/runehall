@@ -2,13 +2,13 @@
 
 **Status:** draft surfaced in the app at `/privacy`; operator/counsel review still required, 17 December 2026.
 **Instance:** <https://runehallvtt.com>.
-**Scope:** this page describes the public Runehall instance at runehallvtt.com. A self-hosted copy is controlled by whoever runs it.
+**Scope:** this page describes the public Runehall instance at runehallvtt.com.
 
 > This is a product draft, not legal advice. Have the final public copy reviewed before promoting the site.
 
 ## The short version
 
-- Runehall is self-hostable. This public instance stores campaign data, characters, chat, journals, and uploads in an SQLite database and uploads folder on its Oracle Cloud Infrastructure server in US East (Ashburn).
+- Runehall is a Pathfinder 2e table for your group. This public instance stores campaign data, characters, chat, journals, and uploads in an SQLite database and uploads folder on its Oracle Cloud Infrastructure server in US East (Ashburn).
 - There is no third-party analytics, telemetry, advertising, or generative-AI service in the app.
 - The site uses a session cookie for sign-in. It does not use tracking cookies.
 - The operator can export or delete campaign data. Account deletion is handled by the operator.
@@ -29,7 +29,7 @@ This public instance runs on an Oracle Cloud Infrastructure compute instance in 
 
 Runehall keeps up to 14 daily backups on the same Oracle server and synchronizes a copy to a private Oracle Cloud Infrastructure Object Storage bucket in Ashburn for off-machine recovery. Hosting and off-machine backup storage are provided by Oracle Cloud Infrastructure.
 
-You do not need a cloud account to use Runehall, and campaign data is not sent to a separate Runehall cloud service, analytics provider, or AI processor. Self-hosted copies store their data wherever their operator runs them.
+You do not need a cloud account to use Runehall, and campaign data is not sent to a separate Runehall cloud service, analytics provider, or AI processor.
 
 ## What is not collected
 
@@ -67,8 +67,8 @@ If a user enters an external image URL, the browser may load that image from a t
 
 ## AI
 
-Runehall does not use generative AI, AI assistants, AI-generated content, or AI training on campaign data. The product position is human-run, manual-first, and self-hostable.
+Runehall does not use generative AI, AI assistants, AI-generated content, or AI training on campaign data. The product position is human-run, manual-first, and private.
 
 ## Changes and contact
 
-The operator may update this page as the product changes. For privacy, deletion, or takedown requests, contact the operator of <https://runehallvtt.com>. Self-hosted copies are controlled by whoever runs them. Add a monitored contact address before publishing this page.
+The operator may update this page as the product changes. For privacy, deletion, or takedown requests, contact the operator of <https://runehallvtt.com>. Add a monitored contact address before publishing this page.
