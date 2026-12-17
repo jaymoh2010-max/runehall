@@ -49,6 +49,101 @@ function deviceLabel(userAgent: string): string {
   return platform ? `${browser} on ${platform}` : browser;
 }
 
+function RecoveryEmailForm() {
+  const toast = useToasts((state) => state.push);
+  const [savedEmail, setSavedEmail] = useState<string | null>(null);
+  const [email, setEmail] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setLoadError("");
+    api<{ recoveryEmail: string | null }>("/api/auth/recovery-email")
+      .then(({ recoveryEmail }) => {
+        if (cancelled) return;
+        setSavedEmail(recoveryEmail);
+        setEmail(recoveryEmail ?? "");
+      })
+      .catch((err) => {
+        if (!cancelled) setLoadError(errorMessage(err));
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [attempt]);
+
+  const save = async (event: FormEvent) => {
+    event.preventDefault();
+    if (saving) return;
+    setSaving(true);
+    try {
+      const { recoveryEmail } = await api<{ recoveryEmail: string | null }>(
+        "/api/auth/recovery-email",
+        { method: "PUT", body: { recoveryEmail: email.trim() || null } }
+      );
+      setSavedEmail(recoveryEmail);
+      setEmail(recoveryEmail ?? "");
+      toast(recoveryEmail ? "Recovery email saved." : "Recovery email removed.", "success");
+    } catch (err) {
+      toast(errorMessage(err), "error");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) return <p className="tiny muted">Checking recovery email.</p>;
+  if (loadError)
+    return (
+      <div className="row wrap" role="alert">
+        <p className="tiny muted">Couldn&apos;t load recovery email. {loadError}</p>
+        <Button size="sm" variant="secondary" onClick={() => setAttempt((value) => value + 1)}>
+          Try again
+        </Button>
+      </div>
+    );
+
+  return (
+    <form className="stack" style={{ marginTop: 16 }} onSubmit={save}>
+      <Field
+        label="Recovery email (optional)"
+        hint={
+          <span id="account-recovery-hint">
+            Only for recovering a lost password. Email resets aren&apos;t available yet. Clear the
+            field and save to remove your address.
+          </span>
+        }
+      >
+        <Input
+          type="email"
+          autoComplete="email"
+          maxLength={254}
+          aria-describedby="account-recovery-hint"
+          value={email}
+          disabled={saving}
+          onChange={(event) => setEmail(event.target.value)}
+        />
+      </Field>
+      <div>
+        <Button
+          type="submit"
+          variant="secondary"
+          loading={saving}
+          disabled={email.trim() === (savedEmail ?? "")}
+        >
+          Save recovery email
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 export function AccountPage() {
   const user = useSession((state) => state.user);
   const setUser = useSession((state) => state.setUser);
@@ -297,6 +392,7 @@ export function AccountPage() {
             <code>npm run reset-password -- --username {user.username}</code> to issue a temporary
             password.
           </p>
+          <RecoveryEmailForm key={user.id} />
         </Card>
       </div>
 

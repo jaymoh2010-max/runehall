@@ -13,6 +13,7 @@ import {
   toPublicUser,
   validateDisplayName,
   validatePassword,
+  validateRecoveryEmail,
   validateUsername,
   verifyPassword,
 } from "../auth";
@@ -50,6 +51,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
       const username = validateUsername(body.username);
       const displayName = validateDisplayName(body.displayName);
       const password = validatePassword(body.password);
+      const recoveryEmail = validateRecoveryEmail(body.recoveryEmail);
 
       const status = registrationStatus();
       if (status.bootstrap && !status.canRegister) {
@@ -88,8 +90,16 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
       try {
         transaction(() => {
           db.prepare(
-            "INSERT INTO users (id, username, display_name, password_hash, avatar_url, is_admin, created_at) VALUES (?, ?, ?, ?, NULL, ?, ?)"
-          ).run(id, username, displayName, hashPassword(password), bootstrap ? 1 : 0, now());
+            "INSERT INTO users (id, username, display_name, password_hash, avatar_url, is_admin, created_at, recovery_email) VALUES (?, ?, ?, ?, NULL, ?, ?, ?)"
+          ).run(
+            id,
+            username,
+            displayName,
+            hashPassword(password),
+            bootstrap ? 1 : 0,
+            now(),
+            recoveryEmail
+          );
           if (invite && !consumeRegistrationInvite(invite.id, id)) {
             throw new Error("That invite code has already been used.");
           }
@@ -247,6 +257,44 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
     return reply.send({
       sessions: listSessions(request.user.id, getSessionToken(request)),
     });
+  });
+
+  app.get("/api/auth/recovery-email", async (request, reply) => {
+    if (!request.user) return reply.code(401).send({ error: "Sign in to continue." });
+    const row = db.prepare("SELECT recovery_email FROM users WHERE id = ?").get(request.user.id) as
+      { recovery_email: string | null } | undefined;
+    return reply
+      .header("Cache-Control", "no-store")
+      .send({ recoveryEmail: row?.recovery_email ?? null });
+  });
+
+  app.put("/api/auth/recovery-email", async (request, reply) => {
+    if (!request.user) return reply.code(401).send({ error: "Sign in to continue." });
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    if (!Object.hasOwn(body, "recoveryEmail")) {
+      return reply
+        .code(400)
+        .send({ error: "Include the recovery email, or leave it blank to remove it." });
+    }
+    let recoveryEmail: string | null;
+    try {
+      recoveryEmail = validateRecoveryEmail(body.recoveryEmail);
+    } catch (error) {
+      return reply.code(400).send({ error: (error as Error).message });
+    }
+    db.prepare("UPDATE users SET recovery_email = ? WHERE id = ?").run(
+      recoveryEmail,
+      request.user.id
+    );
+    logAudit({
+      action: "auth.recovery_email_update",
+      actor: request.user,
+      targetType: "user",
+      targetId: request.user.id,
+      detail: recoveryEmail ? "recovery email saved" : "recovery email removed",
+      request,
+    });
+    return reply.header("Cache-Control", "no-store").send({ recoveryEmail });
   });
 
   app.delete("/api/auth/sessions/:sessionId", async (request, reply) => {

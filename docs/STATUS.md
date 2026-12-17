@@ -57,6 +57,7 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 
 - **Account-first invites:** the campaign invite modal now shows a scannable QR code, distinguishes the campaign invite from a hall registration invite, and lets an administrator mint a single-use hall invite link for one new player. That link pre-fills the registration code and returns the player to the campaign after signup.
 - **Registration context:** the join page and auth page tell a new player when the hall is invite-only or closed, and the landing/demo calls to action follow the live registration policy instead of always promising an account.
+- **Password recovery contact:** signup and Account Settings accept an optional email for future password recovery. The address is private to the account's settings, can be removed, and is not used to send email yet. A host can issue a temporary password with `npm run reset-password -- --username <name>`.
 - **Live approval:** a pending Pathbuilder import updates in place when the GM approves or declines it. The player socket joins an authenticated per-user room, so approval works before campaign membership exists. Withdrawals notify the same user's other tabs.
 - **First-run checklist:** a GM sees invite, first character, first mapped scene, and first handout/session note steps on the Party, Journal, and Settings views. Direct joins and scene/journal changes update the checklist live. New campaigns now open on the Party tab after creation.
 - **Demo campaign:** `POST /api/campaigns/demo` imports a `The Sunken Vault (demo)` campaign from a bundled fixture: four level-4 pregens, the Gloomwater Cavern map, seven tokens at full HP, a visible handout, and a `Cavern Ambush` encounter (cavern troll plus two giant bats). The route is account-only, idempotent per GM, and audit logged.
@@ -326,7 +327,7 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 | Restore drill | Pass end-to-end, including corrupted-archive, same-host, and cross-host live-instance-lock refusal |
 | Benchmark | `npm run benchmark` passes visible-tile query and screen-reader summary checks |
 | Bundle | 123.4 KB entry JS gzip; 49.2 KB entry CSS gzip (budgets 180/50) |
-| Schema | Migration 71 (`companion_tokens`) |
+| Schema | Migration 72 (`account_recovery_email`) |
 | Source size | ~45.6k client TS/TSX (~63k with CSS), ~17.6k server, ~29k shared, ~15.5k scripts, ~24.4k test lines |
 | Surface | 125 API routes, 45 inbound socket handlers |
 | Compendium | 29 classes, 547 backgrounds, 6,486 feats, 2,036 spells, 6,005 equipment, 2,384 monsters, 215 afflictions, 571 traits, 53 hazards, 100 vehicles, 240 boons/curses, 44 runes |

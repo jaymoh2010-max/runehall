@@ -45,6 +45,7 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
   const [searchParams] = useSearchParams();
   const [username, setUsername] = useState("");
   const [displayName, setDisplayName] = useState("");
+  const [recoveryEmail, setRecoveryEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [inviteCode, setInviteCode] = useState(
@@ -125,7 +126,8 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
           displayName.trim(),
           password,
           inviteCode.trim(),
-          bootstrapToken.trim()
+          bootstrapToken.trim(),
+          recoveryEmail.trim() || undefined
         );
       else await login(username.trim(), password);
       navigate(from, { replace: true });
@@ -243,6 +245,25 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
                   />
                 </Field>
               ) : null}
+              {isRegister ? (
+                <Field
+                  label="Recovery email (optional)"
+                  hint={
+                    <span id="signup-recovery-hint">
+                      Only for recovering a lost password. Email resets aren&apos;t available yet.
+                    </span>
+                  }
+                >
+                  <Input
+                    type="email"
+                    autoComplete="email"
+                    maxLength={254}
+                    aria-describedby="signup-recovery-hint"
+                    value={recoveryEmail}
+                    onChange={(event) => setRecoveryEmail(event.target.value)}
+                  />
+                </Field>
+              ) : null}
               {isRegister && registration?.bootstrap && registration.bootstrapTokenRequired ? (
                 <Field
                   label="Bootstrap token"
@@ -318,6 +339,11 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
               </>
             )}
           </div>
+          {!isRegister ? (
+            <p className="tiny muted" style={{ marginTop: 12 }}>
+              Forgot your password? Ask the Runehall host for a temporary password.
+            </p>
+          ) : null}
           <div className="auth-hint" style={{ marginTop: 22 }}>
             Accounts for this Runehall instance are stored in its SQLite database on the hosted
             server. Passwords are hashed with scrypt, and this site is served over HTTPS.

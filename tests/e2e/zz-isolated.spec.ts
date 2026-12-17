@@ -1445,6 +1445,51 @@ test("a new account can start and open the built-in demo campaign", async ({ pag
   await expect(dialog.getByText("Cavern Troll", { exact: false }).first()).toBeVisible();
 });
 
+test("optional signup recovery email is private and can be changed or removed", async ({
+  page,
+}) => {
+  const username = `recovery_${Date.now().toString(36)}`;
+  const unauthenticated = await page.request.get("/api/auth/recovery-email");
+  expect(unauthenticated.status()).toBe(401);
+  await page.goto("/register");
+  await page.getByLabel("Username").fill(username);
+  await page.getByRole("textbox", { name: /Display name/ }).fill("Recovery Email Test");
+  const signupEmail = page.getByRole("textbox", { name: /Recovery email/ });
+  await expect(signupEmail).not.toHaveAttribute("required");
+  await signupEmail.fill("Signup@EXAMPLE.TEST");
+  await expect(page.getByText(/Only for recovering a lost password/)).toBeVisible();
+  await page.locator('input[autocomplete="new-password"]').first().fill("e2e-password-123");
+  await page.getByLabel("Confirm password").fill("e2e-password-123");
+  const registration = await page.request.get("/api/auth/config");
+  if ((await registration.json()).registration.bootstrap) {
+    await page.getByLabel(/Bootstrap token/).fill("e2e-bootstrap-token");
+  }
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page).toHaveURL(/\/campaigns$/);
+
+  const session = await page.request.get("/api/auth/me");
+  expect((await session.json()).user).not.toHaveProperty("recoveryEmail");
+  const invalid = await page.request.put("/api/auth/recovery-email", {
+    data: { recoveryEmail: "not-an-address" },
+  });
+  expect(invalid.status()).toBe(400);
+
+  await page.goto("/account");
+  const email = page.getByRole("textbox", { name: /Recovery email/ });
+  const save = page.getByRole("button", { name: "Save recovery email" });
+  await expect(email).toHaveValue("Signup@example.test");
+  await email.fill("");
+  await save.click();
+  await expect(page.getByText("Recovery email removed.", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(email).toHaveValue("");
+  await email.fill("new-address@example.test");
+  await save.click();
+  await expect(page.getByText("Recovery email saved.", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(email).toHaveValue("new-address@example.test");
+});
+
 test("automation coverage and privacy pages explain the trust layer", async ({ page }) => {
   const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   const registered = await page.request.post("/api/auth/register", {

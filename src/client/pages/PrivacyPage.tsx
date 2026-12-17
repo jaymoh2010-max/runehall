@@ -68,7 +68,9 @@ export function PrivacyPage() {
             <h2>What is stored</h2>
             <ul>
               <li>
-                Account username, display name, optional avatar, password hash, and admin flag.
+                Account username, display name, optional avatar, password hash, and admin flag. If
+                you choose to add a recovery email, it is stored for future password recovery only.
+                Email resets are not available yet.
               </li>
               <li>
                 Hashed session tokens, expiry, device metadata, IP address, last-seen information,

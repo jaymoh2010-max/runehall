@@ -1294,4 +1294,9 @@ export const migrations: Migration[] = [
       ALTER TABLE tokens ADD COLUMN companion_id TEXT;
     `,
   },
+  {
+    version: 72,
+    name: "account_recovery_email",
+    sql: `ALTER TABLE users ADD COLUMN recovery_email TEXT;`,
+  },
 ];

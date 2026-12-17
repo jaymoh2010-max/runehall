@@ -16,7 +16,7 @@
 
 ## What is stored
 
-- **Account data:** username, display name, optional avatar, password hash, account creation date, administrator status.
+- **Account data:** username, display name, optional avatar, password hash, account creation date, administrator status, and an optional email address stored only for future password recovery. Email resets are not available yet; you can change or remove your address in Account Settings.
 - **Session and security data:** hashed session tokens, expiry, device/user-agent metadata, IP address, last-seen information, and audit-log entries for sign-ins, campaign changes, moderation, and similar actions.
 - **Campaign data:** campaign name/description, ruleset, members and roles, invitations, settings, sessions, characters, scenes, tokens, fog state, walls/props/templates, journals, handouts, quests, chat messages, dice rolls, audio track metadata, and revisions.
 - **Uploads:** images and audio uploaded to campaigns, characters, tokens, scenes, journal handouts, or the soundtrack.
