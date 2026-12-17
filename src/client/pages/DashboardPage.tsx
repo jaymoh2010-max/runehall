@@ -608,8 +608,8 @@ export function DashboardPage() {
       <div className="dash-footer-note">
         <ScrollText size={15} />
         <span>
-          Runehall runs locally. Your campaigns and characters live in a SQLite database on this
-          machine.
+          This Runehall instance stores your campaigns and characters in a SQLite database and
+          uploads folder on its hosted server.
         </span>
       </div>
 
@@ -676,11 +676,11 @@ export function DashboardPage() {
               <p className="tiny muted">
                 {formatFileSize(importFileSize)}. Self-contained archives include their uploaded
                 images and audio; standard exports reference files already on this server.
-                Characters owned by players without a local account are assigned to you.
+                Characters owned by players without an account on this server are assigned to you.
               </p>
               {importPreview.members > 0 ? (
                 <Checkbox
-                  label="Link matching local accounts by username (only for people you recognize)"
+                  label="Link matching accounts on this server by username (only for people you recognize)"
                   checked={linkImportMembers}
                   onChange={setLinkImportMembers}
                 />

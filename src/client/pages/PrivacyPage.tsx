@@ -46,9 +46,10 @@ export function PrivacyPage() {
           </PageEyebrow>
           <h1>Your table stays yours.</h1>
           <p className="hero-lede">
-            Runehall is a local-first table. Campaign data lives in the operator&apos;s database and
-            uploads folder, not in a Runehall cloud. There is no telemetry, advertising, or
-            generative AI in the app.
+            Runehall is a self-hostable table. This public instance runs on Oracle Cloud
+            Infrastructure in the US East (Ashburn) region, where campaign data lives in its SQLite
+            database and uploads folder. There is no telemetry, advertising, or generative AI in the
+            app.
           </p>
           <div className="privacy-badges">
             <span>
@@ -84,21 +85,30 @@ export function PrivacyPage() {
                 Character drafts, derived summaries, inventory, coins, spells, conditions, and play
                 state.
               </li>
-              <li>Backups created by or for the operator. Backups can contain all of the above.</li>
+              <li>
+                Backups created by or for the operator, including daily on-server backups and copies
+                stored in private Oracle Object Storage. Backups can contain all of the above.
+              </li>
             </ul>
           </section>
 
           <section className="card privacy-section">
             <h2>Where it lives</h2>
             <p>
-              The hosted instance runs on the operator&apos;s server. Data is stored in the
-              instance&apos;s SQLite database and uploads folder. Backups stay on the same machine
-              and, when configured, a copy is shipped to an off-machine location chosen by the
-              operator.
+              This public instance runs on an Oracle Cloud Infrastructure compute instance in the US
+              East (Ashburn) region. Account and campaign data are stored in the instance&apos;s
+              SQLite database and uploads folder on that server&apos;s disk.
             </p>
             <p>
-              Runehall does not require a cloud account and does not send campaign data to a
-              Runehall service.
+              Runehall keeps up to 14 daily backups on the same Oracle server and synchronizes a
+              copy to a private Oracle Cloud Infrastructure Object Storage bucket in Ashburn for
+              off-machine recovery. Hosting and off-machine backup storage are provided by Oracle
+              Cloud Infrastructure.
+            </p>
+            <p>
+              You do not need a cloud account to use Runehall, and campaign data is not sent to a
+              separate Runehall cloud service, analytics provider, or AI processor. Self-hosted
+              copies store their data wherever their operator runs them.
             </p>
           </section>
 
@@ -207,8 +217,8 @@ export function PrivacyPage() {
           <section className="card privacy-section">
             <h2>Contact</h2>
             <p>
-              For privacy, deletion, or takedown requests, contact the operator of this Runehall
-              instance. Self-hosted copies are controlled by whoever runs them.
+              For privacy, deletion, or takedown requests, contact the operator of this public
+              instance at runehallvtt.com. Self-hosted copies are controlled by whoever runs them.
             </p>
             <p className="tiny muted">
               This page describes the product&apos;s data handling. It is not legal advice; the

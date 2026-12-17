@@ -203,7 +203,7 @@ export function LandingPage() {
       </section>
 
       <footer className="landing-footer">
-        <span>Runehall · A local-first Pathfinder 2e table</span>
+        <span>Runehall · A self-hostable Pathfinder 2e table</span>
         <span className="landing-footer-links">
           <Link to="/privacy">Privacy &amp; no AI</Link>
           <Link to="/rules">Rules</Link>
