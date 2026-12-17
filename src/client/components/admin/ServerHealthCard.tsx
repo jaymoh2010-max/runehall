@@ -139,8 +139,8 @@ export function ServerHealthCard() {
           </div>
 
           <p className="tiny muted server-health-note">
-            Backup policy: 14 daily local generations, one verified off-machine copy each week, and
-            a restore drill before promotion. The latest local backup is{" "}
+            Backup policy: 14 daily on-server backups, regular verified off-machine copies, and a
+            restore drill before promotion. The latest local backup is{" "}
             {health.backup ? age(health.backup.ageSeconds) : "missing"}.
           </p>
           {health.uploads.error ? (

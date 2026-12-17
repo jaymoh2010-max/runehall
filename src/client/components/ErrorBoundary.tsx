@@ -35,8 +35,8 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
           <div className="page-eyebrow">The page hit a snag</div>
           <h1>Runehall lost its place.</h1>
           <p>
-            Your campaign data is still safe in the local database. Reload the page to try again; if
-            the problem keeps happening, export a backup before making further changes.
+            Your campaign data is still safe on the Runehall server. Reload the page to try again;
+            if the problem keeps happening, export a backup before making further changes.
           </p>
           {this.state.message ? (
             <pre className="fatal-error-detail">{this.state.message}</pre>

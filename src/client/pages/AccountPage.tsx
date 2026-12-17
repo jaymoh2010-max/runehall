@@ -366,11 +366,11 @@ export function AccountPage() {
       <Card className="admin-card account-note">
         <UserRound size={18} />
         <div>
-          <strong>Local-first accounts</strong>
+          <strong>Instance accounts</strong>
           <p className="small muted">
-            Accounts live in this hall's SQLite database. Passwords are hashed with scrypt. There is
-            no email reset: recovery is handled by the local reset command or another administrator
-            on the machine.
+            Accounts live in this Runehall instance&apos;s SQLite database on the hosted server.
+            Passwords are hashed with scrypt. There is no email reset: recovery is handled by a
+            server administrator with the reset command or another administrator.
           </p>
         </div>
       </Card>

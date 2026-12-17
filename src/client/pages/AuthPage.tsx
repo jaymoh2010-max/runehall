@@ -319,8 +319,8 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
             )}
           </div>
           <div className="auth-hint" style={{ marginTop: 22 }}>
-            Accounts are stored locally in Runehall's SQLite database. Passwords are hashed with
-            scrypt. When you host the site later, use HTTPS before sharing it outside your network.
+            Accounts for this Runehall instance are stored in its SQLite database on the hosted
+            server. Passwords are hashed with scrypt, and this site is served over HTTPS.
           </div>
           <div style={{ marginTop: 18 }}>
             <Link
