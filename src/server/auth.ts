@@ -199,3 +199,22 @@ export function validatePassword(value: unknown): string {
   }
   return password;
 }
+
+export function validateRecoveryEmail(value: unknown): string | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value === "string") {
+    const email = value.trim();
+    if (!email) return null;
+    // Match the address format accepted by the browser's email input.
+    if (
+      email.length <= 254 &&
+      /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/i.test(
+        email
+      )
+    ) {
+      const at = email.lastIndexOf("@");
+      return email.slice(0, at + 1) + email.slice(at + 1).toLowerCase();
+    }
+  }
+  throw new Error("Enter a valid recovery email address, or leave it blank.");
+}

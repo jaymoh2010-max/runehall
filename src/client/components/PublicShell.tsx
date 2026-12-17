@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { Link, NavLink, Outlet } from "react-router-dom";
 import { BookOpen, Calculator, LockKeyhole } from "lucide-react";
+import { HighContrastToggle } from "./HighContrastToggle";
 import { LoadingScreen } from "./ui";
 
 /** Header/footer shell for public reference pages when nobody is signed in. */
@@ -42,6 +43,7 @@ export function PublicShell() {
           </Link>
         </nav>
         <div className="topbar-user public-shell-actions">
+          <HighContrastToggle />
           <Link className="btn btn-ghost btn-sm" to="/login">
             Sign in
           </Link>

@@ -6,6 +6,7 @@ import noticesText from "../../../THIRD_PARTY_NOTICES.md?raw";
 import { JournalBody } from "../components/JournalBody";
 import { useSession } from "../stores";
 import { PageEyebrow } from "../components/ui";
+import { HighContrastToggle } from "../components/HighContrastToggle";
 
 export function LegalPage({ kind }: { kind: "licenses" | "notices" }) {
   const user = useSession((state) => state.user);
@@ -26,6 +27,7 @@ export function LegalPage({ kind }: { kind: "licenses" | "notices" }) {
           </span>
         </Link>
         <div className="landing-nav-actions">
+          <HighContrastToggle />
           <Link className="btn btn-ghost btn-md" to="/privacy">
             <ScrollText size={15} /> Privacy
           </Link>

@@ -14,7 +14,8 @@ interface SessionState {
     displayName: string,
     password: string,
     inviteCode?: string,
-    bootstrapToken?: string
+    bootstrapToken?: string,
+    recoveryEmail?: string
   ) => Promise<void>;
   logout: () => Promise<void>;
   setUser: (user: PublicUser | null) => void;
@@ -44,12 +45,12 @@ export const useSession = create<SessionState>((set) => ({
       set({ busy: false });
     }
   },
-  register: async (username, displayName, password, inviteCode, bootstrapToken) => {
+  register: async (username, displayName, password, inviteCode, bootstrapToken, recoveryEmail) => {
     set({ busy: true });
     try {
       const result = await api<{ user: PublicUser }>("/api/auth/register", {
         method: "POST",
-        body: { username, displayName, password, inviteCode, bootstrapToken },
+        body: { username, displayName, password, inviteCode, bootstrapToken, recoveryEmail },
       });
       set({ user: result.user, ready: true });
     } finally {

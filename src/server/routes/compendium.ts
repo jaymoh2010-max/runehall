@@ -161,6 +161,7 @@ function parseSearch(query: Record<string, unknown>): SearchOptions {
     usage: csv(query.usage),
     runeOnly: query.runeOnly === undefined ? undefined : bool(query.runeOnly, false),
     ritual: query.ritual === undefined ? undefined : bool(query.ritual, false),
+    includeFocus: bool(query.includeFocus, false),
   };
 }
 

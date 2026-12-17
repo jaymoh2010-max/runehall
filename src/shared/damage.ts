@@ -63,6 +63,10 @@ export interface HpState {
   hp: number | null;
   tempHp?: number;
   conditions: CharacterCondition[];
+  /** Unlinked-token regeneration, so lethal damage and recovery respect it. */
+  regeneration?: number;
+  regenerationActive?: boolean;
+  regenerationDeactivatedBy?: string[];
 }
 
 function stateDraft(state: HpState): CharacterDraft {
@@ -77,6 +81,9 @@ function stateDraft(state: HpState): CharacterDraft {
       persistentDamage: [],
       xp: 0,
       shieldRaised: false,
+      regeneration: state.regeneration ?? 0,
+      regenerationActive: state.regenerationActive ?? true,
+      regenerationDeactivatedBy: state.regenerationDeactivatedBy ?? [],
     },
   } as unknown as CharacterDraft;
 }

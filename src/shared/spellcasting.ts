@@ -12,6 +12,7 @@ import {
   wizardHasCurriculum,
 } from "./rules";
 import { consumeInnateUse } from "./innate";
+import { resetItemUses } from "./itemActivation";
 import { psiAmpDamageFor, psiAmpFor } from "./psiAmps";
 import { selectedClassGrants } from "./classGrants";
 import type { CharacterContext, CharacterDraft, Spell, SpellCastRecord } from "./types";
@@ -887,6 +888,35 @@ export function setApparitionPipsUsed(
       apparitionUsed: { ...next.spells.apparitionUsed, [key]: target },
     },
   };
+}
+
+export function resetSpellUses(
+  draft: CharacterDraft,
+  options: { focusPointsMax?: number } = {}
+): CharacterDraft {
+  const spells: CharacterDraft["spells"] = {
+    ...draft.spells,
+    slotsUsed: {},
+    preparedUsed: {},
+    fontUsed: {},
+    divineFontUsed: 0,
+    apparitionUsed: {},
+    multiclassSlotsUsed: {},
+    innateUsed: {},
+    studiousUsed: {},
+    castLog: [],
+  };
+  const withItems = resetItemUses({ ...draft, spells });
+  if (typeof options.focusPointsMax !== "number" || !Number.isFinite(options.focusPointsMax)) {
+    return withItems;
+  }
+  const focusMax = clampInt(options.focusPointsMax, 0, 3);
+  return focusMax === withItems.play.focusPoints
+    ? withItems
+    : {
+        ...withItems,
+        play: { ...withItems.play, focusPoints: focusMax },
+      };
 }
 
 function parseFormula(formula: string): { dice: number; sides: number; flat: number } | null {

@@ -1,24 +1,30 @@
 import {
+  computeCharacter,
   emptyCharacterDraft,
   baseAbilityScores,
   casterInfo,
+  divineFontInfo,
   flattenPreparedByRank,
   flexibleBoosts,
   isPreparedCasterClass,
   isSpellbookClass,
   ordinarySpellSlotsFor,
+  preparedEntries,
+  skillRankCap,
 } from "../shared/rules";
 import { newId } from "./util";
-import { featGrant } from "../shared/effects";
+import { featGrant, featGrantChoiceKey } from "../shared/effects";
 import { featAllowedByHeritageGrant, heritageFeatGrant } from "../shared/heritage";
 import {
   ABILITIES,
   SKILLS,
   type AbilityKey,
   type CharacterCompanion,
+  type CharacterContext,
   type CharacterDraft,
   type ContentMode,
   type PathbuilderImportReport,
+  type Spell,
   type SpellTradition,
 } from "../shared/types";
 import {
@@ -341,7 +347,7 @@ export function importPathbuilder(
   draft.wealthBudgetCp = null;
 
   const featMap = nameMap(feats);
-  let lastParent: { id: string } | null = null;
+  let lastParent: { id: string; slotKey?: string } | null = null;
   for (const entry of arr<unknown[]>(build.feats)) {
     if (!Array.isArray(entry)) continue;
     const name = text(entry[0], 160);
@@ -383,7 +389,16 @@ export function importPathbuilder(
       continue;
     }
     if (choiceType === "childChoice" && lastParent && featGrant(lastParent.id)) {
-      draft.featChoices[lastParent.id] = [feat.id];
+      const choiceKey = lastParent.slotKey
+        ? featGrantChoiceKey(lastParent.id, lastParent.slotKey)
+        : lastParent.id;
+      draft.featChoices[choiceKey] = [feat.id];
+      match("feat");
+      continue;
+    }
+    if (category === "Other Feat" && entry[4] === "Runehall Free Archetype") {
+      draft.feats.freeArchetype[String(level)] = feat.id;
+      lastParent = { id: feat.id, slotKey: `freeArchetype:${level}` };
       match("feat");
       continue;
     }
@@ -440,16 +455,42 @@ export function importPathbuilder(
     .sort((a, b) => a - b);
   const pending = Object.entries(skillRanks)
     .filter(([, rank]) => rank > 1)
-    .map(([id, rank]) => ({ id, remaining: rank - 1 }));
+    .map(([id, rank]) => ({ id, current: 1, target: rank }));
+  const levelsCap = classData?.skillIncreaseLevels ?? [];
+  const earlyExpert = levelsCap.includes(2);
   const increases: Record<string, string> = {};
-  for (const level of increaseLevels) {
-    const candidate = pending.find((entry) => entry.remaining > 0);
-    if (!candidate) break;
-    increases[String(level)] = candidate.id;
-    candidate.remaining -= 1;
-  }
-  draft.skills.increases = increases;
-  if (pending.some((entry) => entry.remaining > 0)) {
+  // Assign increases chronologically and backtrack when an early slot cannot
+  // legally advance the skill a greedy pass picked (for example a level-5 slot
+  // cannot raise a skill from expert to master).
+  const solve = (index: number): boolean => {
+    if (pending.every((entry) => entry.current >= entry.target)) return true;
+    if (index >= increaseLevels.length) return false;
+    const level = increaseLevels[index];
+    const cap = skillRankCap(level, earlyExpert);
+    for (const entry of pending) {
+      if (entry.current >= entry.target || entry.current + 1 > cap) continue;
+      entry.current += 1;
+      increases[String(level)] = entry.id;
+      if (solve(index + 1)) return true;
+      entry.current -= 1;
+      delete increases[String(level)];
+    }
+    return false;
+  };
+  if (solve(0)) {
+    draft.skills.increases = increases;
+  } else {
+    // Keep a partial best-effort reconstruction for the builder warning path.
+    const fallback = Object.entries(skillRanks)
+      .filter(([, rank]) => rank > 1)
+      .map(([id, rank]) => ({ id, remaining: rank - 1 }));
+    for (const level of increaseLevels) {
+      const candidate = fallback.find((entry) => entry.remaining > 0);
+      if (!candidate) break;
+      increases[String(level)] = candidate.id;
+      candidate.remaining -= 1;
+    }
+    draft.skills.increases = increases;
     warnings.push(
       "Some Pathbuilder skill ranks could not be reconstructed from the available skill increases; review the Skills step."
     );
@@ -523,7 +564,8 @@ export function importPathbuilder(
   for (const entry of arr<unknown[]>(build.equipment)) {
     if (!Array.isArray(entry)) continue;
     const invested = entry.some((value) => text(value, 20).toLowerCase() === "invested");
-    addEquipment(entry[0], entry[1], false, invested);
+    const equipped = entry.some((value) => text(value, 20).toLowerCase() === "equipped");
+    addEquipment(entry[0], entry[1], equipped, invested);
   }
   for (const weapon of arr<Obj>(build.weapons)) {
     const runeNames: string[] = [];
@@ -532,7 +574,13 @@ export function importPathbuilder(
     const striking = strikingRune(text(weapon.str));
     if (striking) runeNames.push(striking);
     for (const rune of arr(weapon.runes)) runeNames.push(text(rune));
-    addEquipment(weapon.name, weapon.qty, true, true, runeNames);
+    addEquipment(
+      weapon.name,
+      weapon.qty,
+      typeof weapon.equipped === "boolean" ? weapon.equipped : true,
+      typeof weapon.invested === "boolean" ? weapon.invested : true,
+      runeNames
+    );
   }
   for (const armor of arr<Obj>(build.armor)) {
     const isShield = text(armor.prof).toLowerCase() === "shield";
@@ -542,7 +590,13 @@ export function importPathbuilder(
     const resilient = resilientRune(text(armor.res));
     if (resilient) runeNames.push(resilient);
     for (const rune of arr(armor.runes)) runeNames.push(text(rune));
-    addEquipment(armor.name, armor.qty, Boolean(armor.worn), true, runeNames);
+    addEquipment(
+      armor.name,
+      armor.qty,
+      Boolean(armor.worn),
+      typeof armor.invested === "boolean" ? armor.invested : true,
+      runeNames
+    );
   }
 
   const spellMap = nameMap(spells);
@@ -683,7 +737,11 @@ export function importPathbuilder(
       const rank = Math.max(0, Math.round(num(group.spellLevel, 0)));
       if (rank < 1) continue;
       const key = String(rank);
-      const limit = perDay[rank] ?? Number.POSITIVE_INFINITY;
+      // Divine font slots are additional to ordinary prepared slots, so their
+      // per-day array must not cap what is already prepared in the shared rank.
+      const limit = isFontCaster
+        ? Number.POSITIVE_INFINITY
+        : (perDay[rank] ?? Number.POSITIVE_INFINITY);
       for (const name of arr(group.list)) {
         const id = addSpell(name, spellSets.known);
         if (!id) continue;
@@ -827,4 +885,557 @@ export function importPathbuilder(
   }
 
   return { draft, report: { matched, unmatched, warnings } };
+}
+
+// ---------------------------------------------------------------------------
+// Pathbuilder 2e export
+// ---------------------------------------------------------------------------
+
+function abilityTitle(value: AbilityKey): string {
+  return value.charAt(0).toUpperCase() + value.slice(1);
+}
+
+function featCategoryLabel(category: string): string {
+  switch (category) {
+    case "ancestry":
+      return "Ancestry Feat";
+    case "class":
+      return "Class Feat";
+    case "skill":
+      return "Skill Feat";
+    case "general":
+      return "General Feat";
+    default:
+      return "Other Feat";
+  }
+}
+
+function spellMapFor(context: CharacterContext): Map<string, Spell> {
+  const map = new Map<string, Spell>(spells.map((spell) => [spell.id, spell]));
+  for (const spell of Object.values(context.spells)) map.set(spell.id, spell);
+  return map;
+}
+
+function addSpellName(
+  groups: Map<number, string[]>,
+  rank: number,
+  name: string,
+  seen?: Map<number, Set<string>>
+): void {
+  if (!name || rank < 0) return;
+  const names = groups.get(rank) ?? [];
+  const keys = seen?.get(rank) ?? new Set<string>();
+  const key = name.trim().toLowerCase();
+  if (!key || keys.has(key)) return;
+  keys.add(key);
+  seen?.set(rank, keys);
+  names.push(name);
+  groups.set(rank, names);
+}
+
+function spellGroups(
+  groups: Map<number, string[]>,
+  fallbackRank = 1
+): { spellLevel: number; list: string[] }[] {
+  return [...groups.entries()]
+    .filter(([, list]) => list.length > 0)
+    .map(([rank, list]) => ({
+      spellLevel: Number.isFinite(rank) ? Math.max(0, rank) : fallbackRank,
+      list,
+    }))
+    .sort((left, right) => left.spellLevel - right.spellLevel);
+}
+
+function preparedGroupsFromRows(
+  rows: { id: string; rank: number }[],
+  spellLookup: Map<string, Spell>
+): { spellLevel: number; list: string[] }[] {
+  const groups = new Map<number, string[]>();
+  for (const row of rows) {
+    const spell = spellLookup.get(row.id);
+    if (!spell || row.rank < 1) continue;
+    const list = groups.get(row.rank) ?? [];
+    list.push(spell.name);
+    groups.set(row.rank, list);
+  }
+  return spellGroups(groups, 1);
+}
+
+/**
+ * Convert a Runehall draft into a Pathbuilder 2e `{ success, build }` export
+ * payload. This is the inverse of importPathbuilder for the fields Pathbuilder
+ * can carry (identity, build choices, skills, feats, gear, spells, and money).
+ * Unsupported Runehall-only state (companions, play state, homebrew text, and
+ * free-archetype slots) stays in the Runehall JSON export.
+ */
+export function exportPathbuilder(
+  draft: CharacterDraft,
+  context: CharacterContext
+): { success: true; build: Obj } {
+  const derived = computeCharacter(draft, context);
+  const ancestry = context.ancestry ?? null;
+  const heritage = context.heritage ?? null;
+  const background = context.background ?? null;
+  const classData = context.classData ?? null;
+  const featById = new Map(feats.map((feat) => [feat.id, feat]));
+  const findFeat = (id: string) => context.feats[id] ?? featById.get(id) ?? null;
+  const spellLookup = spellMapFor(context);
+  const equipmentById = new Map(equipment.map((item) => [item.id, item]));
+  for (const item of Object.values(context.equipment)) equipmentById.set(item.id, item);
+
+  const build: Obj = {
+    name: draft.name,
+    level: Math.max(1, Math.min(20, Math.round(draft.level))),
+    ancestry: ancestry?.name ?? "",
+    heritage: heritage?.name ?? "",
+    background: background?.name ?? "",
+    class: classData?.name ?? "",
+    deity: context.deity?.name ?? "Not set",
+    keyability: draft.keyAbility ?? "",
+    age: draft.details.age ?? "",
+    gender: draft.details.gender ?? "",
+    languages: [...draft.details.languages],
+  };
+
+  const scores = baseAbilityScores(draft, context);
+  const fixedBackgroundBoosts = (background?.boosts ?? [])
+    .filter((entry) => entry.fixed)
+    .flatMap((entry) => entry.from);
+  const levelBoosts: Record<string, string[]> = {
+    "1": draft.boosts.free.filter((pick): pick is AbilityKey => Boolean(pick)).map(abilityTitle),
+  };
+  for (const milestone of [5, 10, 15, 20]) {
+    const picks = (draft.boosts.levels[String(milestone)] ?? []).filter(
+      (pick): pick is AbilityKey => Boolean(pick)
+    );
+    if (picks.length) levelBoosts[String(milestone)] = picks.map(abilityTitle);
+  }
+  build.abilities = {
+    ...scores,
+    breakdown: {
+      ancestryFree: draft.boosts.ancestry
+        .filter((pick): pick is AbilityKey => Boolean(pick))
+        .map(abilityTitle),
+      ancestryBoosts: [],
+      ancestryFlaws: [],
+      backgroundBoosts: [
+        ...new Set([
+          ...fixedBackgroundBoosts,
+          ...draft.boosts.background.filter((pick): pick is AbilityKey => Boolean(pick)),
+        ]),
+      ].map(abilityTitle),
+      classBoosts: draft.keyAbility ? [abilityTitle(draft.keyAbility)] : [],
+      mapLevelledBoosts: levelBoosts,
+    },
+  };
+
+  const proficiencies: Record<string, number> = {
+    perception: Math.max(0, Math.min(4, derived.prof.perception)) * 2,
+    fortitude: Math.max(0, Math.min(4, derived.prof.fortitude)) * 2,
+    reflex: Math.max(0, Math.min(4, derived.prof.reflex)) * 2,
+    will: Math.max(0, Math.min(4, derived.prof.will)) * 2,
+  };
+  for (const skill of derived.skills) {
+    if (skill.rank > 0) proficiencies[skill.id] = Math.max(0, Math.min(4, skill.rank)) * 2;
+  }
+  build.proficiencies = proficiencies;
+
+  const loreNames: string[] = [];
+  const seenLore = new Set<string>();
+  for (const raw of [...draft.skills.lore, ...draft.skills.backgroundLore]) {
+    const name = String(raw || "").trim();
+    const key = nameKey(name);
+    if (!name || seenLore.has(key)) continue;
+    seenLore.add(key);
+    loreNames.push(name);
+  }
+  build.lores = loreNames.map((name) => [name, 2]);
+
+  const specials: string[] = [];
+  const seenSpecials = new Set<string>();
+  for (const group of classData?.choiceGroups ?? []) {
+    for (const id of draft.classChoices[group.key] ?? []) {
+      const option = group.options.find((entry) => entry.id === id);
+      if (!option) continue;
+      const key = nameKey(option.name);
+      if (!key || seenSpecials.has(key)) continue;
+      seenSpecials.add(key);
+      specials.push(option.name);
+    }
+  }
+  build.specials = specials;
+
+  const featEntries: unknown[][] = [];
+  const emitFeat = (
+    featId: string,
+    category: string,
+    level: number,
+    slotKey: string,
+    choiceType?: "childChoice"
+  ) => {
+    const feat = findFeat(featId);
+    if (!feat) return;
+    const entryLevel = Math.max(1, Math.min(20, Math.round(level || feat.level || 1)));
+    const entry: unknown[] = [feat.name, null, category, entryLevel];
+    if (choiceType) {
+      entry.push(null, "childChoice", null);
+      featEntries.push(entry);
+      return;
+    }
+    if (slotKey.startsWith("freeArchetype:")) entry.push("Runehall Free Archetype");
+    featEntries.push(entry);
+    const grant = featGrant(feat.id);
+    if (!grant) return;
+    const choice =
+      draft.featChoices[featGrantChoiceKey(feat.id, slotKey)]?.[0] ??
+      draft.featChoices[feat.id]?.[0] ??
+      null;
+    if (!choice) return;
+    const child = findFeat(choice);
+    if (!child || child.id === feat.id) return;
+    emitFeat(
+      child.id,
+      featCategoryLabel(child.category),
+      Math.min(child.level || grant.level, grant.level),
+      "",
+      "childChoice"
+    );
+  };
+
+  if (draft.backgroundFeat) {
+    emitFeat(draft.backgroundFeat, "Background Feat", 1, "background");
+  }
+  const heritageGrant = heritageFeatGrant(heritage);
+  const heritageFeatId = heritage?.id ? draft.featChoices[heritage.id]?.[0] : null;
+  if (heritage && heritageGrant && heritageFeatId) {
+    const heritageFeat = findFeat(heritageFeatId);
+    if (heritageFeat && featAllowedByHeritageGrant(heritageFeat, heritageGrant, classData?.name)) {
+      emitFeat(
+        heritageFeat.id,
+        featCategoryLabel(heritageGrant.category),
+        Math.min(heritageFeat.level || heritageGrant.level, heritageGrant.level),
+        `heritage:${heritage.id}`
+      );
+    }
+  }
+
+  for (const bucket of ["ancestry", "class", "skill", "general"] as const) {
+    const entries = Object.entries(draft.feats[bucket])
+      .map(([level, featId]) => [Number(level), featId] as const)
+      .filter(
+        (entry): entry is readonly [number, string] =>
+          Number.isFinite(entry[0]) && entry[0] >= 1 && Boolean(entry[1])
+      )
+      .sort((left, right) => left[0] - right[0]);
+    for (const [level, featId] of entries) {
+      const category =
+        bucket === "ancestry"
+          ? "Ancestry Feat"
+          : bucket === "class"
+            ? "Class Feat"
+            : bucket === "skill"
+              ? "Skill Feat"
+              : "General Feat";
+      emitFeat(featId, category, level, `${bucket}:${level}`);
+    }
+  }
+  draft.feats.extras.forEach((featId, index) => {
+    const feat = findFeat(featId);
+    if (!feat) return;
+    emitFeat(feat.id, "Other Feat", feat.level || draft.level, `extras:${index}`);
+  });
+  for (const [level, featId] of Object.entries(draft.feats.freeArchetype).sort(
+    (left, right) => Number(left[0]) - Number(right[0])
+  )) {
+    const feat = findFeat(featId);
+    if (!feat) continue;
+    emitFeat(
+      feat.id,
+      "Other Feat",
+      Number(level) || feat.level || draft.level,
+      `freeArchetype:${level}`
+    );
+  }
+  build.feats = featEntries;
+
+  const runeName = (runeId: string) => equipmentById.get(runeId)?.name ?? "";
+  const weaponEntries: Obj[] = [];
+  const armorEntries: Obj[] = [];
+  const gearEntries: unknown[][] = [];
+  for (const entry of draft.equipment) {
+    if (entry.itemId.startsWith("custom:")) continue;
+    const item = equipmentById.get(entry.itemId);
+    if (!item) continue;
+    const runeNames = (entry.runes ?? []).map(runeName).filter(Boolean);
+    const quantity = Math.max(1, Math.round(entry.quantity || 1));
+    if (item.type === "weapon") {
+      let potency = 0;
+      let striking = "";
+      const remaining: string[] = [];
+      for (const name of runeNames) {
+        const potencyMatch = /^Weapon Potency \(\+(\d+)\)$/i.exec(name);
+        if (potencyMatch) {
+          potency = Math.max(potency, Math.min(3, Number(potencyMatch[1]) || 0));
+          continue;
+        }
+        const strikingMatch = /^Striking(?: \((Greater|Major)\))?$/i.exec(name);
+        if (strikingMatch) {
+          const grade = (strikingMatch[1] ?? "").toLowerCase();
+          striking = grade === "major" ? "major" : grade === "greater" ? "greater" : "striking";
+          continue;
+        }
+        remaining.push(name);
+      }
+      weaponEntries.push({
+        name: item.name,
+        qty: quantity,
+        pot: potency,
+        str: striking,
+        runes: remaining,
+        equipped: Boolean(entry.equipped),
+        invested: Boolean(entry.invested),
+      });
+      continue;
+    }
+    if (item.type === "armor" || item.type === "shield") {
+      let potency = 0;
+      let resilient = "";
+      const remaining: string[] = [];
+      for (const name of runeNames) {
+        const potencyMatch = /^Armor Potency \(\+(\d+)\)$/i.exec(name);
+        if (potencyMatch) {
+          potency = Math.max(potency, Math.min(3, Number(potencyMatch[1]) || 0));
+          continue;
+        }
+        const resilientMatch = /^Resilient(?: \((Greater|Major)\))?$/i.exec(name);
+        if (resilientMatch) {
+          const grade = (resilientMatch[1] ?? "").toLowerCase();
+          resilient = grade === "major" ? "major" : grade === "greater" ? "greater" : "resilient";
+          continue;
+        }
+        remaining.push(name);
+      }
+      armorEntries.push({
+        name: item.name,
+        qty: quantity,
+        pot: potency,
+        res: resilient,
+        prof: item.type === "shield" ? "shield" : (item.armor?.category ?? ""),
+        worn: Boolean(entry.equipped),
+        invested: Boolean(entry.invested),
+        runes: remaining,
+      });
+      continue;
+    }
+    const tags: string[] = [];
+    if (entry.invested) tags.push("Invested");
+    if (entry.equipped) tags.push("Equipped");
+    gearEntries.push([item.name, quantity, ...tags]);
+  }
+  build.equipment = gearEntries;
+  build.weapons = weaponEntries;
+  build.armor = armorEntries;
+  build.money = {
+    pp: 0,
+    gp: Math.max(0, Math.round(draft.currency.gp)),
+    sp: Math.max(0, Math.round(draft.currency.sp)),
+    cp: Math.max(0, Math.round(draft.currency.cp)),
+  };
+
+  build.spellCasters = [];
+  const spellCasters = build.spellCasters as Obj[];
+  const primaryTradition = draft.spells.tradition ?? null;
+  const caster = casterInfo(classData);
+  const preparedCaster = isPreparedCasterClass(classData?.name);
+  const primaryCasting =
+    Boolean(classData) && (caster.progression === "full" || caster.progression === "bounded");
+
+  if (primaryCasting && classData) {
+    const tradition = primaryTradition ?? caster.tradition;
+    const groups = new Map<number, string[]>();
+    const seen = new Map<number, Set<string>>();
+    const pushSpell = (rank: number, id: string) => {
+      const spell = spellLookup.get(id);
+      if (spell) addSpellName(groups, rank, spell.name, seen);
+    };
+
+    let ordinaryPrepared: { id: string; rank: number }[] = [];
+    let fontPrepared: { id: string; rank: number }[] = [];
+    if (preparedCaster) {
+      if (classData.name.toLowerCase() === "cleric" && divineFontInfo(draft.level, "cleric")) {
+        const rows = preparedEntries(draft, context).filter((row) => row.rank >= 1);
+        ordinaryPrepared = rows
+          .filter((row) => !row.font)
+          .map((row) => ({ id: row.id, rank: row.rank }));
+        fontPrepared = rows
+          .filter((row) => row.font)
+          .map((row) => ({ id: row.id, rank: row.rank }));
+      } else {
+        const byRank = draft.spells.preparedByRank ?? {};
+        const ranks = Object.keys(byRank)
+          .map(Number)
+          .filter((rank) => Number.isInteger(rank) && rank >= 1 && rank <= 10)
+          .sort((left, right) => left - right);
+        if (ranks.length) {
+          ordinaryPrepared = ranks.flatMap((rank) =>
+            (byRank[String(rank)] ?? []).map((id) => ({ id, rank }))
+          );
+        } else {
+          ordinaryPrepared = draft.spells.prepared.flatMap((id) => {
+            const spell = spellLookup.get(id);
+            return spell && spell.rank >= 1 ? [{ id, rank: spell.rank }] : [];
+          });
+        }
+      }
+    }
+
+    for (const id of draft.spells.cantrips) pushSpell(0, id);
+    if (preparedCaster) {
+      const sourceIds =
+        isSpellbookClass(classData) && draft.spells.spellbook.length
+          ? draft.spells.spellbook
+          : draft.spells.known;
+      for (const id of sourceIds) {
+        const spell = spellLookup.get(id);
+        if (spell && spell.rank > 0) pushSpell(spell.rank, id);
+      }
+      const prepared = preparedGroupsFromRows(ordinaryPrepared, spellLookup);
+      const perDay: number[] = [0];
+      const ordinarySlots =
+        ordinarySpellSlotsFor(draft.level, caster.progression, classData.name) ?? [];
+      ordinarySlots.forEach((count, index) => {
+        perDay[index + 1] = Math.max(0, Math.round(count));
+      });
+      for (const group of prepared) {
+        perDay[group.spellLevel] = Math.max(perDay[group.spellLevel] ?? 0, group.list.length);
+      }
+      const primaryCaster: Obj = {
+        name: classData.name,
+        magicTradition: tradition ?? "",
+        spellcastingType: "prepared",
+        spells: spellGroups(groups, 1),
+        perDay,
+      };
+      if (prepared.length) primaryCaster.prepared = prepared;
+      spellCasters.push(primaryCaster);
+
+      if (fontPrepared.length) {
+        const fontGroups = preparedGroupsFromRows(fontPrepared, spellLookup);
+        const fontPerDay: number[] = [0];
+        for (const group of fontGroups) {
+          fontPerDay[group.spellLevel] = Math.max(
+            fontPerDay[group.spellLevel] ?? 0,
+            group.list.length
+          );
+        }
+        spellCasters.push({
+          name: `${classData.name} Font`,
+          magicTradition: tradition ?? "",
+          spellcastingType: "prepared",
+          spells: fontGroups,
+          prepared: fontGroups,
+          perDay: fontPerDay,
+        });
+      }
+    } else {
+      for (const id of draft.spells.known) {
+        const spell = spellLookup.get(id);
+        if (!spell || spell.rank <= 0) continue;
+        const ranks = draft.spells.knownRanks[id]?.length
+          ? draft.spells.knownRanks[id]
+          : [spell.rank];
+        for (const rank of ranks) {
+          if (rank > 0) pushSpell(rank, id);
+        }
+      }
+      const signatureSpells = [
+        ...new Set(
+          draft.spells.signature
+            .map((id) => spellLookup.get(id)?.name)
+            .filter((name): name is string => Boolean(name))
+        ),
+      ];
+      const primaryCaster: Obj = {
+        name: classData.name,
+        magicTradition: tradition ?? "",
+        spellcastingType: "spontaneous",
+        spells: spellGroups(groups, 1),
+      };
+      if (signatureSpells.length) primaryCaster.signatureSpells = signatureSpells;
+      spellCasters.push(primaryCaster);
+    }
+  }
+
+  if (
+    draft.spells.multiclassCantrips.length ||
+    draft.spells.multiclassSpells.length ||
+    draft.spells.multiclassTradition
+  ) {
+    const tradition = draft.spells.multiclassTradition ?? draft.spells.tradition ?? "arcane";
+    const groups = new Map<number, string[]>();
+    const seen = new Map<number, Set<string>>();
+    for (const id of draft.spells.multiclassCantrips) {
+      const spell = spellLookup.get(id);
+      if (spell) addSpellName(groups, 0, spell.name, seen);
+    }
+    for (const id of draft.spells.multiclassSpells) {
+      const spell = spellLookup.get(id);
+      if (spell && spell.rank > 0) addSpellName(groups, spell.rank, spell.name, seen);
+    }
+    spellCasters.push({
+      name: "Spellcasting Archetype",
+      magicTradition: tradition,
+      spellcastingType: "spontaneous",
+      spells: spellGroups(groups, 1),
+    });
+  }
+
+  if (draft.spells.innate.length) {
+    const tradition = draft.spells.tradition ?? "arcane";
+    const groups = new Map<number, string[]>();
+    const seen = new Map<number, Set<string>>();
+    for (const id of draft.spells.innate) {
+      const spell = spellLookup.get(id);
+      if (!spell) continue;
+      addSpellName(groups, spell.rank, spell.name, seen);
+    }
+    spellCasters.push({
+      name: "Innate Spells",
+      magicTradition: tradition,
+      spellcastingType: "spontaneous",
+      spells: spellGroups(groups, 1),
+    });
+  }
+
+  const focusCantrips: string[] = [];
+  const focusSpells: string[] = [];
+  const seenFocus = new Set<string>();
+  for (const id of draft.spells.focus) {
+    if (seenFocus.has(id)) continue;
+    seenFocus.add(id);
+    const spell = spellLookup.get(id);
+    if (!spell) continue;
+    if (spell.rank === 0) focusCantrips.push(spell.name);
+    else focusSpells.push(spell.name);
+  }
+  build.focus =
+    focusCantrips.length || focusSpells.length
+      ? {
+          [primaryTradition ?? caster.tradition ?? "focus"]: {
+            Focus: { focusCantrips, focusSpells },
+          },
+        }
+      : {};
+
+  const rituals: string[] = [];
+  const seenRituals = new Set<string>();
+  for (const id of draft.spells.rituals) {
+    const name = spellLookup.get(id)?.name;
+    if (!name || seenRituals.has(name.toLowerCase())) continue;
+    seenRituals.add(name.toLowerCase());
+    rituals.push(name);
+  }
+  build.rituals = rituals;
+
+  return { success: true, build };
 }

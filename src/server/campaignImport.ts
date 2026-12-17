@@ -31,10 +31,16 @@ import {
   normalizeJournalKind,
   normalizeQuestStatus,
 } from "../shared/journal";
+import {
+  DEFAULT_SESSION_MINUTES,
+  isRsvpStatus,
+  normalizeScheduleInput,
+} from "../shared/sessionSchedule";
 import { normalizeTokenConditions } from "../shared/tokens";
 import { MAX_SCENE_FOG_CELLS } from "../shared/fog";
 import { normalizeAoeTemplates } from "../shared/templates";
 import { normalizeWalls } from "../shared/walls";
+import { normalizeSceneLights } from "../shared/sceneLights";
 import { normalizeSceneProps } from "../shared/props";
 import { normalizeSceneDrawings } from "../shared/drawings";
 import {
@@ -469,6 +475,7 @@ export function importCampaign(
       }
 
       const characterMap = new Map<string, string>();
+      const companionMap = new Map<string, { id: string; ownerId: string } | null>();
       for (const character of records(payload.characters, 2_000, "characters")) {
         const oldId = text(character.id, "", 120);
         if (!oldId) continue;
@@ -486,6 +493,11 @@ export function importCampaign(
           const exportOwner = text(character.userId, "", 120);
           const mappedOwner = memberUserByExportId.get(exportOwner);
           const ownerId = mappedOwner ?? userId;
+          const companionIds = draft.companions.map((companion) => {
+            const oldCompanionId = companion.id;
+            companion.id = newId("comp");
+            return { oldCompanionId, id: companion.id };
+          });
           if (!mappedOwner) stats.reassignedCharacters += 1;
           const characterId = newId("char");
           db.prepare(
@@ -501,6 +513,13 @@ export function importCampaign(
             ts
           );
           characterMap.set(oldId, characterId);
+          for (const { oldCompanionId, id } of companionIds) {
+            // Old character copies could share a companion ID; detach ambiguous links.
+            companionMap.set(
+              oldCompanionId,
+              companionMap.has(oldCompanionId) ? null : { id, ownerId }
+            );
+          }
           stats.characters += 1;
         } catch {
           // Skip a malformed character rather than aborting the whole import.
@@ -538,8 +557,8 @@ export function importCampaign(
         );
         db.prepare(
           `INSERT INTO scenes
-          (id, campaign_id, name, image_url, thumbnail_url, width, height, grid_size, grid_offset_x, grid_offset_y, fog_enabled, fog_revealed, templates, walls, los_enabled, wall_collision, ambient_light, vision_scope, props, drawings, prop_collision, map_layers, visible, sort_order, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          (id, campaign_id, name, image_url, thumbnail_url, width, height, grid_size, grid_offset_x, grid_offset_y, fog_enabled, fog_revealed, templates, walls, lights, los_enabled, wall_collision, ambient_light, vision_scope, props, drawings, prop_collision, map_layers, visible, sort_order, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         ).run(
           sceneId,
           campaignId,
@@ -561,6 +580,7 @@ export function importCampaign(
           ),
           JSON.stringify([]),
           JSON.stringify(normalizeWalls(scene.walls)),
+          JSON.stringify(normalizeSceneLights(scene.lights)),
           scene.losEnabled === true ? 1 : 0,
           scene.wallCollision === true ? 1 : 0,
           normalizeAmbientLight(scene.ambientLight),
@@ -605,22 +625,27 @@ export function importCampaign(
         }
         const oldCharacter = text(token.characterId, "", 120);
         const characterId = oldCharacter ? (characterMap.get(oldCharacter) ?? null) : null;
+        const oldCompanion = text(token.companionId, "", 120);
+        const companion = companionMap.get(oldCompanion);
         const oldEncounter = text(token.encounterId, "", 120);
         const oldOwner = text(token.ownerId, "", 120);
-        const ownerId = oldOwner
-          ? (memberUserByExportId.get(oldOwner) ?? (memberIds.has(oldOwner) ? oldOwner : null))
-          : null;
+        const ownerId = oldCompanion
+          ? (companion?.ownerId ?? null)
+          : oldOwner
+            ? (memberUserByExportId.get(oldOwner) ?? (memberIds.has(oldOwner) ? oldOwner : null))
+            : null;
         const tokenId = newId("tok");
         db.prepare(
           `INSERT INTO tokens
-          (id, scene_id, name, image_url, character_id, monster_id, owner_id, x, y, size, vision_radius, light_radius, light_color, vision_mode, color, hp_current, hp_max, ac, initiative_bonus, group_id, group_name, conditions, turn_effects, hidden, locked, sort_order, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          (id, scene_id, name, image_url, character_id, companion_id, monster_id, owner_id, x, y, size, vision_radius, light_radius, light_color, vision_mode, color, hp_current, hp_max, ac, initiative_bonus, group_id, group_name, conditions, turn_effects, hidden, locked, sort_order, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         ).run(
           tokenId,
           sceneId,
           text(token.name, "Token", 80),
           token.imageUrl ? text(token.imageUrl, "", 500) : null,
           characterId,
+          companion?.id ?? null,
           token.monsterId ? text(token.monsterId, "", 120) || null : null,
           ownerId,
           numberValue(token.x, 0),
@@ -1068,6 +1093,40 @@ export function importCampaign(
           timestamp(session.updatedAt, startedAt)
         );
         stats.sessions += 1;
+      }
+
+      const importedSchedule = record(payload.schedule);
+      if (importedSchedule) {
+        const normalized = normalizeScheduleInput(importedSchedule);
+        const hasSchedule =
+          normalized.nextSessionAt !== null ||
+          normalized.note !== "" ||
+          normalized.durationMinutes !== DEFAULT_SESSION_MINUTES;
+        if (hasSchedule) {
+          db.prepare(
+            `INSERT INTO campaign_schedule
+               (campaign_id, next_session_at, duration_minutes, note, updated_at, updated_by)
+             VALUES (?, ?, ?, ?, ?, ?)`
+          ).run(
+            campaignId,
+            normalized.nextSessionAt,
+            normalized.durationMinutes,
+            normalized.note,
+            timestamp(importedSchedule.updatedAt, ts),
+            mapExportUser(importedSchedule.updatedBy) ?? userId
+          );
+        }
+        for (const rsvp of records(importedSchedule.rsvps, 500, "schedule.rsvps")) {
+          const rsvpUserId = mapExportUser(rsvp.userId);
+          if (!rsvpUserId || !memberIds.has(rsvpUserId) || !isRsvpStatus(rsvp.status)) continue;
+          db.prepare(
+            `INSERT INTO campaign_schedule_rsvps (campaign_id, user_id, status, updated_at)
+             VALUES (?, ?, ?, ?)
+             ON CONFLICT(campaign_id, user_id) DO UPDATE SET
+               status = excluded.status,
+               updated_at = excluded.updated_at`
+          ).run(campaignId, rsvpUserId, rsvp.status, timestamp(rsvp.updatedAt, ts));
+        }
       }
 
       return { campaignId, stats };

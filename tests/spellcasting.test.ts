@@ -8,6 +8,7 @@ import {
   castSpell,
   defaultSpellActions,
   focusCastRank,
+  resetSpellUses,
   restoreSpellUse,
   scaleSpellFormula,
   setSlotPipsUsed,
@@ -190,6 +191,50 @@ describe("spell casting", () => {
     expect(result?.draft.spells.slotsUsed).toEqual({ "3": 1 });
     expect(result?.draft.spells.preparedUsed).toEqual({ [`3:${fireball.id}`]: 1 });
     expect(castSpell(result!.draft, fireball, context, { rank: 3, resource: "slot" })).toBeNull();
+  });
+
+  it("resets every spell resource, focus, and daily item use together", () => {
+    const draft = draftFor(wizard);
+    draft.spells.slotsUsed = { "3": 2 };
+    draft.spells.preparedUsed = { [`3:${fireball.id}`]: 1 };
+    draft.spells.fontUsed = { [heal.id]: 1 };
+    draft.spells.divineFontUsed = 2;
+    draft.spells.apparitionUsed = { "1": 1 };
+    draft.spells.multiclassSlotsUsed = { "2": 1 };
+    draft.spells.innateUsed = { [shield.id]: 1 };
+    draft.spells.studiousUsed = { [forceBolt.id]: 1 };
+    draft.spells.castLog = [
+      { spellId: fireball.id, resource: "slot", rank: 3, castRank: 3 },
+      { spellId: heal.id, resource: "font", rank: 1, castRank: 1 },
+    ];
+    draft.play.focusPoints = 0;
+    draft.equipment = [
+      {
+        itemId: "item:wand",
+        quantity: 1,
+        equipped: true,
+        invested: false,
+        usesKind: "daily",
+        usesMax: 1,
+        usesUsed: 1,
+      },
+    ];
+
+    const reset = resetSpellUses(draft, { focusPointsMax: 3 });
+    expect(reset.spells.slotsUsed).toEqual({});
+    expect(reset.spells.preparedUsed).toEqual({});
+    expect(reset.spells.fontUsed).toEqual({});
+    expect(reset.spells.divineFontUsed).toBe(0);
+    expect(reset.spells.apparitionUsed).toEqual({});
+    expect(reset.spells.multiclassSlotsUsed).toEqual({});
+    expect(reset.spells.innateUsed).toEqual({});
+    expect(reset.spells.studiousUsed).toEqual({});
+    expect(reset.spells.castLog).toEqual([]);
+    expect(reset.play.focusPoints).toBe(3);
+    expect(reset.equipment[0].usesUsed).toBe(0);
+    // The input draft is not mutated.
+    expect(draft.spells.slotsUsed).toEqual({ "3": 2 });
+    expect(draft.spells.castLog).toHaveLength(2);
   });
 
   it("restores a spent prepared slot and copy", () => {

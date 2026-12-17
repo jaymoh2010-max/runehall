@@ -4,6 +4,7 @@ import {
   useRef,
   useState,
   type ButtonHTMLAttributes,
+  type HTMLAttributes,
   type InputHTMLAttributes,
   type ReactNode,
   type SelectHTMLAttributes,
@@ -235,13 +236,14 @@ export function Card({
   children,
   className = "",
   id,
+  ...rest
 }: {
   children: ReactNode;
   className?: string;
   id?: string;
-}) {
+} & Omit<HTMLAttributes<HTMLDivElement>, "children" | "className" | "id">) {
   return (
-    <div id={id} className={`card ${className}`}>
+    <div id={id} className={`card ${className}`} {...rest}>
       {children}
     </div>
   );

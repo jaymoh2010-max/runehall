@@ -70,6 +70,13 @@ import { syncCharacterDraft } from "./characters";
 import { characterUndoSnapshot, clearUndoOffer, offerUndo } from "../undo";
 import { globalAssetReferences } from "../assets";
 import { broadcastCampaignSummary } from "../campaignEvents";
+import { broadcastCampaignSchedule, serializeCampaignSchedule } from "../campaignSchedule";
+import {
+  buildCampaignRecap,
+  buildNextSessionIcs,
+  isRsvpStatus,
+  normalizeScheduleInput,
+} from "../../shared/sessionSchedule";
 import {
   characterContentViolationMessage,
   characterContentViolations,
@@ -129,21 +136,49 @@ function unassignCampaignCharacters(
   userId: string
 ): void {
   const rows = db
-    .prepare("SELECT id FROM characters WHERE campaign_id = ? AND user_id = ?")
-    .all(campaignId, userId) as { id: string }[];
+    .prepare("SELECT id, data FROM characters WHERE campaign_id = ? AND user_id = ?")
+    .all(campaignId, userId) as { id: string; data: string }[];
   if (!rows.length) return;
   const ids = rows.map((row) => row.id);
   const placeholders = ids.map(() => "?").join(",");
+  const companionIds = [
+    ...new Set(
+      rows.flatMap((row) => {
+        const parsed = parseJson<{ companions?: unknown }>(row.data, {});
+        if (!Array.isArray(parsed.companions)) return [];
+        return parsed.companions
+          .map((entry) =>
+            entry &&
+            typeof entry === "object" &&
+            typeof (entry as Record<string, unknown>).id === "string"
+              ? ((entry as Record<string, unknown>).id as string).trim()
+              : ""
+          )
+          .filter(Boolean);
+      })
+    ),
+  ];
+  const companionClause = companionIds.length
+    ? ` OR (t.owner_id = ? AND t.companion_id IN (${companionIds.map(() => "?").join(",")}))`
+    : "";
   const linkedTokens = db
     .prepare(
       `SELECT t.* FROM tokens t JOIN scenes s ON s.id = t.scene_id
-       WHERE t.character_id IN (${placeholders}) AND s.campaign_id = ?`
+       WHERE s.campaign_id = ? AND (t.character_id IN (${placeholders})${companionClause})`
     )
-    .all(...ids, campaignId) as TokenRow[];
+    .all(
+      campaignId,
+      ...ids,
+      ...(companionIds.length ? [userId, ...companionIds] : [])
+    ) as TokenRow[];
   db.prepare(
-    `UPDATE tokens SET character_id = NULL, owner_id = NULL, updated_at = ?
-     WHERE character_id IN (${placeholders})`
-  ).run(now(), ...ids);
+    `UPDATE tokens SET character_id = NULL, companion_id = NULL, owner_id = NULL, updated_at = ?
+     WHERE character_id IN (${placeholders})${
+       companionIds.length
+         ? ` OR (owner_id = ? AND companion_id IN (${companionIds.map(() => "?").join(",")}))`
+         : ""
+     }`
+  ).run(now(), ...ids, ...(companionIds.length ? [userId, ...companionIds] : []));
   db.prepare(
     `UPDATE characters SET campaign_id = NULL, updated_at = ?, revision = revision + 1
      WHERE id IN (${placeholders})`
@@ -893,6 +928,7 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
       characters,
       joinRequests: role === "gm" ? joinRequestViews(id) : [],
       sessions: campaignSessions(id),
+      schedule: serializeCampaignSchedule(id),
     });
   });
 
@@ -1024,6 +1060,7 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
       knowledge,
       chapters,
       sessions,
+      schedule: serializeCampaignSchedule(id),
       messages,
       journal,
       audioTracks,
@@ -1644,6 +1681,139 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
     );
     const sessions = broadcastCampaignSessions(app, id);
     return reply.send({ session, sessions });
+  });
+
+  app.get("/api/campaigns/:id/schedule", async (request, reply) => {
+    if (!request.user) return reply.code(401).send({ error: "Sign in to continue." });
+    const { id } = request.params as { id: string };
+    const row = getCampaign(id);
+    if (!row) return reply.code(404).send({ error: "Campaign not found." });
+    if (!roleFor(row, request.user.id)) {
+      return reply.code(403).send({ error: "You're not a member of that campaign." });
+    }
+    return reply.send({ schedule: serializeCampaignSchedule(id) });
+  });
+
+  app.put("/api/campaigns/:id/schedule", async (request, reply) => {
+    if (!request.user) return reply.code(401).send({ error: "Sign in to continue." });
+    const { id } = request.params as { id: string };
+    const row = getCampaign(id);
+    if (!row) return reply.code(404).send({ error: "Campaign not found." });
+    if (roleFor(row, request.user.id) !== "gm") {
+      return reply.code(403).send({ error: "Only the GM can schedule the next session." });
+    }
+    const normalized = normalizeScheduleInput(request.body);
+    const ts = now();
+    db.prepare(
+      `INSERT INTO campaign_schedule
+         (campaign_id, next_session_at, duration_minutes, note, updated_at, updated_by)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(campaign_id) DO UPDATE SET
+         next_session_at = excluded.next_session_at,
+         duration_minutes = excluded.duration_minutes,
+         note = excluded.note,
+         updated_at = excluded.updated_at,
+         updated_by = excluded.updated_by`
+    ).run(
+      id,
+      normalized.nextSessionAt,
+      normalized.durationMinutes,
+      normalized.note,
+      ts,
+      request.user.id
+    );
+    touchCampaign(id);
+    logAudit({
+      action: "campaign.schedule_update",
+      actor: request.user,
+      targetType: "campaign",
+      targetId: id,
+      detail: normalized.nextSessionAt
+        ? `Next session ${new Date(normalized.nextSessionAt).toISOString()}`
+        : "Next session cleared",
+      request,
+    });
+    const schedule = broadcastCampaignSchedule(app, id);
+    return reply.send({ schedule });
+  });
+
+  app.put("/api/campaigns/:id/schedule/rsvp", async (request, reply) => {
+    if (!request.user) return reply.code(401).send({ error: "Sign in to continue." });
+    const { id } = request.params as { id: string };
+    const row = getCampaign(id);
+    if (!row) return reply.code(404).send({ error: "Campaign not found." });
+    if (!roleFor(row, request.user.id)) {
+      return reply.code(403).send({ error: "You're not a member of that campaign." });
+    }
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    const status = body.status;
+    if (status === null || status === "clear" || status === undefined) {
+      db.prepare("DELETE FROM campaign_schedule_rsvps WHERE campaign_id = ? AND user_id = ?").run(
+        id,
+        request.user.id
+      );
+    } else if (isRsvpStatus(status)) {
+      db.prepare(
+        `INSERT INTO campaign_schedule_rsvps (campaign_id, user_id, status, updated_at)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(campaign_id, user_id) DO UPDATE SET
+           status = excluded.status,
+           updated_at = excluded.updated_at`
+      ).run(id, request.user.id, status, now());
+    } else {
+      return reply.code(400).send({ error: "Choose yes, maybe, or no." });
+    }
+    const schedule = broadcastCampaignSchedule(app, id);
+    return reply.send({ schedule });
+  });
+
+  app.get("/api/campaigns/:id/schedule.ics", async (request, reply) => {
+    if (!request.user) return reply.code(401).send({ error: "Sign in to continue." });
+    const { id } = request.params as { id: string };
+    const row = getCampaign(id);
+    if (!row) return reply.code(404).send({ error: "Campaign not found." });
+    if (!roleFor(row, request.user.id)) {
+      return reply.code(403).send({ error: "You're not a member of that campaign." });
+    }
+    const schedule = serializeCampaignSchedule(id);
+    if (!schedule.nextSessionAt) {
+      return reply.code(404).send({ error: "No next session is scheduled." });
+    }
+    const ics = buildNextSessionIcs({
+      campaignId: id,
+      campaignName: row.name,
+      campaignDescription: row.description,
+      nextSessionAt: schedule.nextSessionAt,
+      durationMinutes: schedule.durationMinutes,
+      note: schedule.note,
+    });
+    return reply
+      .header("Content-Type", "text/calendar; charset=utf-8")
+      .header("Content-Disposition", 'attachment; filename="next-session.ics"')
+      .send(ics);
+  });
+
+  app.get("/api/campaigns/:id/recap", async (request, reply) => {
+    if (!request.user) return reply.code(401).send({ error: "Sign in to continue." });
+    const { id } = request.params as { id: string };
+    const row = getCampaign(id);
+    if (!row) return reply.code(404).send({ error: "Campaign not found." });
+    if (!roleFor(row, request.user.id)) {
+      return reply.code(403).send({ error: "You're not a member of that campaign." });
+    }
+    const recap = buildCampaignRecap({
+      campaignName: row.name,
+      campaignDescription: row.description,
+      schedule: serializeCampaignSchedule(id),
+      sessions: campaignSessions(id),
+    });
+    return reply
+      .header("Content-Type", "text/markdown; charset=utf-8")
+      .header(
+        "Content-Disposition",
+        `attachment; filename="${row.name.replace(/[^a-z0-9-_ ]/gi, "").trim() || "campaign"}-recap.md"`
+      )
+      .send(recap);
   });
 
   app.post("/api/campaigns/:id/level-up", async (request, reply) => {

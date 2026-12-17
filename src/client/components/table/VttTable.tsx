@@ -4,6 +4,7 @@ import type {
   CampaignTable,
   CharacterRecord,
   DamageMetadata,
+  DiceRollMeta,
   InitiativeEntry,
   MapLayerSettings,
   Monster,
@@ -23,6 +24,7 @@ import { DEGREE_LABELS, rollFormula, signed } from "../../../shared/dice";
 import { suggestedTokenPosition } from "../../../shared/tokens";
 import { effectiveMapLayers } from "../../../shared/mapLayers";
 import { filterInitiativeForPlayers } from "../../../shared/initiative";
+import { playerVisibleTokenIds } from "../../../shared/playerVision";
 import { GM_POINTER_COLOR, PLAYER_POINTER_COLORS, pointerInitials } from "../../../shared/pointer";
 import { DRAWING_COLORS, DRAWING_WIDTHS } from "../../../shared/drawings";
 import { tokenTurnEffectsFromMonster } from "../../../shared/tokenTurnEffects";
@@ -56,6 +58,7 @@ import { CombatStartModal, type CombatPromptGroup } from "./CombatStartModal";
 import { SoundPanel } from "./SoundPanel";
 import { CoreToolbar } from "./CoreToolbar";
 import { TokenQuickPanel } from "./TokenQuickPanel";
+import { MapScreenReaderSummary } from "./MapScreenReaderSummary";
 import { CharacterSheetView } from "../sheet/CharacterSheetView";
 import { EncounterBuilder } from "../campaign/EncounterBuilder";
 import { DiceRollOverlay } from "../DiceRollOverlay";
@@ -168,6 +171,7 @@ export function VttTable({
   const [partyOpen, setPartyOpen] = useState(true);
   const [rightOpen, setRightOpen] = useState(true);
   const [sheetCharacterId, setSheetCharacterId] = useState<string | null>(null);
+  const [sheetRollTargetId, setSheetRollTargetId] = useState<string | null>(null);
   const [myCharacterChoice, setMyCharacterChoice] = useState<string | null>(null);
   const [fullscreenMode, setFullscreenMode] = useState(false);
   const [templateKind, setTemplateKind] = useState<TemplateKind | null>(null);
@@ -312,6 +316,7 @@ export function VttTable({
     return {
       ...activeScene,
       walls: activeLayers.walls ? activeScene.walls : [],
+      lights: activeLayers.lighting ? (activeScene.lights ?? []) : [],
       props: activeLayers.props ? activeScene.props : [],
       wallCollision:
         activeLayers.collision && activeLayers.walls ? activeScene.wallCollision : false,
@@ -339,6 +344,27 @@ export function VttTable({
   const displayTokens = useMemo(
     () => (previewAsPlayer ? canvasTokens.filter((token) => !token.hidden) : canvasTokens),
     [canvasTokens, previewAsPlayer]
+  );
+  const previewVisibleTokenIds = useMemo(() => {
+    if (!previewAsPlayer || !activeScene) return null;
+    return playerVisibleTokenIds(
+      {
+        ...activeScene,
+        walls: activeLayers.walls ? activeScene.walls : [],
+        lights: activeLayers.lighting ? (activeScene.lights ?? []) : [],
+      },
+      displayTokens,
+      activeLayers,
+      user.id,
+      { preview: true }
+    );
+  }, [activeLayers, activeScene, displayTokens, previewAsPlayer, user.id]);
+  const summaryTokens = useMemo(
+    () =>
+      previewVisibleTokenIds
+        ? displayTokens.filter((token) => previewVisibleTokenIds.has(token.id))
+        : displayTokens,
+    [displayTokens, previewVisibleTokenIds]
   );
   const displayMessages = useMemo(
     () => (previewAsPlayer ? messages.filter((message) => message.visibility !== "gm") : messages),
@@ -1003,7 +1029,12 @@ export function VttTable({
     const character = token.characterId
       ? (characters.find((entry) => entry.id === token.characterId) ?? null)
       : null;
-    const modifier = character?.summary?.[save];
+    const damagingArea =
+      save === "reflex" && (Boolean(resolveArea?.damageFormula) || resolveDamageParts.length > 0);
+    const modifier =
+      damagingArea && character?.summary?.reflexAlternates
+        ? character.summary.reflexAlternates.vsDamagingAreaEffect
+        : character?.summary?.[save];
     if (typeof modifier !== "number") {
       toast(`No ${SAVE_LABELS[save]} modifier is available for ${token.name}.`, "info");
       return;
@@ -1036,7 +1067,8 @@ export function VttTable({
     gmOnly: boolean,
     requestId?: string | null,
     upgradeSuccess?: boolean,
-    onResult?: (result: RollResult) => void
+    onResult?: (result: RollResult) => void,
+    meta?: DiceRollMeta
   ) => {
     if (!requireOnline()) return;
     getSocket().emit(
@@ -1049,6 +1081,9 @@ export function VttTable({
         visibility: gmOnly ? "gm" : "all",
         requestId: requestId ?? null,
         upgradeSuccess: upgradeSuccess === true,
+        ...(meta?.targetTokenIds?.length ? { targetTokenIds: meta.targetTokenIds } : {}),
+        ...(meta?.rollKind ? { rollKind: meta.rollKind } : {}),
+        ...(meta?.damage ? { damage: meta.damage } : {}),
       },
       (message) => {
         if (!message) {
@@ -1322,10 +1357,17 @@ export function VttTable({
         // Let an open modal consume Escape so closing it does not also drop
         // table fullscreen when focus has not moved into the dialog yet.
         if (document.querySelector(".modal-backdrop")) return;
+        setWallMode(false);
+        setPropMode(false);
+        setPendingProp(null);
         setFogTool(null);
         setMeasureMode(false);
         setPointerMode(false);
         setDrawingTool(null);
+        setTemplateKind(null);
+        setTemplatePlacement(null);
+        setTemplateDurationRounds(null);
+        setSelectedPropId(null);
         setSelectedTokenId(null);
         setSheetCharacterId(null);
         setFullscreenMode(false);
@@ -1512,6 +1554,19 @@ export function VttTable({
           </Button>
         </div>
       ) : null}
+      <MapScreenReaderSummary
+        sceneName={activeScene.name}
+        width={activeScene.width}
+        height={activeScene.height}
+        gridSize={activeScene.gridSize}
+        tokens={summaryTokens}
+        isGm={previewAsPlayer ? false : isGm}
+        preview={previewAsPlayer}
+        selectedTokenId={selectedTokenId}
+        initiative={previewAsPlayer ? previewInitiative.entries : initiative}
+        round={round}
+        turnIndex={previewAsPlayer ? previewInitiative.turnIndex : turnIndex}
+      />
       <CoreToolbar
         isGm={isGm && !previewAsPlayer}
         activeSceneName={activeScene.name}
@@ -1690,6 +1745,7 @@ export function VttTable({
               onPreview={() => {
                 clearMapTools();
                 setSelectedPropId(null);
+                setSelectedTokenId(null);
                 setPreviewAsPlayer(true);
               }}
             />
@@ -2015,6 +2071,8 @@ export function VttTable({
             user={user}
             isGm={isGm && !previewAsPlayer}
             disabled={previewAsPlayer || connectionStatus !== "online"}
+            campaignId={campaignId}
+            tokens={sceneTokens}
             onSend={sendChat}
             onRoll={roll}
             onRequest={requestRoll}
@@ -2307,8 +2365,13 @@ export function VttTable({
           characterId={sheetCharacterId}
           mode="overlay"
           defaultHiddenRolls={isGm}
+          sceneTokens={sceneTokens}
+          rollTargetId={sheetRollTargetId}
+          onRollTargetChange={setSheetRollTargetId}
           onClose={() => setSheetCharacterId(null)}
-          onRoll={roll}
+          onRoll={(formula, label, dc, gmOnly, requestId, upgradeSuccess, meta) =>
+            roll(formula, label, dc, gmOnly, requestId, upgradeSuccess, undefined, meta)
+          }
           onCastArea={beginSpellArea}
         />
       ) : null}

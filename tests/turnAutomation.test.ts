@@ -149,7 +149,7 @@ describe("start-of-turn automation", () => {
     expect(conditionValue(result.draft, "wounded")).toBe(1);
   });
 
-  it("skips regeneration while suppressed, heals fast healing, then clears suppression", () => {
+  it("skips regeneration while suppressed, heals fast healing, and keeps suppression through the turn", () => {
     const draft = hero(
       [
         { name: "Dying", value: 1 },
@@ -164,7 +164,32 @@ describe("start-of-turn automation", () => {
     expect(result.draft.play.hp).toBe(5);
     expect(result.changed).toBe(true);
     expect(result.notes.some((note) => note.includes("Regeneration suppressed"))).toBe(false);
-    expect(conditionValue(result.draft, "regeneration suppressed")).toBe(0);
+    expect(conditionValue(result.draft, "regeneration suppressed")).toBe(1);
+  });
+
+  it("does not use suppressed regeneration to survive a failed recovery check", () => {
+    const suppressed = hero(
+      [
+        { name: "Dying", value: 3 },
+        { name: "Unconscious" },
+        { name: "Regeneration Suppressed", value: null, duration: null },
+      ],
+      0,
+      0,
+      { regeneration: 10, regenerationDeactivatedBy: ["fire"] }
+    );
+    const fatal = resolveStartOfTurn(suppressed, 30, { rng: () => 0 });
+    expect(fatal.dead).toBe(true);
+    expect(conditionValue(fatal.draft, "dead")).toBe(1);
+
+    const active = structuredClone(suppressed);
+    active.play.conditions = active.play.conditions.filter(
+      (condition) => condition.name !== "Regeneration Suppressed"
+    );
+    const saved = resolveStartOfTurn(active, 30, { rng: () => 0 });
+    expect(saved.dead).toBe(false);
+    expect(saved.draft.play.hp).toBe(10);
+    expect(conditionValue(saved.draft, "dying")).toBe(0);
   });
 });
 
@@ -299,8 +324,18 @@ describe("end-of-turn persistent damage", () => {
     const start = resolveStartOfTurn(end.draft, 30, { rng: () => 0.5 });
     expect(start.healing).toBe(0);
     expect(start.draft.play.hp).toBe(16);
-    expect(start.changed).toBe(true);
-    expect(conditionValue(start.draft, "regeneration suppressed")).toBe(0);
+    expect(start.changed).toBe(false);
+    expect(conditionValue(start.draft, "regeneration suppressed")).toBe(1);
+
+    const renewed = resolveEndOfTurn(start.draft, 30, { rng: () => 0.5 });
+    expect(conditionValue(renewed.draft, "regeneration suppressed")).toBe(1);
+
+    const next = structuredClone(renewed.draft);
+    next.play.persistentDamage = [];
+    const nextEnd = resolveEndOfTurn(next, 30, { rng: () => 0.5 });
+    expect(nextEnd.changed).toBe(true);
+    expect(nextEnd.notes).toContain("Regeneration suppression ends.");
+    expect(conditionValue(nextEnd.draft, "regeneration suppressed")).toBe(0);
   });
 
   it("keeps a regenerating character below the death threshold", () => {

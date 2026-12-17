@@ -1,12 +1,14 @@
 import { Link } from "react-router-dom";
 import { Gift, Moon, Pencil, Plus, ScrollText, Sparkles, TrendingUp, Users } from "lucide-react";
-import type { CampaignSession, CharacterRecord } from "../../../shared/types";
+import type { CampaignSchedule, CampaignSession, CharacterRecord } from "../../../shared/types";
 import { Avatar, Badge, Button, EmptyState, PageEyebrow, Stat } from "../ui";
 import { SessionLog } from "./SessionLog";
+import { SessionScheduleCard } from "./SessionScheduleCard";
 
 export function CorePartyPanel({
   characters,
   isGm,
+  creatingCharacter,
   onNewCharacter,
   onLevelUp,
   onLevelUpParty,
@@ -19,9 +21,15 @@ export function CorePartyPanel({
   sessionBusy,
   levelingId,
   resting,
+  campaignId,
+  campaignName,
+  schedule,
+  userId,
+  onScheduleChange,
 }: {
   characters: CharacterRecord[];
   isGm: boolean;
+  creatingCharacter?: boolean;
   onNewCharacter: () => void;
   onLevelUp: (characterId: string) => void;
   onLevelUpParty: () => void;
@@ -34,6 +42,11 @@ export function CorePartyPanel({
   sessionBusy: boolean;
   levelingId: string | null;
   resting: boolean;
+  campaignId: string;
+  campaignName: string;
+  schedule: CampaignSchedule;
+  userId: string;
+  onScheduleChange: (schedule: CampaignSchedule) => void;
 }) {
   return (
     <div className="page-inner">
@@ -76,7 +89,13 @@ export function CorePartyPanel({
               Long rest party
             </Button>
           ) : null}
-          <Button variant="primary" icon={<Plus size={15} />} onClick={onNewCharacter}>
+          <Button
+            variant="primary"
+            icon={<Plus size={15} />}
+            loading={creatingCharacter}
+            disabled={creatingCharacter}
+            onClick={onNewCharacter}
+          >
             New character
           </Button>
         </div>
@@ -151,13 +170,27 @@ export function CorePartyPanel({
             title="No heroes yet"
             description="Create the first character for this campaign."
             action={
-              <Button variant="primary" icon={<Plus size={15} />} onClick={onNewCharacter}>
+              <Button
+                variant="primary"
+                icon={<Plus size={15} />}
+                loading={creatingCharacter}
+                disabled={creatingCharacter}
+                onClick={onNewCharacter}
+              >
                 Create a character
               </Button>
             }
           />
         ) : null}
       </div>
+
+      <SessionScheduleCard
+        campaignId={campaignId}
+        schedule={schedule}
+        isGm={isGm}
+        userId={userId}
+        onScheduleChange={onScheduleChange}
+      />
 
       <SessionLog
         sessions={sessions}
@@ -166,6 +199,8 @@ export function CorePartyPanel({
         onStart={onStartSession}
         onEnd={onEndSession}
         busy={sessionBusy}
+        campaignId={campaignId}
+        campaignName={campaignName}
       />
     </div>
   );

@@ -142,4 +142,17 @@ describe("line of sight", () => {
     );
     expect(visible.visible.has("4,2")).toBe(false);
   });
+
+  it("lets lights without shadows pass through walls", () => {
+    const visible = computeVision(
+      scene,
+      [wall({ x1: 110, y1: 0, x2: 110, y2: 100 })],
+      [{ x: 50, y: 50, radius: 200, mode: "normal" }],
+      {
+        ambientLight: "darkness",
+        lights: [{ x: 150, y: 50, radius: 100, shadows: false }],
+      }
+    );
+    expect(visible.visible.has("4,2")).toBe(true);
+  });
 });

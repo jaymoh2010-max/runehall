@@ -13,6 +13,7 @@ import {
 import { useSession } from "../stores";
 import { Avatar, IconButton, LoadingScreen } from "./ui";
 import { GlobalSearch } from "./GlobalSearch";
+import { HighContrastToggle } from "./HighContrastToggle";
 
 export function AppShell() {
   const user = useSession((state) => state.user);
@@ -93,6 +94,7 @@ export function AppShell() {
           ) : null}
         </nav>
         <GlobalSearch />
+        <HighContrastToggle />
         <div className="topbar-user" ref={menuRef}>
           <Avatar name={user?.displayName ?? "Adventurer"} src={user?.avatarUrl} size={32} />
           <span className="user-name">{user?.displayName}</span>

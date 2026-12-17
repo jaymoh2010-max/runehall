@@ -55,6 +55,7 @@ describe("turn undo snapshot storage", () => {
       label: "Aria",
       round: 2,
       turnIndex: 1,
+      activeEntryId: "init_one",
       pendingStart: {
         init_one: null,
         init_two: {
@@ -84,6 +85,7 @@ describe("turn undo snapshot storage", () => {
       label: "Aria",
       round: 2,
       turnIndex: 1,
+      activeEntryId: "init_one",
       tokens: [{ id: "token_one", hpCurrent: 14 }],
       characters: [{ id: "char_one", tokenId: "token_one" }],
     });

@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { currencyToCp } from "../../src/shared/inventory";
 import { emptyCharacterDraft } from "../../src/shared/rules";
 
@@ -3664,6 +3664,166 @@ test("Fighter weapon mastery follows the chosen weapon group", async ({ page }) 
     )
     .toBe("sword");
   await page.request.delete(`/api/characters/${character.character.id}`);
+});
+
+test("optional roll targeting and GM-confirmed roll-card apply with undo", async ({ page }) => {
+  test.setTimeout(120_000);
+  await signIn(page, admin);
+  const campaignId = campaignPath.split("/").pop();
+  const readTable = async () =>
+    (await (await page.request.get(`/api/campaigns/${campaignId}/table`)).json()) as {
+      tokens: { id: string; name: string; hpCurrent: number | null; hpMax: number | null }[];
+    };
+  const beforeTable = await readTable();
+  const beforeIds = new Set(beforeTable.tokens.map((token) => token.id));
+  await page.goto(campaignPath);
+  await expect(page.locator(".core-connection")).toHaveClass(/is-online/, { timeout: 15_000 });
+  await page.getByRole("button", { name: "Bestiary", exact: true }).click();
+  await page.getByPlaceholder(/Search creatures/).fill("Hobgoblin Archer");
+  const bestiaryRow = page
+    .locator(".vtt-bestiary-row")
+    .filter({ hasText: "Hobgoblin Archer" })
+    .first();
+  await expect(bestiaryRow).toBeVisible({ timeout: 15_000 });
+  await bestiaryRow.getByRole("button", { name: "Add", exact: true }).click();
+  await expect
+    .poll(
+      async () => (await readTable()).tokens.find((entry) => !beforeIds.has(entry.id))?.name ?? null
+    )
+    .not.toBeNull();
+  await page.getByRole("button", { name: "Close bestiary" }).click();
+  const targetToken = (await readTable()).tokens.find((entry) => !beforeIds.has(entry.id))!;
+  const targetNameRegex = new RegExp(targetToken.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const startHp = targetToken.hpCurrent ?? targetToken.hpMax ?? 0;
+  expect(startHp).toBeGreaterThan(0);
+
+  const openSorcererSheet = async () => {
+    const picker = page.getByLabel("Character for My sheet");
+    if (await picker.count()) {
+      await picker.selectOption({ label: "E2E Ranked Sorcerer" });
+    }
+    await page.getByRole("button", { name: "My sheet", exact: true }).click();
+    const sheet = page.locator(".pb-sheet-overlay");
+    await expect(sheet).toBeVisible({ timeout: 15_000 });
+    await expect(sheet.getByText("E2E Ranked Sorcerer").first()).toBeVisible({
+      timeout: 15_000,
+    });
+    return sheet;
+  };
+
+  const rollFireballDamage = async (sheet: Locator) => {
+    await sheet.getByRole("button", { name: "Spells", exact: true }).click();
+    const fireball = sheet.locator(".pb-spell-row").filter({ hasText: "Fireball" }).first();
+    await expect(fireball).toBeVisible({ timeout: 15_000 });
+    const damageButton = fireball.getByRole("button", { name: /^Damage / }).first();
+    await expect(damageButton).toBeVisible();
+    await damageButton.click();
+    const reveal = page.locator(".dice-roll-overlay");
+    await expect(reveal).toBeVisible();
+    await expect(reveal).toBeHidden({ timeout: 10_000 });
+  };
+
+  let sheet = await openSorcererSheet();
+  await expect(sheet.getByRole("button", { name: "Target: none" })).toBeVisible();
+  await rollFireballDamage(sheet);
+  const untargetedCard = page
+    .locator(".chat-roll")
+    .filter({ hasText: "Fireball damage (fire)" })
+    .filter({ hasNot: page.locator(".roll-card-targets") })
+    .last();
+  await expect(untargetedCard).toBeVisible({ timeout: 15_000 });
+  await expect(untargetedCard.locator(".roll-card-targets")).toHaveCount(0);
+
+  sheet = await openSorcererSheet();
+  await sheet.getByRole("button", { name: "Target: none" }).click();
+  const targetPicker = page.getByRole("dialog", { name: "Roll target" });
+  await expect(targetPicker).toBeVisible();
+  const targetOption = targetPicker
+    .locator(".roll-target-option")
+    .filter({
+      has: page.locator("strong").filter({ hasText: targetNameRegex }),
+    })
+    .first();
+  await expect(targetOption).toBeVisible({ timeout: 15_000 });
+  await targetOption.click();
+  await expect(targetPicker).toBeHidden();
+  await expect(sheet.getByRole("button", { name: `Target: ${targetToken.name}` })).toBeVisible();
+  await rollFireballDamage(sheet);
+  const targetedCard = page
+    .locator(".chat-roll")
+    .filter({ hasText: `Target: ${targetToken.name}` })
+    .last();
+  await expect(targetedCard).toBeVisible({ timeout: 15_000 });
+  await expect(targetedCard).toContainText("Fireball damage (fire)");
+
+  sheet = await openSorcererSheet();
+  await expect(sheet.getByRole("button", { name: `Target: ${targetToken.name}` })).toBeVisible();
+  await sheet.getByRole("button", { name: "Minimize sheet" }).click();
+  await expect(sheet).toBeHidden();
+
+  await untargetedCard.getByRole("button", { name: /^Apply/ }).click();
+  const untargetedDialog = page.getByRole("dialog", { name: "Apply roll card" });
+  await expect(untargetedDialog).toBeVisible();
+  await expect(untargetedDialog.getByText("Rolled untargeted")).toBeVisible();
+  await expect(untargetedDialog.getByText("Choose at least one target token.")).toBeVisible();
+  await untargetedDialog.getByRole("checkbox", { name: targetNameRegex }).check();
+  await expect(untargetedDialog.locator(".roll-apply-preview-row")).toBeVisible({
+    timeout: 15_000,
+  });
+  await untargetedDialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(untargetedDialog).toBeHidden();
+  const afterCancelTable = await readTable();
+  expect(afterCancelTable.tokens.find((entry) => entry.id === targetToken.id)?.hpCurrent).toBe(
+    targetToken.hpCurrent
+  );
+
+  await targetedCard.getByRole("button", { name: /^Apply/ }).click();
+  const applyDialog = page.getByRole("dialog", { name: "Apply roll card" });
+  await expect(applyDialog).toBeVisible();
+  const amountInput = applyDialog.getByLabel("Damage amount");
+  await expect(amountInput).not.toHaveValue("");
+  const rolledTotal = Number(await amountInput.inputValue());
+  expect(rolledTotal).toBeGreaterThan(0);
+  await expect(applyDialog.getByLabel("Damage type")).toHaveValue("fire");
+  await expect(applyDialog.getByRole("checkbox", { name: targetNameRegex })).toBeChecked();
+  const previewRow = applyDialog.locator(".roll-apply-preview-row");
+  await expect(previewRow).toBeVisible({ timeout: 15_000 });
+  await expect(previewRow).toContainText(new RegExp(`HP ${startHp} → \\d+`));
+  const beforeConfirmTable = await readTable();
+  expect(beforeConfirmTable.tokens.find((entry) => entry.id === targetToken.id)?.hpCurrent).toBe(
+    targetToken.hpCurrent
+  );
+  const confirmApply = applyDialog.getByRole("button", { name: "Confirm apply" });
+  await expect(confirmApply).toBeEnabled();
+  await confirmApply.click();
+  await expect(applyDialog).toBeHidden({ timeout: 15_000 });
+
+  const undoBar = page.locator(".undo-bar");
+  await expect(undoBar).toBeVisible({ timeout: 15_000 });
+  await expect(undoBar).toContainText(`${rolledTotal} fire damage to ${targetToken.name}`);
+  await expect
+    .poll(async () => {
+      const table = await readTable();
+      return table.tokens.find((entry) => entry.id === targetToken.id)?.hpCurrent ?? null;
+    })
+    .toBeLessThan(startHp);
+  await undoBar.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(undoBar).toBeHidden({ timeout: 15_000 });
+  await expect
+    .poll(async () => {
+      const table = await readTable();
+      return table.tokens.find((entry) => entry.id === targetToken.id)?.hpCurrent ?? null;
+    })
+    .toBe(targetToken.hpCurrent);
+
+  const addedToken = page.locator(`.scene-token[aria-label*="${targetToken.name}"]`).first();
+  await addedToken.focus();
+  await page.keyboard.press("Enter");
+  const tokenPanel = page.locator(".core-token-panel");
+  await expect(tokenPanel).toBeVisible({ timeout: 15_000 });
+  await tokenPanel.getByRole("button", { name: "Delete token" }).click();
+  await tokenPanel.getByRole("button", { name: "Confirm delete" }).click();
+  await expect(page.locator(`.scene-token[aria-label*="${targetToken.name}"]`)).toHaveCount(0);
 });
 
 async function accessibleNameIssues(page: Page): Promise<string[]> {
