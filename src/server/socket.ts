@@ -47,7 +47,7 @@ import {
   recoveryDcForDraft,
 } from "../shared/damage";
 import { applyDamageDefenses, applyDamageDefensesToParts } from "../shared/damageDefenses";
-import { conditionModifiers } from "../shared/conditions";
+import { applyConditionChanges, conditionModifiers } from "../shared/conditions";
 import { effectivePointerColor, pointerInitials } from "../shared/pointer";
 import { sceneFogCells } from "../shared/fog";
 import {
@@ -2575,18 +2575,27 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
         ) {
           try {
             const draft = normalizeCharacterDraft(JSON.parse(character.data), character.name);
-            draft.play.conditions = sheetConditionsFromToken(
-              normalizeTokenConditions(parseJson(updated.conditions, []))
+            const beforeDerived = computeCharacter(draft, contextForCharacter(character, draft));
+            const nextDraft = applyConditionChanges(
+              draft,
+              sheetConditionsFromToken(normalizeTokenConditions(parseJson(updated.conditions, []))),
+              { maxHp: beforeDerived.maxHp }
             );
-            const summary = characterSummary(draft, contextForCharacter(character, draft));
+            const summary = characterSummary(nextDraft, contextForCharacter(character, nextDraft));
             db.prepare(
               "UPDATE characters SET data = ?, summary = ?, updated_at = ?, revision = revision + 1 WHERE id = ?"
-            ).run(JSON.stringify(draft), JSON.stringify(summary), now(), character.id);
+            ).run(JSON.stringify(nextDraft), JSON.stringify(summary), now(), character.id);
             // Mirror the refreshed sheet onto every linked token; otherwise a
             // condition edit leaves duplicate-scene tokens stale.
-            const syncedRows = syncCharacterTokens(io, campaignId, character.id, draft, summary);
+            const syncedRows = syncCharacterTokens(
+              io,
+              campaignId,
+              character.id,
+              nextDraft,
+              summary
+            );
             const synced = syncedRows.find((entry) => entry.id === updated.id) ?? updated;
-            emitCharacterUpdated(io, campaignId, character.id, draft, summary, synced);
+            emitCharacterUpdated(io, campaignId, character.id, nextDraft, summary, synced);
           } catch {
             // A malformed draft shouldn't block the token update.
           }

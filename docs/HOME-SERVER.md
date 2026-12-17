@@ -1,25 +1,60 @@
-# Home-server release runbook
+# Hosting and release runbook
 
-Runehall is hosted for a private group on a home server at
-`runehall.cavillis.com`. The server is updated from GitLab `master`. This
-runbook keeps that simple setup while making updates recoverable.
+Runehall is publicly hosted at `https://runehallvtt.com` on an Oracle Cloud
+Infrastructure Always Free compute instance. The legacy home-server instance at
+`runehall.cavillis.com` is not the public production target and is left
+untouched. This file keeps its original name so existing links keep working.
 
 ## The model
 
 ```text
-feature branch -> dev -> CI gates -> release-candidate tag
-                                           |
-                                   staging restore + test
-                                           |
-                                 approved dev -> master
-                                           |
-                                  final tag -> production deploy
+feature branch -> dev -> CI gates -> explicit approval
+                                          |
+                               GitHub + GitLab master
+                                          |
+                               manual deploy on Oracle host
 ```
 
-`master` is a promotion branch, not a rolling deploy branch. The intended path is
-that production runs an immutable release tag such as `v2026.12.11-1`; currently
-the live server still runs the pre-tag GitLab `master` build until the first
-tagged release is approved and deployed.
+`dev` is the integration branch. `master` is the promotion branch and must only
+receive reviewed, verified commits after explicit approval. Public production
+runs a reviewed `master` commit; never deploy an unmerged `dev` branch or the
+tip of `master` without the pre-deploy checks below.
+
+The optional tagged-release and staging helpers (`npm run deploy`,
+`npm run staging:restore`, and `docker-compose.staging.yml`) were built for the
+earlier home-server target. They remain available for a separate admin machine,
+but the public Oracle instance is currently updated with the manual
+pull/build/health-check flow in this file.
+
+## Public production topology (Oracle Cloud Infrastructure)
+
+| Item | Current value |
+| --- | --- |
+| Public URL | <https://runehallvtt.com> (`www.runehallvtt.com` redirects to the apex) |
+| Provider / region | Oracle Cloud Infrastructure, `us-ashburn-1` (Ashburn, US East) |
+| Shape | `VM.Standard.E2.1.Micro` (Always Free), Ubuntu 24.04, 1 GB RAM + 4 GB swap |
+| Host checkout | `/home/ubuntu/runehall`, pulled from GitHub `origin` `master` |
+| Runtime | Docker Compose service `runehall`, image `runehall:local`, bound to `127.0.0.1:3001` |
+| Reverse proxy / TLS | Caddy on 80/443 with Let's Encrypt (`/etc/caddy/Caddyfile`); proxies to `127.0.0.1:3001` and redirects `www` to the apex |
+| Data | `./data` on the host disk: SQLite database, uploads, and bundled compendium |
+| Local backups | `./backups`, up to 14 daily archives plus pre-migration snapshots |
+| Off-machine backups | Private OCI Object Storage bucket `runehall-backups` in Ashburn |
+
+Production `.env` settings (secrets are not stored in the repository):
+
+- `COOKIE_SECURE=1`, `ENABLE_CSP=1`, `REGISTRATION_MODE=invite`
+- `TRUST_PROXY_HOPS=1`
+- `TRUSTED_ORIGINS=https://runehallvtt.com,https://www.runehallvtt.com`
+- `BOOTSTRAP_TOKEN` removed after the first administrator was created
+- `HEALTH_DETAIL_TOKEN` configured for detailed health checks
+
+Caddy is the only public listener besides SSH. Keep port 3001 bound to
+loopback. The Oracle host currently has no Node/npm dependency on the host
+itself; the backup and health commands run inside the `runehall` container.
+
+The legacy home instance at `runehall.cavillis.com` is separate. Do not deploy
+public changes there, migrate its database into public production, or run tests
+or maintenance commands against it as part of the public release flow.
 
 ## One-time GitLab setup
 
@@ -58,38 +93,124 @@ Manual fallback: **Settings → Repository → Protected branches**:
 | `master` | No one | Maintainers |
 | `dev` | Maintainers | Maintainers |
 
-Do **not** enable an automatic deploy on a push to `master`. Deploy from the
-home server with the tagged-release command below.
+Do **not** enable an automatic deploy on a push to `master`.
 
-## Host prerequisites
+## Promotion flow
 
-The home server needs:
+1. Work lands on `dev` (or a short-lived branch merged into `dev`) and is
+   pushed to both remotes: `git push origin dev && git push gitlab dev`.
+2. Verification passes on the candidate: `npm run check`, `npm run smoke`,
+   relevant/full E2E, `npm run simulate:campaign` when rules or the table are
+   touched, and `npm run restore-drill` before a promotion.
+3. Ask for explicit approval before promoting. Never merge or push to `master`
+   automatically.
+4. Merge `dev` into `master`. On GitHub, merge the reviewed branch normally.
+   On GitLab, open a merge request from `dev` to protected `master`, resolve
+   every thread, wait for the pipeline to pass, and merge. Both remotes should
+   carry the same promoted tree; their merge SHAs can differ because the
+   histories are intentionally divergent. Do not force-push one remote over the
+   other.
 
-- Docker Engine with Compose;
-- `git`;
-- Node 26 and npm for `release:gate`, `backup`, `staging:restore`, and `deploy`;
-- Playwright Chromium and its system dependencies for the release gate:
-  `npm ci && npx playwright install --with-deps chromium`.
+5. Deploy the reviewed `master` commit to Oracle between sessions (not during
+   active play), using the manual flow below.
 
-If Node is not installed on the host, the manual shell fallbacks below perform
-the same deploy without the helper scripts. Run them from the repository
-checkout on the host.
+## Manual production deploy (Oracle host)
 
-## Manual deploy fallback
+Review the commit before touching the host. The working tree must match the
+reviewed `master` commit; only runtime data such as `data/runehall.lock` may be
+untracked.
 
 ```bash
-# On the host, with the release tag fetched
-git fetch --tags
+ssh -i <oracle-key> ubuntu@<oracle-host>
+cd /home/ubuntu/runehall
+
+git fetch origin --prune
+git checkout master
+git pull --ff-only origin master
+git log --oneline -1
+
+# Pre-deploy backup and restore drill expectation: keep the previous image
+# until the new build is verified.
 docker compose exec -T runehall npm run backup -- --keep 14
 docker tag runehall:local runehall:previous || true
-git checkout --detach v2026.12.11-1
+
 docker compose build
 docker compose up -d
 curl -fsS http://127.0.0.1:3001/api/health
+
+# With HEALTH_DETAIL_TOKEN from .env, also verify the detailed report:
+# curl -fsS -H "x-health-token: $HEALTH_DETAIL_TOKEN" \
+#   http://127.0.0.1:3001/api/admin/health
+
 docker compose exec -T runehall npm run backup -- --keep 14
 ```
 
-Manual staging restore fallback:
+The deploy is not complete until the public checks pass:
+
+1. Open <https://runehallvtt.com> and confirm the certificate and redirect from
+   `https://www.runehallvtt.com`.
+2. Sign in and open at least two existing campaigns, one scene with an uploaded
+   map, one player character sheet, and one handout.
+3. Confirm chat and sockets still connect and tokens render.
+4. Confirm the detailed health report (or Server health card in Hall controls)
+   reports `ok`, `degraded: false`, writable uploads, the expected schema
+   version, and a fresh local backup.
+5. Check the off-machine sync log and bucket after the next scheduled run, or
+   run the sync check manually:
+
+```bash
+tail -n 50 /home/ubuntu/runehall-backup.log
+rclone ls oracle-runehall:runehall-backups | tail
+```
+
+Keep `runehall:previous` and any pre-migration snapshot until the release has
+been played through or the next promotion is ready. Deploy between sessions,
+not during active play.
+
+Schema migrations in a release must be additive and backward-compatible. If a
+migration ran, keep its pre-migration snapshot in `backups/pre-migration/`;
+rollback of a failed migration requires restoring that database snapshot, not
+just the previous code.
+
+## Rollback
+
+`docker tag runehall:local runehall:previous` preserves the image that was
+running before the rebuild. Roll back the image with:
+
+```bash
+docker tag runehall:previous runehall:local
+docker compose up -d --no-build
+curl -fsS http://127.0.0.1:3001/api/health
+```
+
+Do not use `docker compose up -d --build` for a rollback; it rebuilds from the
+current checkout instead of restoring the previous image. The first deploy on a
+fresh host may not have `runehall:previous`; record the pre-deploy commit/image
+manually before promoting.
+
+If a schema migration ran, do not roll back code alone. Stop the server and
+restore the pre-migration snapshot using `docs/BACKUP.md` and `docs/DEPLOY.md`.
+To keep failed data for inspection, copy `data/runehall.db` and the pre-upgrade
+snapshot before the attempt; never restore while the API is running or the
+instance lock is held.
+
+## Optional staged / tagged release tooling
+
+These helpers are not used for the current public Oracle deploy. They are kept
+for a separate admin host that has Node 26/npm, Docker Compose, Git, and a local
+copy of production backups. Never point staging or restore commands at the live
+Oracle data directory.
+
+- `npm run staging:restore -- --yes` restores the newest local backup into the
+  isolated `./data-staging` directory.
+- `docker-compose.staging.yml` runs a separate staging copy on
+  `127.0.0.1:3002`; start it only after a restore, and open it through a local
+  tunnel, never the public internet.
+- `npm run deploy -- --tag <release-tag> --yes` rejects tags that are not on
+  `master`, takes a pre-deploy backup, tags the previous image, checks out the
+  release tag, rebuilds, checks health, and takes a post-deploy backup.
+
+Staging restore fallback:
 
 ```bash
 docker compose -f docker-compose.staging.yml down
@@ -100,187 +221,107 @@ docker compose -f docker-compose.staging.yml run --rm --entrypoint node \
 docker compose -f docker-compose.staging.yml up -d
 ```
 
-## Normal release
-
-1. Work lands on `dev`; GitLab CI runs `.gitlab-ci.yml`. Push `dev` to both
-   remotes before tagging:
-   `git push origin dev && git push gitlab dev`.
-2. Tag the candidate on `dev` and push the tag:
-
-```bash
-git checkout dev
-git pull --ff-only
-git tag -a v2026.12.11-1-rc.1 -m "Runehall release candidate 2026.12.11-1"
-git push origin --tags
-git push gitlab --tags
-```
-
-3. Restore the latest production backup into staging and deploy the candidate:
-
-```bash
-npm run staging:restore -- --yes
-npm run deploy -- --tag v2026.12.11-1-rc.1 --yes --staging
-```
-
-Open staging through an SSH tunnel, Tailscale SSH, or `tailscale serve` pointed
-at `127.0.0.1:3002`, not the public internet. A Tailscale IP cannot reach
-loopback directly.
-
-```bash
-ssh -L 3002:127.0.0.1:3002 friend@home-server
-# then open http://127.0.0.1:3002
-```
-
-Check at least two existing campaigns, a scene with an uploaded map, a player
-character sheet, a handout, and chat.
-
-4. Open a merge request from `dev` to `master` and review the diff.
-5. Merge only after the pipeline passes and the staging checks pass. After the
-   GitLab merge, update local `master` from GitLab and push it to GitHub so the
-   two remotes do not diverge:
-
-```bash
-git checkout master
-git pull --ff-only gitlab master
-git push origin master
-```
-
-6. On a clean `master` checkout, run the full gate:
-
-```bash
-git checkout master
-git pull --ff-only
-npm ci
-npx playwright install --with-deps chromium
-npm run release:gate
-```
-
-7. Tag the reviewed master commit and push the final tag:
-
-```bash
-git tag -a v2026.12.11-1 -m "Runehall release 2026.12.11-1"
-git push origin --tags
-git push gitlab --tags
-```
-
-8. Deploy to production only between sessions:
-
-```bash
-npm run deploy -- --tag v2026.12.11-1 --yes
-```
-
-The script takes a pre-deploy backup, tags the previous image, checks out the
-release tag, rebuilds, waits for health, and takes a post-deploy backup. Set
-`HEALTH_DETAIL_TOKEN` in `.env` so the deploy can verify `/api/admin/health`
-(schema, upload writability, and `degraded: false`); otherwise it falls back to
-the public `/api/health` liveness check. If health fails it prints rollback steps.
-
-9. After deploy, verify the public URL, login, two existing campaigns, one scene,
-one character sheet, and one uploaded image. Keep the previous image tag and
-pre-migration snapshot until the next session is confirmed healthy.
-
-## Rollback
-
-`deploy.mjs` records the deployed tag in `.deployed-release` and tags the
-previously running image as `runehall:previous`. Roll back the image with:
-
-```bash
-git checkout --detach "$(cat .deployed-release-previous)"
-docker tag runehall:previous runehall:local
-docker compose up -d --no-build
-curl -fsS http://127.0.0.1:3001/api/health
-```
-
-Do not run `docker compose up -d --build` for a rollback; it rebuilds the failed
-release from its checkout. The first tagged deploy has no
-`.deployed-release-previous`; record the pre-tag running commit/image manually
-before promoting. If a schema migration ran, **do not roll back code
-alone**. Stop the server and restore the pre-migration snapshot documented in
-`docs/BACKUP.md` and `docs/DEPLOY.md`. To keep the failed database for
-inspection, set `MIGRATION_ROLLBACK=off` **before** restarting the failed
-upgrade, or copy `data/runehall.db` before the attempt.
-
-## Staging
-
-`docker-compose.staging.yml` uses:
+Staging uses:
 
 - `./data-staging` for its database, uploads, and restored compendium;
 - `./backups-staging` for safety copies;
 - `./backups` read-only for production archives;
-- `127.0.0.1:3002` only.
+- `127.0.0.1:3002` only (configurable with `STAGING_PORT`).
 
 The production backup includes the compendium, so `staging:restore` populates
 `data-staging/compendium`. Start staging only after a restore; a fresh staging
-directory without rules data will not be healthy.
-
-It is intentionally not a second public site. Do not expose port 3002.
-
-Create the staging bind mounts with the container's user before the first run:
-
-```bash
-mkdir -p data-staging backups-staging
-sudo chown -R 1000:1000 data-staging backups-staging
-```
-
-Reset it from the latest production backup:
-
-```bash
-npm run staging:restore -- --yes
-# or a specific archive:
-npm run staging:restore -- --from backups/runehall-2026-12-10T... --yes
-```
-
-Stop it when not testing:
-
-```bash
-docker compose -f docker-compose.staging.yml down
-```
+directory without rules data will not be healthy. It is intentionally not a
+second public site.
 
 ## Backups
 
-Adopt this schedule on the home server:
+The Oracle host runs two daily cron jobs at 03:15 and 03:30 UTC:
 
 ```cron
-15 3 * * * cd /srv/runehall && docker compose exec -T runehall npm run backup -- --keep 14 >> /var/log/runehall-backup.log 2>&1
-30 3 * * 0 cd /srv/runehall && BACKUP_DIR=./backups npm run ship-backup -- --to /mnt/nas/runehall --keep 14 >> /var/log/runehall-ship.log 2>&1
+15 3 * * * cd /home/ubuntu/runehall && /usr/bin/docker compose exec -T runehall npm run backup -- --keep 14 >> /home/ubuntu/runehall-backup.log 2>&1
+30 3 * * * /home/ubuntu/runehall-offsite-sync.sh >> /home/ubuntu/runehall-backup.log 2>&1
 ```
 
-- At least one copy must leave the home server. A backup on the same disk is not
-  a backup.
-- Encrypt off-machine copies if they leave your control.
+The first job creates a local archive and keeps the newest 14. The second runs
+`/home/ubuntu/runehall-offsite-sync.sh`, which refuses to sync when no valid
+local backup manifest is present and otherwise runs:
+
+```bash
+rclone sync /home/ubuntu/runehall/backups oracle-runehall:runehall-backups \
+  --fast-list --log-file /home/ubuntu/runehall-backup.log --log-level INFO
+```
+
+Off-machine backups use OCI Object Storage instance-principal authentication,
+not static S3 keys:
+
+- rclone remote `oracle-runehall` lives in `/home/ubuntu/.config/rclone/rclone.conf`
+  with `type = oracleobjectstorage`, `provider = instance_principal_auth`,
+  the tenancy's Object Storage namespace, and region `us-ashburn-1`.
+- Dynamic group `runehall-backup-dg` matches the compute instance OCID.
+- Policy `runehall-backup-policy` lets that dynamic group manage objects in the
+  private `runehall-backups` bucket.
+- Do not create or store static S3 customer secret keys for this sync.
+- Logs for both jobs go to `/home/ubuntu/runehall-backup.log`; the private
+  bucket is not publicly readable.
+
+Backup rules:
+
+- At least one copy must leave the machine. A backup on the same disk is not a
+  backup.
 - Run `npm run restore-drill` before every production promotion and at least
-  monthly.
+  monthly, on an isolated test directory — never against live production data.
+- The admin health endpoint reports the latest local backup age; it does not yet
+  report off-machine sync age. Check the rclone log/bucket manually or with an
+  external monitor.
 - Keep the pre-migration snapshot until the release has been played through.
+- For a manual drill on the host, stop the service between sessions, restore
+  from the newest archive into an isolated data directory, verify, and restart;
+  see [BACKUP.md](BACKUP.md) and [DEPLOY.md](DEPLOY.md).
 
 ## Monitoring
 
-Poll `http://127.0.0.1:3001/api/health` from Uptime Kuma, healthchecks.io, or a
-similar monitor for public liveness (`ok`, no operational details). For detailed
-alerting, call `http://127.0.0.1:3001/api/admin/health` with an administrator
-session or `x-health-token: $HEALTH_DETAIL_TOKEN`. Alert on:
+`GET https://runehallvtt.com/api/health` is the public unauthenticated liveness
+check and returns only `{ ok, name, time }`.
 
-- non-200 responses;
+Detailed health lives at `GET /api/admin/health` and requires an administrator
+session or `x-health-token: $HEALTH_DETAIL_TOKEN`. The in-app Server health card
+(Hall controls) reads the same endpoint. It reports schema version, upload
+writability, free/total disk, SQLite WAL size, connected sockets, uptime, and
+last local backup age.
+
+Alert on:
+
+- non-200 responses from the public or detailed health endpoint;
 - `ok: false`;
 - `degraded: true` (detailed endpoint);
-- `disk.freeBytes` below a comfortable threshold (detailed endpoint);
-- `backup.ageSeconds` older than expected (detailed endpoint);
+- `disk.freeBytes` below a comfortable threshold;
+- `backup.ageSeconds` older than expected;
 - repeated container restarts.
 
-The detailed payload includes schema version, upload writability, disk, WAL
-size, connected sockets, pid/uptime, and last local backup age.
+No external uptime monitor is configured by default; add one pointed at the
+public endpoint when an operator account is available. The detailed payload
+includes enough fields for an authenticated probe without exposing operational
+detail publicly.
 
-## Home-server hygiene
+## Oracle host hygiene
 
-- Put the host behind a UPS and enable clean shutdown.
-- Monitor SMART/disk health and keep an eye on free space.
-- Use a filesystem/VM snapshot before major host or Docker changes if available.
-- Keep the API on loopback; expose only Caddy/Nginx on 443.
-- Use key-only SSH, a firewall, and Tailscale or Cloudflare Tunnel for admin
-  access where possible.
-- Keep Docker images and the host OS patched on a planned schedule, not during a
-  session.
-- Set `TRUST_PROXY_HOPS=1` when one Caddy/Nginx is in front; set `0` when the
-  container is exposed directly. Keep `INSTANCE_LOCK=on`.
+- Keep the API on loopback (`127.0.0.1:3001`); expose only Caddy on 80/443 and
+  restrict SSH to the operator.
+- Keep Caddy's automatic HTTPS renewal working; do not hard-code certificate
+  paths in the app.
+- Use key-only SSH. Keep the instance's OCI security list and host firewall
+  closed except for required ports.
+- The host is a 1 GB micro instance with 4 GB swap; avoid running heavy builds,
+  staging copies, or Compose stacks alongside production. Run the release gate
+  and staging checks on another machine.
+- Apply Ubuntu security updates and Docker image updates on a planned schedule,
+  not during a session. Take a backup first.
+- Set `TRUST_PROXY_HOPS=1` because Caddy is in front; keep `INSTANCE_LOCK=on`.
+- Do not store secrets, tokens, or `.env` values in the repository or in docs.
+- Keep `data/` and `backups/` owned by the container's runtime user and watch
+  free disk space; uploads and backups share the VM disk.
+- The legacy `runehall.cavillis.com` home instance is out of the public release
+  path. Do not run public tests, migrations, imports, or restores against it.
 
 ## Instance lock recovery
 
@@ -301,10 +342,13 @@ stop it instead of deleting the lock.
 
 ## What not to do
 
-- Do not deploy from a dirty checkout or from the tip of `master`.
-- Do not run tests, migrations, imports, or restore commands against the live
-  data directory.
+- Do not deploy from a dirty checkout or from an unverified/unmerged branch.
+- Do not run tests, migrations, imports, simulations, or manual DB commands
+  against the live `runehallvtt.com` data directory or database.
 - Do not restore while the API is running or the lock is held.
-- Do not delete the previous image, pre-migration snapshot, or off-machine
+- Do not delete `runehall:previous`, a pre-migration snapshot, or off-machine
   backup until the release has been verified in play.
-- Do not expose the staging port or the API port to the public internet.
+- Do not expose the app port, staging port, `.env`, or the Object Storage bucket
+  to the public internet.
+- Do not merge or push to `master` without explicit approval and the GitLab
+  protected-branch/MR flow.

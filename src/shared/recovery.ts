@@ -143,6 +143,8 @@ export function applyRecoveryToDraft(options: {
   healerId: string;
   robustHealth?: boolean;
   continualRecovery?: boolean;
+  /** Clock used for Battle Medicine immunity expiry; defaults to the wall clock. */
+  now?: number;
 }): RecoveryOutcome {
   const {
     draft,
@@ -154,6 +156,10 @@ export function applyRecoveryToDraft(options: {
     robustHealth = false,
     continualRecovery = false,
   } = options;
+  const nowMs =
+    typeof options.now === "number" && Number.isFinite(options.now)
+      ? Math.round(options.now)
+      : Date.now();
   const rawHealing = Math.max(0, Math.round(Number(options.healing) || 0));
   const rawDamage = Math.max(0, Math.round(Number(options.damage) || 0));
   const notes: string[] = [];
@@ -173,10 +179,13 @@ export function applyRecoveryToDraft(options: {
       const nextDying = dying + 1;
       if (nextDying >= deathThreshold) {
         const conditions = draft.play.conditions.filter(
-          (condition) => conditionBaseName(condition.name) !== "doomed"
+          (condition) =>
+            !["doomed", "dying", "unconscious"].includes(conditionBaseName(condition.name))
         );
         conditions.push({ name: "Dead", value: null, duration: null });
-        notes.push(`Stabilize critically failed: dying ${nextDying} reaches the death threshold.`);
+        notes.push(
+          `Stabilize critically failed: dying ${nextDying} reaches the death threshold. The character is dead.`
+        );
         return {
           draft: withConditions(draft, conditions),
           healed: 0,
@@ -279,16 +288,28 @@ export function applyRecoveryToDraft(options: {
   }
 
   // Battle Medicine uses the same healing ladder but never damages on a
-  // critical failure. The target is immune to this healer for 1 day.
+  // critical failure. The target is immune to this healer for 1 day (1 hour
+  // with Robust Health); store the expiry so rests do not clear it early.
   const conditions = draft.play.conditions.map((condition) => ({ ...condition }));
   let working = withConditions(draft, conditions);
+  const keptImmunities = (working.play.battleMedicineImmunities ?? []).filter(
+    (entry) => entry.expiresAt > nowMs && entry.healerId !== healerId
+  );
   working = {
     ...working,
     play: {
       ...working.play,
-      battleMedicineImmuneBy: [
-        ...new Set([...working.play.battleMedicineImmuneBy, healerId]),
-      ].slice(0, 40),
+      battleMedicineImmunities: [
+        ...keptImmunities,
+        {
+          healerId,
+          expiresAt:
+            nowMs +
+            (robustHealth
+              ? ROBUST_HEALTH_BATTLE_MEDICINE_IMMUNITY_MS
+              : BATTLE_MEDICINE_IMMUNITY_MS),
+        },
+      ].slice(-40),
     },
   };
   if (degree === "critical-success" || degree === "success") {
@@ -320,9 +341,53 @@ export function applyRecoveryToDraft(options: {
   return { draft: working, healed: 0, damage: 0, notes };
 }
 
-/** Daily preparations end all Treat Wounds and Battle Medicine immunities. */
+export const BATTLE_MEDICINE_IMMUNITY_MS = 24 * 60 * 60 * 1000;
+export const ROBUST_HEALTH_BATTLE_MEDICINE_IMMUNITY_MS = 60 * 60 * 1000;
+
+export function activeBattleMedicineImmunities(
+  draft: Pick<CharacterDraft, "play">,
+  nowMs: number = Date.now()
+): CharacterDraft["play"]["battleMedicineImmunities"] {
+  return (draft.play.battleMedicineImmunities ?? []).filter((entry) => entry.expiresAt > nowMs);
+}
+
+export function isImmuneToBattleMedicine(
+  draft: Pick<CharacterDraft, "play">,
+  healerId: string,
+  nowMs: number = Date.now()
+): boolean {
+  return activeBattleMedicineImmunities(draft, nowMs).some((entry) => entry.healerId === healerId);
+}
+
+export function pruneExpiredBattleMedicineImmunities(
+  draft: CharacterDraft,
+  nowMs: number = Date.now()
+): CharacterDraft {
+  const current = draft.play.battleMedicineImmunities ?? [];
+  const active = activeBattleMedicineImmunities(draft, nowMs);
+  if (active.length === current.length) return draft;
+  return {
+    ...draft,
+    play: { ...draft.play, battleMedicineImmunities: active },
+  };
+}
+
+export function clearTreatWoundsImmunity(draft: CharacterDraft): CharacterDraft {
+  if (!draft.play.treatWoundsImmune) return draft;
+  return { ...draft, play: { ...draft.play, treatWoundsImmune: false } };
+}
+
+/** Daily preparations end Treat Wounds immunity; Battle Medicine expires by time. */
+export function prepareDailyRecoveryState(
+  draft: CharacterDraft,
+  nowMs: number = Date.now()
+): CharacterDraft {
+  return clearTreatWoundsImmunity(pruneExpiredBattleMedicineImmunities(draft, nowMs));
+}
+
+/** Explicit recovery reset clears both immunity types together. */
 export function clearRecoveryImmunities(draft: CharacterDraft): CharacterDraft {
-  if (!draft.play.treatWoundsImmune && draft.play.battleMedicineImmuneBy.length === 0) {
+  if (!draft.play.treatWoundsImmune && (draft.play.battleMedicineImmunities ?? []).length === 0) {
     return draft;
   }
   return {
@@ -330,7 +395,7 @@ export function clearRecoveryImmunities(draft: CharacterDraft): CharacterDraft {
     play: {
       ...draft.play,
       treatWoundsImmune: false,
-      battleMedicineImmuneBy: [],
+      battleMedicineImmunities: [],
     },
   };
 }

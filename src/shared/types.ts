@@ -902,6 +902,12 @@ export interface CharacterDetails {
   languages: string[];
 }
 
+export interface BattleMedicineImmunity {
+  healerId: string;
+  /** Unix epoch milliseconds when this healer's Battle Medicine immunity expires. */
+  expiresAt: number;
+}
+
 export interface CharacterPlay {
   hp: number | null;
   tempHp: number;
@@ -924,8 +930,8 @@ export interface CharacterPlay {
   sustainedSpells: SustainedSpell[];
   /** The target has received Treat Wounds since their last daily reset. */
   treatWoundsImmune: boolean;
-  /** Character IDs of healers whose Battle Medicine this target is immune to. */
-  battleMedicineImmuneBy: string[];
+  /** Healer-specific Battle Medicine immunities with wall-clock expiry timestamps. */
+  battleMedicineImmunities: BattleMedicineImmunity[];
   /** Legacy XP value retained in saved drafts; not shown or awarded. */
   xp: number;
   shieldRaised: boolean;

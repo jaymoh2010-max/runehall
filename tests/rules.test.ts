@@ -792,17 +792,40 @@ describe("PF2e character rules", () => {
   it("normalizes recovery immunity fields and keeps them out of unrelated drafts", () => {
     const defaults = emptyCharacterDraft("Defaults");
     expect(defaults.play.treatWoundsImmune).toBe(false);
-    expect(defaults.play.battleMedicineImmuneBy).toEqual([]);
+    expect(defaults.play.battleMedicineImmunities).toEqual([]);
 
     const draft = normalizeCharacterDraft({
       name: "Recovering",
       play: {
         treatWoundsImmune: true,
-        battleMedicineImmuneBy: ["char_a", "char_a", 7, "", "char_b"],
+        battleMedicineImmunities: [
+          { healerId: "char_a", expiresAt: 1000 },
+          { healerId: "char_a", expiresAt: 2000 },
+          { healerId: 7, expiresAt: 3000 },
+          { healerId: "char_b", expiresAt: Number.NaN },
+          { healerId: "char_b", expiresAt: 4000 },
+        ],
       },
     });
     expect(draft.play.treatWoundsImmune).toBe(true);
-    expect(draft.play.battleMedicineImmuneBy).toEqual(["char_a", "char_b"]);
+    expect(draft.play.battleMedicineImmunities).toEqual([
+      { healerId: "char_a", expiresAt: 2000 },
+      { healerId: "char_b", expiresAt: 4000 },
+    ]);
+
+    const legacy = normalizeCharacterDraft({
+      name: "Legacy Recovering",
+      play: {
+        battleMedicineImmuneBy: ["char_a", "char_a", 7, "", "char_b"],
+      },
+    });
+    expect(legacy.play.battleMedicineImmunities.map((entry) => entry.healerId)).toEqual([
+      "char_a",
+      "char_b",
+    ]);
+    expect(
+      legacy.play.battleMedicineImmunities.every((entry) => entry.expiresAt > Date.now())
+    ).toBe(true);
   });
 
   it("preserves companion bestiary links when normalizing", () => {

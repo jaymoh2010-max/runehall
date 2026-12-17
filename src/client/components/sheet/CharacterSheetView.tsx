@@ -91,16 +91,18 @@ import {
 } from "../../../shared/itemSpellcasting";
 import { activateItemOnDraft, itemUseInfo } from "../../../shared/itemActivation";
 import { SpellPicker } from "../builder/pickers";
+import { applyConditionChanges } from "../../../shared/conditions";
 import { applyHpEditToDraft } from "../../../shared/damage";
 import {
-  clearRecoveryImmunities,
   hasRecoveryFeat,
   medicineRank,
+  prepareDailyRecoveryState,
   RECOVERY_ACTIVITIES,
   recoveryActivityLabel,
   recoveryDcsForRank,
   type RecoveryActivity,
 } from "../../../shared/recovery";
+import { conditionBaseName } from "../../../shared/tokens";
 import { applyAttackPenalty, rollFormula, upgradeDegreeOfSuccess } from "../../../shared/dice";
 import type { LongRestResult } from "../../../shared/rest";
 import {
@@ -1360,7 +1362,7 @@ export function CharacterSheetView({
   };
 
   const addCondition = () => {
-    if (!draft) return;
+    if (!draft || !derived) return;
     const name = conditionName.trim();
     if (!name) return;
     const entry: CharacterCondition = {
@@ -1369,32 +1371,29 @@ export function CharacterSheetView({
       duration:
         conditionDuration === "" ? null : Math.max(0, Math.round(Number(conditionDuration))),
     };
-    void persist((currentDraft) => ({
-      ...currentDraft,
-      play: {
-        ...currentDraft.play,
-        conditions: [
-          ...currentDraft.play.conditions.filter(
-            (condition) => condition.name.toLowerCase() !== name.toLowerCase()
-          ),
-          entry,
-        ],
-      },
-    }));
+    void persist((currentDraft) => {
+      const nextConditions = [
+        ...currentDraft.play.conditions.filter(
+          (condition) => condition.name.toLowerCase() !== name.toLowerCase()
+        ),
+        entry,
+      ];
+      return applyConditionChanges(currentDraft, nextConditions, { maxHp: derived.maxHp });
+    });
     setConditionName("");
     setConditionValue("");
     setConditionDuration("");
   };
 
   const removeCondition = (index: number) => {
-    if (!draft) return;
-    void persist((currentDraft) => ({
-      ...currentDraft,
-      play: {
-        ...currentDraft.play,
-        conditions: currentDraft.play.conditions.filter((_condition, at) => at !== index),
-      },
-    }));
+    if (!draft || !derived) return;
+    void persist((currentDraft) =>
+      applyConditionChanges(
+        currentDraft,
+        currentDraft.play.conditions.filter((_condition, at) => at !== index),
+        { maxHp: derived.maxHp }
+      )
+    );
   };
 
   const selectAfflictionPreset = (presetId: string) => {
@@ -2955,7 +2954,7 @@ export function CharacterSheetView({
 
   const applyPreparations = async (next: CharacterDraft) => {
     const saved = await persist((currentDraft) =>
-      clearRecoveryImmunities(applyDailyPreparations(currentDraft, next))
+      prepareDailyRecoveryState(applyDailyPreparations(currentDraft, next), Date.now())
     );
     if (!saved) return;
     setPrepOpen(false);
@@ -3643,6 +3642,9 @@ export function CharacterSheetView({
                         <span>
                           {signed(attack.attackBonus)} to hit · {attack.damageFormula}{" "}
                           {attack.damageType}
+                          {attack.twoHandDamageFormula
+                            ? ` · Two-handed ${attack.twoHandDamageFormula}`
+                            : ""}
                         </span>
                         <span className="pb-tags">
                           {attack.traits.slice(0, 4).map((trait) => (
@@ -3754,6 +3756,22 @@ export function CharacterSheetView({
                         >
                           {attack.damageFormula} {attack.damageType}
                         </button>
+                        {attack.twoHandDamageFormula ? (
+                          <button
+                            type="button"
+                            className="pb-small-button"
+                            title="Two-handed damage (requires wielding the weapon with two hands)"
+                            onClick={() =>
+                              postRoll(
+                                attack.twoHandDamageFormula!,
+                                `${attack.name} two-handed damage`,
+                                null
+                              )
+                            }
+                          >
+                            2H {attack.twoHandDamageFormula} {attack.damageType}
+                          </button>
+                        ) : null}
                         {attack.criticalFormula ? (
                           <button
                             type="button"
@@ -3866,6 +3884,12 @@ export function CharacterSheetView({
                     </button>
                   </div>
                 ))}
+                <p className="pb-hint">
+                  Reflex alternatives: {signed(derived.reflexAlternates.vsDamagingEffect)} vs
+                  damaging effects (Bulwark); {signed(derived.reflexAlternates.vsAreaEffect)} vs
+                  area effects (cover +{derived.reflexAlternates.coverBonus});{" "}
+                  {signed(derived.reflexAlternates.vsDamagingAreaEffect)} vs damaging area effects.
+                </p>
                 {derived.shield ? (
                   <div className="pb-callout">
                     <Shield size={16} />
@@ -5800,25 +5824,43 @@ export function CharacterSheetView({
                   <span>Tracked by hand</span>
                 </div>
                 <div className="pb-condition-list">
-                  {draft.play.conditions.length ? (
-                    draft.play.conditions.map((condition, index) => (
-                      <div className="pb-condition" key={`${condition.name}-${index}`}>
-                        <Tag tone="red">
-                          {condition.name}
-                          {condition.value ? ` ${condition.value}` : ""}
-                          {condition.duration ? ` (${condition.duration}r)` : ""}
-                        </Tag>
-                        {canEdit ? (
-                          <button
-                            type="button"
-                            aria-label={`Remove ${condition.name}`}
-                            onClick={() => removeCondition(index)}
-                          >
-                            <X size={13} />
-                          </button>
-                        ) : null}
-                      </div>
-                    ))
+                  {draft.play.conditions.length ||
+                  (derived.bulk.encumbered &&
+                    !draft.play.conditions.some(
+                      (condition) => conditionBaseName(condition.name) === "encumbered"
+                    )) ? (
+                    <>
+                      {draft.play.conditions.map((condition, index) => (
+                        <div className="pb-condition" key={`${condition.name}-${index}`}>
+                          <Tag tone="red">
+                            {condition.name}
+                            {condition.value ? ` ${condition.value}` : ""}
+                            {condition.duration ? ` (${condition.duration}r)` : ""}
+                          </Tag>
+                          {canEdit ? (
+                            <button
+                              type="button"
+                              aria-label={`Remove ${condition.name}`}
+                              onClick={() => removeCondition(index)}
+                            >
+                              <X size={13} />
+                            </button>
+                          ) : null}
+                        </div>
+                      ))}
+                      {derived.bulk.encumbered &&
+                      !draft.play.conditions.some(
+                        (condition) => conditionBaseName(condition.name) === "encumbered"
+                      ) ? (
+                        <div className="pb-condition">
+                          <Tag tone="red">Encumbered</Tag>
+                          <span className="tiny muted">
+                            From carried Bulk ({derived.bulk.total}/{derived.bulk.capacity}): Clumsy
+                            1 and −10 feet Speed.
+                          </span>
+                        </div>
+                      ) : null}
+                    </>
                   ) : (
                     <p className="pb-empty">No conditions.</p>
                   )}
@@ -5955,8 +5997,8 @@ export function CharacterSheetView({
                   </div>
                   <p className="pb-hint">
                     Treat Wounds and Battle Medicine use this character&apos;s Medicine modifier.
-                    Stabilize is untrained and requires a dying target. Immunity and Battle Medicine
-                    cooldowns are enforced by the server.
+                    Stabilize is untrained and requires a dying target. Battle Medicine immunity
+                    lasts 1 day (1 hour with Robust Health) and expires automatically.
                   </p>
                   {recoveryResult ? (
                     <div className="pb-recovery-result">

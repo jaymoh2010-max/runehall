@@ -161,6 +161,8 @@ docker compose exec runehall npm run restore-drill
 docker compose restart runehall
 ```
 
-For production updates, use [HOME-SERVER.md](HOME-SERVER.md) and the tagged
-`npm run deploy -- --tag <release-tag> --yes` path. Do not deploy the tip of
-`master` or a `dev` branch directly.
+For public production updates on Oracle (`runehallvtt.com`), use
+[HOME-SERVER.md](HOME-SERVER.md): deploy reviewed `master` commits only after
+explicit approval, with a pre-deploy backup, health check, and rollback plan.
+The optional tagged `npm run deploy -- --tag <release-tag> --yes` path remains
+for the separate staged/tagged workflow described there.

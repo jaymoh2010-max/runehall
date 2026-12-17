@@ -905,6 +905,136 @@ test("sheet exposes recovery and turn-effect controls", async ({ page }) => {
     .toBe(true);
 });
 
+test("sheet surfaces Drained HP loss, derived Encumbered, two-hand damage, and Reflex alternatives", async ({
+  page,
+}) => {
+  const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const registered = await page.request.post("/api/auth/register", {
+    data: {
+      username: `sprint9_gm_${runId}`,
+      displayName: "Sprint 9 GM",
+      password: "e2e-password-123",
+      bootstrapToken: "e2e-bootstrap-token",
+    },
+  });
+  expect(registered.ok(), await registered.text()).toBe(true);
+  const demo = await page.request.post("/api/campaigns/demo");
+  expect(demo.status(), await demo.text()).toBe(201);
+  const campaignId = ((await demo.json()) as { campaign: { id: string } }).campaign.id;
+
+  async function equipmentId(name: string): Promise<string> {
+    const response = await page.request.get(
+      `/api/compendium/equipment?q=${encodeURIComponent(name)}&limit=10`
+    );
+    expect(response.ok()).toBe(true);
+    const payload = (await response.json()) as { items: { id: string; name: string }[] };
+    const match = payload.items.find((item) => item.name === name);
+    expect(match, name).toBeTruthy();
+    return match!.id;
+  }
+
+  const bastardSwordId = await equipmentId("Bastard Sword");
+  const chainMailId = await equipmentId("Chain Mail");
+  const tableResponse = await page.request.get(`/api/campaigns/${campaignId}/table`);
+  expect(tableResponse.ok()).toBe(true);
+  const table = (await tableResponse.json()) as {
+    characters: {
+      id: string;
+      name: string;
+      data: {
+        level: number;
+        equipment: Record<string, unknown>[];
+        play: Record<string, unknown>;
+        wealthBudgetCp: number | null;
+      };
+      summary: { hp: number };
+    }[];
+  };
+  const hero = table.characters.find((entry) => entry.name === "Torvald Ironbraid");
+  if (!hero) throw new Error("Demo campaign did not include Torvald Ironbraid");
+  const maxHp = hero.summary.hp;
+  const level = hero.data.level;
+  const draft = JSON.parse(JSON.stringify(hero.data)) as typeof hero.data;
+  draft.play.hp = null;
+  draft.play.conditions = [];
+  draft.wealthBudgetCp = null;
+  draft.equipment = [
+    ...draft.equipment,
+    { itemId: bastardSwordId, quantity: 1, equipped: true, invested: false, runes: [] },
+    { itemId: chainMailId, quantity: 10, equipped: false, invested: false, runes: [] },
+  ];
+  const saved = await page.request.put(`/api/characters/${hero!.id}`, {
+    data: { data: draft, force: true },
+  });
+  expect(saved.ok(), await saved.text()).toBe(true);
+
+  await page.goto(`/characters/${hero!.id}`);
+  await expect(page.locator(".pb-sheet-page")).toBeVisible({ timeout: 15_000 });
+  const bastardRow = page.locator(".pb-weapon-row").filter({ hasText: "Bastard Sword" });
+  await expect(bastardRow).toBeVisible({ timeout: 15_000 });
+  await expect(bastardRow).toContainText(/Two-handed 1d12/);
+  await expect(bastardRow.getByRole("button", { name: /^2H 1d12/ })).toBeVisible();
+
+  await page.getByRole("button", { name: "Defense", exact: true }).click();
+  const reflexHint = page.locator(".pb-hint").filter({ hasText: "Reflex alternatives:" });
+  await expect(reflexHint).toBeVisible();
+  await expect(reflexHint).toContainText("vs damaging effects (Bulwark)");
+  await expect(reflexHint).toContainText("vs damaging area effects");
+  await page.getByRole("button", { name: "Show the math" }).click();
+  const mathDialog = page.getByRole("dialog", { name: "Show the math" });
+  await expect(mathDialog).toBeVisible();
+  await expect(mathDialog).toContainText("Reflex alternatives:");
+  await page.keyboard.press("Escape");
+  await expect(mathDialog).toBeHidden();
+
+  await page.getByRole("button", { name: "Status", exact: true }).click();
+  const encumberedRow = page.locator(".pb-condition").filter({ hasText: "Encumbered" });
+  await expect(encumberedRow).toBeVisible();
+  await expect(encumberedRow).toContainText("From carried Bulk");
+  await expect(encumberedRow).toContainText(/Clumsy 1 and .?10 feet Speed/);
+
+  const conditionForm = page.locator(".pb-condition-form");
+  await conditionForm.getByLabel("Condition name").fill("Drained");
+  await conditionForm.getByLabel("Condition value").fill("1");
+  await conditionForm.getByRole("button", { name: "Add", exact: true }).click();
+  await expect
+    .poll(async () => {
+      const response = await page.request.get(`/api/characters/${hero!.id}`);
+      if (!response.ok()) return null;
+      const record = (await response.json()) as {
+        character: {
+          data: {
+            play: { hp: number | null; conditions: { name: string; value: number | null }[] };
+          };
+        };
+      };
+      const drained = record.character.data.play.conditions.find(
+        (condition) => condition.name.toLowerCase() === "drained"
+      );
+      return drained?.value === 1 ? record.character.data.play.hp : null;
+    })
+    .toBe(maxHp - level);
+  await expect(page.locator(".pb-condition").filter({ hasText: "Drained 1" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Remove Drained", exact: true }).click();
+  await expect
+    .poll(async () => {
+      const response = await page.request.get(`/api/characters/${hero!.id}`);
+      if (!response.ok()) return null;
+      const record = (await response.json()) as {
+        character: {
+          data: { play: { hp: number | null; conditions: { name: string }[] } };
+        };
+      };
+      return record.character.data.play.conditions.some(
+        (condition) => condition.name.toLowerCase() === "drained"
+      )
+        ? null
+        : record.character.data.play.hp;
+    })
+    .toBe(maxHp - level);
+});
+
 test("a dying hero with a Hero Point gets an in-table Heroic Recovery prompt", async ({ page }) => {
   const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   const gm = {

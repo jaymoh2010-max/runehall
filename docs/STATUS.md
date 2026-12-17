@@ -1,7 +1,7 @@
 # Runehall status
 
-**Snapshot:** 15 December 2026, sprint queue complete; all sprints, the Rules-page explainer, the second release-audit follow-ups, the gameplay/compendium audit, and remaining release hardening applied and merged to `dev`; release hardening and the home-server backup/staging/deploy tooling promoted to `master`.
-**Production:** <https://runehall.cavillis.com>, currently running the pre-tag GitLab `master` build. Tagged production deploys are the release path.
+**Snapshot:** 17 December 2026; Sprints 0-8, the Rules-page explainer, the second release-audit follow-ups, the gameplay/compendium audit, and remaining release hardening are merged; Sprint 9 (Rules correctness I) is implemented on `dev` pending explicit promotion. Public production runs reviewed `master` (`699b285`) at <https://runehallvtt.com> on Oracle Cloud Infrastructure; the legacy home instance `runehall.cavillis.com` is untouched and is not part of the public deploy path.
+**Production:** <https://runehallvtt.com> on an Oracle Cloud Infrastructure Always Free compute instance in `us-ashburn-1` (Docker Compose + Caddy, private OCI Object Storage off-machine backups). Public production deploys reviewed `master` commits only after explicit approval and the GitLab protected-branch merge-request flow.
 **Purpose:** one current source of truth for what is live, partial, retired, or planned. If another document disagrees with this page, this page wins until it is updated.
 
 Historical plans, audits, and readiness reviews are indexed in [docs/README.md](README.md). They are useful evidence, not current specifications.
@@ -103,6 +103,25 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 - Coverage: a browser test enables the layers, places/rotates/hides a prop, previews as a player, draws and clears walls and doors, sets token vision, and applies bulk HP to two selected tokens.
 - **Accepted:** merged to `dev` and pushed to both remotes.
 
+## Public Oracle hosting and backups (17 December 2026)
+
+- **Public site:** <https://runehallvtt.com> runs on an Oracle Cloud Infrastructure `VM.Standard.E2.1.Micro` (Always Free) in `us-ashburn-1` on Ubuntu 24.04. Docker Compose runs the app on loopback `127.0.0.1:3001`; Caddy terminates Let's Encrypt HTTPS for the apex and permanently redirects `www.runehallvtt.com` to the apex.
+- **Fresh public database:** The public instance started with a fresh schema-68 database and one administrator; registration is `invite`, the bootstrap token was removed, and secure cookies, CSP, `TRUST_PROXY_HOPS=1`, and trusted origins are configured. The legacy home instance `runehall.cavillis.com` is untouched.
+- **Backups:** A daily 03:15 UTC cron runs `npm run backup -- --keep 14` into the host checkout's `backups/` directory. A daily 03:30 UTC cron runs `/home/ubuntu/runehall-offsite-sync.sh`, which refuses to run without a valid local backup manifest and `rclone sync`s to the private OCI Object Storage bucket `runehall-backups`.
+- **Off-machine auth:** The rclone `oracle-runehall` remote uses OCI instance-principal auth (`oracleobjectstorage`, `us-ashburn-1`) through dynamic group `runehall-backup-dg` and policy `runehall-backup-policy`; no static S3 customer keys are stored. Both cron jobs log to `/home/ubuntu/runehall-backup.log`.
+- **Site and legal copy:** The public site and [PRIVACY.md](PRIVACY.md) name Oracle Cloud Infrastructure US East (Ashburn) and the backup practice; the app serves `/licenses` and `/third-party-notices`, keeps traffic on `runehallvtt.com`, and does not use clickable GitHub/GitLab links or self-hosting calls to action. Counsel review remains a P0 legal follow-up.
+- **Operations docs and limits:** [HOME-SERVER.md](HOME-SERVER.md), [DEPLOY.md](DEPLOY.md), and [SPRINT-PLAN.md](SPRINT-PLAN.md) are synced to the Oracle host. The public deploy is a manual reviewed-`master` pull/build/health-check flow; no external uptime monitor or automated CI deploy is configured, and `/api/admin/health` reports local backup age but not off-machine sync age.
+
+## Sprint 9 delivered (17 December 2026)
+
+- **Drained current-HP loss:** `applyConditionChanges` in `src/shared/conditions.ts` is used by sheet condition add/remove and linked-token condition updates. Gaining or increasing Drained removes `level x added value` current HP; reducing or ending it does not restore HP; full-HP drafts are materialized first. Legacy drafts and token spellings such as `Drained 2` are handled through the existing condition normalizer.
+- **Battle Medicine expiry:** `CharacterPlay.battleMedicineImmunities` records `{ healerId, expiresAt }` for 1 day (1 hour with Robust Health). Rests and daily preparations no longer clear active Battle Medicine immunity; daily preparations clear Treat Wounds immunity and prune expired Battle Medicine entries. The recovery route enforces active timestamps, allows an expired entry to be replaced, and the explicit clear route clears both immunity types. Legacy `battleMedicineImmuneBy` arrays are normalized to the timed shape on load/save.
+- **Stabilize death cleanup:** A critical-failure Stabilize that reaches the death threshold removes Dying, Unconscious, and Doomed and records Dead, matching the damage/dying death cleanup path.
+- **Derived Encumbered visibility:** The Status tab shows the derived Encumbered condition with the carried Bulk total/capacity and its Clumsy 1 / -10 feet Speed effect when carried Bulk exceeds capacity, without duplicating an existing Encumbered condition.
+- **Two-hand and Reflex alternatives on the sheet:** Weapons shows the two-hand damage formula and a 2H roll button; Defense and Show the math show Bulwark/cover Reflex alternatives (`reflexAlternates`); MathModal also lists the Reflex alternatives.
+- **Coverage:** Unit tests cover Drained HP changes, timed Battle Medicine/rest/daily-preparation behavior, legacy immunity normalization, Stabilize cleanup, and rules derivation (1,154 passing in 121 files). Smoke checks token-condition Drained HP loss and timed Battle Medicine replacement/refusal/clear. A dedicated browser test checks Drained HP loss and non-healing removal, derived Encumbered visibility, the two-hand damage control, and Reflex alternatives in the sheet and math dialog; the full browser suite passes (83 tests).
+- **Status:** Implemented on `dev`, verified with `npm run check`, `npm run smoke`, `npm run simulate:campaign`, and `npm run e2e`; pending explicit promotion to `master`.
+
 ## Rules-page explainer delivered (post-queue, accepted and merged)
 
 - The Rules page now has **How it works** and **GM tools** tabs, plus a **Start here** card on Basics.
@@ -119,9 +138,9 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 - `npm run deploy -- --tag <tag> --yes` takes a pre-deploy backup, tags the previous image, checks out a release tag, rebuilds, health-checks, and takes a post-deploy backup.
 - `npm run gitlab:configure` applies protected `master`/`dev`, pipeline-gated merges, source-branch cleanup, and `v*` tag protection through the GitLab API.
 - **GitLab configured:** `master` accepts merges only, `dev` permits maintainer pushes with force-push disabled, pipelines must succeed, unresolved threads block merges, and `v*` tags are protected. The latest `dev` pipeline passed.
-- `docs/HOME-SERVER.md` records the full release, rollback, backup, monitoring, and home-server hygiene runbook.
+- `docs/HOME-SERVER.md` records the full hosting, release, rollback, backup, monitoring, and hygiene runbook (updated for the public Oracle instance).
 - **Promoted:** the home-server release path and related backup/restore hardening are now on `master`; no tagged production deploy has been performed.
-- **Verified:** staging restored a real backup and the tagged staging deploy reached health at schema 66 with writable uploads. Re-run the staging restore after the schema-67 review fixes. Production still runs the pre-tag GitLab `master` build; no tagged production deploy through the new release path has been performed.
+- **Verified:** staging restored a real backup and the tagged staging deploy reached health at schema 66 with writable uploads. The tagged/staging tooling remains optional; public production is now the Oracle `runehallvtt.com` instance described below.
 
 ## Release-review fixes (11–14 December 2026)
 
@@ -170,26 +189,25 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 | --- | --- |
 | **Accounts & access** | Local accounts, scrypt password hashes, HTTP-only sessions, invite codes/links, QR campaign invites, hall registration invites, live join approval, join requests, GM/player roles, campaign membership, password change, device/session controls, admin suspend/restore, audit log with retention/CSV export. |
 | **Campaign lifecycle** | Create/join campaigns, built-in demo campaign, four tabs (Table, Party, Journal, Settings), ruleset choice, invite links/codes, members, join approval, campaign settings, export/import, leave/delete, GM transfer. |
-| **Onboarding & demo** | Four-step GM setup checklist with live progress, account-first invite/registration context, live pending-approval updates, `/demo` screenshot showcase, landing screenshots and self-host link. |
+| **Onboarding & demo** | Four-step GM setup checklist with live progress, account-first invite/registration context, live pending-approval updates, `/demo` screenshot showcase, landing screenshots. |
 | **Trust & automation** | Sheet “Show the math” breakdowns for HP, AC, saves, Perception, skills, attacks, class DC, spell DC, focus DC, and innate DC; sidebar Remember rail; honest automation levels including “No structured automation known”; `/automation` coverage page with per-entry reports; `/privacy` no-AI/no-telemetry and licensing page. |
 | **Player shell** | `/play` phone/tablet shell with Map, read-only Sheet, Chat, and Handouts; live soundtrack controls; two-finger pinch zoom; bottom-sheet token details; 44px touch targets; campaign picker and quick switching. GM authoring stays on the desktop table. |
 | **Table core** | Scenes and playlists, built-in maps and uploads, grid calibration, pan/zoom/fit, fog-of-war brush and reveal tools, explored-area memory, server-side LOS/lighting token visibility, tokens (drag/snap, hidden/locked, ownership, player self-service placement), token quick panel (HP/AC, damage with material/magical/precision/splash metadata, conditions, visibility, lock, delete, monster rolls), bestiary palette, multi-select/group drag, mounted riders, shared drawings, pointers/presence, soundtrack, area templates, inline sheet. |
 | **Map authoring** | GM wall/door stamp with hidden-wall toggle and clear-all; click-to-open doors, click/shift-click hide, right-click delete; built-in prop palette with place/drag/rotate/resize/lock/hide/layer/delete; per-token light/vision controls; player-safe preview; bulk token HP, conditions, visibility, lock, and delete. All gated by campaign/scene layer settings. |
 | **Combat flow** | Encounter builder, saved encounters, waves, launch preview, reinforcement into the current order, grouped monsters, hidden combatants, manual initiative, Begin/End turn and End round, end/start-of-turn automation for persistent damage, afflictions, Frightened/round durations, fast healing/regeneration/dying recovery, and one-step GM undo. |
 | **Character builder** | Level 1–20 builder across 11 chapters: ancestry, heritage, background, class, abilities, skills, feats, spells, gear, details, review. Free Archetype and Automatic Bonus Progression, prerequisite checks, automation badges (automated / partly / manual / no structured automation known), autosave/revision conflicts, Pathbuilder import, character JSON export, portrait upload/crop. |
-| **Character sheet** | Eight tabs (Weapons, Defense, Gear, Spells, Feats, Actions, Details, Status), live PF2e math, Show the math breakdowns, Remember rail, attacks/MAP/crit rolls, saves, skills, spellcasting (prepared/spontaneous/focus/innate/ritual/multiclass), inventory/purse, runes, item activation, afflictions/recovery frame, companions, Commander tactics, Runesmith runes, print, in-table overlay. |
-| **Character play state** | Status tab server-rolled Treat Wounds/Battle Medicine/Stabilize with self/campaign target and DC ladder; Temp HP, persistent damage, fast healing, and regeneration controls; unlinked token turn-effect editor. |
+| **Character sheet** | Eight tabs (Weapons, Defense, Gear, Spells, Feats, Actions, Details, Status), live PF2e math, Show the math breakdowns, Remember rail, attacks/MAP/crit rolls, two-hand damage rolls, Bulwark/cover Reflex alternatives, saves, skills, spellcasting (prepared/spontaneous/focus/innate/ritual/multiclass), inventory/purse, runes, item activation, afflictions/recovery frame, companions, Commander tactics, Runesmith runes, print, in-table overlay. |
+| **Character play state** | Status tab server-rolled Treat Wounds/Battle Medicine/Stabilize with self/campaign target and DC ladder; timed Battle Medicine immunity (1 day, 1 hour with Robust Health), Drained current-HP loss, derived Encumbered badge; Temp HP, persistent damage, fast healing, and regeneration controls; unlinked token turn-effect editor. |
 | **Rules & content** | Local compendium/library across 19 categories, global `Ctrl+K` search, Rules reference, How-it-works and GM-tools explainers, automation coverage page, full bestiary statblocks, hazards/vehicles/familiars/boons/curses/afflictions/traits, encounter budgets, source/license metadata. |
 | **Party & sessions** | Party rail, individual/party level grants, party long rest, treasure awards, session log (start/end, title, recap, Hero Point reset), live presence. |
 | **Undo & recovery** | One-step GM undo for token move/delete, scene switch, drawing/area clear, level grant, award, and long rest; revision guards; audit entry; offline table banner with dropped socket buffer; player no-character CTA; campaign/builder retry states. |
 | **Journal** | GM-authored notes, handouts with attachments, quests with status, visibility control, duplication, export/import. Player writes are not supported. |
-| **Portability & operations** | Campaign JSON export, self-contained archive with embedded assets, campaign import/ID remapping, SQLite backups with manifests, off-machine shipping, restore and restore drill, migration history/checksums, Docker/Compose, CI (GitHub + GitLab), upload validation/quotas, single-instance lock, richer health checks, in-app Server health card with version/schema/backup status, release gate, staging compose, tagged deploy script, GitLab configuration script. |
+| **Portability & operations** | Campaign JSON export, self-contained archive with embedded assets, campaign import/ID remapping, SQLite backups with manifests, off-machine OCI Object Storage sync via rclone/instance principal, restore and restore drill, migration history/checksums, Docker/Compose, CI (GitHub + GitLab), upload validation/quotas, single-instance lock, richer health checks, in-app Server health card with version/schema/backup status, release gate, staging compose, tagged deploy script, GitLab configuration script, Oracle `runehallvtt.com` hosting runbook. |
 
 ## Partial
 
 | Area | What exists | What is missing or misleading | Planned sprint |
 | --- | --- | --- | --- |
-| **Rules automation visibility** | Conservative automation badges, including “No structured automation known”; computed `reflexAlternates` and `twoHandDamageFormula`; deadly/fatal critical helpers. | Two-hand and Reflex alternates are not shown; Encumbered is applied but not visible as a condition. | 9 |
 | **Multiclass spellcasting** | Dedication slots, DC/attack, 12 hardcoded dedications, aggregate rank counters. | Prepared dedications have every ranked spell available in every slot; spontaneous dedications only use printed rank; no daily preparation-by-rank model. | 10 (candidate) |
 | **Journal “shared” notes** | GM notes, handouts, quests, visibility, attachments. | Players cannot write notes; closing an editor discards drafts without warning. | 13 (candidate) |
 | **Licensing review** | `LICENSES.md`, `THIRD_PARTY_NOTICES.md`, per-entry source/license metadata, and the `/privacy` summary. | Counsel review of compendium redistribution, exact ORC/OGL notices, upload terms, takedown contact, and bundled art clearance. | Parallel legal track |
@@ -216,7 +234,6 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 | --- | --- | --- | --- |
 | **P0** | Public licensing notice needs counsel review; the wording is corrected in-repo, but the final public notice is not legal sign-off. Full OGL 1.0a/ORC license texts and a per-entry license pass for class features/conditions remain before promotion. | `README.md` licensing section, `THIRD_PARTY_NOTICES.md`, `LandingPage.tsx`; upstream Foundry README; [LICENSING-REVIEW.md](LICENSING-REVIEW.md) | Counsel review before promotion |
 | **P1** | Feats with unstructured prerequisites still need manual table verification, and there is no GM override for an unmet prerequisite. | `rules.ts`/`pickers.tsx` validation paths | Sprint 10 |
-| **P1** | Life-state gaps: drained current HP, Battle Medicine expiry, Stabilize death cleanup, invisible Encumbered. | `rules.ts`, `recovery.ts`, `CharacterSheetView.tsx` | Sprint 9 |
 | **P2** | Portable (non-self-contained) imports copy uploads the importer can already read; archives that reference files the importer cannot access still need a self-contained export. Member linking is opt-in from the import dialog. | `campaignImport.ts`, `uploadAccess.ts` | Later |
 | **P2** | Roll reveal steals focus for ~4.75s; inline sheet closes on every roll; no help/shortcut overlay. | `DiceRollOverlay.tsx`, `CharacterSheetView.tsx` | Later |
 | **P2** | Socket buffer is 1 MB while HTTP accepts 3 MB drafts; large saves may not broadcast. | `index.ts:69,244` | Later |
@@ -226,21 +243,21 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 
 | Check | Snapshot |
 | --- | --- |
-| Unit tests | 1,137 passing in 121 files |
-| Browser E2E | 78 passing |
-| Smoke | Passes, including GM/player sockets, recovery, turn automation, stale turn-undo guard, bulk delete undo, general undo, fog-hidden token filtering, health/version, automation coverage, map-layer settings, and imports |
+| Unit tests | 1,154 passing in 121 files |
+| Browser E2E | 83 passing |
+| Smoke | Passes, including GM/player sockets, recovery, timed Battle Medicine immunity, token Drained HP loss, turn automation, stale turn-undo guard, bulk delete undo, general undo, fog-hidden token filtering, health/version, automation coverage, map-layer settings, and imports |
 | Campaign simulation | 20 passed, 0 failed |
 | Party simulation | 23 passed, 0 failed (7 campaigns, 29 characters, levels 1–20) |
 | Feat audit | 103,008 class/feat combinations classified; 4,511 tested, 0 failures |
 | Restore drill | Pass end-to-end, including corrupted-archive, same-host, and cross-host live-instance-lock refusal |
-| Bundle | 122.6 KB entry JS gzip; 46.4 KB entry CSS gzip (budgets 180/50) |
+| Bundle | 122.7 KB entry JS gzip; 46.7 KB entry CSS gzip (budgets 180/50) |
 | Schema | Migration 68 (`expand_audio_library`) |
 | Source size | ~45.6k client TS/TSX (~63k with CSS), ~17.6k server, ~29k shared, ~15.5k scripts, ~24.4k test lines |
 | Surface | 123 API routes, 45 inbound socket handlers |
 | Compendium | 29 classes, 547 backgrounds, 6,486 feats, 2,036 spells, 6,005 equipment, 2,384 monsters, 215 afflictions, 571 traits, 53 hazards, 100 vehicles, 240 boons/curses, 44 runes |
 | Compendium pin | `fd0fd918a6b49c0812430db7c5a4662942709c4b` |
-| Repository | 564 commits; 562 by the primary author |
-| Production | <https://runehall.cavillis.com>, pre-tag GitLab `master` build; tagged release pending |
+| Repository | 579 commits; 577 by the primary author |
+| Production | <https://runehallvtt.com> on Oracle Cloud Infrastructure, reviewed GitHub `master` `699b285`; Sprint 9 on `dev` pending promotion |
 
 Counts are a snapshot, not a promise. Update this table at each release instead of hard-coding counts across multiple docs.
 

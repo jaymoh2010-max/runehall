@@ -176,7 +176,7 @@
           "regenerationDeactivatedBy": [],
           "sustainedSpells": [],
           "treatWoundsImmune": false,
-          "battleMedicineImmuneBy": [],
+          "battleMedicineImmunities": [],
           "xp": 0,
           "shieldRaised": false
         }
@@ -404,7 +404,7 @@
           "regenerationDeactivatedBy": [],
           "sustainedSpells": [],
           "treatWoundsImmune": false,
-          "battleMedicineImmuneBy": [],
+          "battleMedicineImmunities": [],
           "xp": 0,
           "shieldRaised": false
         }
@@ -613,7 +613,7 @@
           "regenerationDeactivatedBy": [],
           "sustainedSpells": [],
           "treatWoundsImmune": false,
-          "battleMedicineImmuneBy": [],
+          "battleMedicineImmunities": [],
           "xp": 0,
           "shieldRaised": false
         }
@@ -853,7 +853,7 @@
           "regenerationDeactivatedBy": [],
           "sustainedSpells": [],
           "treatWoundsImmune": false,
-          "battleMedicineImmuneBy": [],
+          "battleMedicineImmunities": [],
           "xp": 0,
           "shieldRaised": false
         }

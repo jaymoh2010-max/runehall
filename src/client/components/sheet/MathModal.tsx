@@ -110,6 +110,14 @@ export function MathModal({
               <MathCard title="Reflex" breakdown={math.saves.reflex} />
               <MathCard title="Will" breakdown={math.saves.will} />
             </div>
+            <div className="math-notes">
+              <p>
+                Reflex alternatives: {signed(derived.reflexAlternates.vsDamagingEffect)} vs damaging
+                effects (Bulwark); {signed(derived.reflexAlternates.vsAreaEffect)} vs area effects
+                (cover +{derived.reflexAlternates.coverBonus});{" "}
+                {signed(derived.reflexAlternates.vsDamagingAreaEffect)} vs damaging area effects.
+              </p>
+            </div>
           </section>
 
           <section className="math-section">

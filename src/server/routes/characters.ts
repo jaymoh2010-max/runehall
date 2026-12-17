@@ -58,6 +58,7 @@ import {
   applyRecoveryToDraft,
   clearRecoveryImmunities,
   hasRecoveryFeat,
+  isImmuneToBattleMedicine,
   medicineRank,
   recoveryActivityLabel,
   recoveryDcsForRank,
@@ -628,9 +629,10 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
         error: `${target.name} is already immune to Treat Wounds. Wait an hour, take a long rest, or clear the immunity.`,
       });
     }
+    const actionTime = now();
     if (
       activity === "battle-medicine" &&
-      targetDraft.play.battleMedicineImmuneBy.includes(healer.id)
+      isImmuneToBattleMedicine(targetDraft, healer.id, actionTime)
     ) {
       return reply.code(400).send({
         error: `${target.name} is already immune to ${healer.name}'s Battle Medicine.`,
@@ -670,6 +672,7 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
       healerId: healer.id,
       robustHealth,
       continualRecovery,
+      now: actionTime,
     });
     targetDraft = applied.draft;
     const summary = summarize(targetDraft, target.campaign_id);

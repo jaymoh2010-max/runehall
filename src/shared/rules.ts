@@ -1878,7 +1878,7 @@ export function emptyCharacterDraft(name = "New Hero"): CharacterDraft {
       regenerationDeactivatedBy: [],
       sustainedSpells: [],
       treatWoundsImmune: false,
-      battleMedicineImmuneBy: [],
+      battleMedicineImmunities: [],
       xp: 0,
       shieldRaised: false,
     },
@@ -2380,13 +2380,40 @@ export function normalizeCharacterDraft(input: unknown, fallbackName = "New Hero
       ...normalizeCharacterTurnEffects(play),
       sustainedSpells: normalizeSustainedSpells(play.sustainedSpells),
       treatWoundsImmune: play.treatWoundsImmune === true,
-      battleMedicineImmuneBy: [
-        ...new Set(
-          arr<string>(play.battleMedicineImmuneBy).filter(
+      battleMedicineImmunities: (() => {
+        const normalized = arr<Record<string, unknown>>(play.battleMedicineImmunities).flatMap(
+          (entry) => {
+            if (!entry || typeof entry !== "object") return [];
+            const healerId = typeof entry.healerId === "string" ? entry.healerId : "";
+            const expiresAt =
+              typeof entry.expiresAt === "number" && Number.isFinite(entry.expiresAt)
+                ? Math.round(entry.expiresAt)
+                : NaN;
+            if (!healerId || !Number.isFinite(expiresAt)) return [];
+            return [{ healerId, expiresAt }];
+          }
+        );
+        const byHealer = new Map<string, number>();
+        for (const entry of normalized) {
+          byHealer.set(
+            entry.healerId,
+            Math.max(byHealer.get(entry.healerId) ?? 0, entry.expiresAt)
+          );
+        }
+        if (byHealer.size === 0) {
+          // Legacy drafts stored only healer IDs. Keep them active for the
+          // normal 1-day window from first load so an upgrade cannot be abused
+          // to bypass an existing immunity.
+          const legacy = arr<string>(play.battleMedicineImmuneBy).filter(
             (value): value is string => typeof value === "string" && value.length > 0
-          )
-        ),
-      ].slice(0, 40),
+          );
+          const legacyExpiry = Date.now() + 24 * 60 * 60 * 1000;
+          for (const healerId of legacy) byHealer.set(healerId, legacyExpiry);
+        }
+        return [...byHealer.entries()]
+          .slice(0, 40)
+          .map(([healerId, expiresAt]) => ({ healerId, expiresAt }));
+      })(),
       xp: Math.max(0, num(play.xp, 0)),
       shieldRaised: Boolean(play.shieldRaised),
     },

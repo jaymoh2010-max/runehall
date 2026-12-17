@@ -1,6 +1,6 @@
 # Runehall
 
-An all-in-one, local-first **Pathfinder Second Edition** table. Runehall combines the two tools a group usually keeps side by side: an Owlbear-style shared battle map and a Pathbuilder-style character builder/sheet.
+An all-in-one, manual-first **Pathfinder Second Edition** table. Runehall combines the two tools a group usually keeps side by side: an Owlbear-style shared battle map and a Pathbuilder-style character builder/sheet. The public instance runs at [runehallvtt.com](https://runehallvtt.com) on Oracle Cloud Infrastructure; see [docs/HOME-SERVER.md](docs/HOME-SERVER.md) for the hosting runbook and [docs/PRIVACY.md](docs/PRIVACY.md) for data handling.
 
 > Independent, unofficial tool compatible with Pathfinder Second Edition. Not affiliated with or endorsed by Paizo Inc.
 
@@ -231,7 +231,7 @@ See [docs/README.md](docs/README.md) for the documentation index, [docs/STATUS.m
 - **Local accounts, not OAuth.** Fine for a private group; use HTTPS before exposing the site outside a trusted network.
 - **Search is keyword-based.** The compendium search covers every supported entry type, but there is no natural-language rules assistant.
 - **Some source entries have no rules text.** The library shows their statistics and an explicit fallback rather than inventing text.
-- **The host is one process and one SQLite file.** Back up `data/` regularly; use the included backup commands.
+- **The host is one process and one SQLite file.** The public instance keeps up to 14 daily local backups and syncs a copy to private OCI Object Storage; see [docs/HOME-SERVER.md](docs/HOME-SERVER.md). Back up `data/` regularly on self-hosted copies; use the included backup commands.
 - **No Paizo art is shipped.** Uploaded maps and portraits remain the responsibility of the person uploading them.
 - **No AI and no telemetry.** Runehall does not use generative AI or third-party analytics. See [docs/PRIVACY.md](docs/PRIVACY.md).
 

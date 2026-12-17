@@ -2027,6 +2027,45 @@ async function main() {
   ) {
     throw new Error("Sheet conditions did not update the linked token");
   }
+  const drainedBase = await api(`/api/characters/${character.id}`, { cookie: playerCookie });
+  const drainedDraft = JSON.parse(JSON.stringify(drainedBase.payload.character.data));
+  const maxHpBeforeDrained = drainedBase.payload.character.summary?.hp ?? 0;
+  drainedDraft.play.hp = null;
+  drainedDraft.play.conditions = [];
+  await api(`/api/characters/${character.id}`, {
+    method: "PUT",
+    cookie: playerCookie,
+    body: { data: drainedDraft, force: true },
+  });
+  const drainedUpdate = waitForEvent(
+    gmSocket,
+    "character:updated",
+    (payload) =>
+      payload.characterId === character.id &&
+      payload.summary.conditions.some((condition) => condition.startsWith("Drained 1"))
+  );
+  gmSocket.emit("token:update", {
+    campaignId: campaign.id,
+    token: { id: token.id, conditions: [{ name: "Drained", value: 1, duration: null }] },
+  });
+  await drainedUpdate;
+  const drainedCharacter = await api(`/api/characters/${character.id}`, { cookie: playerCookie });
+  const expectedDrainedHp = Math.max(
+    0,
+    maxHpBeforeDrained - Math.max(1, Math.round(drainedDraft.level ?? 1))
+  );
+  if (drainedCharacter.payload.character.data.play.hp !== expectedDrainedHp) {
+    throw new Error("Token Drained condition did not remove level x value current HP");
+  }
+  const drainedTokenTable = await api(`/api/campaigns/${campaign.id}/table`, { cookie: gmCookie });
+  const drainedToken = drainedTokenTable.payload.tokens.find((entry) => entry.id === token.id);
+  if (
+    !drainedToken?.conditions?.some(
+      (condition) => condition.name === "Drained" && condition.value === 1
+    )
+  ) {
+    throw new Error("Token Drained condition did not persist");
+  }
   log("sheet and token conditions share one source of truth");
 
   const tempSheet = await api(`/api/characters/${character.id}`, { cookie: playerCookie });
@@ -2451,7 +2490,7 @@ async function main() {
   recoveryDraft.play.tempHp = 0;
   recoveryDraft.play.conditions = [];
   recoveryDraft.play.treatWoundsImmune = false;
-  recoveryDraft.play.battleMedicineImmuneBy = [];
+  recoveryDraft.play.battleMedicineImmunities = [];
   await api(`/api/characters/${character.id}`, {
     method: "PUT",
     cookie: playerCookie,
@@ -2492,6 +2531,48 @@ async function main() {
   if (clearedRecovery.payload.character.data.play.treatWoundsImmune !== false) {
     throw new Error("Clearing recovery immunity did not update the character");
   }
+  const battleMedicineDraft = JSON.parse(JSON.stringify(recoveryDraft));
+  battleMedicineDraft.feats = {
+    ...battleMedicineDraft.feats,
+    extras: [...(battleMedicineDraft.feats?.extras ?? []), "feat:wYerMk6F1RZb0Fwt"],
+  };
+  battleMedicineDraft.play.battleMedicineImmunities = [
+    { healerId: character.id, expiresAt: Date.now() - 1_000 },
+  ];
+  await api(`/api/characters/${character.id}`, {
+    method: "PUT",
+    cookie: playerCookie,
+    body: { data: battleMedicineDraft, force: true },
+  });
+  const battleMedicine = await api(`/api/characters/${character.id}/recovery`, {
+    method: "POST",
+    cookie: playerCookie,
+    body: { activity: "battle-medicine", targetId: character.id, dc: 15 },
+  });
+  const battleEnvelope = battleMedicine.payload.character.data.play.battleMedicineImmunities;
+  if (
+    !Array.isArray(battleEnvelope) ||
+    battleEnvelope.length !== 1 ||
+    battleEnvelope[0]?.healerId !== character.id ||
+    battleEnvelope[0]?.expiresAt < Date.now() + 23 * 60 * 60 * 1000
+  ) {
+    throw new Error("Battle Medicine did not replace an expired immunity with a one-day expiry");
+  }
+  const immuneBattleMedicine = await fetch(`${base}/api/characters/${character.id}/recovery`, {
+    method: "POST",
+    headers: { "content-type": "application/json", cookie: playerCookie },
+    body: JSON.stringify({ activity: "battle-medicine", targetId: character.id, dc: 15 }),
+  });
+  if (immuneBattleMedicine.status !== 400) {
+    throw new Error("Battle Medicine ignored an active timed immunity");
+  }
+  const clearedBattleMedicine = await api(`/api/characters/${character.id}/recovery/clear`, {
+    method: "POST",
+    cookie: playerCookie,
+  });
+  if (clearedBattleMedicine.payload.character.data.play.battleMedicineImmunities?.length !== 0) {
+    throw new Error("Clearing recovery immunity did not clear Battle Medicine");
+  }
   // A critical failure deals 1d8 damage, which can kill this 1-HP smoke
   // character and block the start-of-turn healing test below. Reset the
   // fixture to the known living baseline regardless of the rolled degree.
@@ -2500,7 +2581,7 @@ async function main() {
     cookie: playerCookie,
     body: { data: recoveryDraft, force: true },
   });
-  log("Treat Wounds rolls on the server and tracks immunity");
+  log("Treat Wounds and Battle Medicine roll on the server and track timed immunity");
 
   const libraryResponse = await fetch(`${base}/api/campaigns/${campaign.id}/audio/library`, {
     headers: { cookie: gmCookie },

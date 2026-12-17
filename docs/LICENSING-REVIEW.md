@@ -1,7 +1,7 @@
 # Content and licensing review
 
 **Status:** preparation for counsel, 10 December 2026.
-**Scope:** the hosted instance at <https://runehall.cavillis.com>, the public repository, the generated compendium, and user uploads.
+**Scope:** the public hosted instance at <https://runehallvtt.com>, the public repository, the generated compendium, and user uploads.
 **Not legal advice.** This page records facts and open questions so a qualified reviewer can give advice.
 
 ## Current public claims

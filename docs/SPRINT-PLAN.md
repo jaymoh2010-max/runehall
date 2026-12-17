@@ -1,7 +1,7 @@
 # Runehall sprint plan
 
-**Status:** Sprints 0-8 and the Rules-page explainer are accepted and merged to `dev`; home-server release path delivered and accepted (10 December 2026).
-**Production:** <https://runehall.cavillis.com>, deployed from GitLab `master`.
+**Status:** Sprints 0-8, the Rules-page explainer, and the audit fixes are accepted and merged to `dev`; Sprint 9 (Rules correctness I) is delivered on `dev` (17 December 2026), pending explicit promotion. The home-server release path remains available as optional tooling (10 December 2026).
+**Production:** <https://runehallvtt.com> on Oracle Cloud Infrastructure, deployed only from reviewed `master` commits after explicit approval; the legacy home instance `runehall.cavillis.com` is untouched.
 **Current truth:** [STATUS.md](STATUS.md). If this plan conflicts with STATUS, STATUS wins until both are updated.
 
 ## Operating rules
@@ -16,7 +16,7 @@
 
 ## Production data safety
 
-- **Never run tests, migrations, imports, simulations, or manual DB commands against the live `runehall.cavillis.com` database.**
+- **Never run tests, migrations, imports, simulations, or manual DB commands against the live `runehallvtt.com` database, or against the legacy home instance.**
 - Use isolated local/test databases (`test-results/e2e-data-*`, temporary simulation directories) or a staging copy.
 - Sprint verification never points at the production URL or data directory.
 - Production only receives an approved `master` deploy with a pre-deploy backup, restore drill, health check, and rollback plan.
@@ -27,7 +27,7 @@
 
 Ongoing campaigns must stay playable across every release. A sprint is not accepted until:
 
-- Existing-campaign compatibility is checked against a restored production backup, not just a fresh test database. See `docs/DEPLOY.md`.
+- Existing-campaign compatibility is checked against a restored production backup, not just a fresh test database. See `docs/DEPLOY.md` and the hosting runbook in `docs/HOME-SERVER.md`.
 - Migrations are additive and nullable; no release drops, renames, or rewrites live campaign fields. Use expand/contract across releases.
 - The pre-migration snapshot and previous image/commit stay available until post-deploy checks pass.
 - Deploys happen between sessions, never during active play.
@@ -41,7 +41,7 @@ Sprint 3 shipped as session-local undo with no schema change. If future server s
 | **Table scope** | Restore table-core depth: walls/doors/props, token light/vision, player preview, bulk actions. | Sprint 1 makes the controls safe; Sprint 8 finishes authoring. NPC/assets/session-zero/calendar/loot/shop/travel stay retired. |
 | **Join model** | Accounts only. | No guest links, no `/display` route. Access work becomes account-first onboarding. |
 | **Mobile** | Dedicated logged-in player shell. | `/play` route in Sprint 7; GM table stays desktop-first. |
-| **Host** | Hosted instance at runehall.cavillis.com; GitLab `master` production. | Production hardening and GitLab CI/deploy gate in Sprint 4. Desktop launcher/managed hosting deferred. |
+| **Host** | Hosted instance at runehallvtt.com on Oracle Cloud Infrastructure; GitHub + GitLab `master` promotion with explicit approval. | Public hardening, Oracle hosting runbook/backups, and GitLab CI/deploy gates in Sprint 4 and the 17 December hosting pass. Legacy `runehall.cavillis.com` home instance is untouched. Desktop launcher/managed hosting deferred. |
 | **Licensing** | Free public, no monetization. | Separate code/data/art notices; ORC/OGL/CUP language; no Paizo art/AP text; privacy/no-AI page; counsel review. |
 | **Map layers** | Campaign master switch + per-scene override; custom maps off, built-in tactical maps on; individual toggles. | Sprint 1 adds the settings and safe defaults; Sprint 8 adds authoring. |
 | **Automation boundary** | Keep manual-first; no tactical enforcement. | Assistive tools only: rulers, reminders, show-the-math, GM-confirmed apply buttons, undo. |
@@ -56,11 +56,11 @@ Sprint 3 shipped as session-local undo with no schema change. If future server s
 | **2** | Make existing automation usable (shipped) | Recovery buttons; Temp HP, persistent damage, fast healing, regeneration editors. | Normal play can create effects; End turn resolves them; tests. |
 | **3** | General undo & error recovery (shipped) | One-step GM undo for token move/delete, scene switch, drawing/area clear, level grant, award, long rest; offline write guard; retry states; player character CTA. | GM can undo common mistakes; offline cannot silently mutate. |
 | **4** | Production & ops hardening (shipped) | GitLab CI/release gate; safe native env defaults; single-instance lock; restore detection; migration-58 snapshot guard; cleanup-assets prune option; richer health; reconnect refetch. | Production deploy is gated; upgrade/restore are safe and documented. |
-| **5** | Account-first onboarding | Invite/registration polish, QR to invite, live approval, first-run checklist, demo campaign, landing screenshots. | New group reaches a table quickly; demo works. |
-| **6** | Trust layer | Show-the-math, manual-effects rail, honest automation badges, coverage page, backup/health status, privacy/no-AI. | Derived stats explain themselves; manual effects visible; backup age visible. |
-| **7** | Dedicated player shell | `/play` with Map/Sheet/Chat/Handouts; bottom sheets; touch; pinch; 390/768 E2E. | A logged-in player can use a phone/tablet at the table. |
-| **8** | Map authoring finish | Walls/doors/props, token light/vision, player preview, bulk actions, behind the Sprint 1 toggles. | Restored table claims are true and safe. |
-| **9** | Rules correctness I | Drained HP, Battle Medicine expiry, Stabilize cleanup, Encumbered visibility, two-hand/Reflex-cover UI, docs. | Tests cover each; sheet shows the reason. |
+| **5** | Account-first onboarding (shipped) | Invite/registration polish, QR to invite, live approval, first-run checklist, demo campaign, landing screenshots. | New group reaches a table quickly; demo works. |
+| **6** | Trust layer (shipped) | Show-the-math, manual-effects rail, honest automation badges, coverage page, backup/health status, privacy/no-AI. | Derived stats explain themselves; manual effects visible; backup age visible. |
+| **7** | Dedicated player shell (shipped) | `/play` with Map/Sheet/Chat/Handouts; bottom sheets; touch; pinch; 390/768 E2E. | A logged-in player can use a phone/tablet at the table. |
+| **8** | Map authoring finish (shipped) | Walls/doors/props, token light/vision, player preview, bulk actions, behind the Sprint 1 toggles. | Restored table claims are true and safe. |
+| **9** | Rules correctness I (delivered on `dev`, pending promotion) | Drained HP, Battle Medicine expiry, Stabilize cleanup, Encumbered visibility, two-hand/Reflex-cover UI, docs. | Tests cover each; sheet shows the reason. |
 | **10** | Builder legality & spell state | Duplicate feats, cross-ancestry validation, GM override, reset spell uses, builder/sheet ledger. | Invalid builds blocked/flagged; reset clears every resource. |
 | **11** | UVTT import | `.dd2vtt`/`.uvtt` import with grid, walls, doors, lights, preview. | Sample files import and calibrate correctly. |
 | **12** | Assistive combat | Apply damage/heal/condition from roll cards with GM confirm/undo; target-aware rolls. | GM can apply and undo; no auto-application. |
@@ -227,9 +227,9 @@ succeed, unresolved threads block merges, and `v*` tags are protected. The lates
 
 **Acceptance:** accepted. Staging restored a real backup and the tagged staging
 deploy reached health at schema 66 with writable uploads at the time of the
-drill; re-run the staging restore after the schema-67 review fixes. Production
-still runs the pre-tag GitLab `master` build, and no tagged production deploy
-through the new release path has been performed.
+drill. **Superseded (17 December 2026):** public production now runs reviewed
+`master` builds at `https://runehallvtt.com` on Oracle Cloud Infrastructure; the
+legacy home instance is untouched and the staged/tagged tooling is optional.
 
 ## Sprint 5 — Account-first onboarding
 
@@ -292,6 +292,18 @@ actions; authoring stays on the desktop sheet.
 Uploaded prop art and a larger asset library are deferred.
 
 **Status:** accepted and merged to `dev` (`fd73f45`).
+
+## Sprint 9 - Rules correctness I (delivered 17 December 2026)
+
+**Goal:** close the remaining life-state and sheet-visibility gaps without turning the table into an auto-enforcing combat engine.
+
+- **Drained current-HP loss:** shared `applyConditionChanges` helper applies `level x added value` current HP loss when Drained is gained or increased; reducing/removing Drained does not heal. Used by sheet condition add/remove and linked-token condition updates.
+- **Battle Medicine immunity expiry:** healer-specific timestamps (`{ healerId, expiresAt }`) last 1 day, or 1 hour with Robust Health. Resting and daily preparations do not clear an active Battle Medicine immunity; daily preparations clear Treat Wounds immunity and prune expired entries. Legacy `battleMedicineImmuneBy` arrays normalize on load/save; the recovery route refuses active immunity and accepts expired entries; explicit clear clears both types.
+- **Stabilize cleanup:** critical-failure death removes Dying, Unconscious, and Doomed and sets Dead.
+- **Sheet visibility:** Status shows derived Encumbered with carried Bulk and its Clumsy/speed effect; Weapons shows the two-hand damage formula and 2H roll button; Defense, Show the math, and MathModal show Reflex alternatives (Bulwark/cover).
+- **Hosting docs:** synced the public Oracle `runehallvtt.com` topology, manual deploy/rollback, daily local backup cron, instance-principal rclone sync to private OCI Object Storage `runehall-backups`, and legacy home-instance boundary in `HOME-SERVER.md`/`DEPLOY.md`.
+- **Coverage:** 17 new unit tests across conditions/recovery/rest/rules (1,154 total in 121 files), smoke coverage for Drained HP loss and timed Battle Medicine immunity, and a browser test for sheet visibility/Drained behavior.
+- **Status:** delivered on `dev` with `npm run check`, `npm run smoke`, `npm run simulate:campaign`, and `npm run e2e` passing; pending explicit promotion to `master`.
 
 ## Parallel tracks
 
@@ -377,3 +389,5 @@ Requested 10 December 2026. Delivered after the sprint queue; accepted and merge
 | 2026-12-11 | Player shell v1: Map / Sheet / Chat / Handouts; read-only sheet with roll actions. | Phone play needs map/chat/handouts; authoring stays on the desktop sheet. |
 | 2026-12-11 | Include the built-in prop palette; defer uploaded prop art. | Ships usable map dressing without opening an asset-management surface. |
 | 2026-12-11 | Rules explainer lives in Rules tabs, linked from Basics. | Keeps the contract and GM powers beside the reference material the table already uses. |
+| 2026-12-16 | Public hosting moves to Oracle Cloud Infrastructure `runehallvtt.com` with a fresh public database and private OCI Object Storage backups via instance principal auth. | Keeps public traffic on the new domain within Always Free limits and avoids static storage keys or migrating home data. The legacy `runehall.cavillis.com` home instance stays untouched. |
+| 2026-12-17 | Sprint 9 correctness gaps delivered on `dev`; promotion still requires explicit approval. | Closes Drained HP, Battle Medicine expiry, Stabilize cleanup, Encumbered visibility, and two-hand/Reflex sheet visibility with tests before any live deploy. |
