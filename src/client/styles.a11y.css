@@ -524,4 +524,61 @@
   .play-header-copy strong {
     max-width: 100%;
   }
+  .landing-nav {
+    gap: 8px;
+    padding: 0 12px;
+  }
+  .landing-nav-actions {
+    gap: 6px;
+    min-width: 0;
+  }
+  .landing-nav-actions .btn {
+    padding-right: 9px;
+    padding-left: 9px;
+  }
+  .landing-nav-actions .btn-primary > svg {
+    display: none;
+  }
+  .journal-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .journal-detail,
+  .admin-card {
+    min-width: 0;
+  }
+  .journal-detail-head {
+    flex-wrap: wrap;
+  }
+  .journal-detail-head > div:first-child {
+    min-width: 0;
+  }
+  .journal-detail-head > .row {
+    flex-wrap: wrap;
+  }
+  .account-grid,
+  .admin-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .account-identity {
+    flex-wrap: wrap;
+  }
+  .account-identity .grow {
+    min-width: 0;
+  }
+}
+@media (max-width: 380px) {
+  .campaign-page.is-table .campaign-top {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    row-gap: 6px;
+  }
+  .campaign-page.is-table .campaign-top-main {
+    flex: 1 1 100%;
+  }
+  .campaign-page.is-table .campaign-top-actions {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    min-width: 0;
+  }
 }

@@ -79,6 +79,7 @@ Four campaign sections:
 ### Campaign
 
 - Local accounts with scrypt-hashed passwords and HTTP-only session cookies.
+- Optional account recovery email stored privately in Account Settings for future password recovery (email resets are not available yet); see the `reset-password` host command for immediate recovery.
 - Invite links and codes, join requests, and GM/player roles.
 - One SQLite database on the host machine; no cloud account required.
 - Campaign journal, handouts, and quests.

@@ -283,3 +283,78 @@ test("PWA manifest and service worker cache the app shell for offline use", asyn
   await expect(page.locator(".brand-word")).toContainText("Runehall");
   await context.setOffline(false);
 });
+
+test("phone layouts keep public headers, journal, table header, and account in the viewport", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const runId = await registerGm(page, "responsive");
+  const campaignResponse = await page.request.post("/api/campaigns", {
+    data: { name: `Responsive Table ${runId}`, ruleset: "expanded" },
+  });
+  expect(campaignResponse.ok(), await campaignResponse.text()).toBe(true);
+  const campaign = ((await campaignResponse.json()) as { campaign: { id: string } }).campaign;
+  const journalResponse = await page.request.post(`/api/campaigns/${campaign.id}/journal`, {
+    data: {
+      title: "Responsive chronicle",
+      content: "A shared note that renders in the journal detail card.",
+      kind: "note",
+      visible: true,
+    },
+  });
+  expect(journalResponse.ok(), await journalResponse.text()).toBe(true);
+  const sceneResponse = await page.request.post(`/api/campaigns/${campaign.id}/scenes`, {
+    data: {
+      name: "Responsive Hall",
+      imageUrl: "/maps/academy-little-fish.jpg",
+      width: 1600,
+      height: 1000,
+      gridSize: 70,
+      activate: true,
+    },
+  });
+  expect(sceneResponse.ok(), await sceneResponse.text()).toBe(true);
+
+  const assertNoOverflow = async (label: string) => {
+    await page.waitForTimeout(300);
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth
+    );
+    expect(overflow, `${label} overflowed horizontally`).toBeLessThanOrEqual(1);
+  };
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const path of ["/demo", "/privacy", "/licenses", "/third-party-notices"]) {
+    await page.goto(path);
+    await expect(page.locator(".landing-nav")).toBeVisible({ timeout: 15_000 });
+    await expect(
+      page.locator(".landing-nav").getByRole("link", { name: "Open your campaigns" })
+    ).toBeVisible();
+    await assertNoOverflow(`${path} at 390px`);
+  }
+
+  await page.goto(`/campaigns/${campaign.id}?tab=journal`);
+  await expect(
+    page.getByRole("heading", { name: `Responsive Table ${runId}`, exact: true })
+  ).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator(".journal-detail")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Duplicate", exact: true })).toBeVisible();
+  await assertNoOverflow("journal at 390px");
+
+  await page.setViewportSize({ width: 320, height: 844 });
+  await page.reload();
+  await expect(page.locator(".journal-detail")).toBeVisible({ timeout: 15_000 });
+  await assertNoOverflow("journal at 320px");
+
+  await page.goto(`/campaigns/${campaign.id}`);
+  await expect(page.locator(".scene-viewport")).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator(".campaign-top-actions")).toBeVisible();
+  await assertNoOverflow("campaign table at 320px");
+
+  await page.goto("/account");
+  await expect(page.getByRole("heading", { name: "Account and security" })).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(page.getByRole("button", { name: "Change portrait" })).toBeVisible();
+  await assertNoOverflow("account at 320px");
+});
