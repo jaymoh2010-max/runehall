@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160">
+  <defs>
+    <radialGradient id="cave">
+      <stop stop-color="#80674b"/>
+      <stop offset="1" stop-color="#211e23"/>
+    </radialGradient>
+    <linearGradient id="skin" x2="0" y2="1">
+      <stop stop-color="#aab17b"/>
+      <stop offset="1" stop-color="#536044"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#cave)" d="M0 0h160v160H0z"/>
+  <path fill="#25262b" d="m0 0 32 15-10 22 17 21L0 84zm160 0-30 12 8 25-14 20 36 20z"/>
+  <g stroke="#292b24" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+    <path fill="#474639" d="M15 160c3-19 17-43 43-48h44c25 6 41 27 44 48"/>
+    <path fill="#697151" d="M48 64 26 52l6 24 16 12m64-24 22-12-6 24-16 12"/>
+    <path fill="url(#skin)" d="M41 61c0-24 16-39 39-39s39 15 39 39l-3 32c-2 29-15 42-36 44-22-2-34-15-36-44z"/>
+    <path fill="#4e553d" d="m42 61 17-16 14 12 7-5 7 5 14-12 17 16-13-2-17 11H72L55 59z"/>
+    <path fill="#f5b95c" d="m53 66 19 4-7 7-11-3zm54 0-19 4 7 7 11-3z"/>
+    <path fill="#78815a" d="m74 70-8 20c5 7 22 7 28 0l-8-20"/>
+    <path fill="#3b302c" d="M53 105q27-13 54 0-8 18-27 18t-27-18z"/>
+    <path fill="#f2dfb1" d="M58 108q-6-11-4-18 9 5 14 18zm44 0q6-11 4-18-9 5-14 18z"/>
+    <path fill="none" stroke-width="2" d="m52 85 7 5m49-5-7 5M70 35l-6 8m27-8 5 7m-23 87h14"/>
+  </g>
+</svg>
