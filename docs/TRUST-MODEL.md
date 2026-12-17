@@ -80,10 +80,11 @@ visible rather than surprising.
 ## Accountability
 
 The admin audit log records security-relevant actions, including campaign
-changes, awards, transfers, campaign character duplication, and GM
-prerequisite overrides. It has retention controls and CSV export. It is an
-accountability aid, not a prevention mechanism: a trusted player can still edit
-their own sheet, and the host can still change the database directly.
+changes, awards, transfers, campaign character duplication, character campaign
+moves, and GM prerequisite overrides. It has retention controls and CSV export.
+It is an accountability aid, not a prevention mechanism: a trusted player can
+still edit their own sheet, and the host can still change the database
+directly.
 
 ### GM prerequisite overrides
 
@@ -141,6 +142,26 @@ deliberately local-only: its pause reminder and private note live in the
 player's browser storage, never reach the server or other players, and are not
 included in exports. Tables that need formal safety tooling should still agree
 on their own out-of-band process.
+
+### Character exports are snapshots; moves unlink old-map tokens
+
+Character export routes use the saved server draft and the same `canView`
+permission as the sheet; they do not export browser-local safety notes or
+accept a client-supplied draft. The Runehall JSON is the complete supported
+Runehall character format. Pathbuilder and Foundry exports are convenience
+snapshots: Runehall maps the fields those formats can carry (Pathbuilder import
+still reports anything it cannot resolve rather than guessing, and Foundry
+carries a `flags.runehall` envelope for provenance and state without a native
+Foundry field).
+
+Moving a character between campaigns is owner-only. The server requires
+membership in the destination campaign, the character's current revision, and
+passes the draft through the destination campaign's content/ruleset validator
+before saving. The move is audit logged as `character.move_campaign`. Tokens
+linked to that character or its companions in the source campaign are unlinked
+and unowned (they stay as ordinary tokens on the old maps), matching pending
+starts and initiative ownership are cleared, and both campaigns receive live
+updates. This is campaign bookkeeping, not movement or combat enforcement.
 
 ## Stricter hosting
 

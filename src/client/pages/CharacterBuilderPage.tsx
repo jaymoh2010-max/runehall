@@ -88,6 +88,7 @@ import {
   setFeatPrerequisiteOverride,
 } from "../../shared/rules";
 import { api, ApiError, formatCp } from "../api";
+import { downloadCharacterExport } from "../characterExport";
 import { errorMessage } from "../stores";
 import { useToasts } from "../stores";
 import {
@@ -195,6 +196,7 @@ export function CharacterBuilderPage({
   const [importOpen, setImportOpen] = useState(false);
   const [importText, setImportText] = useState("");
   const [importError, setImportError] = useState("");
+  const [exportingFormat, setExportingFormat] = useState<"pathbuilder" | "foundry" | null>(null);
   const initialized = useRef(false);
   const skipInitialSave = useRef(true);
   const saveInFlight = useRef(false);
@@ -588,6 +590,36 @@ export function CharacterBuilderPage({
     URL.revokeObjectURL(url);
   };
 
+  const exportViaApi = async (format: "pathbuilder" | "foundry") => {
+    if (!id || !draft || exportingFormat) return;
+    setExportingFormat(format);
+    try {
+      if (dirtyRef.current || saveState !== "saved" || saveInFlight.current) {
+        await saveDraft();
+        for (let attempt = 0; attempt < 60 && saveInFlight.current; attempt += 1) {
+          await new Promise((resolve) => window.setTimeout(resolve, 50));
+        }
+      }
+      if (dirtyRef.current || conflictRef.current) {
+        toast("Save the character before exporting.", "error");
+        return;
+      }
+      const filename = await downloadCharacterExport(
+        id,
+        format,
+        draftRef.current?.name ?? draft.name
+      );
+      toast(
+        `${format === "pathbuilder" ? "Pathbuilder" : "Foundry"} export downloaded (${filename}).`,
+        "success"
+      );
+    } catch (err) {
+      toast(errorMessage(err), "error");
+    } finally {
+      setExportingFormat(null);
+    }
+  };
+
   const openImport = () => {
     setImportText("");
     setImportError("");
@@ -928,6 +960,8 @@ export function CharacterBuilderPage({
           <ReviewStep
             {...props}
             onExport={exportJson}
+            onExportFormat={(format) => void exportViaApi(format)}
+            exportingFormat={exportingFormat}
             onImport={openImport}
             onDelete={removeCharacter}
           />

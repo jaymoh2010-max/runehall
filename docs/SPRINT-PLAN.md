@@ -1,6 +1,6 @@
 # Runehall sprint plan
 
-**Status:** Sprints 0-9, the Rules-page explainer, and the audit fixes are accepted and merged to `dev`; Sprints 10-14 (Builder legality & spell state, UVTT import, Assistive combat, Session continuity & safety, Companion workspace) are delivered on `dev` (17 December 2026), pending explicit promotion. Sprints 15-16 remain next. The home-server release path remains available as optional tooling (10 December 2026).
+**Status:** Sprints 0-9, the Rules-page explainer, and the audit fixes are accepted and merged to `dev`; Sprints 10-15 (Builder legality & spell state, UVTT import, Assistive combat, Session continuity & safety, Companion workspace, Interop & portability) are delivered on `dev` (17 December 2026), pending explicit promotion. Sprint 16 remains next. The home-server release path remains available as optional tooling (10 December 2026).
 **Production:** <https://runehallvtt.com> on Oracle Cloud Infrastructure, deployed only from reviewed `master` commits after explicit approval; the legacy home instance `runehall.cavillis.com` is untouched.
 **Current truth:** [STATUS.md](STATUS.md). If this plan conflicts with STATUS, STATUS wins until both are updated.
 
@@ -66,7 +66,7 @@ Sprint 3 shipped as session-local undo with no schema change. If future server s
 | **12** | Assistive combat (delivered on `dev`, pending promotion) | Apply damage/heal/condition from roll cards with GM confirm/undo; optional target-aware rolls with untargeted default. | GM can preview/apply and undo; no auto-application. |
 | **13** | Session continuity & safety (delivered on `dev`, pending promotion) | Next-session/RSVP/ICS, recap export, minimal local-only safety panel. | Session card and recap export work; safety panel is local. |
 | **14** | Companion workspace (delivered on `dev`, pending promotion) | Animal companion/familiar/eidolon statblock, token link, commands, manual advancement. | Companion can be added and used at the table. |
-| **15** | Interop & portability | Pathbuilder/Foundry character export; move-campaign wizard. | Round-trip tests pass. |
+| **15** | Interop & portability (delivered on `dev`, pending promotion) | Pathbuilder/Foundry character export; move-campaign wizard. | Round-trip tests pass. |
 | **16** | Accessibility, PWA & performance | Keyboard map, screen-reader summary, 200% zoom, high contrast, PWA cache, map tiling. | Axe/E2E/benchmark checks pass. |
 | **17** | Host UX/security (optional) | Launcher, tunnel/QR guide, optional OAuth/passkeys/2FA. | Deferred unless a non-technical host target is approved. |
 | **Post-queue** | Rules page explainer | Add a **How Runehall Works** section (manual vs automated, hotkeys, feature map, semi-automated combat/initiative, what stays manual) and a **GM Tools & Powers** section (campaign permissions, table/scene/encounter/invite/session/export powers, visibility, limits). | Delivered 11 December 2026; accepted and merged to `dev` (`384acaa`). |
@@ -328,6 +328,16 @@ Uploaded prop art and a larger asset library are deferred.
 - **Coverage:** 7 unit tests in `tests/uvtt.test.ts` plus lighting/player-vision assertions (1,170 tests in 123 files), smoke checks for schema 69 and UVTT scene metadata persistence/player snapshot/duplicate/clear, and an isolated browser test that imports `tests/fixtures/uvtt-sample.dd2vtt`, verifies the simple default and option toggles/preview, creates both simple and fully enabled calibrated scenes, verifies canvas walls, and clears lights in Scene Edit (86 E2E tests). `npm run check`, `npm run smoke`, `npm run simulate:campaign`, and `npm run e2e` pass.
 - **Status:** delivered on `dev`; pending explicit promotion to `master`.
 
+## Sprint 15 - Interop & portability (delivered 17 December 2026)
+
+**Goal:** make heroes portable between Runehall, Pathbuilder, Foundry, and campaigns without weakening permissions or old tables.
+
+- **Character exports:** authenticated `GET /api/characters/:id/export/runehall|pathbuilder|foundry` downloads use the saved server draft and campaign-aware context. The sheet Details tab exposes all three; builder Review exposes Pathbuilder and Foundry after saving. Pathbuilder export maps identity, level, boosts, class/heritage/background/feat-grant choices, feat slots, skills/lore, equipment/runes, details, money, and spontaneous/prepared/font/multiclass/innate/focus spell state back into a `{ success, build }` file that re-imports through `/api/characters/import/pathbuilder`; Foundry export emits a PF2e actor JSON document with derived math, inventory, embedded identity/feat/spell/equipment items, and a `flags.runehall` provenance envelope.
+- **Move-campaign wizard:** the dashboard character cards and sheet Details tab open a two-step owner wizard. `POST /api/characters/:id/move-campaign` requires ownership, destination membership, and current `expectedRevision`, rejects stale revisions with 409, and validates the character against the destination campaign ruleset before saving. The moved character is recomputed under the destination campaign variants; source-campaign character/companion tokens are unlinked and unowned on the old maps, pending starts/initiative ownership are cleared, live source/target campaign and user-room events fire, and `character.move_campaign` is audit logged.
+- **Compatibility:** no schema change (schema 71). Pathbuilder import also accepts the exported `"Equipped"` tag for generic gear.
+- **Coverage:** 6 unit tests in `tests/interop.test.ts` (1,180 in 126 files), smoke export permission/round-trip and move-campaign success/failure/unlink/broadcast/audit checks, and two isolated browser tests for sheet downloads and the move wizard success/failure flow (90 E2E tests). `npm run check`, `npm run smoke`, `npm run simulate:campaign`, and `npm run e2e` pass.
+- **Status:** delivered on `dev`; pending explicit promotion to `master`. Sprint 16 remains.
+
 ## Sprint 14 - Companion workspace (delivered 17 December 2026)
 
 **Goal:** make animal companions, familiars, eidolons, and summons usable at the table as manual-first bookkeeping.
@@ -336,7 +346,7 @@ Uploaded prop art and a larger asset library are deferred.
 - **Rolls:** linked bestiary cards expose save/Perception/attack/damage/ability rolls through the normal chat roll pipeline and targeting metadata.
 - **Token link:** migration 71 adds nullable `tokens.companion_id`; **Place token** creates an active-scene companion token for the GM or owning player; later sheet saves sync linked token name/HP/AC/statblock.
 - **Coverage:** 1 unit test (1,174 in 125 files), smoke schema 71, and an isolated browser test covering add with Air Scamp, attack roll, linked token placement, and manual advancement sync (88 E2E tests).
-- **Status:** delivered on `dev`; pending promotion. Sprints 15-16 remain.
+- **Status:** delivered on `dev`; pending promotion. Sprint 16 remains.
 
 ## Sprint 13 - Session continuity & safety (delivered 17 December 2026)
 
@@ -346,7 +356,7 @@ Uploaded prop art and a larger asset library are deferred.
 - **ICS/recap:** `schedule.ics` provides a UTC calendar event with escaped text, stable UID, and expected end; `recap` returns Markdown with next-session info and the chronological session log. Both download from the UI.
 - **Local safety panel:** campaign header and player shell open a dialog whose pause reminder and private note live only in browser `localStorage` per campaign; nothing is uploaded, broadcast, or exported.
 - **Coverage:** 3 unit tests in `tests/sessionSchedule.test.ts` (1,173 in 124 files), smoke permission/RSVP/ICS/recap/clear checks, and an isolated browser test covering GM scheduling, player RSVP live update, ICS/recap downloads, local safety persistence, and player-shell card (87 E2E tests). `npm run check`, `npm run smoke`, `npm run simulate:campaign`, and `npm run e2e` pass.
-- **Status:** delivered on `dev`; pending explicit promotion to `master`. Sprints 14-16 remain.
+- **Status:** delivered on `dev`; pending explicit promotion to `master`. Sprint 16 remains.
 
 ## Sprint 12 - Assistive combat (delivered 17 December 2026)
 
@@ -450,3 +460,4 @@ Requested 10 December 2026. Delivered after the sprint queue; accepted and merge
 | 2026-12-17 | Sprint 12 delivered on `dev`; roll targeting is optional and untargeted remains default, while GM-confirmed roll-card apply supports damage/heal/condition with preview and one-step undo. | Lets a table prefer structured confirmation without forcing automation; hit/miss, prose interpretation, movement, and action economy stay manual, and the token panel's manual path is unchanged. |
 | 2026-12-17 | Sprint 11 delivered on `dev`; UVTT uploads default to a simple map + grid, with walls, doors, lights, ambient light, advanced layers/LOS, and collision available as GM checkboxes. | Keeps scene upload simple for tables that do not want advanced layers while preserving the existing map-layer switches and manual collision default. |
 | 2026-12-17 | Sprint 13 delivered on `dev`; next-session schedule/RSVP/ICS and recap export are shared table tools, while the safety panel is explicitly browser-local only. | Coordinates sessions without adding email/notification infrastructure or storing private safety notes on the server. |
+| 2026-12-17 | Sprint 15 delivered on `dev`; Pathbuilder/Foundry exports are snapshots of the saved sheet, and moving a character is owner-only with destination ruleset validation and old-map token unlinking. | Keeps interop useful without letting exports bypass sheet permissions or letting a move leave live linked tokens, stale revisions, or out-of-scope options in a campaign. |

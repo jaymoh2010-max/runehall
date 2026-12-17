@@ -8,6 +8,7 @@ import {
   CircleAlert,
   Crosshair,
   Dices,
+  FolderInput,
   Heart,
   Minus,
   Moon,
@@ -166,7 +167,9 @@ import {
 } from "../../../shared/sustain";
 import { api, ApiError, formatCp } from "../../api";
 import { useConditionOptions } from "../../conditionOptions";
-import { errorMessage, useToasts } from "../../stores";
+import { errorMessage, useSession, useToasts } from "../../stores";
+import { CharacterExportButtons } from "../CharacterExportButtons";
+import { MoveCampaignWizard } from "../MoveCampaignWizard";
 import { DailyPreparationsModal } from "../DailyPreparationsModal";
 import { DiceRollOverlay } from "../DiceRollOverlay";
 import { LongRestModal } from "../LongRestModal";
@@ -503,6 +506,7 @@ export function CharacterSheetView({
   onRollTargetChange?: (tokenId: string | null) => void;
 }) {
   const toast = useToasts((state) => state.push);
+  const currentUser = useSession((state) => state.user);
   const navigate = useNavigate();
   const [character, setCharacter] = useState<CharacterRecord | null>(null);
   const [draft, setDraft] = useState<CharacterDraft | null>(null);
@@ -519,6 +523,7 @@ export function CharacterSheetView({
   const [showFullPlan, setShowFullPlan] = useState(false);
   const [builderOpen, setBuilderOpen] = useState(false);
   const [restOpen, setRestOpen] = useState(false);
+  const [moveOpen, setMoveOpen] = useState(false);
   const [prepOpen, setPrepOpen] = useState(false);
   const [mathOpen, setMathOpen] = useState(false);
   const [previewPath, setPreviewPath] = useState<string | null>(null);
@@ -5984,6 +5989,33 @@ export function CharacterSheetView({
                     </button>
                   </div>
                 </div>
+                <div className="pb-subsection portability-panel">
+                  <div className="pb-status-head">
+                    <h3>Export &amp; portability</h3>
+                    <span>Saved sheet</span>
+                  </div>
+                  <CharacterExportButtons characterId={character.id} characterName={draft.name} />
+                  {currentUser?.id === character.userId ? (
+                    <div className="row wrap" style={{ gap: 8 }}>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        icon={<FolderInput size={14} />}
+                        onClick={() => setMoveOpen(true)}
+                      >
+                        Move campaign
+                      </Button>
+                      <span className="tiny muted">
+                        Moving unlinks linked tokens on the old campaign maps.
+                      </span>
+                    </div>
+                  ) : null}
+                  <p className="pb-hint">
+                    Runehall JSON keeps the full Runehall draft. Pathbuilder JSON can be imported
+                    back through Runehall or Pathbuilder. Foundry JSON carries PF2e actor numbers
+                    and embedded items for Foundry VTT.
+                  </p>
+                </div>
               </div>
             ) : null}
 
@@ -6441,6 +6473,18 @@ export function CharacterSheetView({
         onRest={(result) => void takeLongRest(result)}
         elevated={mode === "overlay"}
       />
+      {character && moveOpen ? (
+        <MoveCampaignWizard
+          open
+          character={character}
+          elevated={mode === "overlay"}
+          onClose={() => setMoveOpen(false)}
+          onMoved={() => {
+            setMoveOpen(false);
+            void load({ silent: true });
+          }}
+        />
+      ) : null}
       {runesmithEtchTarget ? (
         <Modal
           open

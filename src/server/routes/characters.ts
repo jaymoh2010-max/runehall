@@ -27,14 +27,17 @@ import {
 } from "../../shared/content";
 import { equipment } from "../compendium";
 import { contextForCampaign, contextForCharacter } from "../campaignContext";
-import { importPathbuilder } from "../pathbuilder";
+import { importPathbuilder, exportPathbuilder } from "../pathbuilder";
 import { extractPathbuilderBuild } from "../pathbuilderInput";
-import { db, type CampaignRow, type CharacterRow, type TokenRow } from "../db";
+import { exportFoundryActor } from "../foundryExport";
+import { db, transaction, type CampaignRow, type CharacterRow, type TokenRow } from "../db";
 import { serializeCharacter, serializeToken, touchCampaign } from "../serialize";
 import { broadcastCampaignSummary } from "../campaignEvents";
 import { sendGmChatNotice } from "../chatNotices";
 import { tokenEventsFor } from "../tokenEvents";
 import { emitTokenUpdatedFromApp } from "../tokenBroadcasts";
+import { broadcastCampaignInitiative, type TypedServer } from "../socket";
+import { userRoom } from "../rooms";
 import { canUseUploadReference } from "../uploadAccess";
 import { characterUndoSnapshot, offerUndo } from "../undo";
 import {
@@ -90,6 +93,15 @@ function parseDraft(raw: unknown, fallbackName = "New Hero"): CharacterDraft {
 
 function summarize(draft: CharacterDraft, campaignId: string | null = null): CharacterSummary {
   return characterSummary(draft, contextForCampaign(campaignId, draft));
+}
+
+function characterExportFilename(name: string, suffix: string): string {
+  const base =
+    name
+      .replace(/[^a-z0-9-_ ]/gi, "")
+      .trim()
+      .replace(/\s+/g, "-") || "character";
+  return `${base}${suffix}`;
 }
 
 export function syncCharacterDraft(
@@ -405,6 +417,49 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
         canAdvance: canAdvanceCharacter(row, request.user.id),
       }),
     });
+  });
+
+  app.get("/api/characters/:id/export/:format", async (request, reply) => {
+    if (!request.user) return reply.code(401).send({ error: "Sign in to continue." });
+    const { id, format } = request.params as { id: string; format: string };
+    const row = getCharacter(id);
+    if (!row) return reply.code(404).send({ error: "Character not found." });
+    if (!canViewCharacter(row, request.user.id)) {
+      return reply.code(403).send({ error: "You can't export that character." });
+    }
+    if (!["runehall", "pathbuilder", "foundry"].includes(format)) {
+      return reply.code(400).send({ error: "Unknown character export format." });
+    }
+    const draft = parseDraft(parseJson(row.data, {}), row.name);
+    const context = contextForCharacter(row, draft);
+    const exportedAt = new Date().toISOString();
+    let payload: unknown;
+    let suffix: string;
+    if (format === "runehall") {
+      payload = {
+        format: "runehall-character",
+        version: 1,
+        exportedAt,
+        data: draft,
+      };
+      suffix = ".runehall.json";
+    } else if (format === "pathbuilder") {
+      payload = exportPathbuilder(draft, context);
+      suffix = ".pathbuilder.json";
+    } else {
+      payload = exportFoundryActor(draft, context, {
+        characterId: row.id,
+        exportedAt,
+      });
+      suffix = ".foundry.json";
+    }
+    return reply
+      .header("Content-Type", "application/json; charset=utf-8")
+      .header(
+        "Content-Disposition",
+        `attachment; filename="${characterExportFilename(draft.name, suffix)}"`
+      )
+      .send(payload);
   });
 
   app.put("/api/characters/:id", async (request, reply) => {
@@ -820,6 +875,212 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
         canView: true,
         canAdvance: canAdvanceCharacter(updated, request.user.id),
       }),
+    });
+  });
+
+  app.post("/api/characters/:id/move-campaign", async (request, reply) => {
+    if (!request.user) return reply.code(401).send({ error: "Sign in to continue." });
+    const { id } = request.params as { id: string };
+    const source = getCharacter(id);
+    if (!source) return reply.code(404).send({ error: "Character not found." });
+    if (source.user_id !== request.user.id) {
+      return reply
+        .code(403)
+        .send({ error: "Only the character's owner can move it between campaigns." });
+    }
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    const targetId = safeString(body.campaignId, "", 120) || safeString(body.toCampaignId, "", 120);
+    if (!targetId) return reply.code(400).send({ error: "Choose a destination campaign." });
+    const target = getCampaign(targetId);
+    if (!target) return reply.code(404).send({ error: "Destination campaign not found." });
+    if (!getMembership(target.id, request.user.id)) {
+      return reply
+        .code(403)
+        .send({ error: "You can only move a character to a campaign you belong to." });
+    }
+    if (source.campaign_id === target.id) {
+      return reply.code(400).send({ error: "That character is already in that campaign." });
+    }
+    const expectedRevision =
+      typeof body.expectedRevision === "number" && Number.isFinite(body.expectedRevision)
+        ? Math.round(body.expectedRevision)
+        : null;
+    if (expectedRevision === null) {
+      return reply.code(400).send({
+        error: "Include expectedRevision with the move.",
+      });
+    }
+    if (Number(source.revision) !== expectedRevision) {
+      return reply.code(409).send({
+        error: "This character changed somewhere else. Reload before moving it.",
+        character: serializeCharacter(source, request.user.displayName, {
+          canEdit: true,
+          canView: true,
+          canAdvance: canAdvanceCharacter(source, request.user.id),
+        }),
+      });
+    }
+
+    let draft: CharacterDraft;
+    try {
+      draft = normalizeCharacterDraft(parseJson(source.data, {}), source.name);
+    } catch {
+      return reply.code(400).send({ error: "That character's draft could not be read." });
+    }
+    const ruleset = normalizeCampaignRuleset(target.ruleset);
+    draft.contentMode = rulesetContentMode(ruleset);
+    draft.includeLegacy = rulesetIncludesLegacy(ruleset);
+    const targetContext = contextForCampaign(target.id, draft);
+    const violations = characterContentViolations(
+      draft,
+      targetContext,
+      draft.contentMode,
+      draft.includeLegacy
+    );
+    if (violations.length) {
+      return reply.code(409).send({
+        error: characterContentViolationMessage(violations, ruleset),
+        violations,
+      });
+    }
+    const summary = characterSummary(draft, targetContext);
+    const sourceCampaignId = source.campaign_id;
+    const sourceCampaign = sourceCampaignId ? getCampaign(sourceCampaignId) : null;
+    const companionIds = draft.companions.map((companion) => companion.id).filter(Boolean);
+    const linkedTokens = sourceCampaignId
+      ? (db
+          .prepare(
+            `SELECT t.* FROM tokens t JOIN scenes s ON s.id = t.scene_id
+             WHERE s.campaign_id = ?
+               AND (t.character_id = ?${
+                 companionIds.length
+                   ? ` OR t.companion_id IN (${companionIds.map(() => "?").join(", ")})`
+                   : ""
+               })`
+          )
+          .all(sourceCampaignId, source.id, ...companionIds) as TokenRow[])
+      : [];
+    let initiativeJson: string | null = null;
+    if (sourceCampaignId) {
+      const state = db
+        .prepare("SELECT initiative FROM campaign_state WHERE campaign_id = ?")
+        .get(sourceCampaignId) as { initiative: string } | undefined;
+      if (state) {
+        try {
+          const entries = JSON.parse(state.initiative || "[]") as Array<Record<string, unknown>>;
+          if (Array.isArray(entries)) {
+            const unlinkedTokenIds = new Set(linkedTokens.map((token) => token.id));
+            let changed = false;
+            for (const entry of entries) {
+              if (!entry || typeof entry !== "object") continue;
+              const pending = entry.pendingStart as { characterId?: string } | null | undefined;
+              if (pending && pending.characterId === source.id) {
+                delete entry.pendingStart;
+                changed = true;
+              }
+              if (
+                typeof entry.tokenId === "string" &&
+                unlinkedTokenIds.has(entry.tokenId) &&
+                entry.ownerId !== null
+              ) {
+                entry.ownerId = null;
+                changed = true;
+              }
+            }
+            if (changed) initiativeJson = JSON.stringify(entries);
+          }
+        } catch {
+          // Leave malformed initiative state untouched.
+        }
+      }
+    }
+
+    const updatedAt = now();
+    const moved = transaction(() => {
+      const update = db
+        .prepare(
+          `UPDATE characters
+           SET campaign_id = ?, data = ?, summary = ?, updated_at = ?, revision = revision + 1
+           WHERE id = ? AND revision = ?`
+        )
+        .run(
+          target.id,
+          JSON.stringify(draft),
+          JSON.stringify(summary),
+          updatedAt,
+          source.id,
+          expectedRevision
+        );
+      if (Number(update.changes ?? 0) === 0) return false;
+      if (linkedTokens.length) {
+        db.prepare(
+          `UPDATE tokens
+           SET character_id = NULL, companion_id = NULL, owner_id = NULL, updated_at = ?
+           WHERE id IN (${linkedTokens.map(() => "?").join(", ")})`
+        ).run(updatedAt, ...linkedTokens.map((token) => token.id));
+      }
+      if (sourceCampaignId && initiativeJson !== null) {
+        db.prepare(
+          "UPDATE campaign_state SET initiative = ?, updated_at = ? WHERE campaign_id = ?"
+        ).run(initiativeJson, updatedAt, sourceCampaignId);
+      }
+      return true;
+    });
+    if (!moved) {
+      const current = getCharacter(source.id) ?? source;
+      return reply.code(409).send({
+        error: "This character changed somewhere else. Reload before moving it.",
+        character: serializeCharacter(current, request.user.displayName, {
+          canEdit: true,
+          canView: true,
+          canAdvance: canAdvanceCharacter(current, request.user.id),
+        }),
+      });
+    }
+
+    const updated = getCharacter(source.id)!;
+    const serialized = serializeCharacter(updated, request.user.displayName, {
+      canEdit: true,
+      canView: true,
+      canAdvance: canAdvanceCharacter(updated, request.user.id),
+    });
+    if (sourceCampaignId) {
+      touchCampaign(sourceCampaignId);
+      broadcastCampaignSummary(app, getCampaign(sourceCampaignId)!);
+      app.broadcastCampaign(sourceCampaignId, "character:removed", { characterId: source.id });
+      for (const beforeToken of linkedTokens) {
+        const afterToken = db.prepare("SELECT * FROM tokens WHERE id = ?").get(beforeToken.id) as
+          TokenRow | undefined;
+        if (afterToken) emitTokenUpdatedFromApp(app, sourceCampaignId, beforeToken, afterToken);
+      }
+      if (initiativeJson !== null) {
+        broadcastCampaignInitiative(app.io as unknown as TypedServer, sourceCampaignId);
+      }
+    }
+    touchCampaign(target.id);
+    app.broadcastCampaign(target.id, "character:created", {
+      character: { ...serialized, permissions: undefined },
+    });
+    broadcastCampaignSummary(app, getCampaign(target.id)!);
+    app.io?.to(userRoom(request.user.id)).emit("character:moved", {
+      character: serialized,
+      fromCampaignId: sourceCampaignId,
+      toCampaignId: target.id,
+      unlinkedTokens: linkedTokens.length,
+    });
+    logAudit({
+      action: "character.move_campaign",
+      actor: request.user,
+      targetType: "character",
+      targetId: source.id,
+      detail: `${draft.name}: ${sourceCampaign?.name ?? "Unassigned"} -> ${target.name}; unlinked ${linkedTokens.length} token${linkedTokens.length === 1 ? "" : "s"} in the source campaign`,
+      request,
+    });
+    return reply.send({
+      character: serialized,
+      fromCampaignId: sourceCampaignId,
+      toCampaignId: target.id,
+      unlinkedTokens: linkedTokens.length,
     });
   });
 

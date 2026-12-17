@@ -122,10 +122,14 @@ export function ReviewStep({
   context,
   setStep,
   onExport,
+  onExportFormat,
+  exportingFormat,
   onImport,
   onDelete,
 }: BuilderProps & {
   onExport: () => void;
+  onExportFormat?: (format: "pathbuilder" | "foundry") => void;
+  exportingFormat?: "pathbuilder" | "foundry" | null;
   onImport: () => void;
   onDelete: () => void;
 }) {
@@ -299,6 +303,28 @@ export function ReviewStep({
           <Button icon={<Download size={15} />} onClick={onExport}>
             Export JSON
           </Button>
+          {onExportFormat ? (
+            <>
+              <Button
+                icon={<Download size={15} />}
+                loading={exportingFormat === "pathbuilder"}
+                disabled={Boolean(exportingFormat) && exportingFormat !== "pathbuilder"}
+                aria-label="Export Pathbuilder JSON"
+                onClick={() => onExportFormat("pathbuilder")}
+              >
+                Pathbuilder JSON
+              </Button>
+              <Button
+                icon={<Download size={15} />}
+                loading={exportingFormat === "foundry"}
+                disabled={Boolean(exportingFormat) && exportingFormat !== "foundry"}
+                aria-label="Export Foundry JSON"
+                onClick={() => onExportFormat("foundry")}
+              >
+                Foundry JSON
+              </Button>
+            </>
+          ) : null}
           <Button icon={<FileUp size={15} />} onClick={onImport}>
             Import JSON
           </Button>

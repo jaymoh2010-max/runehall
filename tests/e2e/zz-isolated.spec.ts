@@ -2519,3 +2519,178 @@ test("companion workspace adds a statblock, rolls, places a linked token, and ad
     })
     .toBe("15/20/16");
 });
+
+test("sheet exports Runehall, Pathbuilder, and Foundry character files", async ({ page }) => {
+  test.setTimeout(60_000);
+  const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const registered = await page.request.post("/api/auth/register", {
+    data: {
+      username: `ex_${runId}`,
+      displayName: "Export GM",
+      password: "e2e-password-123",
+      bootstrapToken: "e2e-bootstrap-token",
+    },
+  });
+  expect(registered.ok(), await registered.text()).toBe(true);
+  const fixture = fs.readFileSync(path.resolve("tests/e2e/fixtures/pathbuilder.json"), "utf8");
+  const imported = await page.request.post("/api/characters/import/pathbuilder", {
+    data: { json: fixture },
+  });
+  expect(imported.ok(), await imported.text()).toBe(true);
+  const importedHero = ((await imported.json()) as { character: { id: string; name: string } })
+    .character;
+  expect(importedHero.name).toBe("Pathbuilder E2E Hero");
+
+  await page.goto(`/characters/${importedHero.id}`);
+  await expect(page.getByRole("heading", { name: "Pathbuilder E2E Hero" })).toBeVisible({
+    timeout: 15_000,
+  });
+  await page.getByRole("button", { name: "Details", exact: true }).click();
+
+  for (const [buttonName, suffix, check] of [
+    [
+      "Export Runehall JSON",
+      ".runehall.json",
+      (payload: { format?: string; data?: { name?: string } }) => {
+        expect(payload.format).toBe("runehall-character");
+        expect(payload.data?.name).toBe("Pathbuilder E2E Hero");
+      },
+    ],
+    [
+      "Export Pathbuilder JSON",
+      ".pathbuilder.json",
+      (payload: { success?: boolean; build?: { name?: string } }) => {
+        expect(payload.success).toBe(true);
+        expect(payload.build?.name).toBe("Pathbuilder E2E Hero");
+      },
+    ],
+    [
+      "Export Foundry JSON",
+      ".foundry.json",
+      (payload: { type?: string; flags?: { runehall?: { format?: string } } }) => {
+        expect(payload.type).toBe("character");
+        expect(payload.flags?.runehall?.format).toBe("runehall-foundry-actor");
+      },
+    ],
+  ] as const) {
+    const downloadPromise = page.waitForEvent("download");
+    await page.getByRole("button", { name: buttonName }).click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toBe(`Pathbuilder-E2E-Hero${suffix}`);
+    const downloadPath = await download.path();
+    expect(downloadPath).toBeTruthy();
+    const exported = JSON.parse(fs.readFileSync(downloadPath!, "utf8")) as Record<string, unknown>;
+    check(exported as never);
+    if (suffix === ".pathbuilder.json") {
+      const roundTrip = await page.request.post("/api/characters/import/pathbuilder", {
+        data: { json: exported },
+      });
+      expect(roundTrip.ok(), await roundTrip.text()).toBe(true);
+      const body = (await roundTrip.json()) as {
+        character: { id: string; name: string; data: { ancestryId: string | null } };
+        report: { unmatched: string[] };
+      };
+      expect(body.character.name).toBe("Pathbuilder E2E Hero");
+      expect(body.character.data.ancestryId).toBeTruthy();
+      expect(body.report.unmatched).toEqual([]);
+      await page.request.delete(`/api/characters/${body.character.id}`);
+    }
+  }
+});
+
+test("move-campaign wizard validates the destination and moves an owned hero", async ({ page }) => {
+  test.setTimeout(60_000);
+  const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const registered = await page.request.post("/api/auth/register", {
+    data: {
+      username: `mv_${runId}`,
+      displayName: "Move GM",
+      password: "e2e-password-123",
+      bootstrapToken: "e2e-bootstrap-token",
+    },
+  });
+  expect(registered.ok(), await registered.text()).toBe(true);
+  const sourceResponse = await page.request.post("/api/campaigns", {
+    data: { name: `Move Source ${runId}`, ruleset: "expanded" },
+  });
+  expect(sourceResponse.ok(), await sourceResponse.text()).toBe(true);
+  const source = ((await sourceResponse.json()) as { campaign: { id: string; name: string } })
+    .campaign;
+  const targetName = `Move Core Target ${runId}`;
+  const targetResponse = await page.request.post("/api/campaigns", {
+    data: { name: targetName, ruleset: "core" },
+  });
+  expect(targetResponse.ok(), await targetResponse.text()).toBe(true);
+  const target = ((await targetResponse.json()) as { campaign: { id: string; name: string } })
+    .campaign;
+
+  const created = await page.request.post("/api/characters", {
+    data: { name: "Wandering Hero", campaignId: source.id },
+  });
+  expect(created.ok(), await created.text()).toBe(true);
+  const hero = ((await created.json()) as { character: { id: string } }).character;
+  const expanded = await page.request.post("/api/characters", {
+    data: { name: "Expanded Exile", campaignId: source.id },
+  });
+  expect(expanded.ok(), await expanded.text()).toBe(true);
+  const expandedHero = ((await expanded.json()) as { character: { id: string } }).character;
+  const expandedRecord = (await (
+    await page.request.get(`/api/characters/${expandedHero.id}`)
+  ).json()) as { character: { revision: number; data: Record<string, unknown> } };
+  const savedExpanded = await page.request.put(`/api/characters/${expandedHero.id}`, {
+    data: {
+      expectedRevision: expandedRecord.character.revision,
+      data: {
+        ...expandedRecord.character.data,
+        ancestryId: "anc:Cg1AMgp3zrGmimWd",
+      },
+    },
+  });
+  expect(savedExpanded.ok(), await savedExpanded.text()).toBe(true);
+
+  await page.goto("/campaigns");
+  await expect(page.getByRole("heading", { name: "My Campaigns" })).toBeVisible({
+    timeout: 15_000,
+  });
+
+  const exileCard = page.locator(".character-card").filter({ hasText: "Expanded Exile" });
+  await exileCard.getByRole("button", { name: "Move Expanded Exile to another campaign" }).click();
+  const failedDialog = page.getByRole("dialog", { name: "Move campaign" });
+  await expect(failedDialog).toBeVisible();
+  await failedDialog.getByLabel("Destination campaign").selectOption({ label: targetName });
+  await failedDialog.getByRole("button", { name: /Next: review/ }).click();
+  await expect(failedDialog.getByText(/old campaign/i)).toBeVisible();
+  await failedDialog.getByRole("button", { name: /Move character/ }).click();
+  await expect(failedDialog.locator(".auth-error")).toContainText("outside Core Remastered", {
+    timeout: 15_000,
+  });
+  await failedDialog.getByRole("button", { name: "Close" }).click();
+  await expect(failedDialog).toBeHidden();
+
+  const heroCard = page.locator(".character-card").filter({ hasText: "Wandering Hero" });
+  await heroCard.getByRole("button", { name: "Move Wandering Hero to another campaign" }).click();
+  const dialog = page.getByRole("dialog", { name: "Move campaign" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel("Destination campaign").selectOption({ label: targetName });
+  await expect(dialog).toContainText("Core Remastered");
+  await dialog.getByRole("button", { name: /Next: review/ }).click();
+  await expect(dialog).toContainText(source.name);
+  await expect(dialog).toContainText(targetName);
+  await expect(dialog).toContainText("unlinked");
+  await dialog.getByRole("button", { name: /Move character/ }).click();
+  await expect(dialog).toBeHidden({ timeout: 15_000 });
+  await expect
+    .poll(async () => {
+      const record = (await (await page.request.get(`/api/characters/${hero.id}`)).json()) as {
+        character: { campaignId: string | null };
+      };
+      return record.character.campaignId;
+    })
+    .toBe(target.id);
+  const sourceAfter = await page.request.get(`/api/campaigns/${source.id}/table`);
+  const targetAfter = await page.request.get(`/api/campaigns/${target.id}/table`);
+  const sourceTable = (await sourceAfter.json()) as { characters: { id: string }[] };
+  const targetTable = (await targetAfter.json()) as { characters: { id: string }[] };
+  expect(sourceTable.characters.some((entry) => entry.id === hero.id)).toBe(false);
+  expect(targetTable.characters.some((entry) => entry.id === hero.id)).toBe(true);
+});

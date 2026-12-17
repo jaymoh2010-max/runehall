@@ -790,6 +790,60 @@ async function main() {
       `Pathbuilder import left names unmatched: ${pathbuilderImport.payload.report.unmatched.join(", ")}`
     );
   }
+  const pathbuilderExport = await api(`/api/characters/${importedHero.id}/export/pathbuilder`, {
+    cookie: playerCookie,
+  });
+  if (
+    pathbuilderExport.payload.success !== true ||
+    pathbuilderExport.payload.build?.name !== "Smoke Pathbuilder Hero"
+  ) {
+    throw new Error("Pathbuilder export did not contain the expected build");
+  }
+  const pathbuilderRoundTrip = await api("/api/characters/import/pathbuilder", {
+    method: "POST",
+    cookie: playerCookie,
+    body: { json: pathbuilderExport.payload },
+  });
+  const roundTripHero = pathbuilderRoundTrip.payload.character;
+  if (
+    !roundTripHero?.id ||
+    roundTripHero.name !== "Smoke Pathbuilder Hero" ||
+    roundTripHero.data?.ancestryId !== importedHero.data.ancestryId ||
+    roundTripHero.data?.classId !== importedHero.data.classId ||
+    roundTripHero.data?.level !== importedHero.data.level ||
+    pathbuilderRoundTrip.payload.report?.unmatched?.length
+  ) {
+    throw new Error("Pathbuilder export did not round-trip through the import route");
+  }
+  await api(`/api/characters/${roundTripHero.id}`, { method: "DELETE", cookie: playerCookie });
+  const runehallExport = await api(`/api/characters/${importedHero.id}/export/runehall`, {
+    cookie: playerCookie,
+  });
+  if (
+    runehallExport.payload.format !== "runehall-character" ||
+    runehallExport.payload.data?.name !== "Smoke Pathbuilder Hero"
+  ) {
+    throw new Error("Runehall character export did not contain the expected draft");
+  }
+  const foundryExport = await api(`/api/characters/${importedHero.id}/export/foundry`, {
+    cookie: playerCookie,
+  });
+  if (
+    foundryExport.payload.type !== "character" ||
+    foundryExport.payload.name !== "Smoke Pathbuilder Hero" ||
+    foundryExport.payload.flags?.runehall?.format !== "runehall-foundry-actor" ||
+    !Array.isArray(foundryExport.payload.items) ||
+    !foundryExport.payload.items.some((item) => item.type === "class" && item.name === "Fighter")
+  ) {
+    throw new Error("Foundry actor export did not contain the expected actor data");
+  }
+  const forbiddenExport = await fetch(
+    `${base}/api/characters/${importedHero.id}/export/pathbuilder`,
+    { headers: { cookie: gmCookie } }
+  );
+  if (forbiddenExport.status !== 403) {
+    throw new Error(`An unrelated user could export a character (${forbiddenExport.status})`);
+  }
   const doubleEncoded = await api("/api/characters/import/pathbuilder", {
     method: "POST",
     cookie: playerCookie,
@@ -1193,6 +1247,207 @@ async function main() {
   await emitAck(gmSocket, "campaign:join", { campaignId: campaign.id });
   await emitAck(playerSocket, "campaign:join", { campaignId: campaign.id });
   log("both realtime sockets joined the campaign");
+
+  const moveTargetCampaign = (
+    await api("/api/campaigns", {
+      method: "POST",
+      cookie: gmCookie,
+      body: { name: "Smoke Move Target", ruleset: "core" },
+    })
+  ).payload.campaign;
+  await api("/api/campaigns/join", {
+    method: "POST",
+    cookie: playerCookie,
+    body: { code: moveTargetCampaign.inviteCode },
+  });
+  const movingHeroInitial = (
+    await api("/api/characters", {
+      method: "POST",
+      cookie: playerCookie,
+      body: { name: "Smoke Moving Hero", campaignId: campaign.id },
+    })
+  ).payload.character;
+  const movingHero = (
+    await api(`/api/characters/${movingHeroInitial.id}`, {
+      method: "PUT",
+      cookie: playerCookie,
+      body: {
+        expectedRevision: movingHeroInitial.revision,
+        data: {
+          ...movingHeroInitial.data,
+          companions: [
+            {
+              id: "comp_smoke_move",
+              name: "Move Wolf",
+              kind: "animal",
+              level: 1,
+              hpCurrent: 8,
+              hpMax: 8,
+              ac: 15,
+              monsterId: null,
+              commands: "",
+              notes: "",
+            },
+          ],
+        },
+      },
+    })
+  ).payload.character;
+  const movingToken = await emitAck(gmSocket, "token:create", {
+    campaignId: campaign.id,
+    sceneId: scene.id,
+    token: { name: "Smoke Moving Hero", characterId: movingHero.id, x: 220, y: 220, size: 1 },
+  });
+  const movingCompanionToken = await emitAck(gmSocket, "token:create", {
+    campaignId: campaign.id,
+    sceneId: scene.id,
+    token: {
+      name: "Move Wolf",
+      companionId: "comp_smoke_move",
+      x: 260,
+      y: 220,
+      size: 1,
+    },
+  });
+  if (!movingToken || !movingCompanionToken) {
+    throw new Error("Could not place linked tokens for the move-campaign smoke test");
+  }
+  const staleMove = await fetch(`${base}/api/characters/${movingHero.id}/move-campaign`, {
+    method: "POST",
+    headers: { "content-type": "application/json", cookie: playerCookie },
+    body: JSON.stringify({
+      campaignId: moveTargetCampaign.id,
+      expectedRevision: movingHero.revision - 1,
+    }),
+  });
+  if (staleMove.status !== 409) {
+    throw new Error(`A stale character move was accepted (${staleMove.status})`);
+  }
+  const stolenMove = await fetch(`${base}/api/characters/${quartermaster.id}/move-campaign`, {
+    method: "POST",
+    headers: { "content-type": "application/json", cookie: playerCookie },
+    body: JSON.stringify({
+      campaignId: moveTargetCampaign.id,
+      expectedRevision: quartermaster.revision,
+    }),
+  });
+  if (stolenMove.status !== 403) {
+    throw new Error(`A player moved another owner's character (${stolenMove.status})`);
+  }
+  const outOfScopeHero = (
+    await api("/api/characters", {
+      method: "POST",
+      cookie: playerCookie,
+      body: { name: "Smoke Out Of Scope", campaignId: campaign.id },
+    })
+  ).payload.character;
+  const outOfScopeSaved = await api(`/api/characters/${outOfScopeHero.id}`, {
+    method: "PUT",
+    cookie: playerCookie,
+    body: {
+      expectedRevision: outOfScopeHero.revision,
+      data: { ...outOfScopeHero.data, ancestryId: "anc:Cg1AMgp3zrGmimWd" },
+    },
+  });
+  const blockedMove = await fetch(`${base}/api/characters/${outOfScopeHero.id}/move-campaign`, {
+    method: "POST",
+    headers: { "content-type": "application/json", cookie: playerCookie },
+    body: JSON.stringify({
+      campaignId: moveTargetCampaign.id,
+      expectedRevision: outOfScopeSaved.payload.character.revision,
+    }),
+  });
+  if (blockedMove.status !== 409) {
+    throw new Error(
+      `An out-of-ruleset character moved into a core campaign (${blockedMove.status})`
+    );
+  }
+  const removedEvent = waitForEvent(
+    playerSocket,
+    "character:removed",
+    (event) => event.characterId === movingHero.id
+  );
+  const createdEvent = waitForEvent(
+    playerSocket,
+    "character:created",
+    (event) => event.character?.id === movingHero.id
+  );
+  const movedResult = await api(`/api/characters/${movingHero.id}/move-campaign`, {
+    method: "POST",
+    cookie: playerCookie,
+    body: {
+      campaignId: moveTargetCampaign.id,
+      expectedRevision: movingHero.revision,
+    },
+  });
+  await Promise.all([removedEvent, createdEvent]);
+  if (
+    movedResult.payload.character?.campaignId !== moveTargetCampaign.id ||
+    movedResult.payload.fromCampaignId !== campaign.id ||
+    movedResult.payload.unlinkedTokens !== 2
+  ) {
+    throw new Error("Move-campaign response did not report the new campaign and unlinked tokens");
+  }
+  const sourceAfterMove = await api(`/api/campaigns/${campaign.id}/table`, {
+    cookie: gmCookie,
+  });
+  const targetAfterMove = await api(`/api/campaigns/${moveTargetCampaign.id}/table`, {
+    cookie: gmCookie,
+  });
+  if (
+    sourceAfterMove.payload.characters.some((entry) => entry.id === movingHero.id) ||
+    !targetAfterMove.payload.characters.some((entry) => entry.id === movingHero.id)
+  ) {
+    throw new Error("Moved character did not leave the source party and join the target party");
+  }
+  for (const tokenId of [movingToken.id, movingCompanionToken.id]) {
+    const token = sourceAfterMove.payload.tokens.find((entry) => entry.id === tokenId);
+    if (
+      !token ||
+      token.characterId !== null ||
+      token.companionId !== null ||
+      token.ownerId !== null
+    ) {
+      throw new Error("Linked tokens were not unlinked from the source campaign after a move");
+    }
+  }
+  const unlinkedTokenDeletes = Promise.all(
+    [movingToken.id, movingCompanionToken.id].map((tokenId) =>
+      waitForEvent(gmSocket, "token:deleted", (event) => event.tokenId === tokenId)
+    )
+  );
+  for (const tokenId of [movingToken.id, movingCompanionToken.id]) {
+    gmSocket.emit("token:delete", { campaignId: campaign.id, tokenId });
+  }
+  await unlinkedTokenDeletes;
+  const blockedCharacter = await api(`/api/characters/${outOfScopeHero.id}`, {
+    cookie: playerCookie,
+  });
+  if (blockedCharacter.payload.character.campaignId !== campaign.id) {
+    throw new Error("A rejected character move changed the character's campaign");
+  }
+  const moveAudit = await api("/api/admin/audit?action=character.move_campaign&limit=10", {
+    cookie: gmCookie,
+  });
+  if (!moveAudit.payload.entries.some((entry) => entry.targetId === movingHero.id)) {
+    throw new Error("Move campaign was not recorded in the audit log");
+  }
+  await api(`/api/characters/${outOfScopeHero.id}`, {
+    method: "DELETE",
+    cookie: playerCookie,
+  });
+  await api(`/api/characters/${movingHero.id}`, {
+    method: "DELETE",
+    cookie: playerCookie,
+  });
+  await api(`/api/campaigns/${moveTargetCampaign.id}`, {
+    method: "DELETE",
+    cookie: gmCookie,
+    body: { confirmName: moveTargetCampaign.name },
+  });
+  log(
+    "move-campaign validates ruleset, revision, ownership, broadcasts, and unlinks linked tokens"
+  );
 
   const liveHandout = waitForEvent(
     playerSocket,
