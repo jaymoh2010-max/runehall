@@ -23,6 +23,7 @@ export function PlayerMap({
   selfPointerLabel,
   online,
   onSelectToken,
+  onKeyboardSelectToken,
   onSelectTokens,
   onOpenCharacter,
   onMoveToken,
@@ -43,6 +44,7 @@ export function PlayerMap({
   selfPointerLabel: string;
   online: boolean;
   onSelectToken: (id: string | null, additive?: boolean) => void;
+  onKeyboardSelectToken?: (id: string) => void;
   onSelectTokens: (ids: string[], additive?: boolean) => void;
   onOpenCharacter: (id: string) => void;
   onMoveToken: (tokenId: string, x: number, y: number) => void;
@@ -75,6 +77,7 @@ export function PlayerMap({
         selectedTokenId={selectedTokenId}
         selectedTokenIds={selectedTokenIds}
         onSelectToken={onSelectToken}
+        onKeyboardSelectToken={onKeyboardSelectToken}
         onSelectTokens={onSelectTokens}
         onOpenCharacter={onOpenCharacter}
         onMoveToken={onMoveToken}

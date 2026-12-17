@@ -64,7 +64,7 @@ export function CompanionWorkspace({
   canEdit: boolean;
   campaignId: string | null;
   onSave: (companions: CharacterCompanion[]) => Promise<boolean>;
-  onRoll: (formula: string, label: string, kind: "attack" | "damage") => void;
+  onRoll: (formula: string, label: string, kind: "attack" | "damage" | "check") => void;
 }) {
   const toast = useToasts((state) => state.push);
   const [editor, setEditor] = useState<CompanionEditor | null>(null);
@@ -104,6 +104,7 @@ export function CompanionWorkspace({
   useEffect(() => {
     if (!editor || query.trim().length < 2) {
       setResults([]);
+      setSearching(false);
       return;
     }
     let cancelled = false;
@@ -218,18 +219,20 @@ export function CompanionWorkspace({
   };
 
   const placeToken = async (companion: CharacterCompanion) => {
-    if (!campaignId || placingId) return;
+    if (!campaignId || placingId || !canEdit) return;
     setPlacingId(companion.id);
     try {
       const table = await api<{ activeSceneId: string | null }>(
         `/api/campaigns/${campaignId}/table`
       );
       if (!table.activeSceneId) {
+        setPlacingId(null);
         toast("Open a scene on the table before placing a companion token.", "error");
         return;
       }
       const socket = getSocket();
       if (!socket.connected) {
+        setPlacingId(null);
         toast("Reconnect before placing a companion token.", "error");
         return;
       }
@@ -321,7 +324,7 @@ export function CompanionWorkspace({
                             onRoll(
                               `1d20${signed(monster[key])}`,
                               `${companion.name}: ${key === "perception" ? "Perception" : key[0].toUpperCase() + key.slice(1)}`,
-                              "attack"
+                              "check"
                             )
                           }
                         >
@@ -396,7 +399,7 @@ export function CompanionWorkspace({
                   </div>
                 ) : null}
                 {companion.notes ? <p className="tiny">{companion.notes}</p> : null}
-                {canEdit || campaignId ? (
+                {canEdit ? (
                   <div className="row wrap" style={{ gap: 6 }}>
                     {campaignId ? (
                       <Button
@@ -409,26 +412,22 @@ export function CompanionWorkspace({
                         Place token
                       </Button>
                     ) : null}
-                    {canEdit ? (
-                      <>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          icon={<Pencil size={12} />}
-                          onClick={() => openEdit(companion)}
-                        >
-                          Edit
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          icon={<Trash2 size={12} />}
-                          onClick={() => void removeCompanion(companion)}
-                        >
-                          Remove
-                        </Button>
-                      </>
-                    ) : null}
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      icon={<Pencil size={12} />}
+                      onClick={() => openEdit(companion)}
+                    >
+                      Edit
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      icon={<Trash2 size={12} />}
+                      onClick={() => void removeCompanion(companion)}
+                    >
+                      Remove
+                    </Button>
                   </div>
                 ) : null}
               </article>

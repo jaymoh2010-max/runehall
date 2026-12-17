@@ -120,28 +120,46 @@ Review the commit before touching the host. The working tree must match the
 reviewed `master` commit; only runtime data such as `data/runehall.lock` may be
 untracked.
 
+Before promotion, run `npm run restore-drill` from the admin checkout/CI (or
+`docker compose exec -T runehall npm run restore-drill` on the host when memory
+allows) and confirm at least one verified local backup is present.
+
 ```bash
 ssh -i <oracle-key> ubuntu@<oracle-host>
 cd /home/ubuntu/runehall
 
-git fetch origin --prune
-git checkout master
-git pull --ff-only origin master
-git log --oneline -1
-
-# Pre-deploy backup and restore drill expectation: keep the previous image
-# until the new build is verified.
+# Back up BEFORE changing the checkout so the archive matches the running
+# deployment and its tracked compendium data.
 docker compose exec -T runehall npm run backup -- --keep 14
 docker tag runehall:local runehall:previous || true
 
+git fetch origin --prune
+test -z "$(git status --porcelain --untracked-files=no)"
+git checkout master
+git pull --ff-only origin master
+test "$(git rev-parse HEAD)" = "$(git rev-parse origin/master)"
+git log --oneline -1
+
+# Build while the old image keeps serving, then switch.
 docker compose build
 docker compose up -d
+for attempt in $(seq 1 30); do
+  if curl -fsS http://127.0.0.1:3001/api/health; then break; fi
+  sleep 2
+done
 curl -fsS http://127.0.0.1:3001/api/health
+echo
 
-# With HEALTH_DETAIL_TOKEN from .env, also verify the detailed report:
-# curl -fsS -H "x-health-token: $HEALTH_DETAIL_TOKEN" \
-#   http://127.0.0.1:3001/api/admin/health
+# Load HEALTH_DETAIL_TOKEN from the host .env for the authenticated report.
+set -a
+. ./.env
+set +a
+curl -fsS -H "x-health-token: $HEALTH_DETAIL_TOKEN" \
+  http://127.0.0.1:3001/api/admin/health
+echo
 
+# Confirm a pre-migration snapshot exists when the release adds migrations.
+ls -1t backups/pre-migration/ 2>/dev/null | head -5
 docker compose exec -T runehall npm run backup -- --keep 14
 ```
 

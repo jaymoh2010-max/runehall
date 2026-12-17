@@ -784,20 +784,28 @@ function createToken(
     sendError(socket, "That scene is GM-only.");
     return null;
   }
-  if (
-    !isGm &&
-    !(typeof incoming.characterId === "string" && incoming.characterId) &&
-    !(typeof incoming.companionId === "string" && incoming.companionId)
-  ) {
+  const incomingCompanionId =
+    typeof incoming.companionId === "string" ? safeString(incoming.companionId, "", 120) : "";
+  const incomingCharacterId =
+    typeof incoming.characterId === "string" ? safeString(incoming.characterId, "", 120) : "";
+  if (incomingCompanionId && incomingCharacterId) {
+    sendError(socket, "Choose either a character token or a companion token, not both.");
+    return null;
+  }
+  if (!isGm && !incomingCompanionId && !incomingCharacterId) {
     sendError(socket, "Choose one of your characters.");
     return null;
   }
   let companion: { ownerCharacter: CharacterRow; companion: Record<string, unknown> } | null = null;
-  if (typeof incoming.companionId === "string" && incoming.companionId) {
-    const companionId = safeString(incoming.companionId, "", 120);
-    const rows = db
-      .prepare("SELECT * FROM characters WHERE campaign_id = ?")
-      .all(campaignId) as CharacterRow[];
+  if (incomingCompanionId) {
+    const rows = (
+      isGm
+        ? db.prepare("SELECT * FROM characters WHERE campaign_id = ?").all(campaignId)
+        : db
+            .prepare("SELECT * FROM characters WHERE campaign_id = ? AND user_id = ?")
+            .all(campaignId, socket.data.user.id)
+    ) as CharacterRow[];
+    const matches: { ownerCharacter: CharacterRow; companion: Record<string, unknown> }[] = [];
     for (const row of rows) {
       let parsed: { companions?: Array<Record<string, unknown>> };
       try {
@@ -806,25 +814,30 @@ function createToken(
         continue;
       }
       const found = Array.isArray(parsed.companions)
-        ? parsed.companions.find((entry) => entry && entry.id === companionId)
+        ? parsed.companions.find(
+            (entry) => entry && typeof entry.id === "string" && entry.id === incomingCompanionId
+          )
         : null;
-      if (found) {
-        companion = { ownerCharacter: row, companion: found };
-        break;
-      }
+      if (found) matches.push({ ownerCharacter: row, companion: found });
     }
-    if (!companion) {
-      sendError(socket, "That companion is no longer on its character sheet.");
+    if (matches.length !== 1) {
+      sendError(
+        socket,
+        matches.length > 1
+          ? "That companion ID is ambiguous. Remove and re-add it from the character sheet."
+          : "That companion is no longer on its character sheet."
+      );
       return null;
     }
+    companion = matches[0];
     if (!isGm && companion.ownerCharacter.user_id !== socket.data.user.id) {
       sendError(socket, "You can only place your own companion.");
       return null;
     }
   }
   let character = null as ReturnType<typeof getCharacter>;
-  if (typeof incoming.characterId === "string" && incoming.characterId) {
-    character = getCharacter(incoming.characterId);
+  if (incomingCharacterId) {
+    character = getCharacter(incomingCharacterId);
     if (
       !character ||
       (character.campaign_id
@@ -834,28 +847,24 @@ function createToken(
       sendError(socket, "That character is not part of this campaign.");
       return null;
     }
-  }
-  if (!isGm && !companion) {
-    if (
-      !character ||
-      character.user_id !== socket.data.user.id ||
-      character.campaign_id !== campaignId
-    ) {
+    if (!isGm && character.user_id !== socket.data.user.id) {
       sendError(socket, "You can only place your own character.");
       return null;
     }
-    const existing = db
-      .prepare("SELECT id FROM tokens WHERE scene_id = ? AND character_id = ?")
-      .get(sceneId, character.id) as { id: string } | undefined;
-    if (existing) {
-      sendError(socket, "That character is already on this scene.");
-      return null;
+    if (!isGm) {
+      const existing = db
+        .prepare("SELECT id FROM tokens WHERE scene_id = ? AND character_id = ?")
+        .get(sceneId, character.id) as { id: string } | undefined;
+      if (existing) {
+        sendError(socket, "That character is already on this scene.");
+        return null;
+      }
     }
   }
-  if (!isGm && companion) {
+  if (companion) {
     const existing = db
       .prepare("SELECT id FROM tokens WHERE scene_id = ? AND companion_id = ?")
-      .get(sceneId, safeString(incoming.companionId, "", 120)) as { id: string } | undefined;
+      .get(sceneId, incomingCompanionId) as { id: string } | undefined;
     if (existing) {
       sendError(socket, "That companion is already on this scene.");
       return null;
@@ -882,11 +891,13 @@ function createToken(
     if (ac === null) ac = companionAc;
     if (hpCurrent === null) hpCurrent = companionHpCurrent ?? hpMax;
   }
-  let ownerId = isGm
-    ? typeof incoming.ownerId === "string"
-      ? incoming.ownerId
-      : (companion?.ownerCharacter.user_id ?? character?.user_id ?? null)
-    : socket.data.user.id;
+  let ownerId = companion
+    ? companion.ownerCharacter.user_id
+    : isGm
+      ? typeof incoming.ownerId === "string"
+        ? incoming.ownerId
+        : (character?.user_id ?? null)
+      : socket.data.user.id;
   if (ownerId) {
     if (!getMembership(campaignId, ownerId)) ownerId = null;
   }
@@ -934,7 +945,7 @@ function createToken(
         ? safeString(incoming.monsterId, "", 120) || null
         : null
       : null;
-  const companionId = companion ? safeString(incoming.companionId, "", 120) : null;
+  const companionId = companion ? incomingCompanionId : null;
   const beforeVisibilityState = loadSceneVisibilityState(sceneId);
   db.prepare(
     `INSERT INTO tokens (id, scene_id, name, image_url, character_id, companion_id, monster_id, owner_id, x, y, size, vision_radius, light_radius, light_color, vision_mode, color, hp_current, hp_max, ac, initiative_bonus, group_id, group_name, conditions, turn_effects, hidden, locked, sort_order, created_at, updated_at)

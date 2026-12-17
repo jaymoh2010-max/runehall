@@ -256,7 +256,7 @@ export function applyDamageDefensesToParts(
   // resistance entry so a broad resistance reduces the combined effect once.
   const resistanceGroups = new Map<string, { value: number; entry: DamageDefenseEntry }>();
   const qualifyingAmount = new Map<string, number>();
-  parts.forEach((part, index) => {
+  const partResistanceKeys = parts.map((part) => {
     let bestIndex = -1;
     let bestValue = 0;
     resistances.forEach((entry, entryIndex) => {
@@ -270,16 +270,26 @@ export function applyDamageDefensesToParts(
         bestValue = effective;
       }
     });
-    if (bestIndex < 0) return;
+    if (bestIndex < 0) return null;
     const entry = resistances[bestIndex];
     const key = `${bestIndex}:${bestValue}`;
     resistanceGroups.set(key, { value: bestValue, entry });
+    qualifyingAmount.set(key, (qualifyingAmount.get(key) ?? 0) + part.amount);
+    return key;
+  });
+  // A weakness bonus is added once per weakness entry. If any qualifying
+  // component is also reduced by resistance, include that bonus in the
+  // resistance cap so a large resistance can still absorb it.
+  const assignedWeakness = new Set<number>();
+  parts.forEach((part, index) => {
     const weaknessIndex = weaknessForPart[index] ?? -1;
-    const weaknessShare =
-      weaknessIndex >= 0 && (weaknessByEntry.get(weaknessIndex) ?? 0) === part.amount
-        ? (weaknesses[weaknessIndex]?.value ?? 0)
-        : 0;
-    qualifyingAmount.set(key, (qualifyingAmount.get(key) ?? 0) + part.amount + weaknessShare);
+    if (weaknessIndex < 0 || assignedWeakness.has(weaknessIndex)) return;
+    const key = partResistanceKeys[index];
+    if (!key) return;
+    const bonus = weaknesses[weaknessIndex]?.value ?? 0;
+    if (!bonus) return;
+    assignedWeakness.add(weaknessIndex);
+    qualifyingAmount.set(key, (qualifyingAmount.get(key) ?? 0) + bonus);
   });
   let reduction = 0;
   for (const [key, group] of resistanceGroups) {

@@ -2319,40 +2319,49 @@ export function normalizeCharacterDraft(input: unknown, fallbackName = "New Hero
     },
     equipment: equipmentEntries,
     customItems,
-    companions: arr<Record<string, unknown>>(raw.companions)
-      .filter((companion) => companion && typeof companion.name === "string")
-      .map((companion) => {
-        const kind = ["animal", "familiar", "eidolon", "summon"].includes(String(companion.kind))
-          ? (companion.kind as "animal" | "familiar" | "eidolon" | "summon")
-          : "animal";
-        const hpMax =
-          typeof companion.hpMax === "number" && Number.isFinite(companion.hpMax)
-            ? Math.max(1, Math.floor(companion.hpMax))
-            : null;
-        const rawHpCurrent =
-          typeof companion.hpCurrent === "number" && Number.isFinite(companion.hpCurrent)
-            ? Math.max(0, Math.floor(companion.hpCurrent))
-            : null;
-        return {
-          id:
-            typeof companion.id === "string"
-              ? companion.id
-              : `comp_${Math.random().toString(16).slice(2, 10)}`,
-          name: String(companion.name).slice(0, 80),
-          kind,
-          level: Math.max(1, Math.min(20, Math.floor(num(companion.level, 1)))),
-          hpCurrent:
-            hpMax !== null && rawHpCurrent !== null ? Math.min(rawHpCurrent, hpMax) : rawHpCurrent,
-          hpMax,
-          ac:
-            typeof companion.ac === "number" && Number.isFinite(companion.ac)
-              ? Math.max(0, Math.floor(companion.ac))
-              : null,
-          monsterId: typeof companion.monsterId === "string" ? companion.monsterId : null,
-          commands: str(companion.commands).slice(0, 2000),
-          notes: str(companion.notes).slice(0, 4000),
-        };
-      }),
+    companions: (() => {
+      const seenIds = new Set<string>();
+      return arr<Record<string, unknown>>(raw.companions)
+        .filter((companion) => companion && typeof companion.name === "string")
+        .map((companion) => {
+          const kind = ["animal", "familiar", "eidolon", "summon"].includes(String(companion.kind))
+            ? (companion.kind as "animal" | "familiar" | "eidolon" | "summon")
+            : "animal";
+          const hpMax =
+            typeof companion.hpMax === "number" && Number.isFinite(companion.hpMax)
+              ? Math.max(1, Math.floor(companion.hpMax))
+              : null;
+          const rawHpCurrent =
+            typeof companion.hpCurrent === "number" && Number.isFinite(companion.hpCurrent)
+              ? Math.max(0, Math.floor(companion.hpCurrent))
+              : null;
+          let id = typeof companion.id === "string" ? companion.id.trim().slice(0, 120) : "";
+          if (!id || seenIds.has(id)) {
+            do {
+              id = `comp_${Math.random().toString(16).slice(2, 10)}`;
+            } while (seenIds.has(id));
+          }
+          seenIds.add(id);
+          return {
+            id,
+            name: String(companion.name).slice(0, 80),
+            kind,
+            level: Math.max(1, Math.min(20, Math.floor(num(companion.level, 1)))),
+            hpCurrent:
+              hpMax !== null && rawHpCurrent !== null
+                ? Math.min(rawHpCurrent, hpMax)
+                : rawHpCurrent,
+            hpMax,
+            ac:
+              typeof companion.ac === "number" && Number.isFinite(companion.ac)
+                ? Math.max(0, Math.floor(companion.ac))
+                : null,
+            monsterId: typeof companion.monsterId === "string" ? companion.monsterId : null,
+            commands: str(companion.commands).slice(0, 2000),
+            notes: str(companion.notes).slice(0, 4000),
+          };
+        });
+    })(),
     currency: {
       gp: Math.max(0, num(currency.gp, 0)),
       sp: Math.max(0, num(currency.sp, 0)),

@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { getCharacter } from "./access";
 import { contextForCharacter } from "./campaignContext";
 import { monsters } from "./compendium";
-import { db, type CharacterRow, type TokenRow } from "./db";
+import { db, transaction, type CharacterRow, type TokenRow } from "./db";
 import { syncCharacterDraft } from "./routes/characters";
 import { emitTokenUpdatedFromApp } from "./tokenBroadcasts";
 import { offerUndo, type CharacterUndoSnapshot, type TokenEffectUndoSnapshot } from "./undo";
@@ -382,43 +382,46 @@ function applyRollEffect(input: {
   const ts = now();
   const characterSnapshots: CharacterUndoSnapshot[] = [];
   const tokenSnapshots: TokenEffectUndoSnapshot[] = [];
-  let changedAny = false;
-  for (const plan of plans) {
-    if (!plan.changed) continue;
-    changedAny = true;
-    if (plan.kind === "character") {
-      db.prepare(
-        "UPDATE characters SET data = ?, summary = ?, updated_at = ?, revision = revision + 1 WHERE id = ?"
-      ).run(JSON.stringify(plan.nextDraft), JSON.stringify(plan.summary), ts, plan.character.id);
-      characterSnapshots.push({
-        id: plan.character.id,
-        name: plan.character.name,
-        data: plan.character.data,
-        summary: plan.character.summary,
-        afterRevision: Number(plan.character.revision) + 1,
-      });
-      const updated = getCharacter(plan.character.id);
-      if (updated) syncCharacterDraft(app, updated, plan.nextDraft, plan.summary);
-    } else {
-      db.prepare(
-        "UPDATE tokens SET hp_current = ?, conditions = ?, updated_at = ? WHERE id = ?"
-      ).run(plan.nextHp, plan.nextConditions, ts, plan.token.id);
-      const updated = db.prepare("SELECT * FROM tokens WHERE id = ?").get(plan.token.id) as
-        TokenRow | undefined;
-      if (updated) {
-        emitTokenUpdatedFromApp(app, campaignId, plan.token, updated);
-        tokenSnapshots.push({
-          before: plan.token,
-          after: {
-            hp_current: updated.hp_current,
-            conditions: updated.conditions,
-            turn_effects: updated.turn_effects,
-            updated_at: updated.updated_at,
-          },
+  const changedAny = transaction(() => {
+    let changed = false;
+    for (const plan of plans) {
+      if (!plan.changed) continue;
+      changed = true;
+      if (plan.kind === "character") {
+        db.prepare(
+          "UPDATE characters SET data = ?, summary = ?, updated_at = ?, revision = revision + 1 WHERE id = ?"
+        ).run(JSON.stringify(plan.nextDraft), JSON.stringify(plan.summary), ts, plan.character.id);
+        characterSnapshots.push({
+          id: plan.character.id,
+          name: plan.character.name,
+          data: plan.character.data,
+          summary: plan.character.summary,
+          afterRevision: Number(plan.character.revision) + 1,
         });
+        const updated = getCharacter(plan.character.id);
+        if (updated) syncCharacterDraft(app, updated, plan.nextDraft, plan.summary);
+      } else {
+        db.prepare(
+          "UPDATE tokens SET hp_current = ?, conditions = ?, updated_at = ? WHERE id = ?"
+        ).run(plan.nextHp, plan.nextConditions, ts, plan.token.id);
+        const updated = db.prepare("SELECT * FROM tokens WHERE id = ?").get(plan.token.id) as
+          TokenRow | undefined;
+        if (updated) {
+          emitTokenUpdatedFromApp(app, campaignId, plan.token, updated);
+          tokenSnapshots.push({
+            before: plan.token,
+            after: {
+              hp_current: updated.hp_current,
+              conditions: updated.conditions,
+              turn_effects: updated.turn_effects,
+              updated_at: updated.updated_at,
+            },
+          });
+        }
       }
     }
-  }
+    return changed;
+  });
 
   if (!changedAny) {
     return { ok: true, preview: previews };

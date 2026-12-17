@@ -185,6 +185,11 @@ test("high contrast preference persists and 200% zoom stays usable", async ({ pa
     expect(overflow, `${path} overflowed horizontally at 640px`).toBeLessThanOrEqual(1);
   }
 
+  await page.goto(`/characters/${hero.id}`);
+  await expect(page.getByRole("button", { name: /^Target: / })).toBeVisible({
+    timeout: 15_000,
+  });
+
   await page.goto(`/campaigns/${campaign.id}`);
   await expect(page.locator(".scene-viewport")).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole("button", { name: "Reveal", exact: true })).toBeVisible();
@@ -258,9 +263,11 @@ test("PWA manifest and service worker cache the app shell for offline use", asyn
   expect(installed.paths.some((path) => path.startsWith("/assets/index-"))).toBe(true);
   expect(installed.paths.some((path) => path.startsWith("/api/"))).toBe(false);
 
-  // The precached shell and entry assets work offline immediately.
+  // Navigating to a non-shell static page online must not replace the cached app shell.
+  await page.goto("/offline.html");
+  await expect(page.getByRole("heading", { name: "Runehall is offline" })).toBeVisible();
   await context.setOffline(true);
-  await page.reload();
+  await page.goto("/");
   await expect(
     page.getByRole("heading", { name: "Your party. Your characters. One hall." })
   ).toBeVisible({ timeout: 15_000 });

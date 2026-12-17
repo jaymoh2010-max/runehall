@@ -253,4 +253,17 @@ describe("server-side player vision", () => {
     );
     expect(playerVisibleTokenIds(scene({ visible: false }), tokens, lighting, "p1").size).toBe(0);
   });
+
+  it("uses party vision for GM player-preview summaries even in per-player scope", () => {
+    const visionScene = scene({ visionScope: "per-player" });
+    const tokens = [
+      token("p1-token", { ownerId: "p1", characterId: "c1", x: 50, y: 50, visionRadius: 20 }),
+      token("p2-token", { ownerId: "p2", characterId: "c2", x: 150, y: 50, visionRadius: 20 }),
+      token("monster", { x: 220, y: 50 }),
+    ];
+    expect(playerVisibleTokenIds(visionScene, tokens, lighting, "p1").has("monster")).toBe(false);
+    expect(
+      playerVisibleTokenIds(visionScene, tokens, lighting, "gm", { preview: true }).has("monster")
+    ).toBe(true);
+  });
 });

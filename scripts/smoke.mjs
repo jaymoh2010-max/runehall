@@ -304,6 +304,40 @@ async function main() {
   if (!gm.isAdmin) throw new Error("The first account did not become the instance administrator");
   if (player.isAdmin) throw new Error("A later account was incorrectly made an administrator");
 
+  const anonymousRecovery = await fetch(`${base}/api/auth/recovery-email`);
+  if (anonymousRecovery.status !== 401) {
+    throw new Error(`Anonymous recovery email read returned ${anonymousRecovery.status}`);
+  }
+  const invalidRecovery = await fetch(`${base}/api/auth/recovery-email`, {
+    method: "PUT",
+    headers: { "content-type": "application/json", cookie: gmCookie },
+    body: JSON.stringify({ recoveryEmail: "not-an-address" }),
+  });
+  if (invalidRecovery.status !== 400) {
+    throw new Error(`Invalid recovery email returned ${invalidRecovery.status}`);
+  }
+  const savedRecovery = await api("/api/auth/recovery-email", {
+    method: "PUT",
+    cookie: gmCookie,
+    body: { recoveryEmail: " Smoke.GM@Example.TEST " },
+  });
+  if (savedRecovery.payload.recoveryEmail !== "Smoke.GM@example.test") {
+    throw new Error("Recovery email was not trimmed/normalized");
+  }
+  const savedMe = await api("/api/auth/me", { cookie: gmCookie });
+  if (Object.hasOwn(savedMe.payload.user, "recoveryEmail")) {
+    throw new Error("Public session leaked the private recovery email");
+  }
+  const removedRecovery = await api("/api/auth/recovery-email", {
+    method: "PUT",
+    cookie: gmCookie,
+    body: { recoveryEmail: null },
+  });
+  if (removedRecovery.payload.recoveryEmail !== null) {
+    throw new Error("Recovery email was not removable");
+  }
+  log("optional recovery email is private, validated, and removable");
+
   const healthDetail = await api("/api/admin/health", { cookie: gmCookie });
   if (healthDetail.payload.schemaVersion !== 72) {
     throw new Error(
@@ -418,6 +452,7 @@ async function main() {
     "auth.register",
     "auth.login",
     "auth.password_change",
+    "auth.recovery_email_update",
     "admin.invite_create",
   ]) {
     if (!actions.has(required)) throw new Error(`Audit log is missing ${required}`);
@@ -1358,6 +1393,83 @@ async function main() {
   if (!movingToken || !movingCompanionToken) {
     throw new Error("Could not place linked tokens for the move-campaign smoke test");
   }
+  const foreignCompanionOwnerInitial = (
+    await api("/api/characters", {
+      method: "POST",
+      cookie: gmCookie,
+      body: { name: "Smoke Companion Owner", campaignId: campaign.id },
+    })
+  ).payload.character;
+  const foreignCompanionOwner = (
+    await api(`/api/characters/${foreignCompanionOwnerInitial.id}`, {
+      method: "PUT",
+      cookie: gmCookie,
+      body: {
+        expectedRevision: foreignCompanionOwnerInitial.revision,
+        data: {
+          ...foreignCompanionOwnerInitial.data,
+          companions: [
+            {
+              id: "comp_smoke_foreign",
+              name: "Foreign Wolf",
+              kind: "animal",
+              level: 1,
+              hpCurrent: 8,
+              hpMax: 8,
+              ac: 15,
+              monsterId: null,
+              commands: "",
+              notes: "",
+            },
+          ],
+        },
+      },
+    })
+  ).payload.character;
+  const collidingCompanionSave = await fetch(`${base}/api/characters/${movingHero.id}`, {
+    method: "PUT",
+    headers: { "content-type": "application/json", cookie: playerCookie },
+    body: JSON.stringify({
+      expectedRevision: movingHero.revision,
+      data: {
+        ...movingHero.data,
+        companions: [
+          {
+            ...movingHero.data.companions[0],
+            id: "comp_smoke_foreign",
+          },
+        ],
+      },
+    }),
+  });
+  if (collidingCompanionSave.status !== 409) {
+    throw new Error(
+      `A duplicate companion ID across characters was accepted (${collidingCompanionSave.status})`
+    );
+  }
+  const foreignCompanionToken = await emitAck(playerSocket, "token:create", {
+    campaignId: campaign.id,
+    sceneId: scene.id,
+    token: { companionId: "comp_smoke_foreign", x: 300, y: 220, size: 1 },
+  });
+  if (foreignCompanionToken !== null) {
+    throw new Error("A player placed another character's companion token");
+  }
+  const companionAndForeignCharacter = await emitAck(playerSocket, "token:create", {
+    campaignId: campaign.id,
+    sceneId: scene.id,
+    token: {
+      companionId: "comp_smoke_move",
+      characterId: foreignCompanionOwner.id,
+      x: 300,
+      y: 220,
+      size: 1,
+    },
+  });
+  if (companionAndForeignCharacter !== null) {
+    throw new Error("A player attached a companion to another player's character token");
+  }
+  log("companion IDs and companion token placement are owner-scoped");
   const staleMove = await fetch(`${base}/api/characters/${movingHero.id}/move-campaign`, {
     method: "POST",
     headers: { "content-type": "application/json", cookie: playerCookie },

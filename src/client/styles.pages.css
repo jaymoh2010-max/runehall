@@ -13716,9 +13716,6 @@ body.table-fullscreen-active {
   .pb-saves {
     grid-column: 1 / -1;
   }
-  .pb-topbar-right .pb-button:first-child {
-    display: none;
-  }
 }
 @media print {
   .pb-topbar,
@@ -13922,7 +13919,7 @@ body.table-fullscreen-active {
     min-width: 0;
   }
   :is(.demo-page, .privacy-page) .landing-nav-actions .btn {
-    min-height: 40px;
+    min-height: 44px;
     padding-left: 10px;
     padding-right: 10px;
     white-space: normal;

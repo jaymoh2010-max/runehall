@@ -136,21 +136,49 @@ function unassignCampaignCharacters(
   userId: string
 ): void {
   const rows = db
-    .prepare("SELECT id FROM characters WHERE campaign_id = ? AND user_id = ?")
-    .all(campaignId, userId) as { id: string }[];
+    .prepare("SELECT id, data FROM characters WHERE campaign_id = ? AND user_id = ?")
+    .all(campaignId, userId) as { id: string; data: string }[];
   if (!rows.length) return;
   const ids = rows.map((row) => row.id);
   const placeholders = ids.map(() => "?").join(",");
+  const companionIds = [
+    ...new Set(
+      rows.flatMap((row) => {
+        const parsed = parseJson<{ companions?: unknown }>(row.data, {});
+        if (!Array.isArray(parsed.companions)) return [];
+        return parsed.companions
+          .map((entry) =>
+            entry &&
+            typeof entry === "object" &&
+            typeof (entry as Record<string, unknown>).id === "string"
+              ? ((entry as Record<string, unknown>).id as string).trim()
+              : ""
+          )
+          .filter(Boolean);
+      })
+    ),
+  ];
+  const companionClause = companionIds.length
+    ? ` OR (t.owner_id = ? AND t.companion_id IN (${companionIds.map(() => "?").join(",")}))`
+    : "";
   const linkedTokens = db
     .prepare(
       `SELECT t.* FROM tokens t JOIN scenes s ON s.id = t.scene_id
-       WHERE t.character_id IN (${placeholders}) AND s.campaign_id = ?`
+       WHERE s.campaign_id = ? AND (t.character_id IN (${placeholders})${companionClause})`
     )
-    .all(...ids, campaignId) as TokenRow[];
+    .all(
+      campaignId,
+      ...ids,
+      ...(companionIds.length ? [userId, ...companionIds] : [])
+    ) as TokenRow[];
   db.prepare(
-    `UPDATE tokens SET character_id = NULL, owner_id = NULL, updated_at = ?
-     WHERE character_id IN (${placeholders})`
-  ).run(now(), ...ids);
+    `UPDATE tokens SET character_id = NULL, companion_id = NULL, owner_id = NULL, updated_at = ?
+     WHERE character_id IN (${placeholders})${
+       companionIds.length
+         ? ` OR (owner_id = ? AND companion_id IN (${companionIds.map(() => "?").join(",")}))`
+         : ""
+     }`
+  ).run(now(), ...ids, ...(companionIds.length ? [userId, ...companionIds] : []));
   db.prepare(
     `UPDATE characters SET campaign_id = NULL, updated_at = ?, revision = revision + 1
      WHERE id IN (${placeholders})`

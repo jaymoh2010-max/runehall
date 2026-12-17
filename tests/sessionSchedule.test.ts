@@ -58,6 +58,20 @@ describe("session scheduling helpers", () => {
     expect(ics).toContain("SUMMARY:Friday\\, Game\\; Night - Next Session");
     expect(ics).toContain("DESCRIPTION:Bring snacks\\, dice\\; be ready\\n\\nLine one\\nLine two");
     expect(ics.endsWith("END:VCALENDAR\r\n")).toBe(true);
+
+    const folded = buildNextSessionIcs({
+      campaignId: "camp_utf8",
+      campaignName: "🎲".repeat(30),
+      nextSessionAt: start,
+      durationMinutes: 120,
+      note: "",
+      now: Date.UTC(2026, 11, 17, 12, 0),
+    });
+    for (const line of folded.split("\r\n")) {
+      expect(new TextEncoder().encode(line).length).toBeLessThanOrEqual(75);
+    }
+    expect(folded).not.toContain("\uFFFD");
+    expect(folded.replace(/\r\n /g, "")).toContain("🎲".repeat(30));
   });
 
   it("builds a markdown recap with schedule and session history", () => {

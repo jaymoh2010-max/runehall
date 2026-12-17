@@ -24,6 +24,7 @@ import { DEGREE_LABELS, rollFormula, signed } from "../../../shared/dice";
 import { suggestedTokenPosition } from "../../../shared/tokens";
 import { effectiveMapLayers } from "../../../shared/mapLayers";
 import { filterInitiativeForPlayers } from "../../../shared/initiative";
+import { playerVisibleTokenIds } from "../../../shared/playerVision";
 import { GM_POINTER_COLOR, PLAYER_POINTER_COLORS, pointerInitials } from "../../../shared/pointer";
 import { DRAWING_COLORS, DRAWING_WIDTHS } from "../../../shared/drawings";
 import { tokenTurnEffectsFromMonster } from "../../../shared/tokenTurnEffects";
@@ -343,6 +344,27 @@ export function VttTable({
   const displayTokens = useMemo(
     () => (previewAsPlayer ? canvasTokens.filter((token) => !token.hidden) : canvasTokens),
     [canvasTokens, previewAsPlayer]
+  );
+  const previewVisibleTokenIds = useMemo(() => {
+    if (!previewAsPlayer || !activeScene) return null;
+    return playerVisibleTokenIds(
+      {
+        ...activeScene,
+        walls: activeLayers.walls ? activeScene.walls : [],
+        lights: activeLayers.lighting ? (activeScene.lights ?? []) : [],
+      },
+      displayTokens,
+      activeLayers,
+      user.id,
+      { preview: true }
+    );
+  }, [activeLayers, activeScene, displayTokens, previewAsPlayer, user.id]);
+  const summaryTokens = useMemo(
+    () =>
+      previewVisibleTokenIds
+        ? displayTokens.filter((token) => previewVisibleTokenIds.has(token.id))
+        : displayTokens,
+    [displayTokens, previewVisibleTokenIds]
   );
   const displayMessages = useMemo(
     () => (previewAsPlayer ? messages.filter((message) => message.visibility !== "gm") : messages),
@@ -1335,10 +1357,17 @@ export function VttTable({
         // Let an open modal consume Escape so closing it does not also drop
         // table fullscreen when focus has not moved into the dialog yet.
         if (document.querySelector(".modal-backdrop")) return;
+        setWallMode(false);
+        setPropMode(false);
+        setPendingProp(null);
         setFogTool(null);
         setMeasureMode(false);
         setPointerMode(false);
         setDrawingTool(null);
+        setTemplateKind(null);
+        setTemplatePlacement(null);
+        setTemplateDurationRounds(null);
+        setSelectedPropId(null);
         setSelectedTokenId(null);
         setSheetCharacterId(null);
         setFullscreenMode(false);
@@ -1530,7 +1559,7 @@ export function VttTable({
         width={activeScene.width}
         height={activeScene.height}
         gridSize={activeScene.gridSize}
-        tokens={displayTokens}
+        tokens={summaryTokens}
         isGm={previewAsPlayer ? false : isGm}
         preview={previewAsPlayer}
         selectedTokenId={selectedTokenId}
@@ -1716,6 +1745,7 @@ export function VttTable({
               onPreview={() => {
                 clearMapTools();
                 setSelectedPropId(null);
+                setSelectedTokenId(null);
                 setPreviewAsPlayer(true);
               }}
             />

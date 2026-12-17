@@ -65,19 +65,27 @@ function icsText(value: string): string {
     .replace(/;/g, "\\;");
 }
 
+function icsUtf8Length(value: string): number {
+  return new TextEncoder().encode(value).length;
+}
+
 function foldIcsLine(line: string): string {
-  if (line.length <= 73) return line;
+  if (icsUtf8Length(line) <= 73) return line;
   const parts: string[] = [];
   let current = "";
+  let currentBytes = 0;
   for (const character of line) {
-    if (current.length + character.length > 73) {
+    const characterBytes = icsUtf8Length(character);
+    if (current && currentBytes + characterBytes > 73) {
       parts.push(current);
       current = character;
+      currentBytes = characterBytes;
     } else {
       current += character;
+      currentBytes += characterBytes;
     }
   }
-  parts.push(current);
+  if (current) parts.push(current);
   return parts.join("\r\n ");
 }
 

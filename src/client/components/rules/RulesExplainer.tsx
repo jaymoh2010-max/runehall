@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { Badge, Card, PageEyebrow, Tag } from "../ui";
 
-const HOTKEYS: { key: string; action: string; scope: "Table" | "GM" | "Player" }[] = [
+const HOTKEYS: { key: string; action: string; scope: "Table" | "GM" | "Player" | "Map" }[] = [
   { key: "T", action: "Open Add token / Place token", scope: "Table" },
   { key: "F", action: "Toggle fullscreen table", scope: "Table" },
   { key: "M", action: "Measure distance", scope: "Table" },
@@ -26,12 +26,15 @@ const HOTKEYS: { key: string; action: string; scope: "Table" | "GM" | "Player" }
   { key: "P", action: "Pointer / ping", scope: "Table" },
   { key: "Shift + P", action: "Toggle the party rail", scope: "Table" },
   { key: "C", action: "Toggle chat / right panel", scope: "Table" },
+  { key: "Tab / Enter / Space", action: "Focus and select a map token", scope: "Map" },
+  { key: "Arrow keys", action: "Move selected token one square, or pan the map", scope: "Map" },
+  { key: "Shift + arrows", action: "Pan the map", scope: "Map" },
+  { key: "+ / - / 0", action: "Zoom in, zoom out, or fit the map", scope: "Map" },
   { key: "I", action: "Roll initiative for the scene", scope: "GM" },
   { key: "R", action: "Reveal fog brush", scope: "GM" },
   { key: "H", action: "Hide fog brush", scope: "GM" },
   { key: "G", action: "Drag to reveal an area", scope: "GM" },
-  { key: "Arrow keys", action: "Previous / next combatant (GM)", scope: "GM" },
-  { key: "Escape", action: "Clear the active tool or close the sheet", scope: "Table" },
+  { key: "Escape", action: "Clear selection and active map tools", scope: "Table" },
 ];
 
 const FEATURES: {

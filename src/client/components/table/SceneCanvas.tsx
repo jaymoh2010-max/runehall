@@ -80,6 +80,8 @@ interface SceneCanvasProps {
   selectedTokenId: string | null;
   selectedTokenIds: string[];
   onSelectToken: (id: string | null, additive?: boolean) => void;
+  /** Optional keyboard-only token selection handler (e.g. player shell map). */
+  onKeyboardSelectToken?: (id: string) => void;
   onSelectTokens: (ids: string[], additive?: boolean) => void;
   onOpenCharacter?: (id: string) => void;
   onMoveToken: (tokenId: string, x: number, y: number) => void;
@@ -145,6 +147,7 @@ export function SceneCanvas({
   selectedTokenId,
   selectedTokenIds,
   onSelectToken,
+  onKeyboardSelectToken,
   onSelectTokens,
   onOpenCharacter,
   onMoveToken,
@@ -352,6 +355,7 @@ export function SceneCanvas({
             dimRadius: radius * 2,
             color: token.lightColor ?? "#ffd27d",
             intensity: 1,
+            shadows: true,
           };
         }),
     [tokens, scene.gridSize]
@@ -365,6 +369,7 @@ export function SceneCanvas({
         dimRadius: light.dimRadius,
         color: light.color,
         intensity: light.intensity,
+        shadows: light.shadows,
       })),
     [scene.lights]
   );
@@ -1362,7 +1367,9 @@ export function SceneCanvas({
       onSelectToken(token.id, true);
       return;
     }
-    if (!selectedTokenIds.includes(token.id)) onSelectToken(token.id);
+    if (!selectedTokenIds.includes(token.id) || selectedTokenIds.length === 1) {
+      onSelectToken(token.id);
+    }
     if (event.button !== 0) return;
     if (!isGm && (token.ownerId !== userId || token.locked)) return;
     const movingIds = new Set(selectedTokenIds);
@@ -2158,7 +2165,7 @@ export function SceneCanvas({
                     : (event) => {
                         if (event.key === "Enter" || event.key === " ") {
                           event.preventDefault();
-                          onSelectToken(token.id);
+                          (onKeyboardSelectToken ?? onSelectToken)(token.id);
                         }
                       }
                 }

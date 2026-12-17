@@ -20,13 +20,24 @@ function isPrivatePath(pathname) {
   );
 }
 
+function isHashedAsset(pathname) {
+  return pathname.startsWith("/assets/");
+}
+
 function isCacheableAsset(pathname) {
   return (
-    pathname.startsWith("/assets/") ||
+    isHashedAsset(pathname) ||
     pathname === "/rune.svg" ||
     pathname === "/manifest.webmanifest" ||
     pathname.startsWith("/icons/")
   );
+}
+
+function isShellNavigation(pathname) {
+  if (isPrivatePath(pathname)) return false;
+  if (pathname === "/") return true;
+  if (SHELL_URLS.includes(pathname) || isCacheableAsset(pathname)) return false;
+  return !/\.[a-z0-9]+$/i.test(pathname);
 }
 
 async function precacheShell() {
@@ -88,7 +99,7 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          if (response.ok) {
+          if (response.ok && isShellNavigation(url.pathname)) {
             const copy = response.clone();
             void caches.open(CACHE_NAME).then((cache) => cache.put("/", copy));
           }
@@ -96,6 +107,10 @@ self.addEventListener("fetch", (event) => {
         })
         .catch(async () => {
           const cache = await caches.open(CACHE_NAME);
+          if (url.pathname === "/offline.html") {
+            const offline = await cache.match("/offline.html");
+            if (offline) return offline;
+          }
           return (
             (await cache.match("/")) ||
             (await cache.match("/offline.html")) ||
@@ -112,14 +127,26 @@ self.addEventListener("fetch", (event) => {
   if (!isCacheableAsset(url.pathname)) return;
   event.respondWith(
     caches.open(CACHE_NAME).then(async (cache) => {
-      const cached = await cache.match(request);
-      if (cached) return cached;
+      if (isHashedAsset(url.pathname)) {
+        const cached = await cache.match(request);
+        if (cached) return cached;
+        try {
+          const response = await fetch(request);
+          if (response.ok) void cache.put(request, response.clone());
+          return response;
+        } catch {
+          return new Response("", { status: 504, statusText: "Offline" });
+        }
+      }
+      // No-cache shell assets (manifest, icons, rune) prefer the network so
+      // deploy updates land, falling back to the precached copy offline.
       try {
         const response = await fetch(request);
         if (response.ok) void cache.put(request, response.clone());
         return response;
       } catch {
-        return new Response("", { status: 504, statusText: "Offline" });
+        const cached = await cache.match(request);
+        return cached ?? new Response("", { status: 504, statusText: "Offline" });
       }
     })
   );

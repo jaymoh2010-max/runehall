@@ -1002,9 +1002,14 @@ export function CharacterSheetView({
       if (mode === "overlay") onClose?.();
       else void load({ silent: true });
     };
+    const onErrorToast = (payload: { message?: string }) => {
+      if (mode === "page" && payload?.message) toast(payload.message, "error");
+    };
+    socket.on("error:toast", onErrorToast);
     socket.on("character:updated", onCharacterUpdated);
     socket.on("character:removed", onCharacterRemoved);
     return () => {
+      socket.off("error:toast", onErrorToast);
       socket.off("character:updated", onCharacterUpdated);
       socket.off("character:removed", onCharacterRemoved);
       leave();
@@ -5885,7 +5890,11 @@ export function CharacterSheetView({
                       null,
                       undefined,
                       false,
-                      kind === "attack" ? { rollKind: "attack" } : { rollKind: "damage" }
+                      kind === "check"
+                        ? { rollKind: "check" }
+                        : kind === "attack"
+                          ? { rollKind: "attack" }
+                          : { rollKind: "damage" }
                     )
                   }
                 />

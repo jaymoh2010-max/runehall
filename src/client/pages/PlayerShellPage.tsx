@@ -237,6 +237,7 @@ function PlayerShell({
   const [schedule, setSchedule] = useState<CampaignSchedule>(initial.schedule ?? emptySchedule());
   const [journal, setJournal] = useState<JournalEntry[]>(initial.journal);
   const [selectedCharacterId, setSelectedCharacterId] = useState<string | null>(null);
+  const [tokenSheetOpen, setTokenSheetOpen] = useState(false);
   const online = connectionStatus === "online";
 
   const myCharacters = useMemo(
@@ -250,6 +251,17 @@ function PlayerShell({
   const selectedToken = sceneTokens.find((token) => token.id === selectedTokenId) ?? null;
   const pointerColor =
     presence.find((entry) => entry.userId === user.id)?.color ?? PLAYER_POINTER_COLORS[0];
+
+  const selectTokenFromMap = (id: string | null, _additive?: boolean) => {
+    setSelectedTokenId(id);
+    setTokenSheetOpen(Boolean(id));
+  };
+  // Keyboard selection keeps focus on the map so arrow keys can move an owned
+  // token without the token-sheet focus trap intercepting them.
+  const selectTokenFromKeyboard = (id: string) => {
+    setSelectedTokenId(id);
+    setTokenSheetOpen(false);
+  };
 
   useEffect(() => {
     const socket = getSocket();
@@ -284,17 +296,22 @@ function PlayerShell({
 
   useEffect(() => {
     const socket = getSocket();
-    const refreshJournal = () => {
-      api<CampaignTable>(`/api/campaigns/${initial.campaign.id}/table`)
-        .then((table) => setJournal(table.journal))
-        .catch(() => {
-          // The next reconnect or table refresh will retry.
-        });
+    const refreshOnConnect = () => {
+      void Promise.all([
+        api<CampaignTable>(`/api/campaigns/${initial.campaign.id}/table`).then((table) =>
+          setJournal(table.journal)
+        ),
+        api<{ schedule: CampaignSchedule }>(`/api/campaigns/${initial.campaign.id}/schedule`).then(
+          (result) => setSchedule(result.schedule ?? emptySchedule())
+        ),
+      ]).catch(() => {
+        // The next reconnect or table refresh will retry.
+      });
     };
-    socket.on("connect", refreshJournal);
-    if (socket.connected) refreshJournal();
+    socket.on("connect", refreshOnConnect);
+    if (socket.connected) refreshOnConnect();
     return () => {
-      socket.off("connect", refreshJournal);
+      socket.off("connect", refreshOnConnect);
     };
   }, [initial.campaign.id]);
 
@@ -462,7 +479,8 @@ function PlayerShell({
                 pointerColor={pointerColor}
                 selfPointerLabel={pointerInitials(user.displayName, false)}
                 online={online}
-                onSelectToken={setSelectedTokenId}
+                onSelectToken={selectTokenFromMap}
+                onKeyboardSelectToken={selectTokenFromKeyboard}
                 onSelectTokens={selectTokens}
                 onOpenCharacter={openCharacter}
                 onMoveToken={moveToken}
@@ -602,6 +620,7 @@ function PlayerShell({
             aria-current={tab === entry.id ? "page" : undefined}
             onClick={() => {
               setTab(entry.id);
+              setTokenSheetOpen(false);
               if (entry.id !== "map") setSelectedTokenId(null);
             }}
           >
@@ -611,10 +630,13 @@ function PlayerShell({
         ))}
       </nav>
 
-      {selectedToken && tab === "map" ? (
+      {selectedToken && tokenSheetOpen && tab === "map" ? (
         <TokenSheet
           token={selectedToken}
-          onClose={() => setSelectedTokenId(null)}
+          onClose={() => {
+            setTokenSheetOpen(false);
+            setSelectedTokenId(null);
+          }}
           onOpenCharacter={
             selectedToken.characterId &&
             myCharacters.some((character) => character.id === selectedToken.characterId)

@@ -58,6 +58,8 @@ export interface LightSource {
   radius: number;
   /** Optional explicit outer dim radius in scene pixels. */
   dimRadius?: number;
+  /** Whether walls block this light. Defaults to true. */
+  shadows?: boolean;
 }
 
 /**

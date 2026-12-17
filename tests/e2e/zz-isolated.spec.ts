@@ -1628,6 +1628,25 @@ test("player shell exposes map, sheet, chat, and handouts on phone and tablet", 
     .evaluate((element) => element.getBoundingClientRect().height);
   expect(tabHeight).toBeGreaterThanOrEqual(44);
 
+  const keyboardToken = page.getByRole("button", { name: /Shell Hero, character token/ });
+  await keyboardToken.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog", { name: "Shell Hero details" })).toHaveCount(0);
+  const beforeKeyboardMove = (await (
+    await page.request.get(`/api/campaigns/${campaignId}/table`)
+  ).json()) as { tokens: { id: string; name: string; x: number }[] };
+  const keyboardHero = beforeKeyboardMove.tokens.find((token) => token.name === "Shell Hero");
+  expect(keyboardHero).toBeTruthy();
+  await page.keyboard.press("ArrowRight");
+  await expect
+    .poll(async () => {
+      const table = (await (
+        await page.request.get(`/api/campaigns/${campaignId}/table`)
+      ).json()) as { tokens: { id: string; x: number }[] };
+      return table.tokens.find((token) => token.id === keyboardHero!.id)?.x ?? 0;
+    })
+    .toBeGreaterThan(keyboardHero!.x);
+
   await page.getByRole("button", { name: /Shell Hero, character token/ }).click();
   const tokenSheet = page.getByRole("dialog", { name: "Shell Hero details" });
   await expect(tokenSheet).toBeVisible();

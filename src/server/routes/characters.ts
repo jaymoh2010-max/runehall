@@ -95,6 +95,39 @@ function summarize(draft: CharacterDraft, campaignId: string | null = null): Cha
   return characterSummary(draft, contextForCampaign(campaignId, draft));
 }
 
+function storedCompanionIds(raw: string): string[] {
+  const parsed = parseJson<{ companions?: unknown }>(raw, {});
+  if (!Array.isArray(parsed.companions)) return [];
+  return parsed.companions
+    .map((entry) =>
+      entry &&
+      typeof entry === "object" &&
+      typeof (entry as Record<string, unknown>).id === "string"
+        ? ((entry as Record<string, unknown>).id as string).trim()
+        : ""
+    )
+    .filter(Boolean);
+}
+
+function companionIdConflicts(
+  campaignId: string,
+  companionIds: string[],
+  excludeCharacterId = ""
+): string[] {
+  if (!companionIds.length) return [];
+  const wanted = new Set(companionIds);
+  const rows = db
+    .prepare("SELECT id, data FROM characters WHERE campaign_id = ? AND id != ?")
+    .all(campaignId, excludeCharacterId) as { id: string; data: string }[];
+  const conflicts = new Set<string>();
+  for (const other of rows) {
+    for (const id of storedCompanionIds(other.data)) {
+      if (wanted.has(id)) conflicts.add(id);
+    }
+  }
+  return [...conflicts];
+}
+
 function characterExportFilename(name: string, suffix: string): string {
   const base =
     name
@@ -173,9 +206,9 @@ export function syncCharacterDraft(
     const companionTokens = db
       .prepare(
         `SELECT t.* FROM tokens t JOIN scenes s ON s.id = t.scene_id
-         WHERE s.campaign_id = ? AND t.companion_id IN (${companionIds.map(() => "?").join(", ")})`
+         WHERE s.campaign_id = ? AND t.owner_id = ? AND t.companion_id IN (${companionIds.map(() => "?").join(", ")})`
       )
-      .all(row.campaign_id, ...companionIds) as TokenRow[];
+      .all(row.campaign_id, row.user_id, ...companionIds) as TokenRow[];
     for (const token of companionTokens) {
       const companion = draft.companions.find((entry) => entry.id === token.companion_id);
       if (!companion) continue;
@@ -183,10 +216,10 @@ export function syncCharacterDraft(
         "UPDATE tokens SET name = ?, hp_max = ?, hp_current = ?, ac = ?, monster_id = ?, updated_at = ? WHERE id = ?"
       ).run(
         companion.name || token.name,
-        companion.hpMax ?? token.hp_max,
-        companion.hpCurrent ?? companion.hpMax ?? token.hp_current,
-        companion.ac ?? token.ac,
-        companion.monsterId ?? token.monster_id,
+        companion.hpMax,
+        companion.hpCurrent ?? companion.hpMax,
+        companion.ac,
+        companion.monsterId,
         now(),
         token.id
       );
@@ -525,6 +558,19 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
     }
     const existingDraft = parseDraft(parseJson(row.data, {}), row.name);
     const draft = parseDraft(body.data, row.name);
+    if (row.campaign_id) {
+      const conflicts = companionIdConflicts(
+        row.campaign_id,
+        draft.companions.map((companion) => companion.id),
+        row.id
+      );
+      if (conflicts.length) {
+        return reply.code(409).send({
+          error:
+            "That companion ID is already used by another character in this campaign. Reload the sheet and try again.",
+        });
+      }
+    }
     if (
       draft.portraitUrl !== existingDraft.portraitUrl &&
       !canUseUploadReference(db, request.user.id, row.campaign_id, draft.portraitUrl)
@@ -599,9 +645,9 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
         const tokens = db
           .prepare(
             `SELECT t.* FROM tokens t JOIN scenes s ON s.id = t.scene_id
-           WHERE s.campaign_id = ? AND t.companion_id IN (${removedIds.map(() => "?").join(", ")})`
+           WHERE s.campaign_id = ? AND t.owner_id = ? AND t.companion_id IN (${removedIds.map(() => "?").join(", ")})`
           )
-          .all(campaignId, ...removedIds) as TokenRow[];
+          .all(campaignId, row.user_id, ...removedIds) as TokenRow[];
         const unlink = db.prepare(
           "UPDATE tokens SET companion_id = NULL, owner_id = NULL, updated_at = ? WHERE id = ?"
         );
@@ -1014,6 +1060,16 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
       });
     }
     const summary = characterSummary(draft, targetContext);
+    const conflicts = companionIdConflicts(
+      target.id,
+      draft.companions.map((companion) => companion.id)
+    );
+    if (conflicts.length) {
+      return reply.code(409).send({
+        error:
+          "That companion ID is already used by another character in the destination campaign. Remove or re-add the companion before moving.",
+      });
+    }
     const sourceCampaignId = source.campaign_id;
     const sourceCampaign = sourceCampaignId ? getCampaign(sourceCampaignId) : null;
     const companionIds = draft.companions.map((companion) => companion.id).filter(Boolean);
@@ -1024,11 +1080,15 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
              WHERE s.campaign_id = ?
                AND (t.character_id = ?${
                  companionIds.length
-                   ? ` OR t.companion_id IN (${companionIds.map(() => "?").join(", ")})`
+                   ? ` OR (t.owner_id = ? AND t.companion_id IN (${companionIds.map(() => "?").join(", ")}))`
                    : ""
                })`
           )
-          .all(sourceCampaignId, source.id, ...companionIds) as TokenRow[])
+          .all(
+            sourceCampaignId,
+            source.id,
+            ...(companionIds.length ? [source.user_id, ...companionIds] : [])
+          ) as TokenRow[])
       : [];
     const initiativeJson = sourceCampaignId
       ? unlinkedInitiative(sourceCampaignId, linkedTokens, source.id)
@@ -1676,16 +1736,38 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
     if (!canEditCharacter(row, request.user.id)) {
       return reply.code(403).send({ error: "You can't delete that character." });
     }
-    const linkedTokens = row.campaign_id
+    const draft = parseDraft(parseJson(row.data, {}), row.name);
+    const companionIds = draft.companions.map((companion) => companion.id).filter(Boolean);
+    const characterTokens = row.campaign_id
       ? (db
           .prepare(
             `SELECT t.* FROM tokens t JOIN scenes s ON s.id = t.scene_id
-             WHERE t.character_id = ? AND s.campaign_id = ?`
+             WHERE s.campaign_id = ? AND t.character_id = ?`
           )
-          .all(id, row.campaign_id) as TokenRow[])
+          .all(row.campaign_id, id) as TokenRow[])
       : [];
+    const companionTokens = row.campaign_id
+      ? row.campaign_id && companionIds.length
+        ? (db
+            .prepare(
+              `SELECT t.* FROM tokens t JOIN scenes s ON s.id = t.scene_id
+               WHERE s.campaign_id = ? AND t.owner_id = ? AND t.companion_id IN (${companionIds
+                 .map(() => "?")
+                 .join(", ")})`
+            )
+            .all(row.campaign_id, row.user_id, ...companionIds) as TokenRow[])
+        : []
+      : [];
+    const linkedTokens = [...characterTokens, ...companionTokens];
     db.prepare("DELETE FROM characters WHERE id = ?").run(id);
     if (row.campaign_id) {
+      if (companionTokens.length) {
+        db.prepare(
+          `UPDATE tokens SET companion_id = NULL, owner_id = NULL, updated_at = ? WHERE id IN (${companionTokens
+            .map(() => "?")
+            .join(", ")})`
+        ).run(now(), ...companionTokens.map((token) => token.id));
+      }
       touchCampaign(row.campaign_id);
       app.broadcastCampaign(row.campaign_id, "character:removed", { characterId: id });
       for (const beforeToken of linkedTokens) {

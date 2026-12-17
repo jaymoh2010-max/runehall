@@ -374,8 +374,12 @@ docker compose up -d
 curl http://127.0.0.1:3001/api/health
 ```
 
-For production, use the tagged `npm run deploy -- --tag <release-tag> --yes`
-path above. Do not deploy the tip of `master` or a `dev` branch directly.
+Public production uses the manual reviewed-`master` pull/build/health flow in
+[HOME-SERVER.md](HOME-SERVER.md); do not deploy an unreviewed `dev` branch or
+local changes. The tagged `npm run deploy -- --tag <release-tag> --yes` path is
+optional tooling for the earlier home-server/staging target, not the public
+Oracle deploy; see [HOME-SERVER.md](HOME-SERVER.md) for the current rollback
+steps.
 
 Pending schema migrations also take a database-only snapshot in
 `backups/pre-migration/` before they run. If an upgrade fails, the snapshot is
@@ -499,9 +503,23 @@ npm run restore-drill
 
 It creates real campaign and upload data in a temporary directory, takes a live backup, ships it, rejects a corrupted copy, restores into a fresh directory, and boots the restored server to compare the data. The CI workflow runs it on a fresh runner, so it also serves as the clean-machine check.
 
-For a real host, run this manual drill at least once after setup:
+For the regular restore drill, run `docker compose exec -T runehall npm run
+restore-drill` or `npm run restore-drill` from the admin checkout/CI. The drill
+uses temporary isolated directories and verifies a backup, corrupted-archive
+refusal, live-lock refusal, and restored-server startup without touching live
+production data.
 
-Docker flow:
+The optional staging Compose stack (`docker-compose.staging.yml` plus
+`npm run staging:restore`) can restore a production backup into isolated
+`./data-staging` directories to exercise a candidate build against real data;
+never point staging or a drill at `./data`.
+
+The commands below are for **disaster recovery**, not a routine drill: they
+replace live data with a chosen backup. Stop production, verify the chosen
+archive first, and keep the safety copy created by `restore` until the host is
+healthy again.
+
+Docker disaster recovery:
 
 ```bash
 docker compose stop
@@ -509,7 +527,7 @@ docker compose run --rm runehall npm run restore -- --from /app/backups/<backup-
 docker compose start
 ```
 
-Native flow:
+Native disaster recovery:
 
 1. Stop the server (`npm start`).
 2. Move the current `data/` directory aside.
@@ -532,7 +550,7 @@ Then complete the same checks for either flow:
 - Public Oracle deploys are manual SSH pull/build steps; there is no automated CI deploy or automatic rollback.
 - The off-machine OCI Object Storage sync is a host cron/rclone job; its age is not yet exposed by `/api/admin/health`, and no external uptime monitor is configured by default.
 - The legacy home instance at `runehall.cavillis.com` remains separate and untouched; retiring it is a manual operator decision.
-- Password recovery is local only; there is no email provider integration.
+- Password recovery is local only; there is no email provider integration yet. Accounts may optionally store a private recovery email in Account Settings for future use (never sent mail and never required).
 - Audit entries are stored locally with configurable retention and CSV export; they are not forwarded to an external log service.
 - Uploaded assets live on local disk; use the backup archive to move them between machines.
 - There is no built-in scheduler. Use cron, a systemd timer, or Task Scheduler.

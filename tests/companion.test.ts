@@ -35,4 +35,20 @@ describe("companion workspace draft normalization", () => {
       notes: "Manual advancement",
     });
   });
+
+  it("normalizes duplicate and blank companion IDs so tokens stay unambiguous", () => {
+    const draft = normalizeCharacterDraft({
+      name: "Hero",
+      companions: [
+        { id: " comp_same ", name: "Wolf", kind: "animal", level: 1 },
+        { id: "comp_same", name: "Bear", kind: "animal", level: 1 },
+        { id: "   ", name: "Cat", kind: "familiar", level: 1 },
+      ],
+    });
+    expect(draft.companions).toHaveLength(3);
+    const ids = draft.companions.map((companion) => companion.id);
+    expect(ids[0]).toBe("comp_same");
+    expect(new Set(ids).size).toBe(3);
+    expect(ids.every((id) => id.startsWith("comp_"))).toBe(true);
+  });
 });

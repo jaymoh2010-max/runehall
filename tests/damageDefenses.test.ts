@@ -209,6 +209,36 @@ describe("monster damage defenses", () => {
     ).toBe(17);
   });
 
+  it("applies weakness once before a multi-component resistance cap", () => {
+    expect(
+      applyDamageDefensesToParts(
+        {
+          amount: 0,
+          weaknesses: [{ type: "fire", value: 5 }],
+          resistances: [{ type: "fire", value: 20 }],
+        },
+        [
+          { amount: 5, damageType: "fire" },
+          { amount: 5, damageType: "fire" },
+        ]
+      ).amount
+    ).toBe(0);
+
+    expect(
+      applyDamageDefensesToParts(
+        {
+          amount: 0,
+          weaknesses: [{ type: "physical", value: 5 }],
+          resistances: [{ type: "all-damage", value: 20 }],
+        },
+        [
+          { amount: 10, damageType: "slashing" },
+          { amount: 10, damageType: "piercing" },
+        ]
+      ).amount
+    ).toBe(5);
+  });
+
   it("halves damage for critical immunity before applying resistance", () => {
     const result = applyDamageDefensesToParts(
       {
