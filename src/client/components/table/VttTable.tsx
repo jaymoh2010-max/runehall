@@ -57,6 +57,7 @@ import { CombatStartModal, type CombatPromptGroup } from "./CombatStartModal";
 import { SoundPanel } from "./SoundPanel";
 import { CoreToolbar } from "./CoreToolbar";
 import { TokenQuickPanel } from "./TokenQuickPanel";
+import { MapScreenReaderSummary } from "./MapScreenReaderSummary";
 import { CharacterSheetView } from "../sheet/CharacterSheetView";
 import { EncounterBuilder } from "../campaign/EncounterBuilder";
 import { DiceRollOverlay } from "../DiceRollOverlay";
@@ -1524,6 +1525,19 @@ export function VttTable({
           </Button>
         </div>
       ) : null}
+      <MapScreenReaderSummary
+        sceneName={activeScene.name}
+        width={activeScene.width}
+        height={activeScene.height}
+        gridSize={activeScene.gridSize}
+        tokens={displayTokens}
+        isGm={previewAsPlayer ? false : isGm}
+        preview={previewAsPlayer}
+        selectedTokenId={selectedTokenId}
+        initiative={previewAsPlayer ? previewInitiative.entries : initiative}
+        round={round}
+        turnIndex={previewAsPlayer ? previewInitiative.turnIndex : turnIndex}
+      />
       <CoreToolbar
         isGm={isGm && !previewAsPlayer}
         activeSceneName={activeScene.name}

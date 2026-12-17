@@ -1,11 +1,13 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
   type DragEvent as ReactDragEvent,
   type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactElement,
 } from "react";
@@ -33,6 +35,7 @@ import { findPathAroundProps } from "../../../shared/pathfinding";
 import { blockingWallForMove, nearestWall } from "../../../shared/walls";
 import { computeVision } from "../../../shared/vision";
 import { BUILTIN_MAPS } from "../../../shared/builtinMaps";
+import { mapTilesFor, visibleMapTiles, visibleSceneRect } from "../../../shared/mapTiles";
 import { lightColorRgba } from "../../../shared/lighting";
 import { evaluateCover } from "../../../shared/cover";
 import { loadExplored, saveExplored } from "./explored";
@@ -195,6 +198,9 @@ export function SceneCanvas({
   const lightCanvasRef = useRef<HTMLCanvasElement>(null);
   const [zoom, setZoom] = useState(0.5);
   const [pan, setPan] = useState<Pan>({ x: 40, y: 40 });
+  const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
+  const [mapAnnouncement, setMapAnnouncement] = useState("");
+  const keyboardHelpId = useId();
   const zoomRef = useRef(zoom);
   const panRef = useRef(pan);
   const [dragging, setDragging] = useState<{
@@ -604,14 +610,18 @@ export function SceneCanvas({
   useEffect(() => {
     const viewport = viewportRef.current;
     if (!viewport) return;
-    const observer = new ResizeObserver(() => {
-      if (fittedScene.current === scene.id) {
-        // keep the current view; only refit when the scene changes
-      }
-    });
+    const update = () => {
+      const width = viewport.clientWidth;
+      const height = viewport.clientHeight;
+      setViewportSize((current) =>
+        current.width === width && current.height === height ? current : { width, height }
+      );
+    };
+    update();
+    const observer = new ResizeObserver(update);
     observer.observe(viewport);
     return () => observer.disconnect();
-  }, [scene.id]);
+  }, []);
 
   useEffect(() => {
     const canvas = fogCanvasRef.current;
@@ -1764,6 +1774,17 @@ export function SceneCanvas({
       ? mountBlockReason(draggedToken, dragTargetToken, tokens)
       : null;
   const builtinMapColor = BUILTIN_MAPS.some((map) => map.imageUrl === scene.imageUrl && map.color);
+  const mapTiles = useMemo(
+    () => (scene.imageUrl ? mapTilesFor(scene.width, scene.height) : []),
+    [scene.imageUrl, scene.width, scene.height]
+  );
+  const visibleTiles = useMemo(() => {
+    if (!mapTiles.length) return [];
+    if (!viewportSize.width || !viewportSize.height) return mapTiles;
+    const view = visibleSceneRect(pan.x, pan.y, zoom, viewportSize.width, viewportSize.height);
+    return visibleMapTiles(mapTiles, view);
+  }, [mapTiles, pan.x, pan.y, zoom, viewportSize.width, viewportSize.height]);
+  const mapImageBackground = scene.imageUrl ? `url(${JSON.stringify(scene.imageUrl)})` : "none";
   const fogRectPreview = fogRect
     ? {
         left: scene.gridOffsetX + Math.min(fogRect.startX, fogRect.x) * scene.gridSize,
@@ -1773,9 +1794,124 @@ export function SceneCanvas({
       }
     : null;
 
+  const canKeyboardMoveToken = (token: Token) =>
+    !previewMode &&
+    !fogHiddenTokenIds.has(token.id) &&
+    (isGm || (token.ownerId === userId && !token.locked));
+
+  const onViewportKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+    const target = event.target as HTMLElement | null;
+    if (
+      target &&
+      target !== event.currentTarget &&
+      target.closest(
+        "input, textarea, select, [contenteditable='true'], a, button:not(.scene-token)"
+      )
+    ) {
+      return;
+    }
+    const key = event.key;
+    if (key === "+" || key === "=" || key === "-" || key === "_" || key === "0") {
+      event.preventDefault();
+      event.stopPropagation();
+      if (key === "0") {
+        fit();
+        setMapAnnouncement("Map fitted to the viewport.");
+      } else {
+        const zoomIn = key === "+" || key === "=";
+        applyZoom(zoomIn ? 1.12 : 0.89);
+        setMapAnnouncement(zoomIn ? "Zoomed in." : "Zoomed out.");
+      }
+      return;
+    }
+    const dx = key === "ArrowRight" ? 1 : key === "ArrowLeft" ? -1 : 0;
+    const dy = key === "ArrowDown" ? 1 : key === "ArrowUp" ? -1 : 0;
+    if (!dx && !dy) return;
+    event.preventDefault();
+    event.stopPropagation();
+
+    const selected = selectedTokenId
+      ? (tokens.find((token) => token.id === selectedTokenId) ?? null)
+      : null;
+    const panStep = 72;
+    if (event.shiftKey || !selected || !canKeyboardMoveToken(selected)) {
+      const nextPan = {
+        x: panRef.current.x + dx * panStep,
+        y: panRef.current.y + dy * panStep,
+      };
+      panRef.current = nextPan;
+      setPan(nextPan);
+      setMapAnnouncement("Map panned.");
+      return;
+    }
+
+    const movingIds = new Set<string>([selected.id]);
+    for (const token of tokens) {
+      if (token.groupId && token.groupId === selected.groupId) movingIds.add(token.id);
+      if (token.mountedOnId === selected.id) movingIds.add(token.id);
+    }
+    const movable = tokens.filter(
+      (token) =>
+        movingIds.has(token.id) && (token.id === selected.id || canKeyboardMoveToken(token))
+    );
+    const movingSet = new Set(movable.map((token) => token.id));
+    const updates: { id: string; x: number; y: number }[] = [];
+    for (const token of movable) {
+      const half = (token.size * scene.gridSize) / 2;
+      const nextX = Math.max(half, Math.min(scene.width - half, token.x + dx * scene.gridSize));
+      const nextY = Math.max(half, Math.min(scene.height - half, token.y + dy * scene.gridSize));
+      if (nextX === token.x && nextY === token.y) {
+        setMapAnnouncement("The map edge blocks that move.");
+        return;
+      }
+      const from = { x: token.x, y: token.y };
+      const to = { x: nextX, y: nextY };
+      if (
+        scene.propCollision &&
+        blockingPropForMove(scene.props ?? [], token, from, to, scene.gridSize, true)
+      ) {
+        const message = "A prop blocks that move.";
+        setMapAnnouncement(message);
+        onBlockedMove?.(message);
+        return;
+      }
+      if (scene.wallCollision && blockingWallForMove(scene.walls, from, to)) {
+        const message = "A wall or closed door blocks that move.";
+        setMapAnnouncement(message);
+        onBlockedMove?.(message);
+        return;
+      }
+      const occupied = tokenAtPoint(tokens, nextX, nextY, scene.gridSize, movingSet);
+      if (occupied) {
+        const message =
+          mountBlockReason(token, occupied, tokens) ??
+          "That square is occupied. Drag onto a token to mount it.";
+        setMapAnnouncement(message);
+        onBlockedMove?.(message);
+        return;
+      }
+      updates.push({ id: token.id, x: nextX, y: nextY });
+    }
+    if (!updates.length) return;
+    if (selected.mountedOnId) onMountToken(selected.id, null);
+    for (const update of updates) onMoveToken(update.id, update.x, update.y);
+    const primary = updates.find((update) => update.id === selected.id);
+    if (primary) {
+      const column = Math.floor((primary.x - scene.gridOffsetX) / scene.gridSize) + 1;
+      const row = Math.floor((primary.y - scene.gridOffsetY) / scene.gridSize) + 1;
+      setMapAnnouncement(`${selected.name} moved to column ${column}, row ${row}.`);
+    }
+  };
+
   return (
     <div
       ref={viewportRef}
+      role="region"
+      aria-label={`${scene.name || "Scene"} interactive map`}
+      aria-describedby={keyboardHelpId}
+      tabIndex={0}
+      onKeyDown={onViewportKeyDown}
       className={`scene-viewport ${fogBrush || fogDrag ? "is-fogging" : ""} ${measureMode ? "is-measuring" : ""} ${wallMode ? "is-walling" : ""} ${propMode ? "is-propping" : ""} ${pendingProp ? "is-placing-prop" : ""} ${templateKind ? "is-templating" : ""} ${drawingTool ? "is-drawing" : ""} ${drawingTool === "eraser" ? "is-erasing" : ""} ${pointerMode ? "is-pointing" : ""}`}
       onPointerDown={onViewportPointerDown}
       onPointerMove={onViewportPointerMove}
@@ -1802,6 +1938,15 @@ export function SceneCanvas({
         onPointer(point.x, point.y);
       }}
     >
+      <p id={keyboardHelpId} className="sr-only">
+        Use Tab to move between map tokens. Press Enter or Space to select a token. Arrow keys move
+        the selected token one grid square when you can move it, otherwise they pan the map. Shift
+        plus an arrow key always pans. Plus and minus zoom, and zero fits the map. Escape clears the
+        selection and active map tools.
+      </p>
+      <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {mapAnnouncement}
+      </div>
       <div
         ref={surfaceRef}
         className="scene-surface"
@@ -1815,12 +1960,30 @@ export function SceneCanvas({
         }
       >
         {scene.imageUrl ? (
-          <img
-            className={`scene-map-img ${scene.imageUrl.startsWith("/maps/") ? "is-builtin-map" : ""} ${builtinMapColor ? "is-color-map" : ""}`}
-            src={scene.imageUrl}
-            alt=""
-            draggable={false}
-          />
+          <div
+            className={`scene-map-tiles ${scene.imageUrl.startsWith("/maps/") ? "is-builtin-map" : ""} ${builtinMapColor ? "is-color-map" : ""}`}
+            data-testid="scene-map-tiles"
+            data-total-tiles={mapTiles.length}
+            data-visible-tiles={visibleTiles.length}
+            aria-hidden="true"
+          >
+            {visibleTiles.map((tile) => (
+              <div
+                key={tile.id}
+                className="scene-map-tile"
+                data-tile={`${tile.column}:${tile.row}`}
+                style={{
+                  left: tile.x,
+                  top: tile.y,
+                  width: tile.width,
+                  height: tile.height,
+                  backgroundImage: mapImageBackground,
+                  backgroundSize: `${scene.width}px ${scene.height}px`,
+                  backgroundPosition: `${-tile.x}px ${-tile.y}px`,
+                }}
+              />
+            ))}
+          </div>
         ) : (
           <div className="scene-blank" />
         )}
@@ -2434,7 +2597,10 @@ export function SceneCanvas({
         !wallMode &&
         !propMode &&
         !drawingTool ? (
-          <span>Drag to pan · Shift-drag to select · wheel to zoom · right-click to ping</span>
+          <span>
+            Drag to pan · Shift-drag to select · wheel or +/- zoom · 0 fit · Arrows move token or
+            pan
+          </span>
         ) : null}
       </div>
     </div>

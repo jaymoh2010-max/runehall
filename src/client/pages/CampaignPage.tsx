@@ -429,7 +429,9 @@ export function CampaignPage() {
     socket.on("campaign:undo-available", onUndoAvailable);
     socket.on("campaign:deleted", onCampaignDeleted);
     socket.on("connect", onConnect);
-    const leaveCampaignRoom = joinCampaign(id);
+    const leaveCampaignRoom = joinCampaign(id, (ack) => {
+      if ((ack as { ok?: boolean } | undefined)?.ok) void refreshDetails();
+    });
     return () => {
       socket.off("campaign:updated", applySummary);
       socket.off("character:updated", onCharacterUpdated);

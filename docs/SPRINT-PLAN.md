@@ -1,6 +1,6 @@
 # Runehall sprint plan
 
-**Status:** Sprints 0-9, the Rules-page explainer, and the audit fixes are accepted and merged to `dev`; Sprints 10-15 (Builder legality & spell state, UVTT import, Assistive combat, Session continuity & safety, Companion workspace, Interop & portability) are delivered on `dev` (17 December 2026), pending explicit promotion. Sprint 16 remains next. The home-server release path remains available as optional tooling (10 December 2026).
+**Status:** Sprints 0-9, the Rules-page explainer, and the audit fixes are accepted and merged to `dev`; Sprints 10-16 (Builder legality & spell state, UVTT import, Assistive combat, Session continuity & safety, Companion workspace, Interop & portability, Accessibility/PWA/performance) are delivered on `dev` (17 December 2026), pending explicit promotion. Sprint 17 (optional host UX/security) remains deferred unless approved. The home-server release path remains available as optional tooling (10 December 2026).
 **Production:** <https://runehallvtt.com> on Oracle Cloud Infrastructure, deployed only from reviewed `master` commits after explicit approval; the legacy home instance `runehall.cavillis.com` is untouched.
 **Current truth:** [STATUS.md](STATUS.md). If this plan conflicts with STATUS, STATUS wins until both are updated.
 
@@ -67,7 +67,7 @@ Sprint 3 shipped as session-local undo with no schema change. If future server s
 | **13** | Session continuity & safety (delivered on `dev`, pending promotion) | Next-session/RSVP/ICS, recap export, minimal local-only safety panel. | Session card and recap export work; safety panel is local. |
 | **14** | Companion workspace (delivered on `dev`, pending promotion) | Animal companion/familiar/eidolon statblock, token link, commands, manual advancement. | Companion can be added and used at the table. |
 | **15** | Interop & portability (delivered on `dev`, pending promotion) | Pathbuilder/Foundry character export; move-campaign wizard. | Round-trip tests pass. |
-| **16** | Accessibility, PWA & performance | Keyboard map, screen-reader summary, 200% zoom, high contrast, PWA cache, map tiling. | Axe/E2E/benchmark checks pass. |
+| **16** | Accessibility, PWA & performance (delivered on `dev`, pending promotion) | Keyboard map, screen-reader summary, 200% zoom, high contrast, PWA cache, map tiling. | Axe/E2E/benchmark checks pass. |
 | **17** | Host UX/security (optional) | Launcher, tunnel/QR guide, optional OAuth/passkeys/2FA. | Deferred unless a non-technical host target is approved. |
 | **Post-queue** | Rules page explainer | Add a **How Runehall Works** section (manual vs automated, hotkeys, feature map, semi-automated combat/initiative, what stays manual) and a **GM Tools & Powers** section (campaign permissions, table/scene/encounter/invite/session/export powers, visibility, limits). | Delivered 11 December 2026; accepted and merged to `dev` (`384acaa`). |
 
@@ -338,6 +338,20 @@ Uploaded prop art and a larger asset library are deferred.
 - **Coverage:** 6 unit tests in `tests/interop.test.ts` (1,180 in 126 files), smoke export permission/round-trip and move-campaign success/failure/unlink/broadcast/audit checks, and two isolated browser tests for sheet downloads and the move wizard success/failure flow (90 E2E tests). `npm run check`, `npm run smoke`, `npm run simulate:campaign`, and `npm run e2e` pass.
 - **Status:** delivered on `dev`; pending explicit promotion to `master`. Sprint 16 remains.
 
+## Sprint 16 - Accessibility, PWA & performance (delivered 17 December 2026)
+
+**Goal:** make the table keyboard/screen-reader usable, resilient at 200% zoom and high contrast, installable with a safe offline shell, and cheaper to render on large maps.
+
+- **Keyboard map:** the map viewport is a focusable `region` with hidden keyboard help. Tab reaches tokens; Enter/Space selects; arrow keys step the selected token one grid square when the viewer may move it, moving grouped/mounted followers and respecting map edges, props, walls/doors, and occupied squares with live-region and blocked-move announcements. Shift+arrows pan; `+`/`-` zoom; `0` fits; Escape clears selection/tools.
+- **Screen-reader summary:** a hidden `Map summary` lists scene dimensions/grid, turn state, selection, and visible tokens with HP, AC (GM), conditions, group, and position; a polite live region announces count, selection, and turn changes. Hidden tokens/picks are filtered in player/preview views; the summary is shared by the GM table and player shell.
+- **High contrast:** High contrast toggles appear in the app header, public headers, and player shell. `runehall:display:v1` stores high/normal/auto per browser; `auto` follows `prefers-contrast: more`. High-contrast tokens, focus rings, cards, dialogs, links, tokens, and forced-colors rules apply throughout.
+- **200% zoom/reflow:** short/narrow effective viewports compact the campaign header and table chrome, make the GM toolbar one horizontally scrollable row instead of collapsing the map, account for collapsed party rail columns, and cap dialogs to the viewport. A 640x360 browser check covers horizontal overflow, visible map controls, and dialog bounds.
+- **PWA cache:** an installable manifest with 192/512/maskable icons and production `/sw.js` precache the static shell, offline page, icons, manifest, and root HTML's hashed assets, then cache same-origin static assets at runtime. Service-worker requests never include `/api/`, `/uploads/`, `/socket.io`, or `/audio-library/`; `sw.js`, manifest, offline page, and app shell use `no-cache`, hashed assets `immutable`. Offline shell rendering is verified immediately after install and for a warmed lazy route.
+- **Tiled maps:** maps split into 1024px scene-pixel tiles with 160px overscan; only visible tiles mount while panning/zooming, preserving built-in/uploaded filters and updating on viewport resize.
+- **Compatibility:** no schema change (migration 71). Preferences and offline cache are browser-local; permissions, socket snapshots, and the manual-first boundary are unchanged.
+- **Coverage:** 8 unit tests in `tests/a11y.test.ts` (1,190 in 127 files), Axe WCAG A/AA Playwright audit across public, table, dialog, high-contrast, and player-shell surfaces, isolated browser flows for keyboard map/summary/tiling, high contrast/200% zoom, and PWA cache/offline behavior (94 E2E tests), smoke PWA header checks, and `npm run benchmark`. `npm run check`, `npm run smoke`, `npm run simulate:campaign` (20 passed), `npm run benchmark`, and `npm run e2e` pass.
+- **Status:** delivered on `dev`; pending explicit promotion to `master`. Sprint 17 optional host UX/security is deferred.
+
 ## Sprint 14 - Companion workspace (delivered 17 December 2026)
 
 **Goal:** make animal companions, familiars, eidolons, and summons usable at the table as manual-first bookkeeping.
@@ -461,3 +475,4 @@ Requested 10 December 2026. Delivered after the sprint queue; accepted and merge
 | 2026-12-17 | Sprint 11 delivered on `dev`; UVTT uploads default to a simple map + grid, with walls, doors, lights, ambient light, advanced layers/LOS, and collision available as GM checkboxes. | Keeps scene upload simple for tables that do not want advanced layers while preserving the existing map-layer switches and manual collision default. |
 | 2026-12-17 | Sprint 13 delivered on `dev`; next-session schedule/RSVP/ICS and recap export are shared table tools, while the safety panel is explicitly browser-local only. | Coordinates sessions without adding email/notification infrastructure or storing private safety notes on the server. |
 | 2026-12-17 | Sprint 15 delivered on `dev`; Pathbuilder/Foundry exports are snapshots of the saved sheet, and moving a character is owner-only with destination ruleset validation and old-map token unlinking. | Keeps interop useful without letting exports bypass sheet permissions or letting a move leave live linked tokens, stale revisions, or out-of-scope options in a campaign. |
+| 2026-12-17 | Sprint 16 delivered on `dev`; high contrast is browser-local (auto follows OS, explicit override persists), the PWA service worker caches only the static shell/assets, and map keyboard/tiling behavior stays client-side. | Improves accessibility and offline shell loading without caching private API/uploads/socket/audio traffic, sending preferences to the server, or changing the manual-first rules boundary. |

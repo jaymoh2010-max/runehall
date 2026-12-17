@@ -118,6 +118,27 @@ refuses instead of overwriting a token or character that changed after the
 apply. Roll-card application is convenience bookkeeping, not a claim that the
 server validated the table's ruling.
 
+### Browser-local accessibility preferences and PWA cache
+
+High-contrast preference lives in browser `localStorage` (`runehall:display:v1`)
+and is never sent to the server, broadcast, exported, or included in campaign
+archives. `auto` follows the operating system's `prefers-contrast` setting; an
+explicit high or normal choice overrides it for that browser.
+
+The production service worker caches only the static app shell (the shell
+document, offline page, manifest, icons, and same-origin hashed/static assets)
+so the installed app can open without a network connection. It deliberately
+never handles or caches `/api/`, `/uploads/`, `/socket.io`, or
+`/audio-library/` traffic. The offline shell is presentation only: authenticated
+table state still comes from live API/socket snapshots, and offline table edits
+stay blocked behind the existing offline guard. Service-worker registration is
+production-only, and source/development sessions do not install it.
+
+Map keyboard controls, screen-reader summaries, tiling, and 640x360/200% reflow
+are client-side presentation layers. Keyboard token moves use the same
+permission, visibility, grid, collision, mount, and socket rules as pointer
+moves and add no new tactical enforcement or automation.
+
 ### UVTT map imports are table-supplied geometry
 
 Universal VTT import parses the uploaded file in the browser and sends the

@@ -143,3 +143,385 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* High contrast: follows the operating system unless the user explicitly
+   chooses normal contrast, and can be turned on from every shell header. */
+:root[data-contrast="high"] {
+  color-scheme: dark;
+  --ink: #000000;
+  --ink-2: #080b10;
+  --panel: #11161f;
+  --panel-2: #18202d;
+  --panel-3: #222d3e;
+  --panel-4: #2d3b51;
+  --line: #aebbd0;
+  --line-soft: rgba(255, 255, 255, 0.32);
+  --gold: #ffb24a;
+  --gold-bright: #ffd76a;
+  --gold-deep: #ff9d2e;
+  --parchment: #ffffff;
+  --text: #ffffff;
+  --text-2: #f2f5fa;
+  --muted: #d7dfeb;
+  --muted-2: #c5cfde;
+  --red: #ff9a9a;
+  --red-deep: #7a2525;
+  --green: #9cf0b8;
+  --green-deep: #1d5c35;
+  --blue: #a6d2ff;
+  --blue-deep: #1e4f80;
+  --violet: #d7b8ff;
+  --violet-deep: #4b2c72;
+  --shadow: 0 18px 50px rgba(0, 0, 0, 0.7);
+  --shadow-soft: 0 8px 26px rgba(0, 0, 0, 0.55);
+}
+:root[data-contrast="high"] .pb-sheet-page,
+:root[data-contrast="high"] .pb-sheet-overlay {
+  --pb-bg: #05070a;
+  --pb-panel: #111821;
+  --pb-panel-2: #18222f;
+  --pb-line: #b8c5d8;
+  --pb-line-soft: #8e9db3;
+  --pb-orange: #ffb24a;
+  --pb-orange-bright: #ffd76a;
+  --pb-red: #ff9a9a;
+  --pb-green: #9cf0b8;
+  --pb-blue: #a6d2ff;
+  --pb-text: #ffffff;
+  --pb-muted: #d7dfeb;
+  --pb-dim: #c5cfde;
+}
+:root[data-contrast="high"] body {
+  background: #000000;
+  color: #ffffff;
+}
+:root[data-contrast="high"] .topbar,
+:root[data-contrast="high"] .vtt,
+:root[data-contrast="high"] .scene-viewport,
+:root[data-contrast="high"] .campaign-table,
+:root[data-contrast="high"] .play-shell {
+  background-color: #000000;
+}
+:root[data-contrast="high"] .topbar,
+:root[data-contrast="high"] .vtt-toolbar,
+:root[data-contrast="high"] .initiative-bar,
+:root[data-contrast="high"] .play-header,
+:root[data-contrast="high"] .play-tabs,
+:root[data-contrast="high"] .modal,
+:root[data-contrast="high"] .card,
+:root[data-contrast="high"] .panel {
+  border-color: var(--line);
+}
+:root[data-contrast="high"] .card,
+:root[data-contrast="high"] .panel,
+:root[data-contrast="high"] .modal,
+:root[data-contrast="high"] .topbar {
+  background: var(--panel);
+}
+:root[data-contrast="high"] .modal {
+  background: var(--panel);
+}
+:root[data-contrast="high"] :focus-visible,
+:root[data-contrast="high"] :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 3px solid #ffd76a !important;
+  outline-offset: 2px;
+}
+:root[data-contrast="high"] a:not(.btn):not(.brand):not(.topnav-link) {
+  text-decoration: underline;
+}
+:root[data-contrast="high"] .scene-token {
+  border-width: 3px;
+}
+:root[data-contrast="high"] .scene-token-name,
+:root[data-contrast="high"] .measure-label {
+  border-color: #ffffff;
+  background: #000000;
+  color: #ffffff;
+}
+@media (prefers-contrast: more) {
+  :root:not([data-contrast="normal"]) {
+    color-scheme: dark;
+    --ink: #000000;
+    --ink-2: #080b10;
+    --panel: #11161f;
+    --panel-2: #18202d;
+    --panel-3: #222d3e;
+    --panel-4: #2d3b51;
+    --line: #aebbd0;
+    --line-soft: rgba(255, 255, 255, 0.32);
+    --gold: #ffb24a;
+    --gold-bright: #ffd76a;
+    --gold-deep: #ff9d2e;
+    --parchment: #ffffff;
+    --text: #ffffff;
+    --text-2: #f2f5fa;
+    --muted: #d7dfeb;
+    --muted-2: #c5cfde;
+    --red: #ff9a9a;
+    --green: #9cf0b8;
+    --blue: #a6d2ff;
+    --violet: #d7b8ff;
+  }
+  :root:not([data-contrast="normal"]) .pb-sheet-page,
+  :root:not([data-contrast="normal"]) .pb-sheet-overlay {
+    --pb-bg: #05070a;
+    --pb-panel: #111821;
+    --pb-panel-2: #18222f;
+    --pb-line: #b8c5d8;
+    --pb-line-soft: #8e9db3;
+    --pb-orange: #ffb24a;
+    --pb-orange-bright: #ffd76a;
+    --pb-red: #ff9a9a;
+    --pb-green: #9cf0b8;
+    --pb-blue: #a6d2ff;
+    --pb-text: #ffffff;
+    --pb-muted: #d7dfeb;
+    --pb-dim: #c5cfde;
+  }
+  :root:not([data-contrast="normal"]) body {
+    background: #000000;
+    color: #ffffff;
+  }
+  :root:not([data-contrast="normal"]) :focus-visible,
+  :root:not([data-contrast="normal"])
+    :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+    outline: 3px solid #ffd76a !important;
+    outline-offset: 2px;
+  }
+}
+@media (forced-colors: active) {
+  .scene-token.is-selected,
+  .scene-viewport:focus-visible,
+  .scene-token:focus-visible {
+    outline: 3px solid Highlight;
+    outline-offset: 2px;
+  }
+}
+.high-contrast-toggle.is-active,
+.play-header-button.high-contrast-toggle.is-active {
+  color: var(--gold-bright);
+  border-color: var(--gold-bright);
+  background: rgba(255, 210, 106, 0.14);
+}
+
+/* Tiled map surface: only visible tiles mount while panning/zooming. */
+.scene-map-tiles {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  filter: brightness(1.06) saturate(1.03);
+}
+.scene-map-tile {
+  position: absolute;
+  background-repeat: no-repeat;
+  pointer-events: none;
+}
+.scene-map-tiles.is-builtin-map:not(.is-color-map) {
+  filter: brightness(0.9) sepia(0.24) saturate(0.82) contrast(1.05);
+}
+
+/* Keyboard focus for the map, tokens, and map controls. */
+.scene-viewport:focus-visible {
+  outline: 3px solid var(--gold-bright);
+  outline-offset: -3px;
+}
+.scene-token:focus-visible {
+  outline: 3px solid var(--gold-bright);
+  outline-offset: 3px;
+}
+.scene-zoom button:focus-visible,
+.scene-draw-tools button:focus-visible {
+  outline: 2px solid var(--gold-bright);
+  outline-offset: 1px;
+}
+
+/* 200% zoom / compact reflow: keep GM tools reachable and avoid horizontal
+   page scrolling at 640x360 and similar effective viewports. */
+@media (max-width: 1100px) {
+  .core-toolbar .vtt-toolbar-center {
+    display: flex;
+    flex-wrap: nowrap;
+  }
+}
+@media (min-width: 621px) and (max-width: 760px) {
+  .app-shell {
+    --topbar-h: 96px;
+  }
+  .topbar {
+    height: var(--topbar-h);
+    flex-wrap: wrap;
+    align-content: center;
+    padding: 6px 10px;
+    gap: 4px 8px;
+  }
+  .topbar > .brand {
+    order: 0;
+  }
+  .topbar > .high-contrast-toggle {
+    order: 1;
+    margin-left: auto;
+  }
+  .topbar-user {
+    order: 2;
+  }
+  .topnav {
+    order: 3;
+    flex: 1 1 auto;
+  }
+  .global-search {
+    order: 4;
+    flex: 1 1 120px;
+    min-width: 0;
+  }
+  .topbar-user .user-name,
+  .global-search-kbd,
+  .topnav-link span {
+    display: none;
+  }
+  .topnav-link {
+    padding: 8px;
+  }
+  .campaign-tabs {
+    flex-wrap: wrap;
+    padding: 0 10px;
+  }
+  .campaign-tab-settings {
+    margin-left: 0;
+  }
+  .campaign-content .page-inner {
+    padding: 20px 14px 50px;
+  }
+  .party-grid,
+  .campaign-grid,
+  .character-grid,
+  .settings-layout {
+    grid-template-columns: 1fr;
+  }
+  .character-card {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .character-card-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+  .core-table-vtt:not(.party-collapsed) .vtt-body {
+    grid-template-columns: 54px minmax(0, 1fr);
+  }
+  .core-table-vtt.party-collapsed .vtt-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Compact table chrome when the effective viewport is phone-sized or the page
+   is zoomed to 200%. Toolbars become one horizontally scrollable row instead
+   of wrapping into a tall stack that collapses the map to zero height. */
+@media (max-width: 760px), (max-height: 520px) {
+  .campaign-page.is-table .campaign-top {
+    flex-wrap: nowrap;
+    align-items: center;
+    padding: 4px 10px;
+    gap: 4px 8px;
+  }
+  .campaign-page.is-table .campaign-top-main {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .campaign-page.is-table .back-link,
+  .campaign-page.is-table .campaign-title-emblem,
+  .campaign-page.is-table .page-eyebrow {
+    display: none;
+  }
+  .campaign-page.is-table .campaign-title-row {
+    margin-top: 0;
+    min-width: 0;
+  }
+  .campaign-page.is-table .campaign-title-row > div {
+    min-width: 0;
+  }
+  .campaign-page.is-table .campaign-title-row h1 {
+    overflow: hidden;
+    font-size: 1rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .campaign-page.is-table .campaign-top-actions {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+  .campaign-page.is-table .campaign-top-actions .campaign-member-stack,
+  .campaign-page.is-table .campaign-top-actions .invite-chip strong {
+    display: none;
+  }
+  .campaign-page.is-table .campaign-top-actions .btn,
+  .campaign-page.is-table .campaign-top-actions .invite-chip {
+    padding-right: 7px;
+    padding-left: 7px;
+    white-space: nowrap;
+  }
+  .vtt-toolbar,
+  .core-toolbar {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    height: auto;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 4px 8px;
+    scrollbar-width: thin;
+  }
+  .vtt-toolbar-left,
+  .vtt-toolbar-right,
+  .core-toolbar .vtt-toolbar-center {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    padding-top: 0;
+    border-top: 0;
+  }
+}
+@media (max-height: 520px) {
+  .campaign-page.is-table .campaign-table {
+    height: calc(100vh - var(--topbar-h) - 100px);
+    min-height: 260px;
+  }
+  .campaign-table {
+    min-height: 260px;
+  }
+  .pb-sheet-page {
+    min-height: 0;
+  }
+  .modal-backdrop {
+    padding: 8px;
+  }
+  .modal {
+    max-height: calc(100dvh - 16px);
+  }
+  .modal-head {
+    padding: 12px 16px 10px;
+  }
+  .modal-body {
+    padding: 12px 16px;
+  }
+  .modal-foot {
+    padding: 10px 16px;
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 760px) {
+  html,
+  body,
+  #root {
+    max-width: 100%;
+  }
+  .play-header {
+    flex-wrap: wrap;
+    min-height: 56px;
+  }
+  .play-header-copy strong {
+    max-width: 100%;
+  }
+}

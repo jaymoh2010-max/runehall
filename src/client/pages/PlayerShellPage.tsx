@@ -34,6 +34,8 @@ import { PlayerSheetPanel } from "../components/play/PlayerSheetPanel";
 import { JournalBody } from "../components/JournalBody";
 import { SessionScheduleCard } from "../components/campaign/SessionScheduleCard";
 import { SafetyPanel } from "../components/campaign/SafetyPanel";
+import { HighContrastToggle } from "../components/HighContrastToggle";
+import { MapScreenReaderSummary } from "../components/table/MapScreenReaderSummary";
 import {
   Badge,
   Button,
@@ -406,6 +408,7 @@ function PlayerShell({
             </option>
           ))}
         </select>
+        <HighContrastToggle className="play-header-button" />
         <SafetyPanel
           campaignId={initial.campaign.id}
           campaignName={initial.campaign.name}
@@ -478,6 +481,18 @@ function PlayerShell({
                 <Dices size={14} /> {initiative.length} in initiative
               </div>
             ) : null}
+            <MapScreenReaderSummary
+              sceneName={activeScene?.name ?? "No scene"}
+              width={activeScene?.width ?? 0}
+              height={activeScene?.height ?? 0}
+              gridSize={activeScene?.gridSize ?? 70}
+              tokens={sceneTokens}
+              isGm={false}
+              selectedTokenId={selectedTokenId}
+              initiative={initiative}
+              round={round}
+              turnIndex={turnIndex}
+            />
           </div>
         ) : null}
 

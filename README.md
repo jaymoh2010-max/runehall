@@ -33,6 +33,9 @@ Four campaign sections:
 - **Manual initiative order**: a top-of-table bar shows the round, order, and current combatant. The GM rolls, adds combatants, ends the round, reorders the active combatant, clears from a compact dropdown under the round marker, and can undo the last turn/round advance. **End turn** resolves the outgoing combatant's end-of-turn effects and the incoming combatant's start-of-turn effects; movement and action economy stay manual.
 - **One-step GM undo** for token move/delete, scene switch, drawing/area clear, level grant, treasure award, party long rest, and accepted roll-card effects. It is session-local, confirms character revisions and token timestamps before restoring, and is recorded in the audit log.
 - **Offline guard**: table changes pause behind an offline banner, buffered socket writes are dropped instead of replayed, and reconnect refetches the authoritative snapshot. Campaign and builder load failures offer **Try again**, and a player with no character gets a create-character CTA.
+- **Keyboard map and screen-reader summary:** the map viewport supports arrow-key token movement (GM or owner, with collision/occupancy checks), Shift+arrow panning, `+`/`-` zoom, `0` fit, Enter/Space token selection, and announced moves in a polite live region. A visually hidden **Map summary** lists scene dimensions, turn state, selection, and visible tokens with HP/AC/conditions/position, filtering hidden tokens in player/preview views.
+- **High contrast, 200% zoom, and tiled maps:** a persistent **High contrast** toggle (auto follows the OS preference) is available in app, public, and player headers. Short/narrow viewports keep table toolbars and dialogs reachable at 640x360, maps render as 1024px tiles with viewport culling/overscan, and large maps avoid mounting tiles off screen.
+- **Installable PWA shell:** a web app manifest with 192/512/maskable icons and a production service worker precache the static app shell, offline page, manifest/icons, and hashed entry assets; runtime caching covers same-origin assets only. API, auth, uploads, Socket.IO, and soundtrack audio are never cached, and offline table edits remain blocked.
 - **End turn** automation for linked characters and unlinked monster tokens: persistent damage at end of turn, round-based affliction timers for characters, and fast healing, regeneration, and dying recovery at start of turn. Rolls post as a **Combat automation** chat card; hidden-token results stay in GM-only chat.
 - Shared dice roller and persistent chat. Secret GM rolls and roll requests remain available.
 - **Optional roll targeting and GM apply:** the sheet's **Target** control attaches an active-scene token to attack, damage, and healing rolls, with **Roll untargeted** always available as the default. Roll cards show the target when present. The GM can open **Apply…** on a roll card to preview and confirm damage, healing, or a condition with editable fields and target selection (including for untargeted rolls), then undo the applied effect. Nothing is applied automatically; hit/miss and any prose effects stay manual, and the token panel's manual controls remain the alternative.
@@ -179,7 +182,8 @@ Set `E2E_PORT=<port>` when running browser suites from two worktrees at the same
 | `npm test` | Vitest unit tests |
 | `npm run check` | Typecheck, lint, formatting, unit tests, build, and bundle budget |
 | `npm run smoke` | Two-user GM/player API + socket smoke test |
-| `npm run e2e` | Playwright browser flows |
+| `npm run e2e` | Playwright browser flows (including the Axe accessibility audit) |
+| `npm run benchmark` | Visible-tile and screen-reader-summary microbenchmarks |
 | `npm run ingest` | Rebuild the compendium from the Foundry PF2e data clone |
 | `npm run verify:data` | Validate compendium counts, required fields, and SQLite integrity |
 | `npm run simulate` | Generate characters across classes, levels, options, and feat choices |

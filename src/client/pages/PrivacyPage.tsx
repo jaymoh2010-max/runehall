@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { useSession } from "../stores";
 import { PageEyebrow } from "../components/ui";
+import { HighContrastToggle } from "../components/HighContrastToggle";
 
 export function PrivacyPage() {
   const user = useSession((state) => state.user);
@@ -27,6 +28,7 @@ export function PrivacyPage() {
           </span>
         </Link>
         <div className="landing-nav-actions">
+          <HighContrastToggle />
           <Link className="btn btn-ghost btn-md" to="/rules">
             <ScrollText size={15} /> Rules
           </Link>

@@ -219,6 +219,52 @@ async function main() {
   }
   log("security headers and same-origin enforcement are active");
 
+  const manifestResponse = await fetch(`${base}/manifest.webmanifest`);
+  const manifest = await manifestResponse.json();
+  const manifestType = manifestResponse.headers.get("content-type") ?? "";
+  if (!manifestResponse.ok || !manifestType.includes("json")) {
+    throw new Error(
+      `PWA manifest was not served as JSON (${manifestResponse.status}, ${manifestType})`
+    );
+  }
+  if (manifestResponse.headers.get("cache-control") !== "no-cache") {
+    throw new Error("PWA manifest was not served with no-cache");
+  }
+  if (!manifest.icons?.some((icon) => icon.sizes === "192x192" && icon.type === "image/png")) {
+    throw new Error("PWA manifest is missing its 192px PNG icon");
+  }
+  const offlineResponse = await fetch(`${base}/offline.html`);
+  if (!offlineResponse.ok || offlineResponse.headers.get("cache-control") !== "no-cache") {
+    throw new Error("Offline shell was not served with no-cache");
+  }
+  const serviceWorkerResponse = await fetch(`${base}/sw.js`);
+  if (
+    !serviceWorkerResponse.ok ||
+    serviceWorkerResponse.headers.get("cache-control") !== "no-cache"
+  ) {
+    throw new Error("Service worker was not served with no-cache");
+  }
+  const serviceWorkerSource = await serviceWorkerResponse.text();
+  if (
+    !serviceWorkerSource.includes("runehall-shell-") ||
+    !serviceWorkerSource.includes("/socket.io")
+  ) {
+    throw new Error("Service worker cache guard is missing");
+  }
+  const indexResponse = await fetch(`${base}/`);
+  if (!indexResponse.ok || indexResponse.headers.get("cache-control") !== "no-cache") {
+    throw new Error("App shell index was not served with no-cache");
+  }
+  const indexHtml = await indexResponse.text();
+  const assetPath = indexHtml.match(/\/assets\/[^"']+\.js/)?.[0];
+  if (!assetPath) throw new Error("App shell index has no entry script asset");
+  const assetResponse = await fetch(`${base}${assetPath}`);
+  const assetCache = assetResponse.headers.get("cache-control") ?? "";
+  if (!assetResponse.ok || !assetCache.includes("immutable")) {
+    throw new Error(`Hashed asset was not cacheable (${assetResponse.status}, ${assetCache})`);
+  }
+  log("PWA manifest, no-cache service worker, offline shell, and immutable assets are served");
+
   const blockedBootstrap = await fetch(`${base}/api/auth/register`, {
     method: "POST",
     headers: { "content-type": "application/json" },
