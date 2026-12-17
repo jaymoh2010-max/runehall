@@ -135,6 +135,7 @@ export function ReviewStep({
 }) {
   const errors = derived.validation.filter((issue) => issue.severity === "error");
   const warnings = derived.validation.filter((issue) => issue.severity === "warning");
+  const activeOverrides = (derived.prerequisiteOverrides ?? []).filter((entry) => entry.active);
   return (
     <div className="step">
       <StepHeading
@@ -250,22 +251,20 @@ export function ReviewStep({
         </Card>
       </div>
 
-      {errors.length || warnings.length || (derived.prerequisiteOverrides ?? []).length ? (
+      {errors.length || warnings.length || activeOverrides.length ? (
         <Card className="issues-card" data-testid="review-ledger">
           <h3>Outstanding items</h3>
           <div className="issues-list">
-            {(derived.prerequisiteOverrides ?? [])
-              .filter((entry) => entry.active)
-              .map((entry) => (
-                <div key={`override-${entry.featId}`} className="issue-row warning">
-                  <CircleAlert size={15} />
-                  <span>
-                    <strong>GM override:</strong> {entry.featName}
-                    {entry.note ? ` — ${entry.note}` : ""}
-                    {entry.waived.length ? ` (waived: ${entry.waived.join("; ")})` : ""}
-                  </span>
-                </div>
-              ))}
+            {activeOverrides.map((entry) => (
+              <div key={`override-${entry.featId}`} className="issue-row warning">
+                <CircleAlert size={15} />
+                <span>
+                  <strong>GM override:</strong> {entry.featName}
+                  {entry.note ? ` - ${entry.note}` : ""}
+                  {entry.waived.length ? ` (waived: ${entry.waived.join("; ")})` : ""}
+                </span>
+              </div>
+            ))}
             {errors.map((issue, index) => (
               <button
                 key={`e-${index}`}
