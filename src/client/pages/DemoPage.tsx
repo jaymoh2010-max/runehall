@@ -26,7 +26,7 @@ const SHOTS = [
   },
   {
     src: "/demo/player-sheet.jpg",
-    alt: "Runehall character sheet with four-hero party data",
+    alt: "Alden Voss’s character sheet with his stats, skills, and weapons",
     title: "A live character sheet",
     body: "PF2e math, inventory, spells, conditions, and rolls.",
   },
@@ -81,9 +81,9 @@ export function DemoPage() {
             </div>
             <h1>The Sunken Vault</h1>
             <p className="hero-lede">
-              A four-hero level-4 party is already mid-fight in the drowned caverns beneath
-              Gloomwater: a cavern troll and two giant bats, a shared table, a live sheet, and a GM
-              screen. This is a read-only showcase of a real Runehall campaign.
+              Four level-4 heroes face a cavern troll and two giant bats beneath Gloomwater. See
+              their shared table, a live character sheet, and the GM’s controls in this read-only
+              showcase of a real Runehall campaign.
             </p>
             <div className="hero-actions">
               <Link className="btn btn-primary btn-lg" to={accountTarget}>
@@ -118,7 +118,7 @@ export function DemoPage() {
           <div className="demo-hero-art">
             <img
               src="/demo/player-table.jpg"
-              alt="Runehall demo table with the Sunken Vault map"
+              alt="Four hero portraits face a cavern troll and two giant bats on the Sunken Vault map"
               loading="eager"
             />
           </div>

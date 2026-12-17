@@ -1121,8 +1121,10 @@ test("a new account can start and open the built-in demo campaign", async ({ pag
     images.filter((image) => image instanceof HTMLImageElement && image.naturalWidth > 0).length;
 
   await page.goto("/demo");
+  const showcaseImage = page.locator(".demo-hero-art img");
   const showcasePortraits = page.locator(".demo-party-card .demo-portrait");
   await expect(showcasePortraits).toHaveCount(6);
+  await expect.poll(() => showcaseImage.evaluateAll(loadedImageCount)).toBe(1);
   await expect.poll(() => showcasePortraits.evaluateAll(loadedImageCount)).toBe(6);
 
   const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
