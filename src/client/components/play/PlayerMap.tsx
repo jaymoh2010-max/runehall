@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { effectiveMapLayers } from "../../../shared/mapLayers";
 import type {
   CharacterRecord,
@@ -52,20 +53,30 @@ export function PlayerMap({
   onPointerEnd: () => void;
 }) {
   const noop = () => undefined;
-  const layers = effectiveMapLayers(mapLayersEnabled, mapLayers, scene.mapLayers ?? null);
+  const layers = useMemo(
+    () => effectiveMapLayers(mapLayersEnabled, mapLayers, scene.mapLayers ?? null),
+    [mapLayersEnabled, mapLayers, scene.mapLayers]
+  );
   // The phone map must honor the same GM layer switches as the desktop table.
-  const canvasScene: Scene = {
-    ...scene,
-    walls: layers.walls ? scene.walls : [],
-    lights: layers.lighting ? (scene.lights ?? []) : [],
-    props: layers.props ? scene.props : [],
-    wallCollision: layers.collision && layers.walls ? scene.wallCollision : false,
-    propCollision: layers.collision && layers.props ? scene.propCollision : false,
-    losEnabled: layers.lighting ? scene.losEnabled : false,
-  };
-  const canvasTokens = layers.lighting
-    ? tokens
-    : tokens.map((token) => ({ ...token, lightRadius: 0, visionRadius: 0 }));
+  const canvasScene = useMemo(
+    () => ({
+      ...scene,
+      walls: layers.walls ? scene.walls : [],
+      lights: layers.lighting ? (scene.lights ?? []) : [],
+      props: layers.props ? scene.props : [],
+      wallCollision: layers.collision && layers.walls ? scene.wallCollision : false,
+      propCollision: layers.collision && layers.props ? scene.propCollision : false,
+      losEnabled: layers.lighting ? scene.losEnabled : false,
+    }),
+    [scene, layers.walls, layers.lighting, layers.props, layers.collision]
+  );
+  const canvasTokens = useMemo(
+    () =>
+      layers.lighting
+        ? tokens
+        : tokens.map((token) => ({ ...token, lightRadius: 0, visionRadius: 0 })),
+    [layers.lighting, tokens]
+  );
   return (
     <div className="play-map" data-campaign-id={campaignId} data-online={online ? "1" : "0"}>
       <SceneCanvas

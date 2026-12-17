@@ -236,6 +236,20 @@ export function CompanionWorkspace({
         toast("Reconnect before placing a companion token.", "error");
         return;
       }
+      let settled = false;
+      let timer = 0;
+      const finish = (created: unknown) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timer);
+        setPlacingId(null);
+        if (!created) {
+          toast(`Could not place ${companion.name} on the map.`, "error");
+          return;
+        }
+        toast(`${companion.name} placed on the map.`, "success");
+      };
+      timer = window.setTimeout(() => finish(null), 8_000);
       socket.emit(
         "token:create",
         {
@@ -251,11 +265,7 @@ export function CompanionWorkspace({
             size: 1,
           },
         },
-        (created) => {
-          setPlacingId(null);
-          if (!created) return;
-          toast(`${companion.name} placed on the map.`, "success");
-        }
+        (created) => finish(created)
       );
     } catch (err) {
       setPlacingId(null);

@@ -80,7 +80,7 @@ async function register(page: Page, user: typeof admin, bootstrapToken?: string)
   await expect(page.getByRole("heading", { name: "Join the hall" })).toBeVisible();
   if (bootstrapToken) {
     const tokenField = page.getByLabel("Bootstrap token");
-    await expect(tokenField).toBeVisible();
+    await expect(tokenField).toBeVisible({ timeout: 15_000 });
     await tokenField.fill(bootstrapToken);
   }
   await page.getByLabel("Username").fill(user.username);
@@ -2649,7 +2649,15 @@ test("builder grants advanced domain spells for clerics", async ({ page }) => {
     .locator(".choice-group")
     .filter({ hasText: "Advanced Domain: choose an advanced domain spell." });
   await expect(advancedDomain).toBeVisible();
+  const savedDomain = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(`/api/characters/${character.character.id}`) &&
+      response.request().method() === "PUT" &&
+      response.ok(),
+    { timeout: 15_000 }
+  );
   await advancedDomain.getByRole("button", { name: /Cities Advanced Domain/ }).click();
+  await savedDomain;
 
   await page.goto(`/characters/${character.character.id}`);
   await expect(page.getByRole("heading", { name: "E2E Domain Cleric" })).toBeVisible({

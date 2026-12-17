@@ -511,6 +511,9 @@ export function CharacterSheetView({
   const [character, setCharacter] = useState<CharacterRecord | null>(null);
   const [draft, setDraft] = useState<CharacterDraft | null>(null);
   const sheetRef = useRef<HTMLDivElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const hasOnRoll = Boolean(onRoll);
   const [context, setContext] = useState<CharacterContext | null>(null);
   const [derived, setDerived] = useState<DerivedCharacter | null>(null);
   const classData = context?.classData ?? null;
@@ -985,7 +988,7 @@ export function CharacterSheetView({
     const campaignId = character?.campaignId;
     if (!campaignId) return;
     const socket = getSocket();
-    const leave = mode === "page" && !onRoll ? joinCampaign(campaignId) : () => undefined;
+    const leave = mode === "page" && !hasOnRoll ? joinCampaign(campaignId) : () => undefined;
     const onCharacterUpdated = (payload: { characterId: string }) => {
       if (
         payload.characterId === characterId &&
@@ -999,7 +1002,7 @@ export function CharacterSheetView({
     };
     const onCharacterRemoved = (payload: { characterId: string }) => {
       if (payload.characterId !== characterId) return;
-      if (mode === "overlay") onClose?.();
+      if (mode === "overlay") onCloseRef.current?.();
       else void load({ silent: true });
     };
     const onErrorToast = (payload: { message?: string }) => {
@@ -1014,7 +1017,7 @@ export function CharacterSheetView({
       socket.off("character:removed", onCharacterRemoved);
       leave();
     };
-  }, [character?.campaignId, characterId, conflict, load, mode, onClose, onRoll, prepOpen]);
+  }, [character?.campaignId, characterId, conflict, hasOnRoll, load, mode, prepOpen]);
 
   useEffect(() => {
     if (tab !== "gear") return;
