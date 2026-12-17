@@ -40,6 +40,7 @@ import {
   normalizeQuestStatus,
 } from "../shared/journal";
 import { normalizeWalls } from "../shared/walls";
+import { normalizeSceneLights } from "../shared/sceneLights";
 import { normalizeSceneProps } from "../shared/props";
 import { normalizeSceneDrawings } from "../shared/drawings";
 import {
@@ -293,6 +294,7 @@ export function serializeScene(row: SceneRow): Scene {
     revealed: parseJson<string[]>(row.fog_revealed, []),
     templates: normalizeAoeTemplates(parseJson(row.templates, [])),
     walls: normalizeWalls(parseJson(row.walls, [])),
+    lights: normalizeSceneLights(parseJson(row.lights ?? "[]", [])),
     losEnabled: Boolean(row.los_enabled),
     wallCollision: Boolean(row.wall_collision),
     ambientLight: normalizeAmbientLight(row.ambient_light),

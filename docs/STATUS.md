@@ -1,6 +1,6 @@
 # Runehall status
 
-**Snapshot:** 17 December 2026; Sprints 0-8, the Rules-page explainer, the second release-audit follow-ups, the gameplay/compendium audit, and remaining release hardening are merged; Sprint 9 (Rules correctness I), Sprint 10 (Builder legality & spell state), and Sprint 12 (Assistive combat) are implemented on `dev` pending explicit promotion. Public production runs reviewed `master` (`699b285`) at <https://runehallvtt.com> on Oracle Cloud Infrastructure; the legacy home instance `runehall.cavillis.com` is untouched and is not part of the public deploy path.
+**Snapshot:** 17 December 2026; Sprints 0-8, the Rules-page explainer, the second release-audit follow-ups, the gameplay/compendium audit, and remaining release hardening are merged; Sprint 9 (Rules correctness I), Sprint 10 (Builder legality & spell state), Sprint 11 (UVTT import), and Sprint 12 (Assistive combat) are implemented on `dev` pending explicit promotion. Public production runs reviewed `master` (`699b285`) at <https://runehallvtt.com> on Oracle Cloud Infrastructure; the legacy home instance `runehall.cavillis.com` is untouched and is not part of the public deploy path.
 **Production:** <https://runehallvtt.com> on an Oracle Cloud Infrastructure Always Free compute instance in `us-ashburn-1` (Docker Compose + Caddy, private OCI Object Storage off-machine backups). Public production deploys reviewed `master` commits only after explicit approval and the GitLab protected-branch merge-request flow.
 **Purpose:** one current source of truth for what is live, partial, retired, or planned. If another document disagrees with this page, this page wins until it is updated.
 
@@ -112,6 +112,15 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 - **Site and legal copy:** The public site and [PRIVACY.md](PRIVACY.md) name Oracle Cloud Infrastructure US East (Ashburn) and the backup practice; the app serves `/licenses` and `/third-party-notices`, keeps traffic on `runehallvtt.com`, and does not use clickable GitHub/GitLab links or self-hosting calls to action. Counsel review remains a P0 legal follow-up.
 - **Operations docs and limits:** [HOME-SERVER.md](HOME-SERVER.md), [DEPLOY.md](DEPLOY.md), and [SPRINT-PLAN.md](SPRINT-PLAN.md) are synced to the Oracle host. The public deploy is a manual reviewed-`master` pull/build/health-check flow; no external uptime monitor or automated CI deploy is configured, and `/api/admin/health` reports local backup age but not off-machine sync age.
 
+## Sprint 11 delivered (17 December 2026)
+
+- **Universal VTT parser:** `src/shared/uvtt.ts` imports `.dd2vtt`, `.uvtt`, and `.df2vtt` JSON files with `resolution` grid calibration (`map_origin`, `map_size`, `pixels_per_grid`), embedded base64/data-URL map images (PNG, JPEG, WebP, GIF, or AVIF, up to 15 MB), `line_of_sight` and `objects_line_of_sight` polylines as walls, `portals` as doors with their open/closed state, `lights` as scene lights (range, intensity, ARGB/RGB color, shadows), and `environment` ambient/baked-lighting metadata. Malformed geometry is skipped with counts/warnings; walls cap at 500 segments and lights at 200.
+- **Import preview and creation:** Scene Manager accepts a UVTT file alongside image uploads, extracts and previews the embedded map with SVG wall, door, and light overlays, shows square/grid/wall/door/light/ambient stats and warnings, pre-fills the scene name and grid/dimension/offset fields, and creates the scene with the extracted image plus thumbnail. UVTT imports enable the walls and lighting layers and dynamic line-of-sight when geometry, lights, or dark/colored ambient lighting are present; collision stays off unless the GM opts in.
+- **Scene lights:** additive migration 69 adds `scenes.lights` (JSON array, default `'[]'`). Lights persist through create, patch/clear, duplicate, campaign export/import, and player snapshots. They render as tinted point lights on the table and player maps, contribute to server-side player visibility and cover/concealment checks, and respect the scene's lighting layer. Scene Edit shows the imported light count and can clear map lights.
+- **Compatibility:** existing scenes, built-in maps, custom uploads, and archives default to no map lights; no existing fields change. Map-layer gates still apply, so turning off the lighting layer keeps stored lights inert.
+- **Coverage:** 6 new UVTT/scene-light unit tests (1,169 total in 123 files), lighting and player-vision assertions for explicit dim radii and scene lights, smoke coverage for migration 69 and UVTT scene metadata persistence/player snapshot/duplicate/clear, and an isolated browser test that uploads a sample `.dd2vtt`, checks the wall/door/light preview, creates a calibrated scene, verifies canvas walls, and clears imported lights in Scene Edit (86 E2E tests). `npm run check`, `npm run smoke`, `npm run simulate:campaign`, and `npm run e2e` pass.
+- **Status:** Implemented on `dev`, pending explicit promotion to `master`.
+
 ## Sprint 12 delivered (17 December 2026)
 
 - **Optional roll targeting:** the sheet's top bar has a **Target** control that opens an active-scene token picker with an explicit **Roll untargeted** choice. Untargeted rolls remain the default and keep working exactly as before. When a target is chosen, the sheet attaches it to attack, damage, and healing rolls (including weapon attacks/damage/2H/critical/extra damage, spell attacks/damage/healing, item healing, and class-action rolls) and shows it on the roll card. Target selection is remembered across inline sheet openings for the table session and clears when the token leaves the scene. The server resolves target ids to token names and hides tokens the roller cannot see.
@@ -121,7 +130,7 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 - **Undo:** accepted roll-card effects create a `table-effect` one-step undo snapshot covering unlinked tokens and linked characters. Undo refuses if a token or character changed after the apply (HP, conditions, turn effects, `updated_at`, or character revision), and restores tracked token/character state with live updates.
 - **Manual-first boundary:** untargeted rolls remain available; the token panel's manual damage/condition controls are unchanged; monster-panel and dice-tray rolls stay untargeted and can be applied from their card by choosing targets in the dialog or kept manual. No automatic hit/miss, automatic application, action economy, movement, or condition-duration enforcement was added.
 - **Coverage:** 5 new unit tests cover effect sanitization/descriptions and unlinked token planning (1,163 total in 122 files). Smoke covers target resolution (including hidden-token filtering), untargeted rolls, player denial, preview non-mutation, damage/heal/condition apply, undo, and the token-change undo guard. The serial browser suite covers an untargeted roll, target picker → targeted roll, preview/cancel, confirm apply, undo, and the untargeted apply path (85 tests). `npm run check`, `npm run smoke`, `npm run simulate:campaign`, and `npm run e2e` pass.
-- **Status:** Implemented on `dev`, pending explicit promotion to `master`; Sprint 11 (UVTT import) remains pending.
+- **Status:** Implemented on `dev`, pending explicit promotion to `master`; Sprint 13 remains the next candidate.
 
 ## Sprint 10 delivered (17 December 2026)
 
@@ -215,7 +224,7 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 | **Trust & automation** | Sheet “Show the math” breakdowns for HP, AC, saves, Perception, skills, attacks, class DC, spell DC, focus DC, and innate DC; sidebar Remember rail; honest automation levels including “No structured automation known”; `/automation` coverage page with per-entry reports; `/privacy` no-AI/no-telemetry and licensing page. |
 | **Player shell** | `/play` phone/tablet shell with Map, read-only Sheet, Chat, and Handouts; live soundtrack controls; two-finger pinch zoom; bottom-sheet token details; 44px touch targets; campaign picker and quick switching. GM authoring stays on the desktop table. |
 | **Table core** | Scenes and playlists, built-in maps and uploads, grid calibration, pan/zoom/fit, fog-of-war brush and reveal tools, explored-area memory, server-side LOS/lighting token visibility, tokens (drag/snap, hidden/locked, ownership, player self-service placement), token quick panel (HP/AC, damage with material/magical/precision/splash metadata, conditions, visibility, lock, delete, monster rolls), bestiary palette, multi-select/group drag, mounted riders, shared drawings, pointers/presence, soundtrack, area templates, inline sheet, optional roll targeting, GM roll-card apply/preview. |
-| **Map authoring** | GM wall/door stamp with hidden-wall toggle and clear-all; click-to-open doors, click/shift-click hide, right-click delete; built-in prop palette with place/drag/rotate/resize/lock/hide/layer/delete; per-token light/vision controls; player-safe preview; bulk token HP, conditions, visibility, lock, and delete. All gated by campaign/scene layer settings. |
+| **Map authoring** | GM wall/door stamp with hidden-wall toggle and clear-all; click-to-open doors, click/shift-click hide, right-click delete; built-in prop palette with place/drag/rotate/resize/lock/hide/layer/delete; per-token light/vision controls; Universal VTT `.dd2vtt`/`.uvtt`/`.df2vtt` import with embedded-image preview, walls/doors/lights; imported scene lights light map/vision and can be cleared; player-safe preview; bulk token HP, conditions, visibility, lock, and delete. All gated by campaign/scene layer settings. |
 | **Combat flow** | Encounter builder, saved encounters, waves, launch preview, reinforcement into the current order, grouped monsters, hidden combatants, manual initiative, Begin/End turn and End round, end/start-of-turn automation for persistent damage, afflictions, Frightened/round durations, fast healing/regeneration/dying recovery, one-step GM undo, and GM-confirmed roll-card apply/preview (damage/heal/condition) with optional target-aware sheet rolls. |
 | **Character builder** | Level 1–20 builder across 11 chapters: ancestry, heritage, background, class, abilities, skills, feats, spells, gear, details, review. Free Archetype and Automatic Bonus Progression, prerequisite checks, GM note-backed prerequisite overrides, legality review ledger, automation badges (automated / partly / manual / no structured automation known), autosave/revision conflicts, Pathbuilder import, character JSON export, portrait upload/crop. |
 | **Character sheet** | Eight tabs (Weapons, Defense, Gear, Spells, Feats, Actions, Details, Status), live PF2e math, Show the math breakdowns, Remember rail, Rules ledger with GM overrides, attacks/MAP/crit rolls, two-hand damage rolls, Bulwark/cover Reflex alternatives, saves, skills, optional active-scene target picker (untargeted default), spellcasting (prepared/spontaneous/focus/innate/ritual/multiclass) with cast ledger and full spell-use reset, inventory/purse, runes, item activation, afflictions/recovery frame, companions, Commander tactics, Runesmith runes, print, in-table overlay. |
@@ -234,6 +243,7 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 | **Journal “shared” notes** | GM notes, handouts, quests, visibility, attachments. | Players cannot write notes; closing an editor discards drafts without warning. | 13 (candidate) |
 | **Licensing review** | `LICENSES.md`, `THIRD_PARTY_NOTICES.md`, per-entry source/license metadata, and the `/privacy` summary. | Counsel review of compendium redistribution, exact ORC/OGL notices, upload terms, takedown contact, and bundled art clearance. | Parallel legal track |
 | **Scheduling/safety** | Session log; retired safety tables remain inert. | No next-session/RSVP/ICS, recap export, or live safety panel. | 13 (candidate) |
+| **Map light authoring** | UVTT scene lights import, render, feed player vision/cover, and can be cleared in Scene Edit. | No manual add/move/edit light UI beyond UVTT import and clear. | Later candidate |
 
 ## Retired / archive-only
 
@@ -266,21 +276,21 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 
 | Check | Snapshot |
 | --- | --- |
-| Unit tests | 1,163 passing in 122 files |
-| Browser E2E | 85 passing |
-| Smoke | Passes, including GM/player sockets, recovery, timed Battle Medicine immunity, token Drained HP loss, GM prerequisite override enforcement/audit, roll targeting/hidden-token filtering/preview/apply/undo, turn automation, stale turn-undo guard, bulk delete undo, general undo, fog-hidden token filtering, health/version, automation coverage, map-layer settings, and imports |
+| Unit tests | 1,169 passing in 123 files |
+| Browser E2E | 86 passing |
+| Smoke | Passes, including GM/player sockets, recovery, timed Battle Medicine immunity, token Drained HP loss, GM prerequisite override enforcement/audit, roll targeting/hidden-token filtering/preview/apply/undo, UVTT scene metadata/walls/lights persistence, turn automation, stale turn-undo guard, bulk delete undo, general undo, fog-hidden token filtering, health/version, automation coverage, map-layer settings, and imports |
 | Campaign simulation | 20 passed, 0 failed |
 | Party simulation | 23 passed, 0 failed (7 campaigns, 29 characters, levels 1–20) |
 | Feat audit | 103,008 class/feat combinations classified; 4,511 tested, 0 failures |
 | Restore drill | Pass end-to-end, including corrupted-archive, same-host, and cross-host live-instance-lock refusal |
-| Bundle | 122.7 KB entry JS gzip; 47.1 KB entry CSS gzip (budgets 180/50) |
-| Schema | Migration 68 (`expand_audio_library`) |
+| Bundle | 122.6 KB entry JS gzip; 47.3 KB entry CSS gzip (budgets 180/50) |
+| Schema | Migration 69 (`scene_lights`) |
 | Source size | ~45.6k client TS/TSX (~63k with CSS), ~17.6k server, ~29k shared, ~15.5k scripts, ~24.4k test lines |
 | Surface | 123 API routes, 45 inbound socket handlers |
 | Compendium | 29 classes, 547 backgrounds, 6,486 feats, 2,036 spells, 6,005 equipment, 2,384 monsters, 215 afflictions, 571 traits, 53 hazards, 100 vehicles, 240 boons/curses, 44 runes |
 | Compendium pin | `fd0fd918a6b49c0812430db7c5a4662942709c4b` |
 | Repository | 580 commits; 578 by the primary author |
-| Production | <https://runehallvtt.com> on Oracle Cloud Infrastructure, reviewed GitHub `master` `699b285`; Sprints 9, 10, and 12 on `dev` pending promotion |
+| Production | <https://runehallvtt.com> on Oracle Cloud Infrastructure, reviewed GitHub `master` `699b285`; Sprints 9, 10, 11, and 12 on `dev` pending promotion |
 
 Counts are a snapshot, not a promise. Update this table at each release instead of hard-coding counts across multiple docs.
 

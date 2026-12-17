@@ -1,6 +1,6 @@
 # Runehall sprint plan
 
-**Status:** Sprints 0-9, the Rules-page explainer, and the audit fixes are accepted and merged to `dev`; Sprint 10 (Builder legality & spell state) and Sprint 12 (Assistive combat) are delivered on `dev` (17 December 2026), pending explicit promotion. Sprint 11 (UVTT import) remains pending. The home-server release path remains available as optional tooling (10 December 2026).
+**Status:** Sprints 0-9, the Rules-page explainer, and the audit fixes are accepted and merged to `dev`; Sprints 10 (Builder legality & spell state), 11 (UVTT import), and 12 (Assistive combat) are delivered on `dev` (17 December 2026), pending explicit promotion. The home-server release path remains available as optional tooling (10 December 2026).
 **Production:** <https://runehallvtt.com> on Oracle Cloud Infrastructure, deployed only from reviewed `master` commits after explicit approval; the legacy home instance `runehall.cavillis.com` is untouched.
 **Current truth:** [STATUS.md](STATUS.md). If this plan conflicts with STATUS, STATUS wins until both are updated.
 
@@ -62,7 +62,7 @@ Sprint 3 shipped as session-local undo with no schema change. If future server s
 | **8** | Map authoring finish (shipped) | Walls/doors/props, token light/vision, player preview, bulk actions, behind the Sprint 1 toggles. | Restored table claims are true and safe. |
 | **9** | Rules correctness I (delivered on `dev`, pending promotion) | Drained HP, Battle Medicine expiry, Stabilize cleanup, Encumbered visibility, two-hand/Reflex-cover UI, docs. | Tests cover each; sheet shows the reason. |
 | **10** | Builder legality & spell state (delivered on `dev`, pending promotion) | Duplicate feats, cross-ancestry validation, GM override, reset spell uses, builder/sheet ledger. | Invalid builds blocked/flagged; reset clears every resource. |
-| **11** | UVTT import | `.dd2vtt`/`.uvtt` import with grid, walls, doors, lights, preview. | Sample files import and calibrate correctly. |
+| **11** | UVTT import (delivered on `dev`, pending promotion) | `.dd2vtt`/`.uvtt`/`.df2vtt` import with grid, walls, doors, lights, preview. | Sample files import and calibrate correctly. |
 | **12** | Assistive combat (delivered on `dev`, pending promotion) | Apply damage/heal/condition from roll cards with GM confirm/undo; optional target-aware rolls with untargeted default. | GM can preview/apply and undo; no auto-application. |
 | **13** | Session continuity & safety | Next-session/RSVP/ICS, recap export, minimal local-only safety panel. | Session card and recap export work; safety panel is local. |
 | **14** | Companion workspace | Animal companion/familiar/eidolon statblock, token link, commands, manual advancement. | Companion can be added and used at the table. |
@@ -318,6 +318,16 @@ Uploaded prop art and a larger asset library are deferred.
 - **Coverage:** 4 new unit tests (1,158 total in 121 files), smoke override authorization/audit checks, and an isolated browser test covering builder picker override, Review ledger, sheet ledger/feat badge, and sheet reset clearing spell resources.
 - **Status:** delivered on `dev` with `npm run check`, `npm run smoke`, `npm run simulate:campaign`, and `npm run e2e` (84 tests) passing; pending explicit promotion to `master`.
 
+## Sprint 11 - UVTT import (delivered 17 December 2026)
+
+**Goal:** bring self-contained Universal VTT maps into the table without hand-drawing their grid, walls, doors, or lights.
+
+- **Parser:** `parseUvtt` reads `.dd2vtt`, `.uvtt`, and `.df2vtt` JSON: grid resolution (`map_origin`, `map_size`, `pixels_per_grid`), embedded base64/data-URL map images (PNG/JPEG/WebP/GIF/AVIF up to 15 MB), `line_of_sight` and `objects_line_of_sight` wall polylines, `portals` as doors with open/closed state, `lights` as scene lights (range, intensity, ARGB/RGB color, shadows), and `environment` ambient/baked-lighting metadata. Limits: 500 wall segments, 200 lights; malformed items are skipped with warnings.
+- **Preview and scene creation:** Scene Manager accepts a UVTT file, previews the embedded map with wall/door/light SVG overlays and stats/warnings, prefills name/grid/dimensions/offsets, uploads the extracted image plus thumbnail, and creates the scene with walls, doors, lights, ambient light, and enabled walls/lighting layers (collision stays opt-in).
+- **Scene lights:** additive migration 69 adds `scenes.lights` default `'[]'`; serialization, create/patch/duplicate, campaign export/import, player snapshots, table/player map rendering, server player visibility, and cover/concealment include scene lights. Scene Edit shows the imported light count and can clear lights.
+- **Coverage:** 6 unit tests in `tests/uvtt.test.ts` plus lighting/player-vision assertions (1,169 tests in 123 files), smoke checks for schema 69 and UVTT scene metadata persistence/player snapshot/duplicate/clear, and an isolated browser test that imports `tests/fixtures/uvtt-sample.dd2vtt`, verifies preview + calibrated scene + canvas walls, and clears lights in Scene Edit (86 E2E tests). `npm run check`, `npm run smoke`, `npm run simulate:campaign`, and `npm run e2e` pass.
+- **Status:** delivered on `dev`; pending explicit promotion to `master`.
+
 ## Sprint 12 - Assistive combat (delivered 17 December 2026)
 
 **Goal:** let a table choose between more assistive application from roll cards and keeping everything manual, without adding tactical enforcement.
@@ -418,3 +428,4 @@ Requested 10 December 2026. Delivered after the sprint queue; accepted and merge
 | 2026-12-17 | Sprint 9 correctness gaps delivered on `dev`; promotion still requires explicit approval. | Closes Drained HP, Battle Medicine expiry, Stabilize cleanup, Encumbered visibility, and two-hand/Reflex sheet visibility with tests before any live deploy. |
 | 2026-12-17 | Sprint 10 delivered on `dev`; GM prerequisite overrides are note-backed, GM-only for campaign characters, audited, and never bypass class access. | Keeps unstructured/story prerequisites table-trusted without hiding legality issues; spell reset now clears every tracked spell resource and cast-ledger entry. |
 | 2026-12-17 | Sprint 12 delivered on `dev`; roll targeting is optional and untargeted remains default, while GM-confirmed roll-card apply supports damage/heal/condition with preview and one-step undo. | Lets a table prefer structured confirmation without forcing automation; hit/miss, prose interpretation, movement, and action economy stay manual, and the token panel's manual path is unchanged. |
+| 2026-12-17 | Sprint 11 delivered on `dev`; UVTT imports keep walls/doors/lights as ordinary scene data behind the existing map-layer switches, and imported lights respect the lighting layer. | Reuses the existing map/vision stack, preserves manual collision defaults, and keeps stored lights inert when the GM disables lighting. |

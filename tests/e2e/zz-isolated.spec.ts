@@ -2044,3 +2044,135 @@ test("an existing member can bring an unassigned hero from the invite link", asy
   await gmContext.close();
   await playerContext.close();
 });
+
+test("UVTT import previews and creates a calibrated scene with walls, doors, and lights", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const registered = await page.request.post("/api/auth/register", {
+    data: {
+      username: `uvtt_gm_${runId}`,
+      displayName: "UVTT GM",
+      password: "e2e-password-123",
+      bootstrapToken: "e2e-bootstrap-token",
+    },
+  });
+  expect(registered.ok(), await registered.text()).toBe(true);
+  const campaignResponse = await page.request.post("/api/campaigns", {
+    data: { name: `UVTT Isolation ${runId}` },
+  });
+  expect(campaignResponse.ok(), await campaignResponse.text()).toBe(true);
+  const campaignId = ((await campaignResponse.json()) as { campaign: { id: string } }).campaign.id;
+  await page.goto(`/campaigns/${campaignId}`);
+  await expect(page.locator(".core-connection")).toHaveClass(/is-online/, { timeout: 15_000 });
+
+  await page.getByRole("button", { name: "Scenes", exact: true }).click();
+  const scenes = page.getByRole("dialog", { name: "Scenes" });
+  await expect(scenes).toBeVisible();
+  await scenes.getByRole("button", { name: "New scene" }).click();
+  await scenes.locator('input[type="file"]').setInputFiles("tests/fixtures/uvtt-sample.dd2vtt");
+
+  const preview = scenes.getByTestId("uvtt-preview");
+  await expect(preview).toBeVisible({ timeout: 15_000 });
+  await expect(preview.locator(".uvtt-wall-line")).toHaveCount(5);
+  await expect(preview.locator(".uvtt-door-line")).toHaveCount(2);
+  await expect(preview.locator(".uvtt-light-ring")).toHaveCount(2);
+  await expect(scenes.locator(".uvtt-summary")).toContainText("5 wall segments, 2 doors, 2 lights");
+  await expect(scenes.locator(".uvtt-summary")).toContainText("6 × 4 squares at 50px grid");
+  await expect(scenes.locator(".uvtt-summary")).toContainText("Ambient light: darkness");
+  await expect(scenes.getByLabel("Scene name")).toHaveValue("uvtt-sample");
+  await expect(scenes.getByLabel("Grid size (px)")).toHaveValue("50");
+  await scenes.getByLabel("Scene name").fill("UVTT Crypt");
+  await scenes.getByRole("button", { name: "Create scene" }).click();
+  await expect(scenes).toBeHidden({ timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: "UVTT Crypt" })).toBeVisible({
+    timeout: 15_000,
+  });
+
+  const table = (await (await page.request.get(`/api/campaigns/${campaignId}/table`)).json()) as {
+    scenes: {
+      id: string;
+      name: string;
+      width: number;
+      height: number;
+      gridSize: number;
+      gridOffsetX: number;
+      gridOffsetY: number;
+      walls: {
+        id: string;
+        kind: string;
+        open?: boolean;
+        x1: number;
+        y1: number;
+        x2: number;
+        y2: number;
+      }[];
+      lights: {
+        id: string;
+        x: number;
+        y: number;
+        brightRadius: number;
+        dimRadius: number;
+        color: string;
+        intensity: number;
+      }[];
+      losEnabled: boolean;
+      ambientLight: string;
+      mapLayers: { walls: boolean; props: boolean; lighting: boolean; collision: boolean };
+    }[];
+  };
+  const scene = table.scenes.find((entry) => entry.name === "UVTT Crypt");
+  expect(scene).toBeTruthy();
+  expect(scene).toMatchObject({
+    width: 300,
+    height: 200,
+    gridSize: 50,
+    gridOffsetX: 0,
+    gridOffsetY: 0,
+    losEnabled: true,
+    ambientLight: "darkness",
+    mapLayers: { walls: true, props: false, lighting: true, collision: false },
+  });
+  expect(scene!.walls).toHaveLength(7);
+  expect(scene!.walls.filter((wall) => wall.kind === "door")).toHaveLength(2);
+  expect(scene!.walls.filter((wall) => wall.kind === "door" && wall.open)).toHaveLength(1);
+  expect(scene!.walls[0]).toMatchObject({ kind: "wall", x1: 25, y1: 25, x2: 175, y2: 25 });
+  expect(scene!.lights).toHaveLength(2);
+  expect(scene!.lights[0]).toMatchObject({
+    x: 75,
+    y: 75,
+    brightRadius: 75,
+    dimRadius: 150,
+    color: "#cd7b39",
+    intensity: 0.8,
+  });
+
+  const wallLayer = page.locator(".wall-layer");
+  await expect(wallLayer.locator(".wall-line")).toHaveCount(7);
+  await expect(wallLayer.locator(".wall-line.door")).toHaveCount(2);
+  await expect(wallLayer.locator(".wall-line.door.is-open")).toHaveCount(1);
+
+  await page.getByRole("button", { name: "Scenes", exact: true }).click();
+  await expect(scenes).toBeVisible();
+  const row = scenes.locator(".scene-manager-row").filter({ hasText: "UVTT Crypt" });
+  await row.getByRole("button", { name: "Edit" }).click();
+  const editDialog = page
+    .locator(".modal")
+    .filter({ has: page.locator("h2", { hasText: "UVTT Crypt" }) });
+  await expect(editDialog).toBeVisible();
+  const lightsField = editDialog.locator(".field").filter({ hasText: "Map lights" });
+  await expect(lightsField).toContainText("2 lights");
+  await lightsField.getByRole("button", { name: "Clear lights" }).click();
+  await expect(lightsField).toContainText("will be cleared on save");
+  await editDialog.getByRole("button", { name: "Save scene" }).click();
+  await expect(editDialog).toBeHidden({ timeout: 15_000 });
+  await expect
+    .poll(async () => {
+      const next = (await (
+        await page.request.get(`/api/campaigns/${campaignId}/table`)
+      ).json()) as { scenes: { id: string; lights: unknown[] }[] };
+      return next.scenes.find((entry) => entry.id === scene!.id)?.lights.length ?? -1;
+    })
+    .toBe(0);
+});

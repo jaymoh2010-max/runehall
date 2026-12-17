@@ -259,9 +259,9 @@ async function main() {
   if (player.isAdmin) throw new Error("A later account was incorrectly made an administrator");
 
   const healthDetail = await api("/api/admin/health", { cookie: gmCookie });
-  if (healthDetail.payload.schemaVersion !== 68) {
+  if (healthDetail.payload.schemaVersion !== 69) {
     throw new Error(
-      `Admin health schema version was ${healthDetail.payload.schemaVersion}, expected 68`
+      `Admin health schema version was ${healthDetail.payload.schemaVersion}, expected 69`
     );
   }
   if (healthDetail.payload.uploads?.status !== "ok") {
@@ -1379,6 +1379,97 @@ async function main() {
     walls: [smokeWall],
   });
   log("GM walls persist, hidden walls stay GM-only, and scene settings are saved");
+
+  const uvttSceneResponse = await api(`/api/campaigns/${campaign.id}/scenes`, {
+    method: "POST",
+    cookie: gmCookie,
+    body: {
+      name: "Smoke UVTT Scene",
+      width: 300,
+      height: 200,
+      gridSize: 50,
+      gridOffsetX: 0,
+      gridOffsetY: 0,
+      walls: [
+        { id: "uvtt_wall_1", x1: 25, y1: 25, x2: 175, y2: 25, kind: "wall", hidden: false },
+        {
+          id: "uvtt_door_1",
+          x1: 175,
+          y1: 25,
+          x2: 225,
+          y2: 25,
+          kind: "door",
+          open: false,
+          hidden: false,
+        },
+      ],
+      lights: [
+        {
+          id: "uvtt_light_1",
+          x: 75,
+          y: 75,
+          brightRadius: 75,
+          dimRadius: 150,
+          color: "#cd7b39",
+          intensity: 0.8,
+          shadows: true,
+        },
+      ],
+      losEnabled: true,
+      wallCollision: false,
+      ambientLight: "darkness",
+      mapLayers: { walls: true, props: false, lighting: true, collision: false },
+    },
+  });
+  const uvttSceneId = uvttSceneResponse.payload.scene?.id;
+  if (
+    !uvttSceneId ||
+    uvttSceneResponse.payload.scene.width !== 300 ||
+    uvttSceneResponse.payload.scene.height !== 200 ||
+    uvttSceneResponse.payload.scene.gridSize !== 50 ||
+    uvttSceneResponse.payload.scene.walls?.length !== 2 ||
+    uvttSceneResponse.payload.scene.lights?.[0]?.id !== "uvtt_light_1" ||
+    uvttSceneResponse.payload.scene.losEnabled !== true ||
+    uvttSceneResponse.payload.scene.ambientLight !== "darkness"
+  ) {
+    throw new Error("UVTT scene fields did not persist");
+  }
+  const uvttPlayerTable = await api(`/api/campaigns/${campaign.id}/table`, {
+    cookie: playerCookie,
+  });
+  const uvttPlayerScene = uvttPlayerTable.payload.scenes.find((entry) => entry.id === uvttSceneId);
+  if (
+    uvttPlayerScene?.lights?.length !== 1 ||
+    uvttPlayerScene?.lights?.[0]?.dimRadius !== 150 ||
+    uvttPlayerScene?.walls?.length !== 2 ||
+    uvttPlayerScene?.lights?.[0]?.color !== "#cd7b39"
+  ) {
+    throw new Error("UVTT scene lights/walls were missing from the player snapshot");
+  }
+  const uvttDuplicate = await api(`/api/scenes/${uvttSceneId}/duplicate`, {
+    method: "POST",
+    cookie: gmCookie,
+  });
+  if (
+    uvttDuplicate.payload.scene?.lights?.length !== 1 ||
+    uvttDuplicate.payload.scene?.walls?.length !== 2
+  ) {
+    throw new Error("Scene duplicate did not copy UVTT walls and lights");
+  }
+  const uvttCleared = await api(`/api/scenes/${uvttSceneId}`, {
+    method: "PATCH",
+    cookie: gmCookie,
+    body: { lights: [] },
+  });
+  if (uvttCleared.payload.scene?.lights?.length !== 0) {
+    throw new Error("Scene lights could not be cleared");
+  }
+  await api(`/api/scenes/${uvttDuplicate.payload.scene.id}`, {
+    method: "DELETE",
+    cookie: gmCookie,
+  });
+  await api(`/api/scenes/${uvttSceneId}`, { method: "DELETE", cookie: gmCookie });
+  log("UVTT scene grid, walls, doors, and lights persist, reach players, duplicate, and clear");
 
   const smokeProp = {
     id: "prop_smoke",

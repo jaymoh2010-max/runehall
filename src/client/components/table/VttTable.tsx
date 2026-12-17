@@ -314,6 +314,7 @@ export function VttTable({
     return {
       ...activeScene,
       walls: activeLayers.walls ? activeScene.walls : [],
+      lights: activeLayers.lighting ? (activeScene.lights ?? []) : [],
       props: activeLayers.props ? activeScene.props : [],
       wallCollision:
         activeLayers.collision && activeLayers.walls ? activeScene.wallCollision : false,

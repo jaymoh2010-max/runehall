@@ -54,8 +54,10 @@ export type LightLevel = "bright" | "dim" | "darkness";
 export interface LightSource {
   x: number;
   y: number;
-  /** Radius of bright light in scene pixels. Dim light extends to twice this. */
+  /** Radius of bright light in scene pixels. Dim light extends to twice this unless dimRadius is set. */
   radius: number;
+  /** Optional explicit outer dim radius in scene pixels. */
+  dimRadius?: number;
 }
 
 /**
@@ -80,8 +82,14 @@ export function lightLevelAt(
   let level: LightLevel = "darkness";
   for (const light of lights) {
     const distance = Math.hypot(x - light.x, y - light.y);
+    const dimRadius = Math.max(
+      light.radius,
+      typeof light.dimRadius === "number" && Number.isFinite(light.dimRadius)
+        ? light.dimRadius
+        : light.radius * 2
+    );
     if (distance <= light.radius) return "bright";
-    if (distance <= light.radius * 2) level = "dim";
+    if (distance <= dimRadius) level = "dim";
   }
   return level;
 }

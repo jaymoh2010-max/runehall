@@ -35,6 +35,7 @@ import { normalizeTokenConditions } from "../shared/tokens";
 import { MAX_SCENE_FOG_CELLS } from "../shared/fog";
 import { normalizeAoeTemplates } from "../shared/templates";
 import { normalizeWalls } from "../shared/walls";
+import { normalizeSceneLights } from "../shared/sceneLights";
 import { normalizeSceneProps } from "../shared/props";
 import { normalizeSceneDrawings } from "../shared/drawings";
 import {
@@ -538,8 +539,8 @@ export function importCampaign(
         );
         db.prepare(
           `INSERT INTO scenes
-          (id, campaign_id, name, image_url, thumbnail_url, width, height, grid_size, grid_offset_x, grid_offset_y, fog_enabled, fog_revealed, templates, walls, los_enabled, wall_collision, ambient_light, vision_scope, props, drawings, prop_collision, map_layers, visible, sort_order, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          (id, campaign_id, name, image_url, thumbnail_url, width, height, grid_size, grid_offset_x, grid_offset_y, fog_enabled, fog_revealed, templates, walls, lights, los_enabled, wall_collision, ambient_light, vision_scope, props, drawings, prop_collision, map_layers, visible, sort_order, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         ).run(
           sceneId,
           campaignId,
@@ -561,6 +562,7 @@ export function importCampaign(
           ),
           JSON.stringify([]),
           JSON.stringify(normalizeWalls(scene.walls)),
+          JSON.stringify(normalizeSceneLights(scene.lights)),
           scene.losEnabled === true ? 1 : 0,
           scene.wallCollision === true ? 1 : 0,
           normalizeAmbientLight(scene.ambientLight),

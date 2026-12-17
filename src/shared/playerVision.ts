@@ -6,6 +6,7 @@ import {
   normalizeTokenVisionMode,
 } from "./lighting";
 import { computeVision, type VisionPoint } from "./vision";
+import type { SceneLight } from "./types";
 
 export type PlayerVisionScene = Pick<
   Scene,
@@ -20,7 +21,7 @@ export type PlayerVisionScene = Pick<
   | "losEnabled"
   | "ambientLight"
   | "visionScope"
-> & { visible?: boolean };
+> & { visible?: boolean; lights?: SceneLight[] };
 
 export type PlayerVisionToken = Pick<
   Token,
@@ -84,16 +85,25 @@ export function playerVisibleTokenIds(
       radius: ((token.visionRadius ?? 60) / 5) * grid,
       mode: normalizeTokenVisionMode(token.visionMode),
     }));
-  const lights =
+  const lights = (
     origins.length === 0
       ? []
-      : candidates
-          .filter((token) => (token.lightRadius ?? 0) > 0)
-          .map((token) => ({
-            x: token.x,
-            y: token.y,
-            radius: ((token.lightRadius ?? 0) / 5) * grid,
-          }));
+      : [
+          ...(scene.lights ?? []).map((light) => ({
+            x: light.x,
+            y: light.y,
+            radius: light.brightRadius,
+            dimRadius: light.dimRadius,
+          })),
+          ...candidates
+            .filter((token) => (token.lightRadius ?? 0) > 0)
+            .map((token) => ({
+              x: token.x,
+              y: token.y,
+              radius: ((token.lightRadius ?? 0) / 5) * grid,
+            })),
+        ]
+  ) as { x: number; y: number; radius: number; dimRadius?: number }[];
   const vision = origins.length
     ? computeVision(scene, walls, origins, {
         ambientLight: normalizeAmbientLight(scene.ambientLight),

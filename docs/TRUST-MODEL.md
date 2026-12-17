@@ -117,6 +117,18 @@ refuses instead of overwriting a token or character that changed after the
 apply. Roll-card application is convenience bookkeeping, not a claim that the
 server validated the table's ruling.
 
+### UVTT map imports are table-supplied geometry
+
+Universal VTT import parses the uploaded file in the browser and sends the
+extracted image plus normalized walls, doors, and scene lights through the
+normal GM-only scene-creation path. The server validates image type/size,
+geometry limits, and field shapes, but it does not certify the map's licensing
+or the tactical correctness of its walls, doors, or lights; those remain table
+decisions. Imported data stays behind the campaign/scene map-layer switches:
+turning off walls or lighting keeps the stored geometry inert, and collision
+stays off until the GM enables it. Hidden-scene and player-vision filtering
+still applies on the server.
+
 ## Stricter hosting
 
 If Runehall is ever offered to untrusted players, the following would need to

@@ -55,6 +55,7 @@ export function PlayerMap({
   const canvasScene: Scene = {
     ...scene,
     walls: layers.walls ? scene.walls : [],
+    lights: layers.lighting ? (scene.lights ?? []) : [],
     props: layers.props ? scene.props : [],
     wallCollision: layers.collision && layers.walls ? scene.wallCollision : false,
     propCollision: layers.collision && layers.props ? scene.propCollision : false,

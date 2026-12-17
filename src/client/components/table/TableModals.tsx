@@ -43,6 +43,13 @@ import {
 } from "../../../shared/builtinMaps";
 import { tokenTurnEffectsFromMonster } from "../../../shared/tokenTurnEffects";
 import {
+  parseUvtt,
+  uvttMapLayers,
+  uvttUsesDynamicLighting,
+  type UvttImport,
+} from "../../../shared/uvtt";
+import { uvttImageFile } from "../../uvttImport";
+import {
   MONSTER_TEMPLATE_LABELS,
   applyMonsterTemplate,
   type MonsterTemplate,
@@ -536,6 +543,10 @@ export function SceneManagerModal({
   const [visibleOnCreate, setVisibleOnCreate] = useState(true);
   const [file, setFile] = useState<File | null>(null);
   const [uploadPreview, setUploadPreview] = useState<string | null>(null);
+  const [uvttImport, setUvttImport] = useState<UvttImport | null>(null);
+  const [uvttFile, setUvttFile] = useState<File | null>(null);
+  const [gridOffsetX, setGridOffsetX] = useState("0");
+  const [gridOffsetY, setGridOffsetY] = useState("0");
   const [selectedBuiltinId, setSelectedBuiltinId] = useState<string | null>(null);
   const [mapCategory, setMapCategory] = useState<"all" | BuiltinMapCategory>("all");
   const [mapTheme, setMapTheme] = useState<"all" | BuiltinMapTheme>("all");
@@ -544,6 +555,7 @@ export function SceneManagerModal({
   const [error, setError] = useState("");
   const [draggingSceneId, setDraggingSceneId] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const fileRequestRef = useRef(0);
 
   const selectedBuiltin = selectedBuiltinId
     ? (BUILTIN_MAPS.find((map) => map.id === selectedBuiltinId) ?? null)
@@ -560,45 +572,97 @@ export function SceneManagerModal({
       setName("");
       setActivateOnCreate(true);
       setFile(null);
+      setUvttImport(null);
+      setUvttFile(null);
       setUploadPreview(null);
+      setGridOffsetX("0");
+      setGridOffsetY("0");
       setSelectedBuiltinId(null);
       setMapCategory("all");
       setMapTheme("all");
       setError("");
+      fileRequestRef.current += 1;
     }
   }, [open]);
 
   const selectBuiltin = (map: BuiltinMap | null) => {
+    fileRequestRef.current += 1;
     if (uploadPreview) URL.revokeObjectURL(uploadPreview);
     setFile(null);
+    setUvttImport(null);
+    setUvttFile(null);
     setUploadPreview(null);
     setSelectedBuiltinId(map?.id ?? null);
     if (!map) {
       setDimensions({ width: 1600, height: 1000 });
       setGridSize("70");
+      setGridOffsetX("0");
+      setGridOffsetY("0");
       return;
     }
     setDimensions({ width: map.width, height: map.height });
     setGridSize(String(map.gridSize));
+    setGridOffsetX(String(map.gridOffsetX ?? 0));
+    setGridOffsetY(String(map.gridOffsetY ?? 0));
     setName((current) => {
       const trimmed = current.trim();
       return !trimmed || BUILTIN_MAPS.some((entry) => entry.name === trimmed) ? map.name : current;
     });
   };
 
-  const pickFile = (picked: File | null) => {
-    setFile(picked);
+  const pickFile = async (picked: File | null) => {
+    const request = ++fileRequestRef.current;
+    setError("");
+    if (uploadPreview) URL.revokeObjectURL(uploadPreview);
+    setUploadPreview(null);
+    setFile(null);
+    setUvttImport(null);
+    setUvttFile(null);
+    if (!picked) return;
     setSelectedBuiltinId(null);
-    if (!picked) {
-      if (uploadPreview) URL.revokeObjectURL(uploadPreview);
-      setUploadPreview(null);
+    const looksUvtt =
+      /\.(dd2vtt|uvtt|df2vtt)$/i.test(picked.name) || picked.type === "application/json";
+    if (looksUvtt) {
+      try {
+        const text = await picked.text();
+        if (request !== fileRequestRef.current) return;
+        const parsed = parseUvtt(text);
+        if (!parsed.ok) {
+          setError(parsed.error);
+          return;
+        }
+        const extracted = uvttImageFile(picked.name, parsed.map);
+        const previewUrl = URL.createObjectURL(extracted);
+        setUvttImport(parsed.map);
+        setUvttFile(extracted);
+        setUploadPreview(previewUrl);
+        setDimensions({ width: parsed.map.width, height: parsed.map.height });
+        setGridSize(String(parsed.map.gridSize));
+        setGridOffsetX(String(parsed.map.gridOffsetX));
+        setGridOffsetY(String(parsed.map.gridOffsetY));
+        const baseName = picked.name.replace(/\.(dd2vtt|uvtt|df2vtt)$/i, "");
+        setName((current) => (current.trim() ? current : baseName));
+        const image = new Image();
+        image.onload = () => {
+          if (request !== fileRequestRef.current) return;
+          if (image.naturalWidth && image.naturalHeight) {
+            setDimensions({ width: image.naturalWidth, height: image.naturalHeight });
+          }
+        };
+        image.src = previewUrl;
+      } catch {
+        if (request === fileRequestRef.current) setError("Could not read that UVTT file.");
+      }
       return;
     }
-    if (uploadPreview) URL.revokeObjectURL(uploadPreview);
+    setGridOffsetX("0");
+    setGridOffsetY("0");
+    setFile(picked);
     const url = URL.createObjectURL(picked);
     setUploadPreview(url);
     const image = new Image();
     image.onload = () => {
+      if (request !== fileRequestRef.current) return;
       setDimensions({ width: image.naturalWidth, height: image.naturalHeight });
       setGridSize(String(estimateGridSize(image.naturalWidth, image.naturalHeight)));
     };
@@ -616,9 +680,10 @@ export function SceneManagerModal({
     try {
       let imageUrl = selectedBuiltin?.imageUrl ?? null;
       let thumbnailUrl = selectedBuiltin?.thumbnailUrl ?? null;
-      if (file) {
-        const thumbnailFile = await createThumbnailFile(file);
-        const uploaded = await uploadImage(file, campaignId);
+      const uploadSource = uvttFile ?? file;
+      if (uploadSource) {
+        const thumbnailFile = await createThumbnailFile(uploadSource);
+        const uploaded = await uploadImage(uploadSource, campaignId);
         imageUrl = uploaded.url;
         thumbnailUrl = null;
         if (thumbnailFile) {
@@ -626,6 +691,13 @@ export function SceneManagerModal({
           thumbnailUrl = thumbnail.url;
         }
       }
+      const mapLayers = uvttImport
+        ? uvttMapLayers(uvttImport)
+        : file
+          ? SIMPLE_MAP_LAYERS
+          : selectedBuiltin
+            ? TACTICAL_MAP_LAYERS
+            : SIMPLE_MAP_LAYERS;
       const result = await api<{ scene: Scene }>(`/api/campaigns/${campaignId}/scenes`, {
         method: "POST",
         body: {
@@ -635,16 +707,22 @@ export function SceneManagerModal({
           width: dimensions.width,
           height: dimensions.height,
           gridSize: Number(gridSize) || 70,
-          gridOffsetX: selectedBuiltin?.gridOffsetX ?? 0,
-          gridOffsetY: selectedBuiltin?.gridOffsetY ?? 0,
+          gridOffsetX: Number(gridOffsetX) || 0,
+          gridOffsetY: Number(gridOffsetY) || 0,
           activate: activateOnCreate,
           visible: visibleOnCreate,
-          // Built-in tactical maps opt in; custom uploads and blank scenes start simple.
-          mapLayers: file
-            ? SIMPLE_MAP_LAYERS
-            : selectedBuiltin
-              ? TACTICAL_MAP_LAYERS
-              : SIMPLE_MAP_LAYERS,
+          // Built-in tactical maps opt in; UVTT imports enable the layers they carry;
+          // plain custom uploads and blank scenes start simple.
+          mapLayers,
+          ...(uvttImport
+            ? {
+                walls: uvttImport.walls,
+                lights: uvttImport.lights,
+                losEnabled: uvttUsesDynamicLighting(uvttImport),
+                wallCollision: false,
+                ambientLight: uvttImport.ambientLight,
+              }
+            : {}),
         },
       });
       onCreated(result.scene);
@@ -893,29 +971,110 @@ export function SceneManagerModal({
           </div>
           <div className="scene-create-bottom stack">
             <div className="map-upload-zone compact" onClick={() => fileRef.current?.click()}>
-              {uploadPreview ? (
+              {uvttImport && uploadPreview ? (
+                <div className="uvtt-preview" data-testid="uvtt-preview">
+                  <img src={uploadPreview} alt="UVTT map preview" />
+                  <svg
+                    viewBox={`0 0 ${Math.max(1, dimensions.width)} ${Math.max(1, dimensions.height)}`}
+                    preserveAspectRatio="none"
+                    aria-hidden="true"
+                  >
+                    {uvttImport.walls
+                      .filter((wall) => wall.kind === "wall")
+                      .map((wall) => (
+                        <line
+                          key={wall.id}
+                          x1={wall.x1}
+                          y1={wall.y1}
+                          x2={wall.x2}
+                          y2={wall.y2}
+                          className="uvtt-wall-line"
+                        />
+                      ))}
+                    {uvttImport.walls
+                      .filter((wall) => wall.kind === "door")
+                      .map((wall) => (
+                        <line
+                          key={wall.id}
+                          x1={wall.x1}
+                          y1={wall.y1}
+                          x2={wall.x2}
+                          y2={wall.y2}
+                          className="uvtt-door-line"
+                        />
+                      ))}
+                    {uvttImport.lights.map((light) => (
+                      <circle
+                        key={light.id}
+                        cx={light.x}
+                        cy={light.y}
+                        r={light.dimRadius}
+                        className="uvtt-light-ring"
+                      />
+                    ))}
+                  </svg>
+                </div>
+              ) : uploadPreview ? (
                 <img src={uploadPreview} alt="" />
               ) : (
                 <>
                   <ImagePlus size={24} />
-                  <strong>Upload a custom map</strong>
-                  <span className="tiny muted">PNG, JPG, WebP, GIF, or AVIF · up to 15 MB</span>
+                  <strong>Upload a map or UVTT</strong>
+                  <span className="tiny muted">
+                    PNG, JPG, WebP, GIF, AVIF, .dd2vtt, or .uvtt · images up to 15 MB
+                  </span>
                 </>
               )}
               <input
                 ref={fileRef}
                 type="file"
                 hidden
-                accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
-                onChange={(event) => pickFile(event.target.files?.[0] ?? null)}
+                accept="image/png,image/jpeg,image/webp,image/gif,image/avif,.dd2vtt,.uvtt,.df2vtt,application/json"
+                onChange={(event) => {
+                  const picked = event.target.files?.[0] ?? null;
+                  event.target.value = "";
+                  void pickFile(picked);
+                }}
               />
             </div>
-            {file ? (
+            {uvttImport ? (
+              <div className="uvtt-summary">
+                <div className="row-between">
+                  <span className="tiny muted">
+                    {uvttFile?.name} · {dimensions.width} × {dimensions.height}
+                  </span>
+                  <Button
+                    size="sm"
+                    type="button"
+                    variant="ghost"
+                    onClick={() => void pickFile(null)}
+                  >
+                    Remove
+                  </Button>
+                </div>
+                <p className="tiny">
+                  <strong>UVTT import:</strong> {uvttImport.stats.walls} wall segment
+                  {uvttImport.stats.walls === 1 ? "" : "s"}, {uvttImport.stats.doors} door
+                  {uvttImport.stats.doors === 1 ? "" : "s"}, {uvttImport.stats.lights} light
+                  {uvttImport.stats.lights === 1 ? "" : "s"}. {uvttImport.mapSize.x} ×{" "}
+                  {uvttImport.mapSize.y} squares at {uvttImport.gridSize}px grid. Ambient light:{" "}
+                  {uvttImport.ambientLight}
+                  {uvttImport.bakedLighting ? " (baked lighting in image)" : ""}.
+                </p>
+                {uvttImport.warnings.length ? (
+                  <ul className="uvtt-warnings tiny muted">
+                    {uvttImport.warnings.map((warning) => (
+                      <li key={warning}>{warning}</li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+            ) : file ? (
               <div className="row-between">
                 <span className="tiny muted">
                   {file.name} · {dimensions.width} × {dimensions.height}
                 </span>
-                <Button size="sm" type="button" variant="ghost" onClick={() => pickFile(null)}>
+                <Button size="sm" type="button" variant="ghost" onClick={() => void pickFile(null)}>
                   Remove
                 </Button>
               </div>
@@ -960,6 +1119,20 @@ export function SceneManagerModal({
                     }
                   />
                 </div>
+              </Field>
+              <Field label="Grid offset X">
+                <Input
+                  type="number"
+                  value={gridOffsetX}
+                  onChange={(event) => setGridOffsetX(event.target.value)}
+                />
+              </Field>
+              <Field label="Grid offset Y">
+                <Input
+                  type="number"
+                  value={gridOffsetY}
+                  onChange={(event) => setGridOffsetY(event.target.value)}
+                />
               </Field>
             </div>
             <div className="scene-create-toggles">
@@ -1053,6 +1226,7 @@ export function SceneEditModal({
   const [losEnabled, setLosEnabled] = useState(false);
   const [wallCollision, setWallCollision] = useState(false);
   const [ambientLight, setAmbientLight] = useState<AmbientLight>("bright");
+  const [clearMapLights, setClearMapLights] = useState(false);
   const [visionScope, setVisionScope] = useState<PartyVisionScope>("shared");
   const [propCollision, setPropCollision] = useState(false);
   const [mapLayersOverride, setMapLayersOverride] = useState<MapLayerSettings | null>(null);
@@ -1076,6 +1250,7 @@ export function SceneEditModal({
     setLosEnabled(Boolean(scene.losEnabled));
     setWallCollision(Boolean(scene.wallCollision));
     setAmbientLight(scene.ambientLight ?? "bright");
+    setClearMapLights(false);
     setVisionScope(scene.visionScope ?? "shared");
     setPropCollision(Boolean(scene.propCollision));
     setMapLayersOverride(
@@ -1217,6 +1392,7 @@ export function SceneEditModal({
           visionScope,
           propCollision,
           mapLayers: mapLayersOverride,
+          ...(clearMapLights ? { lights: [] } : {}),
           imageUrl,
           thumbnailUrl,
           width: dimensions.width,
@@ -1507,6 +1683,28 @@ export function SceneEditModal({
               ))}
             </Select>
           </Field>
+          {(scene.lights?.length ?? 0) > 0 ? (
+            <div className="field">
+              <span className="field-label">Map lights</span>
+              <div className="row-between">
+                <span className="tiny muted">
+                  {scene.lights.length} light{scene.lights.length === 1 ? "" : "s"}
+                  {clearMapLights ? " - will be cleared on save" : ""}
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setClearMapLights((value) => !value)}
+                >
+                  {clearMapLights ? "Keep lights" : "Clear lights"}
+                </Button>
+              </div>
+              <span className="field-hint">
+                Imported scene lights; active with the lighting layer.
+              </span>
+            </div>
+          ) : null}
           <Field
             label="Vision scope"
             hint="Shared lets the party see through any friendly token. Per-player uses each player's own tokens."

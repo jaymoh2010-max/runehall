@@ -195,6 +195,7 @@ export interface SceneRow {
   fog_revealed: string;
   templates: string;
   walls: string;
+  lights: string;
   los_enabled: number;
   wall_collision: number;
   ambient_light: string;

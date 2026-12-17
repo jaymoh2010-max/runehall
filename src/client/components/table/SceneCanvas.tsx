@@ -337,13 +337,32 @@ export function SceneCanvas({
     () =>
       tokens
         .filter((token) => !token.hidden && (token.lightRadius ?? 0) > 0)
-        .map((token) => ({
-          x: token.x,
-          y: token.y,
-          radius: ((token.lightRadius ?? 0) / 5) * scene.gridSize,
-        })),
+        .map((token) => {
+          const radius = ((token.lightRadius ?? 0) / 5) * scene.gridSize;
+          return {
+            x: token.x,
+            y: token.y,
+            radius,
+            dimRadius: radius * 2,
+            color: token.lightColor ?? "#ffd27d",
+            intensity: 1,
+          };
+        }),
     [tokens, scene.gridSize]
   );
+  const mapLights = useMemo(
+    () =>
+      (scene.lights ?? []).map((light) => ({
+        x: light.x,
+        y: light.y,
+        radius: light.brightRadius,
+        dimRadius: light.dimRadius,
+        color: light.color,
+        intensity: light.intensity,
+      })),
+    [scene.lights]
+  );
+  const allLights = useMemo(() => [...tokenLights, ...mapLights], [tokenLights, mapLights]);
   const vision = useMemo(() => {
     if (isGm || !scene.fogEnabled || !scene.losEnabled) return null;
     const perPlayer = scene.visionScope === "per-player" && !previewMode;
@@ -362,7 +381,7 @@ export function SceneCanvas({
       }));
     return computeVision(scene, scene.walls, origins, {
       ambientLight: scene.ambientLight ?? "bright",
-      lights: tokenLights,
+      lights: allLights,
     });
   }, [
     isGm,
@@ -379,7 +398,7 @@ export function SceneCanvas({
     scene.gridOffsetY,
     scene.walls,
     tokens,
-    tokenLights,
+    allLights,
   ]);
 
   /**
@@ -673,25 +692,30 @@ export function SceneCanvas({
     const context = canvas.getContext("2d");
     if (!context) return;
     context.clearRect(0, 0, width, height);
-    const lights = tokens.filter((token) => !token.hidden && (token.lightRadius ?? 0) > 0);
-    if (!lights.length) return;
+    if (!allLights.length) return;
     context.globalCompositeOperation = "lighter";
-    for (const token of lights) {
-      const radius = ((token.lightRadius ?? 0) / 5) * scene.gridSize * scale;
-      if (radius <= 0) continue;
-      const x = token.x * scale;
-      const y = token.y * scale;
-      const gradient = context.createRadialGradient(x, y, 0, x, y, radius * 2);
-      gradient.addColorStop(0, lightColorRgba(token.lightColor, 0.32));
-      gradient.addColorStop(0.5, lightColorRgba(token.lightColor, 0.14));
-      gradient.addColorStop(1, lightColorRgba(token.lightColor, 0));
+    for (const light of allLights) {
+      const brightRadius = Math.max(0, light.radius) * scale;
+      const dimRadius = Math.max(brightRadius, light.dimRadius ?? light.radius * 2) * scale;
+      if (dimRadius <= 0) continue;
+      const intensity = Math.max(0, Math.min(2, light.intensity ?? 1));
+      const brightStop = dimRadius > 0 ? Math.max(0, Math.min(1, brightRadius / dimRadius)) : 0.5;
+      const x = light.x * scale;
+      const y = light.y * scale;
+      const gradient = context.createRadialGradient(x, y, 0, x, y, dimRadius);
+      gradient.addColorStop(0, lightColorRgba(light.color, Math.min(0.55, 0.32 * intensity)));
+      gradient.addColorStop(
+        brightStop,
+        lightColorRgba(light.color, Math.min(0.3, 0.14 * intensity))
+      );
+      gradient.addColorStop(1, lightColorRgba(light.color, 0));
       context.fillStyle = gradient;
       context.beginPath();
-      context.arc(x, y, radius * 2, 0, Math.PI * 2);
+      context.arc(x, y, dimRadius, 0, Math.PI * 2);
       context.fill();
     }
     context.globalCompositeOperation = "source-over";
-  }, [tokens, scene.width, scene.height, scene.gridSize]);
+  }, [allLights, scene.width, scene.height]);
 
   const scenePoint = (clientX: number, clientY: number) => {
     const rect = surfaceRef.current?.getBoundingClientRect();
@@ -1898,7 +1922,7 @@ export function SceneCanvas({
                   walls: scene.walls,
                   props: (scene.props ?? []).filter((prop) => isGm || prop.visible),
                   ambientLight: scene.ambientLight ?? "bright",
-                  lights: tokenLights,
+                  lights: allLights,
                 })
               : null;
           const coverSummary =

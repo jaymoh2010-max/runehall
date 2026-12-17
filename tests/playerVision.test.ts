@@ -17,6 +17,7 @@ const scene = (overrides: Partial<Scene> = {}): Scene => ({
   revealed: [],
   templates: [],
   walls: [],
+  lights: [],
   losEnabled: true,
   wallCollision: false,
   ambientLight: "bright",
@@ -184,6 +185,29 @@ describe("server-side player vision", () => {
       playerVisibleTokenIds(
         scene({ ambientLight: "darkness" }),
         [{ ...origin, lightRadius: 200 }, monster],
+        lighting,
+        "p1"
+      ).has("monster")
+    ).toBe(true);
+    // An imported scene light illuminates the area even without a carried torch.
+    expect(
+      playerVisibleTokenIds(
+        scene({
+          ambientLight: "darkness",
+          lights: [
+            {
+              id: "uvtt_light_1",
+              x: 250,
+              y: 50,
+              brightRadius: 20,
+              dimRadius: 50,
+              color: "#ffd27d",
+              intensity: 1,
+              shadows: true,
+            },
+          ],
+        }),
+        [origin, monster],
         lighting,
         "p1"
       ).has("monster")

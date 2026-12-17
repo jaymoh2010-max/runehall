@@ -1782,6 +1782,8 @@ export interface Scene {
   templates: AoeTemplate[];
   /** GM-drawn walls and doors. Walls and closed doors block sight. */
   walls: Wall[];
+  /** Imported scene-level lights (for example from Universal VTT). */
+  lights: SceneLight[];
   /** Use wall-based line-of-sight fog for players instead of manual reveal only. */
   losEnabled: boolean;
   /** When enabled, walls and closed doors block token movement. */
@@ -1841,6 +1843,24 @@ export interface Wall {
   open?: boolean;
   /** GM-only wall: excluded from player snapshots and player line of sight. */
   hidden: boolean;
+}
+
+/** A point light placed on the scene map (imported from UVTT or authored). */
+export interface SceneLight {
+  id: string;
+  /** Center position in scene pixels. */
+  x: number;
+  y: number;
+  /** Radius of bright light in scene pixels. */
+  brightRadius: number;
+  /** Outer radius of dim light in scene pixels. */
+  dimRadius: number;
+  /** CSS hex color used to tint the light. */
+  color: string;
+  /** Relative brightness multiplier, 0..2. */
+  intensity: number;
+  /** Whether walls occlude this light. */
+  shadows: boolean;
 }
 
 export type AmbientLight = "bright" | "dim" | "darkness";

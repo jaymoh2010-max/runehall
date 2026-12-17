@@ -1251,4 +1251,13 @@ export const migrations: Migration[] = [
         ('lib:the-descent', 'The Descent', 'caverns', '/audio-library/the-descent.ogg', 'audio/ogg', 2128293, 'Kevin MacLeod', 'CC BY 4.0', 'https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1200094', 970);
     `,
   },
+  {
+    version: 69,
+    name: "scene_lights",
+    sql: `
+      -- Universal VTT (and authored) maps can carry scene-level point lights.
+      -- Stored as a JSON array; older scenes default to no map lights.
+      ALTER TABLE scenes ADD COLUMN lights TEXT NOT NULL DEFAULT '[]';
+    `,
+  },
 ];
