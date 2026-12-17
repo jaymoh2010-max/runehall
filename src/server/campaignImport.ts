@@ -475,6 +475,7 @@ export function importCampaign(
       }
 
       const characterMap = new Map<string, string>();
+      const companionMap = new Map<string, { id: string; ownerId: string } | null>();
       for (const character of records(payload.characters, 2_000, "characters")) {
         const oldId = text(character.id, "", 120);
         if (!oldId) continue;
@@ -492,6 +493,11 @@ export function importCampaign(
           const exportOwner = text(character.userId, "", 120);
           const mappedOwner = memberUserByExportId.get(exportOwner);
           const ownerId = mappedOwner ?? userId;
+          const companionIds = draft.companions.map((companion) => {
+            const oldCompanionId = companion.id;
+            companion.id = newId("comp");
+            return { oldCompanionId, id: companion.id };
+          });
           if (!mappedOwner) stats.reassignedCharacters += 1;
           const characterId = newId("char");
           db.prepare(
@@ -507,6 +513,13 @@ export function importCampaign(
             ts
           );
           characterMap.set(oldId, characterId);
+          for (const { oldCompanionId, id } of companionIds) {
+            // Old character copies could share a companion ID; detach ambiguous links.
+            companionMap.set(
+              oldCompanionId,
+              companionMap.has(oldCompanionId) ? null : { id, ownerId }
+            );
+          }
           stats.characters += 1;
         } catch {
           // Skip a malformed character rather than aborting the whole import.
@@ -612,22 +625,27 @@ export function importCampaign(
         }
         const oldCharacter = text(token.characterId, "", 120);
         const characterId = oldCharacter ? (characterMap.get(oldCharacter) ?? null) : null;
+        const oldCompanion = text(token.companionId, "", 120);
+        const companion = companionMap.get(oldCompanion);
         const oldEncounter = text(token.encounterId, "", 120);
         const oldOwner = text(token.ownerId, "", 120);
-        const ownerId = oldOwner
-          ? (memberUserByExportId.get(oldOwner) ?? (memberIds.has(oldOwner) ? oldOwner : null))
-          : null;
+        const ownerId = oldCompanion
+          ? (companion?.ownerId ?? null)
+          : oldOwner
+            ? (memberUserByExportId.get(oldOwner) ?? (memberIds.has(oldOwner) ? oldOwner : null))
+            : null;
         const tokenId = newId("tok");
         db.prepare(
           `INSERT INTO tokens
-          (id, scene_id, name, image_url, character_id, monster_id, owner_id, x, y, size, vision_radius, light_radius, light_color, vision_mode, color, hp_current, hp_max, ac, initiative_bonus, group_id, group_name, conditions, turn_effects, hidden, locked, sort_order, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          (id, scene_id, name, image_url, character_id, companion_id, monster_id, owner_id, x, y, size, vision_radius, light_radius, light_color, vision_mode, color, hp_current, hp_max, ac, initiative_bonus, group_id, group_name, conditions, turn_effects, hidden, locked, sort_order, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         ).run(
           tokenId,
           sceneId,
           text(token.name, "Token", 80),
           token.imageUrl ? text(token.imageUrl, "", 500) : null,
           characterId,
+          companion?.id ?? null,
           token.monsterId ? text(token.monsterId, "", 120) || null : null,
           ownerId,
           numberValue(token.x, 0),

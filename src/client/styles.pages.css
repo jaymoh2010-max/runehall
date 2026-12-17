@@ -13913,21 +13913,21 @@ body.table-fullscreen-active {
   }
 }
 @media (max-width: 380px) {
-  .demo-page .landing-nav {
+  :is(.demo-page, .privacy-page) .landing-nav {
     padding: 12px;
     gap: 8px;
   }
-  .demo-page .landing-nav-actions {
+  :is(.demo-page, .privacy-page) .landing-nav-actions {
     gap: 6px;
     min-width: 0;
   }
-  .demo-page .landing-nav-actions .btn {
+  :is(.demo-page, .privacy-page) .landing-nav-actions .btn {
     min-height: 40px;
     padding-left: 10px;
     padding-right: 10px;
     white-space: normal;
   }
-  .demo-page .landing-nav-actions .btn-primary svg {
+  :is(.demo-page, .privacy-page) .landing-nav-actions .btn-primary svg {
     display: none;
   }
 }

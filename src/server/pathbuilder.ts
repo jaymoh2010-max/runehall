@@ -347,7 +347,7 @@ export function importPathbuilder(
   draft.wealthBudgetCp = null;
 
   const featMap = nameMap(feats);
-  let lastParent: { id: string } | null = null;
+  let lastParent: { id: string; slotKey?: string } | null = null;
   for (const entry of arr<unknown[]>(build.feats)) {
     if (!Array.isArray(entry)) continue;
     const name = text(entry[0], 160);
@@ -389,7 +389,16 @@ export function importPathbuilder(
       continue;
     }
     if (choiceType === "childChoice" && lastParent && featGrant(lastParent.id)) {
-      draft.featChoices[lastParent.id] = [feat.id];
+      const choiceKey = lastParent.slotKey
+        ? featGrantChoiceKey(lastParent.id, lastParent.slotKey)
+        : lastParent.id;
+      draft.featChoices[choiceKey] = [feat.id];
+      match("feat");
+      continue;
+    }
+    if (category === "Other Feat" && entry[4] === "Runehall Free Archetype") {
+      draft.feats.freeArchetype[String(level)] = feat.id;
+      lastParent = { id: feat.id, slotKey: `freeArchetype:${level}` };
       match("feat");
       continue;
     }
@@ -565,7 +574,13 @@ export function importPathbuilder(
     const striking = strikingRune(text(weapon.str));
     if (striking) runeNames.push(striking);
     for (const rune of arr(weapon.runes)) runeNames.push(text(rune));
-    addEquipment(weapon.name, weapon.qty, true, true, runeNames);
+    addEquipment(
+      weapon.name,
+      weapon.qty,
+      typeof weapon.equipped === "boolean" ? weapon.equipped : true,
+      typeof weapon.invested === "boolean" ? weapon.invested : true,
+      runeNames
+    );
   }
   for (const armor of arr<Obj>(build.armor)) {
     const isShield = text(armor.prof).toLowerCase() === "shield";
@@ -575,7 +590,13 @@ export function importPathbuilder(
     const resilient = resilientRune(text(armor.res));
     if (resilient) runeNames.push(resilient);
     for (const rune of arr(armor.runes)) runeNames.push(text(rune));
-    addEquipment(armor.name, armor.qty, Boolean(armor.worn), true, runeNames);
+    addEquipment(
+      armor.name,
+      armor.qty,
+      Boolean(armor.worn),
+      typeof armor.invested === "boolean" ? armor.invested : true,
+      runeNames
+    );
   }
 
   const spellMap = nameMap(spells);
@@ -1061,6 +1082,7 @@ export function exportPathbuilder(
       featEntries.push(entry);
       return;
     }
+    if (slotKey.startsWith("freeArchetype:")) entry.push("Runehall Free Archetype");
     featEntries.push(entry);
     const grant = featGrant(feat.id);
     if (!grant) return;
@@ -1170,6 +1192,8 @@ export function exportPathbuilder(
         pot: potency,
         str: striking,
         runes: remaining,
+        equipped: Boolean(entry.equipped),
+        invested: Boolean(entry.invested),
       });
       continue;
     }
@@ -1198,6 +1222,7 @@ export function exportPathbuilder(
         res: resilient,
         prof: item.type === "shield" ? "shield" : (item.armor?.category ?? ""),
         worn: Boolean(entry.equipped),
+        invested: Boolean(entry.invested),
         runes: remaining,
       });
       continue;

@@ -208,7 +208,12 @@ export function CompanionWorkspace({
   };
 
   const removeCompanion = async (companion: CharacterCompanion) => {
-    if (!window.confirm(`Remove ${companion.name || "this companion"} from the sheet?`)) return;
+    if (
+      !window.confirm(
+        `Remove ${companion.name || "this companion"} from the sheet? Any linked tokens stay on their maps as unowned tokens.`
+      )
+    )
+      return;
     await onSave(companions.filter((entry) => entry.id !== companion.id));
   };
 

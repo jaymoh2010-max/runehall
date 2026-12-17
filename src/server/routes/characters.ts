@@ -104,6 +104,37 @@ function characterExportFilename(name: string, suffix: string): string {
   return `${base}${suffix}`;
 }
 
+function unlinkedInitiative(
+  campaignId: string,
+  tokens: TokenRow[],
+  movedCharacterId?: string
+): string | null {
+  const state = db
+    .prepare("SELECT initiative FROM campaign_state WHERE campaign_id = ?")
+    .get(campaignId) as { initiative: string } | undefined;
+  const entries = parseJson<Array<Record<string, unknown>>>(state?.initiative ?? "[]", []);
+  if (!Array.isArray(entries)) return null;
+  const tokenIds = new Set(tokens.map((token) => token.id));
+  let changed = false;
+  for (const entry of entries) {
+    if (!entry || typeof entry !== "object") continue;
+    const pending = entry.pendingStart as { characterId?: string } | null | undefined;
+    if (movedCharacterId && pending?.characterId === movedCharacterId) {
+      delete entry.pendingStart;
+      changed = true;
+    }
+    if (
+      typeof entry.tokenId === "string" &&
+      tokenIds.has(entry.tokenId) &&
+      entry.ownerId !== null
+    ) {
+      entry.ownerId = null;
+      changed = true;
+    }
+  }
+  return changed ? JSON.stringify(entries) : null;
+}
+
 export function syncCharacterDraft(
   app: FastifyInstance,
   row: CharacterRow,
@@ -536,26 +567,57 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
     }
     const summary = characterSummary(draft, contextForCharacter(row, draft));
     const updatedAt = now();
-    const update =
-      !force && expectedRevision !== null
-        ? db
-            .prepare(
-              "UPDATE characters SET name = ?, data = ?, summary = ?, updated_at = ?, revision = revision + 1 WHERE id = ? AND revision = ?"
-            )
-            .run(
-              draft.name,
-              JSON.stringify(draft),
-              JSON.stringify(summary),
-              updatedAt,
-              id,
-              expectedRevision
-            )
-        : db
-            .prepare(
-              "UPDATE characters SET name = ?, data = ?, summary = ?, updated_at = ?, revision = revision + 1 WHERE id = ?"
-            )
-            .run(draft.name, JSON.stringify(draft), JSON.stringify(summary), updatedAt, id);
-    if (Number(update.changes ?? 0) === 0 && !force && expectedRevision !== null) {
+    const campaignId = row.campaign_id;
+    const remainingCompanions = new Set(draft.companions.map((companion) => companion.id));
+    const removedIds = existingDraft.companions
+      .map((companion) => companion.id)
+      .filter((companionId) => !remainingCompanions.has(companionId));
+    const removedTokens: TokenRow[] = [];
+    let initiativeChanged = false;
+    const saved = transaction(() => {
+      const update =
+        !force && expectedRevision !== null
+          ? db
+              .prepare(
+                "UPDATE characters SET name = ?, data = ?, summary = ?, updated_at = ?, revision = revision + 1 WHERE id = ? AND revision = ?"
+              )
+              .run(
+                draft.name,
+                JSON.stringify(draft),
+                JSON.stringify(summary),
+                updatedAt,
+                id,
+                expectedRevision
+              )
+          : db
+              .prepare(
+                "UPDATE characters SET name = ?, data = ?, summary = ?, updated_at = ?, revision = revision + 1 WHERE id = ?"
+              )
+              .run(draft.name, JSON.stringify(draft), JSON.stringify(summary), updatedAt, id);
+      if (!Number(update.changes)) return false;
+      if (campaignId && removedIds.length) {
+        const tokens = db
+          .prepare(
+            `SELECT t.* FROM tokens t JOIN scenes s ON s.id = t.scene_id
+           WHERE s.campaign_id = ? AND t.companion_id IN (${removedIds.map(() => "?").join(", ")})`
+          )
+          .all(campaignId, ...removedIds) as TokenRow[];
+        const unlink = db.prepare(
+          "UPDATE tokens SET companion_id = NULL, owner_id = NULL, updated_at = ? WHERE id = ?"
+        );
+        for (const token of tokens) unlink.run(updatedAt, token.id);
+        removedTokens.push(...tokens);
+        const initiative = tokens.length ? unlinkedInitiative(campaignId, tokens) : null;
+        if (initiative !== null) {
+          db.prepare(
+            "UPDATE campaign_state SET initiative = ?, updated_at = ? WHERE campaign_id = ?"
+          ).run(initiative, updatedAt, campaignId);
+          initiativeChanged = true;
+        }
+      }
+      return true;
+    });
+    if (!saved) {
       const current = getCharacter(id) ?? row;
       const owner = getUser(current.user_id);
       return reply.code(409).send({
@@ -570,6 +632,14 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
     const updated = getCharacter(id);
     const owner = getUser(updated!.user_id);
     syncCharacterDraft(app, row, draft, summary);
+    if (campaignId) {
+      for (const before of removedTokens) {
+        const after = db.prepare("SELECT * FROM tokens WHERE id = ?").get(before.id) as TokenRow;
+        emitTokenUpdatedFromApp(app, campaignId, before, after);
+      }
+      if (initiativeChanged)
+        broadcastCampaignInitiative(app.io as unknown as TypedServer, campaignId);
+    }
     if (overrideChanged) {
       const changedFeatIds = [
         ...new Set([...Object.keys(beforeOverrides), ...Object.keys(afterOverrides)]),
@@ -960,40 +1030,9 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
           )
           .all(sourceCampaignId, source.id, ...companionIds) as TokenRow[])
       : [];
-    let initiativeJson: string | null = null;
-    if (sourceCampaignId) {
-      const state = db
-        .prepare("SELECT initiative FROM campaign_state WHERE campaign_id = ?")
-        .get(sourceCampaignId) as { initiative: string } | undefined;
-      if (state) {
-        try {
-          const entries = JSON.parse(state.initiative || "[]") as Array<Record<string, unknown>>;
-          if (Array.isArray(entries)) {
-            const unlinkedTokenIds = new Set(linkedTokens.map((token) => token.id));
-            let changed = false;
-            for (const entry of entries) {
-              if (!entry || typeof entry !== "object") continue;
-              const pending = entry.pendingStart as { characterId?: string } | null | undefined;
-              if (pending && pending.characterId === source.id) {
-                delete entry.pendingStart;
-                changed = true;
-              }
-              if (
-                typeof entry.tokenId === "string" &&
-                unlinkedTokenIds.has(entry.tokenId) &&
-                entry.ownerId !== null
-              ) {
-                entry.ownerId = null;
-                changed = true;
-              }
-            }
-            if (changed) initiativeJson = JSON.stringify(entries);
-          }
-        } catch {
-          // Leave malformed initiative state untouched.
-        }
-      }
-    }
+    const initiativeJson = sourceCampaignId
+      ? unlinkedInitiative(sourceCampaignId, linkedTokens, source.id)
+      : null;
 
     const updatedAt = now();
     const moved = transaction(() => {
@@ -1577,6 +1616,7 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
     }
     const draft = normalizeCharacterDraft(parseJson(row.data, {}), row.name);
     draft.name = `${draft.name} (copy)`;
+    for (const companion of draft.companions) companion.id = newId("comp");
     if (draft.portraitUrl) draft.portraitUrl = null;
     if (row.campaign_id) {
       const campaign = getCampaign(row.campaign_id);

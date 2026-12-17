@@ -113,6 +113,23 @@ function importNormalized(build: Record<string, unknown>): CharacterDraft {
 }
 
 describe("Pathbuilder character export", () => {
+  it("preserves unequipped weapon state and Free Archetype slots", () => {
+    const draft = importNormalized(fighterBuild);
+    const weapon = draft.equipment.find((item) => item.itemId === longsword.id)!;
+    weapon.equipped = false;
+    weapon.invested = false;
+    const dedication = byName(feats, "Wizard Dedication");
+    draft.feats.freeArchetype["2"] = dedication.id;
+    const exported = exportPathbuilder(draft, contextForDraft(draft, true));
+    const imported = importNormalized(extractPathbuilderBuild(exported)!);
+    expect(imported.equipment.find((item) => item.itemId === longsword.id)).toMatchObject({
+      equipped: false,
+      invested: false,
+    });
+    expect(imported.feats.freeArchetype).toEqual({ "2": dedication.id });
+    expect(imported.feats.extras).not.toContain(dedication.id);
+  });
+
   it("round-trips identity, boosts, feats, skills, equipment, details, and money", () => {
     const draft = importNormalized(fighterBuild);
     const context = contextForDraft(draft);
@@ -333,6 +350,61 @@ describe("Pathbuilder character export", () => {
 });
 
 describe("Foundry PF2e actor export", () => {
+  it("links spell items and expended prepared copies to native casting entries", () => {
+    const draft = importNormalized({
+      ...fighterBuild,
+      class: "Wizard",
+      keyability: "int",
+      spellCasters: [
+        {
+          name: "Wizard",
+          magicTradition: "arcane",
+          spellcastingType: "prepared",
+          spells: [
+            { spellLevel: 0, list: ["Light"] },
+            { spellLevel: 1, list: ["Fear"] },
+          ],
+          prepared: [{ spellLevel: 2, list: ["Fear", "Fear"] }],
+        },
+      ],
+    });
+    const fear = draft.spells.preparedByRank["2"][0];
+    draft.spells.preparedUsed[`2:${fear}`] = 1;
+    draft.spells.innate = [fear];
+    draft.spells.innateMax[fear] = 3;
+    draft.spells.innateUsed[fear] = 1;
+    const actor = exportFoundryActor(draft, contextForDraft(draft)) as {
+      items: {
+        _id: string;
+        name: string;
+        type: string;
+        system: {
+          prepared?: { value: string };
+          location?: { value: string; uses?: { max: number; value: number } };
+          slots?: Record<string, { prepared: { id: string; expended: boolean }[] }>;
+        };
+      }[];
+    };
+    const wizard = actor.items.find(
+      (item) => item.name === "Wizard" && item.type === "spellcastingEntry"
+    )!;
+    const innate = actor.items.find((item) => item.name === "Innate Spells")!;
+    const preparedFear = actor.items.find(
+      (item) => item.name === "Fear" && item.system.location?.value === wizard._id
+    )!;
+    const innateFear = actor.items.find(
+      (item) => item.name === "Fear" && item.system.location?.value === innate._id
+    )!;
+    expect(wizard._id).toMatch(/^[a-zA-Z0-9]{16}$/);
+    expect(wizard.system.prepared?.value).toBe("prepared");
+    expect(wizard.system.slots?.slot2.prepared).toEqual([
+      { id: preparedFear._id, expended: true },
+      { id: preparedFear._id, expended: false },
+    ]);
+    expect(innateFear._id).not.toBe(preparedFear._id);
+    expect(innateFear.system.location?.uses).toEqual({ max: 3, value: 2 });
+  });
+
   it("exports actor math, embedded items, inventory, and Runehall provenance", () => {
     const draft = importNormalized(fighterBuild);
     const context = contextForDraft(draft);

@@ -264,9 +264,7 @@ export function DashboardPage() {
     }
     // Let the invite screen offer existing unassigned heroes or a new/imported
     // character before the account becomes a member.
-    const code = trimmed.includes("/JOIN/")
-      ? trimmed.split("/JOIN/").pop()!.split(/[/?#]/)[0]
-      : trimmed;
+    const code = /\/join\/([^/?#]+)/i.exec(trimmed)?.[1] ?? trimmed;
     setJoinOpen(false);
     setInvite("");
     navigate(`/join/${encodeURIComponent(code)}`);

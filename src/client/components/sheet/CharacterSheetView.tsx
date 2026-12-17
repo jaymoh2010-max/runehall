@@ -548,7 +548,6 @@ export function CharacterSheetView({
   const [recoveryDc, setRecoveryDc] = useState("");
   const [recoveryTargetId, setRecoveryTargetId] = useState("");
   const [recoveryTargets, setRecoveryTargets] = useState<CharacterRecord[]>([]);
-  const recoveryTargetsLoaded = useRef(false);
   const [recoveryBusy, setRecoveryBusy] = useState(false);
   const [recoveryResult, setRecoveryResult] = useState<RecoveryResult | null>(null);
   const [trayOpen, setTrayOpen] = useState(false);
@@ -893,13 +892,15 @@ export function CharacterSheetView({
     setConflict(null);
     setSaveError("");
     setDetailsDirty(false);
-    recoveryTargetsLoaded.current = false;
+  }, [characterId, defaultHiddenRolls]);
+
+  useEffect(() => {
     setRecoveryTargets([]);
     setRecoveryTargetId("");
     setRecoveryResult(null);
     setRecoveryDc("");
     setRecoveryActivity("treat-wounds");
-  }, [characterId, defaultHiddenRolls]);
+  }, [characterId, character?.campaignId]);
 
   useEffect(() => {
     if (!draft) return;
@@ -907,8 +908,7 @@ export function CharacterSheetView({
   }, [draft]);
 
   useEffect(() => {
-    if (tab !== "status" || !character?.campaignId || recoveryTargetsLoaded.current) return;
-    recoveryTargetsLoaded.current = true;
+    if (tab !== "status" || !character?.campaignId) return;
     const campaignId = character.campaignId;
     const selfId = character.id;
     let cancelled = false;
@@ -921,7 +921,6 @@ export function CharacterSheetView({
       })
       .catch(() => {
         // Keep self-treatment available even if the campaign roster cannot load.
-        if (!cancelled) recoveryTargetsLoaded.current = false;
       });
     return () => {
       cancelled = true;
@@ -998,12 +997,19 @@ export function CharacterSheetView({
         void load({ silent: true });
       }
     };
+    const onCharacterRemoved = (payload: { characterId: string }) => {
+      if (payload.characterId !== characterId) return;
+      if (mode === "overlay") onClose?.();
+      else void load({ silent: true });
+    };
     socket.on("character:updated", onCharacterUpdated);
+    socket.on("character:removed", onCharacterRemoved);
     return () => {
       socket.off("character:updated", onCharacterUpdated);
+      socket.off("character:removed", onCharacterRemoved);
       leave();
     };
-  }, [character?.campaignId, characterId, conflict, load, mode, onRoll, prepOpen]);
+  }, [character?.campaignId, characterId, conflict, load, mode, onClose, onRoll, prepOpen]);
 
   useEffect(() => {
     if (tab !== "gear") return;
@@ -6481,7 +6487,8 @@ export function CharacterSheetView({
           onClose={() => setMoveOpen(false)}
           onMoved={() => {
             setMoveOpen(false);
-            void load({ silent: true });
+            if (mode === "overlay") onClose?.();
+            else void load({ silent: true });
           }}
         />
       ) : null}

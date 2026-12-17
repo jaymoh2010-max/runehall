@@ -365,14 +365,15 @@ export async function registerTableRoutes(app: FastifyInstance): Promise<void> {
       const tokenId = tokenIds.get(token.id)!;
       const mountedOnId = token.mounted_on_id ? (tokenIds.get(token.mounted_on_id) ?? null) : null;
       db.prepare(
-        `INSERT INTO tokens (id, scene_id, name, image_url, character_id, monster_id, owner_id, x, y, size, vision_radius, light_radius, light_color, vision_mode, color, hp_current, hp_max, ac, initiative_bonus, group_id, group_name, mounted_on_id, conditions, turn_effects, hidden, locked, sort_order, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO tokens (id, scene_id, name, image_url, character_id, companion_id, monster_id, owner_id, x, y, size, vision_radius, light_radius, light_color, vision_mode, color, hp_current, hp_max, ac, initiative_bonus, group_id, group_name, mounted_on_id, conditions, turn_effects, hidden, locked, sort_order, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(
         tokenId,
         sceneId,
         token.name,
         token.image_url,
         token.character_id,
+        token.companion_id,
         token.monster_id,
         token.owner_id,
         token.x,

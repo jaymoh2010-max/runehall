@@ -11,6 +11,7 @@ import {
   type SaveKey,
 } from "../shared/types";
 import { computeCharacter } from "../shared/rules";
+import { foundrySpellItems } from "./foundrySpells";
 
 export interface FoundryExportOptions {
   characterId?: string | null;
@@ -82,26 +83,6 @@ function equipmentEquipped(
       ? Math.max(1, Math.min(2, Math.round(item.weapon.hands || 1)))
       : 0;
   return { carryType, handsHeld, invested: Boolean(entry.invested) };
-}
-
-function spellIdsFor(draft: CharacterDraft): string[] {
-  const ids = new Set<string>();
-  const add = (values: Iterable<string>) => {
-    for (const id of values) if (id) ids.add(id);
-  };
-  add(draft.spells.cantrips);
-  add(draft.spells.known);
-  add(draft.spells.spellbook);
-  add(draft.spells.learned);
-  add(draft.spells.prepared);
-  for (const list of Object.values(draft.spells.preparedByRank ?? {})) add(list);
-  add(draft.spells.studiousPrepared);
-  add(draft.spells.focus);
-  add(draft.spells.rituals);
-  add(draft.spells.innate);
-  add(draft.spells.multiclassCantrips);
-  add(draft.spells.multiclassSpells);
-  return [...ids];
 }
 
 function featItem(feat: Feat, index: number) {
@@ -221,30 +202,7 @@ export function exportFoundryActor(
     items.push(featItem(feat, index));
   });
 
-  const spellById = new Map<string, NonNullable<CharacterContext["spells"][string]>>();
-  for (const id of spellIdsFor(draft)) {
-    const spell = context.spells[id];
-    if (spell) spellById.set(spell.id, spell);
-  }
-  [...spellById.values()]
-    .sort((left, right) => left.rank - right.rank || left.name.localeCompare(right.name))
-    .forEach((spell, index) => {
-      addItem(
-        "spell",
-        spell.name,
-        {
-          level: { value: spell.rank },
-          description: { value: spell.description },
-          traits: { value: spell.traits },
-          traditions: { value: spell.traditions },
-          rarity: { value: spell.rarity },
-          ritual: { value: Boolean(spell.ritual) },
-          actionType: { value: spell.actionType },
-          actions: { value: spell.actions },
-        },
-        { sourceId: spell.id, order: index, ritual: Boolean(spell.ritual) }
-      );
-    });
+  items.push(...foundrySpellItems(draft, context, derived));
 
   draft.equipment.forEach((entry, index) => {
     const item = context.equipment[entry.itemId];
@@ -457,6 +415,10 @@ export function exportFoundryActor(
           value: draft.play.focusPoints,
           max: derived.focusPointsMax,
         },
+      },
+      resources: {
+        focus: { value: draft.play.focusPoints },
+        heroPoints: { value: draft.play.heroPoints, max: 3 },
       },
     },
     items,

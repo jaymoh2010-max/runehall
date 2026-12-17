@@ -1470,6 +1470,11 @@ test("automation coverage and privacy pages explain the trust layer", async ({ p
 
   await page.goto("/privacy");
   await expect(page.getByRole("heading", { name: "Your table stays yours." })).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 760 });
+  await expect(page.getByRole("link", { name: "Open your campaigns" })).toBeInViewport({
+    ratio: 1,
+  });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   await expect(page.getByText("No AI processing", { exact: false })).toBeVisible();
   await expect(
     page.getByText("Oracle Cloud Infrastructure", { exact: false }).first()
@@ -2518,6 +2523,36 @@ test("companion workspace adds a statblock, rolls, places a linked token, and ad
       return token ? `${token.hpCurrent}/${token.hpMax}/${token.ac}` : null;
     })
     .toBe("15/20/16");
+  const table = await (await page.request.get(`/api/campaigns/${campaignId}/table`)).json();
+  const duplicate = await page.request.post(`/api/scenes/${table.activeSceneId}/duplicate`);
+  expect(duplicate.ok(), await duplicate.text()).toBe(true);
+  expect((await duplicate.json()).tokens).toContainEqual(
+    expect.objectContaining({
+      name: "Ember",
+      companionId: saved!.id,
+    })
+  );
+  const archiveUrl = `/api/campaigns/${campaignId}/export`;
+  const archive = await (await page.request.get(archiveUrl)).json();
+  const imported = await page.request.post("/api/campaigns/import", { data: archive });
+  expect(imported.ok(), await imported.text()).toBe(true);
+  const importedId = (await imported.json()).campaign.id;
+  const importedArchive = await (
+    await page.request.get(`/api/campaigns/${importedId}/export`)
+  ).json();
+  const importedCompanion = importedArchive.characters[0].data.companions[0];
+  expect(importedCompanion.id).not.toBe(saved!.id);
+  expect(importedArchive.tokens).toHaveLength(2);
+  for (const token of importedArchive.tokens) {
+    expect(token).toMatchObject({ name: "Ember", companionId: importedCompanion.id });
+  }
+  page.once("dialog", (confirmation) => confirmation.accept());
+  await card.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(card).toBeHidden();
+  const afterRemoval = await (await page.request.get(archiveUrl)).json();
+  for (const token of afterRemoval.tokens) {
+    expect(token).toMatchObject({ name: "Ember", companionId: null, ownerId: null });
+  }
 });
 
 test("sheet exports Runehall, Pathbuilder, and Foundry character files", async ({ page }) => {
@@ -2614,8 +2649,9 @@ test("move-campaign wizard validates the destination and moves an owned hero", a
     data: { name: `Move Source ${runId}`, ruleset: "expanded" },
   });
   expect(sourceResponse.ok(), await sourceResponse.text()).toBe(true);
-  const source = ((await sourceResponse.json()) as { campaign: { id: string; name: string } })
-    .campaign;
+  const source = (
+    (await sourceResponse.json()) as { campaign: { id: string; name: string; inviteCode: string } }
+  ).campaign;
   const targetName = `Move Core Target ${runId}`;
   const targetResponse = await page.request.post("/api/campaigns", {
     data: { name: targetName, ruleset: "core" },
@@ -2623,6 +2659,10 @@ test("move-campaign wizard validates the destination and moves an owned hero", a
   expect(targetResponse.ok(), await targetResponse.text()).toBe(true);
   const target = ((await targetResponse.json()) as { campaign: { id: string; name: string } })
     .campaign;
+  const ally = await page.request.post("/api/characters", {
+    data: { name: "Destination Ally", campaignId: target.id },
+  });
+  expect(ally.ok(), await ally.text()).toBe(true);
 
   const created = await page.request.post("/api/characters", {
     data: { name: "Wandering Hero", campaignId: source.id },
@@ -2652,6 +2692,15 @@ test("move-campaign wizard validates the destination and moves an owned hero", a
   await expect(page.getByRole("heading", { name: "My Campaigns" })).toBeVisible({
     timeout: 15_000,
   });
+  const inviteUrl = new URL(`/join/${source.inviteCode}`, page.url());
+  await page.getByRole("button", { name: "Join campaign", exact: true }).first().click();
+  const join = page.getByRole("dialog", { name: "Join a campaign" });
+  await join.getByLabel("Campaign invite code or link").fill(inviteUrl.href);
+  await join.getByRole("button", { name: "Join the table" }).click();
+  await expect(
+    page.getByRole("heading", { name: `You're already in ${source.name}.` })
+  ).toBeVisible();
+  await page.goto("/campaigns");
 
   const exileCard = page.locator(".character-card").filter({ hasText: "Expanded Exile" });
   await exileCard.getByRole("button", { name: "Move Expanded Exile to another campaign" }).click();
@@ -2693,4 +2742,29 @@ test("move-campaign wizard validates the destination and moves an owned hero", a
   const targetTable = (await targetAfter.json()) as { characters: { id: string }[] };
   expect(sourceTable.characters.some((entry) => entry.id === hero.id)).toBe(false);
   expect(targetTable.characters.some((entry) => entry.id === hero.id)).toBe(true);
+
+  // The sheet stays on the same character ID when moved; Recovery must reload the party.
+  await page.goto(`/characters/${hero.id}`);
+  await page.getByRole("button", { name: "Status", exact: true }).click();
+  await expect(page.getByRole("option", { name: "Destination Ally" })).toBeAttached();
+  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("button", { name: "Move campaign", exact: true }).click();
+  await dialog.getByLabel("Destination campaign").selectOption(source.id);
+  await dialog.getByRole("button", { name: /Next: review/ }).click();
+  await dialog.getByRole("button", { name: /Move character/ }).click();
+  await expect(dialog).toBeHidden();
+  await page.getByRole("button", { name: "Status", exact: true }).click();
+  await expect(page.getByRole("option", { name: "Expanded Exile" })).toBeAttached();
+  await expect(page.getByRole("option", { name: "Destination Ally" })).toHaveCount(0);
+
+  await page.goto(`/campaigns/${source.id}?tab=table`);
+  await page.getByRole("combobox", { name: "Character for My sheet" }).selectOption(hero.id);
+  await page.getByRole("button", { name: "My sheet", exact: true }).click();
+  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("button", { name: "Move campaign", exact: true }).click();
+  await dialog.getByLabel("Destination campaign").selectOption(target.id);
+  await dialog.getByRole("button", { name: /Next: review/ }).click();
+  await dialog.getByRole("button", { name: /Move character/ }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("button", { name: "Open dice tray", exact: true })).toHaveCount(0);
 });
