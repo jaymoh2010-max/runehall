@@ -510,6 +510,21 @@ describe("PF2e character rules", () => {
         (base.skills.find((skill) => skill.id === "religion")?.mod ?? 0)
     ).toBe(1);
 
+    const stronger = structuredClone(draft);
+    stronger.equipment[0].runes = ["item:rvItjGQaYT7Luwtm", "item:woxl2FrrgAcJDu0t"];
+    stronger.equipment[1].runes = ["item:6ELjUFY0sEJ7nZlZ", "item:WKcvvaZ0LxwYreb7"];
+    const withStrongerRunes = computeCharacter(stronger, {
+      ...gearContext,
+      automaticBonusProgression: true,
+    });
+    expect(withStrongerRunes.attacks.find((attack) => attack.name === "Longsword")).toMatchObject({
+      attackBonus: progressed.attacks.find((attack) => attack.name === "Longsword")?.attackBonus,
+      damageFormula: progressed.attacks.find((attack) => attack.name === "Longsword")
+        ?.damageFormula,
+    });
+    expect(withStrongerRunes.ac).toBe(progressed.ac);
+    expect(withStrongerRunes.saves).toEqual(progressed.saves);
+
     draft.level = 17;
     draft.abpApex = "str";
     const apexBase = computeCharacter(draft, gearContext);
@@ -1000,6 +1015,36 @@ describe("PF2e character rules", () => {
     expect(derived.validation.some((issue) => issue.message.includes("already trained"))).toBe(
       false
     );
+  });
+
+  it("allows a Rogue's 2nd-level skill increase to reach expert", () => {
+    const rogue = classes.find((entry) => entry.name === "Rogue")!;
+    const draft = emptyCharacterDraft("Skill Test");
+    draft.level = 2;
+    draft.classId = rogue.id;
+    draft.skills.increases["2"] = "stealth";
+    const derived = computeCharacter(draft, contextForDraft(draft));
+    expect(
+      derived.validation.some((issue) => issue.message.includes("proficiency rank allowed"))
+    ).toBe(false);
+  });
+
+  it("grants an extra trained skill when a milestone Intelligence boost raises the modifier", () => {
+    const { draft, context } = buildCleric();
+    const before = requiredExtraSkills({ ...draft, level: 4 }, context);
+    draft.level = 5;
+    draft.boosts.levels["5"] = ["int", "str", "dex", "con"];
+    expect(requiredExtraSkills(draft, context)).toBe(before + 1);
+  });
+
+  it("accepts dual general/skill feats such as Pickpocket in a general slot", () => {
+    const { draft, context } = buildCleric();
+    draft.level = 3;
+    draft.feats.general["3"] = "feat:jDdOqFmZLwE4dblQ";
+    const derived = computeCharacter(draft, context);
+    expect(
+      derived.validation.some((issue) => issue.message.includes("cannot fill a general feat slot"))
+    ).toBe(false);
   });
 
   it("uses the bounded and focus slot tables", () => {

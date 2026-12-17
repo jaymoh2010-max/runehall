@@ -63,6 +63,7 @@ export function AccountPage() {
   const [savingPassword, setSavingPassword] = useState(false);
   const [sessions, setSessions] = useState<AuthSession[]>([]);
   const [sessionsLoading, setSessionsLoading] = useState(true);
+  const [sessionsError, setSessionsError] = useState("");
   const [sessionBusy, setSessionBusy] = useState<string | null>(null);
 
   useEffect(() => {
@@ -76,11 +77,12 @@ export function AccountPage() {
 
   const loadSessions = async () => {
     setSessionsLoading(true);
+    setSessionsError("");
     try {
       const result = await api<{ sessions: AuthSession[] }>("/api/auth/sessions");
       setSessions(result.sessions);
     } catch (err) {
-      toast(errorMessage(err), "error");
+      setSessionsError(errorMessage(err));
     } finally {
       setSessionsLoading(false);
     }
@@ -140,7 +142,7 @@ export function AccountPage() {
   const applyAvatar = async (url: string | null) => {
     const result = await api<{ user: PublicUser }>("/api/auth/me", {
       method: "PATCH",
-      body: { displayName: displayName.trim() || user.displayName, avatarUrl: url },
+      body: { avatarUrl: url },
     });
     setUser(result.user);
     setAvatarUrl(result.user.avatarUrl ?? null);
@@ -317,6 +319,13 @@ export function AccountPage() {
         />
         {sessionsLoading ? (
           <p className="muted small">Checking active sessions.</p>
+        ) : sessionsError ? (
+          <div className="row wrap" role="alert">
+            <p className="muted small grow">Couldn&apos;t check active sessions. {sessionsError}</p>
+            <Button size="sm" variant="secondary" onClick={() => void loadSessions()}>
+              Try again
+            </Button>
+          </div>
         ) : sessions.length ? (
           <div className="account-session-list">
             {sessions.map((session) => (

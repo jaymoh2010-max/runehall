@@ -46,7 +46,7 @@ import {
   applyHpEditToState,
   recoveryDcForDraft,
 } from "../shared/damage";
-import { applyDamageDefenses } from "../shared/damageDefenses";
+import { applyDamageDefenses, applyDamageDefensesToParts } from "../shared/damageDefenses";
 import { conditionModifiers } from "../shared/conditions";
 import { effectivePointerColor, pointerInitials } from "../shared/pointer";
 import { sceneFogCells } from "../shared/fog";
@@ -72,10 +72,17 @@ import {
 } from "../shared/drawings";
 import { normalizeLightColor, normalizeTokenVisionMode } from "../shared/lighting";
 import { mountBlockReason, type MountToken } from "../shared/mounting";
-import { normalizeTokenTurnEffects, suppressTokenRegeneration } from "../shared/tokenTurnEffects";
+import {
+  normalizeTokenTurnEffects,
+  suppressTokenRegeneration,
+  tokenHasRegenerationSuppressed,
+} from "../shared/tokenTurnEffects";
 import {
   characterRegenerationActive,
   characterTokenTurnEffects,
+  clearRegenerationSuppression,
+  normalizeDamageType,
+  normalizeDamageTypeList,
 } from "../shared/characterTurnEffects";
 import {
   dyingValue,
@@ -1066,6 +1073,50 @@ function emitCharacterUpdated(
   emitToTokenAudience(io, campaignId, "character:updated", payload, audience);
 }
 
+/** Mirror the sheet onto every token of this character in the campaign. */
+function syncCharacterTokens(
+  io: TypedServer,
+  campaignId: string,
+  characterId: string,
+  draft: CharacterDraft,
+  summary: CharacterSummary,
+  options: { lifeOnly?: boolean } = {}
+): TokenRow[] {
+  const tokens = db
+    .prepare(
+      `SELECT t.* FROM tokens t JOIN scenes s ON s.id = t.scene_id
+       WHERE t.character_id = ? AND s.campaign_id = ?`
+    )
+    .all(characterId, campaignId) as TokenRow[];
+  const updatedRows: TokenRow[] = [];
+  const ts = now();
+  for (const token of tokens) {
+    const conditions = options.lifeOnly
+      ? syncLifeConditions(
+          normalizeTokenConditions(parseJson(token.conditions, [])),
+          draft.play.conditions
+        )
+      : conditionsFromSheet(draft.play.conditions);
+    db.prepare(
+      "UPDATE tokens SET name = ?, hp_max = ?, hp_current = ?, ac = ?, conditions = ?, turn_effects = ?, updated_at = ? WHERE id = ?"
+    ).run(
+      draft.name,
+      summary.hp,
+      draft.play.hp ?? summary.hp,
+      summary.ac,
+      JSON.stringify(conditions),
+      JSON.stringify(characterTokenTurnEffects(draft.play)),
+      ts,
+      token.id
+    );
+    const refreshed = tokenRow(token.id);
+    if (!refreshed) continue;
+    updatedRows.push(refreshed);
+    socketTokenEvents(io, campaignId).updated(tokenWithOwner(refreshed), Boolean(refreshed.hidden));
+  }
+  return updatedRows;
+}
+
 function applyCharacterTurnDraft(
   io: TypedServer,
   campaignId: string,
@@ -1079,30 +1130,10 @@ function applyCharacterTurnDraft(
   db.prepare(
     "UPDATE characters SET data = ?, summary = ?, updated_at = ?, revision = revision + 1 WHERE id = ?"
   ).run(JSON.stringify(nextDraft), JSON.stringify(summary), now(), characterId);
-  const token = tokenRow(tokenId);
-  if (token && token.character_id === characterId) {
-    // The sheet is authoritative for linked characters. Mirror every
-    // condition so ticks and removals are visible on the table immediately.
-    const conditions = conditionsFromSheet(nextDraft.play.conditions);
-    db.prepare(
-      "UPDATE tokens SET hp_max = ?, hp_current = ?, ac = ?, conditions = ?, turn_effects = ?, updated_at = ? WHERE id = ?"
-    ).run(
-      summary.hp,
-      nextDraft.play.hp ?? summary.hp,
-      summary.ac,
-      JSON.stringify(conditions),
-      JSON.stringify(characterTokenTurnEffects(nextDraft.play)),
-      now(),
-      tokenId
-    );
-    const refreshed = tokenRow(tokenId);
-    if (refreshed) {
-      socketTokenEvents(io, campaignId).updated(
-        tokenWithOwner(refreshed),
-        Boolean(refreshed.hidden)
-      );
-    }
-  }
+  // The sheet is authoritative for linked characters. Mirror every condition
+  // and HP value onto every scene token so duplicate scenes stay in step.
+  const synced = syncCharacterTokens(io, campaignId, characterId, nextDraft, summary);
+  const token = synced.find((entry) => entry.id === tokenId) ?? tokenRow(tokenId);
   emitCharacterUpdated(io, campaignId, characterId, nextDraft, summary, token);
 }
 
@@ -1202,6 +1233,7 @@ function resolveUnlinkedTokenEndOfTurn(io: TypedServer, campaignId: string, toke
   }
   const effects = normalizeTokenTurnEffects(parseJson(token.turn_effects, {}));
   const conditions = normalizeTokenConditions(parseJson(token.conditions, []));
+  const hadSuppression = tokenHasRegenerationSuppressed(conditions);
   const dead = conditions.some(
     (condition) =>
       condition.name
@@ -1251,7 +1283,13 @@ function resolveUnlinkedTokenEndOfTurn(io: TypedServer, campaignId: string, toke
   if (result.changed) {
     if (token.hp_max !== null && result.totalDamage > 0) {
       const state = applyHpEditToState(
-        { hp: token.hp_current ?? token.hp_max, conditions },
+        {
+          hp: token.hp_current ?? token.hp_max,
+          conditions,
+          regeneration: effects.regeneration,
+          regenerationActive: effects.regenerationActive,
+          regenerationDeactivatedBy: effects.regenerationDeactivatedBy,
+        },
         token.hp_max,
         {
           type: "damage",
@@ -1267,22 +1305,30 @@ function resolveUnlinkedTokenEndOfTurn(io: TypedServer, campaignId: string, toke
       );
       nextHp = state.draft.play.hp ?? token.hp_max;
       nextConditions = state.draft.play.conditions;
+      lines.push(...state.notes);
     }
   }
-  const suppression = suppressTokenRegeneration(
-    effects,
-    nextConditions,
-    result.rolls.filter((roll) => roll.appliedDamage > 0).map((roll) => roll.instance.type)
-  );
-  if (suppression.applied) {
-    nextConditions = suppression.conditions;
-    lines.push(`Regeneration suppressed by ${suppression.types.join(", ")}.`);
-  }
   const ticked = tickConditionsWithNotes(nextConditions);
-  const conditionChanged = suppression.applied || ticked.notes.length > 0;
+  let conditionChanged = ticked.notes.length > 0;
   if (ticked.notes.length) {
     nextConditions = ticked.conditions;
     lines.push(...ticked.notes);
+  }
+  // Suppression lasts through this turn, including its start-of-turn recovery
+  // check. Matching persistent damage during this turn keeps it for the next one.
+  if (hadSuppression && tokenHasRegenerationSuppressed(nextConditions)) {
+    const deactivatedBy = normalizeDamageTypeList(effects.regenerationDeactivatedBy);
+    const renewed =
+      result.totalDamage > 0 &&
+      result.rolls.some(
+        (roll) =>
+          roll.appliedDamage > 0 && deactivatedBy.includes(normalizeDamageType(roll.instance.type))
+      );
+    if (!renewed) {
+      nextConditions = clearRegenerationSuppression(nextConditions);
+      lines.push("Regeneration suppression ends.");
+      conditionChanged = true;
+    }
   }
   if (result.changed || conditionChanged) {
     db.prepare(
@@ -1594,6 +1640,7 @@ function buildTurnUndoSnapshot(
     label: kind === "round" ? `round ${state.round}` : (outgoing?.name ?? "turn"),
     round: state.round,
     turnIndex: state.turn_index,
+    activeEntryId: entries[state.turn_index]?.id ?? null,
     pendingStart: Object.fromEntries(
       entries.map((entry) => [entry.id, entry.pendingStart ?? null])
     ),
@@ -1638,6 +1685,18 @@ function restoreTurnUndo(io: TypedServer, campaignId: string): { ok: boolean; er
       return {
         ok: false,
         error: "A character sheet changed after that turn ended, so it cannot be undone safely.",
+      };
+    }
+  }
+
+  const currentState = ensureState(campaignId);
+  const currentEntries = serializeInitiative(JSON.parse(currentState.initiative || "[]"));
+  if (snapshot.activeEntryId) {
+    const restoredIndex = currentEntries.findIndex((entry) => entry.id === snapshot.activeEntryId);
+    if (restoredIndex < 0) {
+      return {
+        ok: false,
+        error: "The active combatant left the initiative order, so that turn cannot be undone.",
       };
     }
   }
@@ -1697,10 +1756,18 @@ function restoreTurnUndo(io: TypedServer, campaignId: string): { ok: boolean; er
       if (!Object.prototype.hasOwnProperty.call(snapshot.pendingStart, entry.id)) continue;
       entry.pendingStart = snapshot.pendingStart[entry.id] ?? null;
     }
-    const turnIndex = Math.min(
-      Math.max(0, Math.trunc(snapshot.turnIndex) || 0),
-      Math.max(0, entries.length - 1)
-    );
+    // Reordering within the same round is allowed, so restore the combatant by
+    // identity instead of reusing an old numeric position.
+    const restoredIndex = snapshot.activeEntryId
+      ? entries.findIndex((entry) => entry.id === snapshot.activeEntryId)
+      : -1;
+    const turnIndex =
+      restoredIndex >= 0
+        ? restoredIndex
+        : Math.min(
+            Math.max(0, Math.trunc(snapshot.turnIndex) || 0),
+            Math.max(0, entries.length - 1)
+          );
     const round = Math.max(0, Math.trunc(snapshot.round) || 0);
     db.prepare(
       "UPDATE campaign_state SET initiative = ?, round = ?, turn_index = ?, updated_at = ? WHERE campaign_id = ?"
@@ -2515,24 +2582,11 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
             db.prepare(
               "UPDATE characters SET data = ?, summary = ?, updated_at = ?, revision = revision + 1 WHERE id = ?"
             ).run(JSON.stringify(draft), JSON.stringify(summary), now(), character.id);
-            // Keep the linked token's displayed AC/HP in step with the sheet
-            // immediately; otherwise a condition edit leaves stale AC until
-            // the next unrelated sync.
-            const nextHp =
-              draft.play.hp === null
-                ? summary.hp
-                : Math.max(0, Math.min(summary.hp, draft.play.hp));
-            db.prepare(
-              "UPDATE tokens SET hp_max = ?, hp_current = ?, ac = ?, updated_at = ? WHERE id = ?"
-            ).run(summary.hp, nextHp, summary.ac, now(), updated.id);
-            const synced = tokenRow(updated.id);
-            if (synced) {
-              socketTokenEvents(io, campaignId).updated(
-                tokenWithOwner(synced),
-                Boolean(synced.hidden)
-              );
-            }
-            emitCharacterUpdated(io, campaignId, character.id, draft, summary, updated);
+            // Mirror the refreshed sheet onto every linked token; otherwise a
+            // condition edit leaves duplicate-scene tokens stale.
+            const syncedRows = syncCharacterTokens(io, campaignId, character.id, draft, summary);
+            const synced = syncedRows.find((entry) => entry.id === updated.id) ?? updated;
+            emitCharacterUpdated(io, campaignId, character.id, draft, summary, synced);
           } catch {
             // A malformed draft shouldn't block the token update.
           }
@@ -2562,28 +2616,15 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
             db.prepare(
               "UPDATE characters SET data = ?, summary = ?, updated_at = ?, revision = revision + 1 WHERE id = ?"
             ).run(JSON.stringify(nextDraft), JSON.stringify(summary), now(), character.id);
-            const freshToken = tokenRow(token.id);
-            const tokenConditions = syncLifeConditions(
-              normalizeTokenConditions(parseJson(freshToken?.conditions, [])),
-              nextDraft.play.conditions
+            const syncedRows = syncCharacterTokens(
+              io,
+              campaignId,
+              character.id,
+              nextDraft,
+              summary,
+              { lifeOnly: true }
             );
-            db.prepare(
-              "UPDATE tokens SET hp_max = ?, hp_current = ?, ac = ?, conditions = ?, updated_at = ? WHERE id = ?"
-            ).run(
-              summary.hp,
-              nextDraft.play.hp ?? summary.hp,
-              summary.ac,
-              JSON.stringify(tokenConditions),
-              now(),
-              token.id
-            );
-            const refreshed = tokenRow(token.id);
-            if (refreshed) {
-              socketTokenEvents(io, campaignId).updated(
-                tokenWithOwner(refreshed),
-                Boolean(refreshed.hidden)
-              );
-            }
+            const refreshed = syncedRows.find((entry) => entry.id === token.id);
             emitCharacterUpdated(
               io,
               campaignId,
@@ -2761,35 +2802,16 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
             db.prepare(
               "UPDATE characters SET data = ?, summary = ?, updated_at = ?, revision = revision + 1 WHERE id = ?"
             ).run(JSON.stringify(result.draft), JSON.stringify(summary), ts, character.id);
-            const tokenConditions = syncLifeConditions(
-              normalizeTokenConditions(parseJson(row.conditions, [])),
-              result.draft.play.conditions
-            );
-            db.prepare(
-              "UPDATE tokens SET hp_max = ?, hp_current = ?, ac = ?, conditions = ?, updated_at = ? WHERE id = ?"
-            ).run(
-              summary.hp,
-              result.draft.play.hp ?? 0,
-              summary.ac,
-              JSON.stringify(tokenConditions),
-              ts,
-              row.id
-            );
-            const updated = tokenRow(row.id);
-            if (updated) {
-              socketTokenEvents(io, campaignId).updated(
-                tokenWithOwner(updated),
-                Boolean(updated.hidden)
-              );
-            }
-            emitCharacterUpdated(
+            const syncedRows = syncCharacterTokens(
               io,
               campaignId,
               character.id,
               result.draft,
               summary,
-              updated ?? row
+              { lifeOnly: true }
             );
+            const updated = syncedRows.find((entry) => entry.id === row.id) ?? row;
+            emitCharacterUpdated(io, campaignId, character.id, result.draft, summary, updated);
             ack?.({ applied: damage, notes: [] });
             touchCampaign(campaignId);
           } catch {
@@ -2803,29 +2825,31 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
         const monster = row.monster_id
           ? (monsters.find((entry) => entry.id === row.monster_id) ?? null)
           : null;
-        let applied = 0;
-        const appliedTypes = new Set<string>();
-        const defenseNotes: string[] = [];
-        for (const component of components) {
-          const defenses = applyDamageDefenses({
-            amount: component.amount,
-            damageType: component.type,
+        const defenses = applyDamageDefensesToParts(
+          {
+            amount: 0,
             nonlethal,
             area: Boolean(area),
             critical: Boolean(critical),
-            material: component.material,
-            magical: component.magical,
-            precision: component.precision,
-            splash: component.splash,
             traits: monster?.traits,
             immunities: monster?.immunities,
             weaknesses: monster?.weaknesses,
             resistances: monster?.resistances,
-          });
-          applied += defenses.amount;
-          if (defenses.amount > 0 && component.type) appliedTypes.add(component.type);
-          defenseNotes.push(...defenses.notes);
-        }
+          },
+          components.map((component) => ({
+            amount: component.amount,
+            damageType: component.type,
+            material: component.material,
+            magical: component.magical,
+            precision: component.precision,
+            splash: component.splash,
+          }))
+        );
+        const applied = defenses.amount;
+        const appliedTypes = new Set(
+          applied > 0 ? components.map((component) => component.type).filter(Boolean) : []
+        );
+        const defenseNotes = defenses.notes;
         if (applied <= 0) {
           ack?.({ applied: 0, notes: defenseNotes });
           return;
@@ -2846,6 +2870,9 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
           {
             hp: row.hp_current ?? maxHp,
             conditions: suppression.conditions,
+            regeneration: effects.regeneration,
+            regenerationActive: effects.regenerationActive,
+            regenerationDeactivatedBy: effects.regenerationDeactivatedBy,
           },
           maxHp,
           {
@@ -3734,9 +3761,12 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
         ack?.({ ok: false, error: "Only the GM can undo a turn." });
         return;
       }
-      clearGeneralUndo(io, campaignId);
       const result = restoreTurnUndo(io, campaignId);
-      if (!result.ok) sendError(socket, result.error ?? "There is no turn to undo.");
+      if (!result.ok) {
+        sendError(socket, result.error ?? "There is no turn to undo.");
+      } else {
+        clearGeneralUndo(io, campaignId);
+      }
       ack?.(result);
     });
 

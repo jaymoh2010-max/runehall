@@ -405,10 +405,10 @@ function mathBreakdown(total: number, parts: MathPart[], notes?: string[]): Math
   };
 }
 
-export function skillRankCap(level: number): number {
+export function skillRankCap(level: number, earlyExpert = false): number {
   if (level >= 15) return 4;
   if (level >= 7) return 3;
-  if (level >= 3) return 2;
+  if (level >= 3 || (earlyExpert && level >= 2)) return 2;
   return 1;
 }
 
@@ -2707,9 +2707,9 @@ export function requiredExtraSkills(draft: CharacterDraft, context: CharacterCon
   const classData = context.classData;
   if (!classData) return 0;
   // Class training grants extra skills from the 1st-level Intelligence
-  // modifier. Later milestone boosts do not retroactively add skills, but an
-  // apex Intelligence increase does: it grants an additional trained skill
-  // and language.
+  // modifier. Each milestone boost that increases the Intelligence modifier
+  // (Player Core) grants another trained skill and language, as does an apex
+  // Intelligence increase.
   const baseScores = baseAbilityScores({ ...draft, level: 1 }, context, false);
   let intMod = abilityMod(baseScores.int);
   if (context.automaticBonusProgression && draft.level >= 17 && draft.abpApex === "int") {
@@ -2719,7 +2719,15 @@ export function requiredExtraSkills(draft: CharacterDraft, context: CharacterCon
     !context.automaticBonusProgression &&
     equippedItemEffectModifiers(draft, context).apexAbilities?.[0];
   if (apex === "int") intMod = Math.max(intMod + 1, 4);
-  return Math.max(0, classData.trainedSkills.additional + intMod);
+  let milestoneSkills = 0;
+  for (const milestone of [5, 10, 15, 20]) {
+    if (draft.level < milestone) continue;
+    if (!(draft.boosts.levels[String(milestone)] ?? []).includes("int")) continue;
+    const before = baseAbilityScores({ ...draft, level: milestone - 1 }, context);
+    const after = baseAbilityScores({ ...draft, level: milestone }, context);
+    if (abilityMod(after.int) > abilityMod(before.int)) milestoneSkills += 1;
+  }
+  return Math.max(0, classData.trainedSkills.additional + intMod + milestoneSkills);
 }
 
 export interface FeatSlot {
@@ -4802,6 +4810,9 @@ export function computeCharacter(
   const increaseLevels = (classData?.skillIncreaseLevels ?? [])
     .filter((level) => level <= draft.level)
     .sort((a, b) => a - b);
+  // Rogues and Investigators gain a skill increase at 2nd level, which can
+  // raise a trained skill to expert a level earlier than other classes.
+  const earlyExpert = increaseLevels.includes(2);
   for (const level of increaseLevels) {
     const skill = draft.skills.increases[String(level)];
     if (!skill) {
@@ -4815,7 +4826,7 @@ export function computeCharacter(
     // A skill increase can either train an untrained skill or raise an
     // already-trained skill by one rank.
     ranks[skill] = Math.min(4, ranks[skill] + 1);
-    if (ranks[skill] > skillRankCap(level)) {
+    if (ranks[skill] > skillRankCap(level, earlyExpert)) {
       issue(
         "error",
         `${SKILL_BY_ID[skill as SkillId]?.name ?? skill} is above the proficiency rank allowed at level ${level}.`,
@@ -4824,7 +4835,7 @@ export function computeCharacter(
     }
   }
   for (const skill of SKILLS) {
-    if (ranks[skill.id] > skillRankCap(draft.level)) {
+    if (ranks[skill.id] > skillRankCap(draft.level, earlyExpert)) {
       issue(
         "error",
         `${skill.name} has a proficiency rank above what your level allows.`,
@@ -5072,8 +5083,14 @@ export function computeCharacter(
   const shieldBonus =
     draft.play.shieldRaised && shield?.shield ? Math.abs(shield.shield.acBonus || 2) : 0;
   let ac: number;
-  const armorPotency = Math.max(armorRunes.armorPotency, intrinsicArmor.armorPotency, abp.defense);
-  const armorResilient = Math.max(armorRunes.resilient, intrinsicArmor.resilient, abp.saves);
+  // ABP replaces fundamental rune bonuses instead of stacking with stronger
+  // imported or retained runes.
+  const armorPotency = context.automaticBonusProgression
+    ? abp.defense
+    : Math.max(armorRunes.armorPotency, intrinsicArmor.armorPotency);
+  const armorResilient = context.automaticBonusProgression
+    ? abp.saves
+    : Math.max(armorRunes.resilient, intrinsicArmor.resilient);
   const treatsAsArmor = (itemMods.notes ?? []).some((note) =>
     /maximum Dexterity modifier of \+5/i.test(note)
   );
@@ -5577,12 +5594,9 @@ export function computeCharacter(
       damageAbility = thief ? Math.max(abilityMods.str, abilityMods.dex) : abilityMods.str;
     }
     const intrinsic = intrinsicWeaponRunes(item);
-    const attackPotency = Math.max(
-      weapon.bonus || 0,
-      runes.weaponPotency,
-      intrinsic.weaponPotency,
-      abp.attack
-    );
+    const attackPotency = context.automaticBonusProgression
+      ? abp.attack
+      : Math.max(weapon.bonus || 0, runes.weaponPotency, intrinsic.weaponPotency);
     const kickback = item.traits.some((trait) => trait.toLowerCase() === "kickback");
     const kickbackPenalty = kickback && abilityMods.str < 2 ? -2 : 0;
     const kickbackDamage = kickback ? 1 : 0;
@@ -5593,12 +5607,9 @@ export function computeCharacter(
       kickbackPenalty +
       conditionEffects.checks[attackAbilityKey] +
       conditionEffects.attackCircumstance;
-    const damageDice = Math.max(
-      weapon.damage.dice,
-      runes.strikingDice,
-      intrinsic.strikingDice,
-      abp.damageDice
-    );
+    const damageDice = context.automaticBonusProgression
+      ? Math.max(weapon.damage.dice, abp.damageDice)
+      : Math.max(weapon.damage.dice, runes.strikingDice, intrinsic.strikingDice);
     const damageBase = `${damageDice}${weapon.damage.die}`;
     // A weapon's +N magic bonus is potency on the attack roll, never a flat
     // damage bonus. Striking dice are already included above.
@@ -6504,7 +6515,10 @@ export function computeCharacter(
       }
     } else {
       const expected = slot.category === "class" ? ["class", "archetype"] : [slot.category];
-      if (!expected.includes(feat.category)) {
+      // Player Core lets a general feat slot choose a skill feat. Skill feats
+      // carry the general trait (including dual-category feats like Pickpocket).
+      const generalSlotAllows = slot.category === "general" && feat.traits.includes("general");
+      if (!expected.includes(feat.category) && !generalSlotAllows) {
         issue(
           "error",
           `${feat.name} is a ${feat.category} feat and cannot fill a ${slot.category} feat slot.`,
@@ -7008,6 +7022,7 @@ export function characterSummary(draft: CharacterDraft, context: CharacterContex
     classDc: derived.classDc,
     spellDc: derived.spellDc,
     saveUpgrades: derived.saveUpgrades,
+    reflexAlternates: derived.reflexAlternates,
     heroPoints: draft.play.heroPoints,
     focusPoints: draft.play.focusPoints,
     conditions: draft.play.conditions.map(

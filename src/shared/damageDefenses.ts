@@ -70,6 +70,16 @@ export interface DamageDefenseResult {
   notes: string[];
 }
 
+/** One damage component of a single effect (for example slashing + fire). */
+export interface DamageDefensePart {
+  amount: number;
+  damageType?: string | null;
+  material?: string | null;
+  magical?: boolean;
+  precision?: boolean;
+  splash?: boolean;
+}
+
 function normalizeType(value: unknown): string {
   return typeof value === "string" ? value.trim().toLowerCase() : "";
 }
@@ -144,58 +154,145 @@ function matches(
   return entry.type === damageType;
 }
 
-export function applyDamageDefenses(input: DamageDefenseInput): DamageDefenseResult {
-  const amount = Math.max(0, Math.round(Number(input.amount) || 0));
-  const damageType = normalizeType(input.damageType);
-  const nonlethal = Boolean(input.nonlethal);
-  const material = normalizeType(input.material);
-  const notes: string[] = [];
-  if (!amount) return { amount, notes };
+interface PreparedDamagePart {
+  amount: number;
+  input: DamageDefenseInput;
+  damageType: string;
+}
 
-  const derivedImmunities = traitImmunities(input.traits);
-  const parseAll = (rows: unknown[]) =>
-    rows.map(parseDefense).filter((entry): entry is DamageDefenseEntry => Boolean(entry));
-  const knownImmunities = new Set(parseAll(input.immunities ?? []).map((entry) => entry.type));
-  const immunities = [
-    ...parseAll(input.immunities ?? []),
-    ...derivedImmunities
-      .filter((type) => !knownImmunities.has(type))
-      .map((type): DamageDefenseEntry => ({ type, value: 0, exceptions: [], doubleVs: [] })),
-  ];
-  const weaknesses = parseAll(input.weaknesses ?? []);
-  const resistances = parseAll(input.resistances ?? []);
-  const applicable = (entry: DamageDefenseEntry) =>
+function isCriticalImmunity(entry: DamageDefenseEntry): boolean {
+  return entry.type === "critical-hits" || entry.type === "critical-hit";
+}
+
+function immunityApplies(entry: DamageDefenseEntry, input: DamageDefenseInput): boolean {
+  const damageType = normalizeType(input.damageType);
+  const material = normalizeType(input.material);
+  return (
     matches(entry, input, damageType) &&
     !(damageType && entry.exceptions.includes(damageType)) &&
     !(material && entry.exceptions.includes(material)) &&
-    !(nonlethal && entry.exceptions.includes("nonlethal"));
-  const applies = applicable;
+    !(input.nonlethal && entry.exceptions.includes("nonlethal"))
+  );
+}
 
-  const immunity = immunities.find(applies);
-  if (immunity) {
-    notes.push(`Immune to ${immunity.type}`);
-    return { amount: 0, notes };
+/**
+ * Apply defenses once to a whole effect. A broad resistance (such as resistance
+ * 5 to all damage, or to physical damage) applies once across every qualifying
+ * component, not once per component.
+ */
+export function applyDamageDefensesToParts(
+  base: DamageDefenseInput,
+  rawParts: DamageDefensePart[]
+): DamageDefenseResult {
+  const notes = new Set<string>();
+  const parseAll = (rows: unknown[]) =>
+    rows.map(parseDefense).filter((entry): entry is DamageDefenseEntry => Boolean(entry));
+  const knownImmunities = new Set(parseAll(base.immunities ?? []).map((entry) => entry.type));
+  const immunities = [
+    ...parseAll(base.immunities ?? []),
+    ...traitImmunities(base.traits)
+      .filter((type) => !knownImmunities.has(type))
+      .map((type): DamageDefenseEntry => ({ type, value: 0, exceptions: [], doubleVs: [] })),
+  ];
+  const weaknesses = parseAll(base.weaknesses ?? []);
+  const resistances = parseAll(base.resistances ?? []);
+
+  const parts: PreparedDamagePart[] = [];
+  for (const raw of rawParts) {
+    let amount = Math.max(0, Math.round(Number(raw.amount) || 0));
+    if (!amount) continue;
+    const input: DamageDefenseInput = { ...base, ...raw };
+    const damageType = normalizeType(raw.damageType);
+    if (base.critical) {
+      const criticalImmunity = immunities.find(
+        (entry) => isCriticalImmunity(entry) && immunityApplies(entry, input)
+      );
+      if (criticalImmunity) {
+        // Player Core: immunity to critical hits prevents the doubling, not
+        // the Strike's ordinary damage. Additional critical riders cannot be
+        // separated by this defense helper, so halve the doubled total.
+        amount = Math.floor(amount / 2);
+        notes.add("Critical hit immunity ignores critical doubling");
+      }
+    }
+    const immunity = immunities.find(
+      (entry) => !isCriticalImmunity(entry) && immunityApplies(entry, input)
+    );
+    if (immunity) {
+      notes.add(`Immune to ${immunity.type}`);
+      continue;
+    }
+    if (amount > 0) parts.push({ amount, input, damageType });
   }
-
-  const resistance = resistances.filter(applies).sort((a, b) => b.value - a.value)[0];
-  const weakness = weaknesses.filter(applies).sort((a, b) => b.value - a.value)[0];
-  const resistanceValue = resistance
-    ? resistance.doubleVs.includes("non-magical") && input.magical === false
-      ? resistance.value * 2
-      : resistance.value
-    : 0;
+  if (!parts.length) return { amount: 0, notes: [...notes] };
 
   // Player Core: apply weakness first, then resistance, then clamp at zero.
-  let adjusted = amount;
-  if (weakness && weakness.value > 0) {
-    adjusted += weakness.value;
-    notes.push(`Weakness ${weakness.value} to ${weakness.type}`);
+  // A component takes only its highest applicable weakness. A shared broad
+  // weakness applies once across every component that selected it.
+  const weaknessByEntry = new Map<number, number>();
+  const weaknessForPart = parts.map((part) => {
+    let bestIndex = -1;
+    let bestValue = 0;
+    weaknesses.forEach((entry, index) => {
+      if (entry.value > bestValue && immunityApplies(entry, part.input)) {
+        bestIndex = index;
+        bestValue = entry.value;
+      }
+    });
+    if (bestIndex >= 0) {
+      weaknessByEntry.set(bestIndex, (weaknessByEntry.get(bestIndex) ?? 0) + part.amount);
+    }
+    return bestIndex;
+  });
+  let total = parts.reduce((sum, part) => sum + part.amount, 0);
+  for (const [index, qualifying] of weaknessByEntry) {
+    const entry = weaknesses[index];
+    if (!entry || !qualifying) continue;
+    total += entry.value;
+    notes.add(`Weakness ${entry.value} to ${entry.type}`);
   }
-  if (resistance && resistanceValue > 0) {
-    adjusted = Math.max(0, adjusted - resistanceValue);
-    notes.push(`Resistance ${resistanceValue} to ${resistance.type}`);
+
+  // Each component takes its highest effective resistance. Deduplicate by
+  // resistance entry so a broad resistance reduces the combined effect once.
+  const resistanceGroups = new Map<string, { value: number; entry: DamageDefenseEntry }>();
+  const qualifyingAmount = new Map<string, number>();
+  parts.forEach((part, index) => {
+    let bestIndex = -1;
+    let bestValue = 0;
+    resistances.forEach((entry, entryIndex) => {
+      if (entry.value <= 0 || !immunityApplies(entry, part.input)) return;
+      const effective =
+        entry.doubleVs.includes("non-magical") && part.input.magical === false
+          ? entry.value * 2
+          : entry.value;
+      if (effective > bestValue) {
+        bestIndex = entryIndex;
+        bestValue = effective;
+      }
+    });
+    if (bestIndex < 0) return;
+    const entry = resistances[bestIndex];
+    const key = `${bestIndex}:${bestValue}`;
+    resistanceGroups.set(key, { value: bestValue, entry });
+    const weaknessIndex = weaknessForPart[index] ?? -1;
+    const weaknessShare =
+      weaknessIndex >= 0 && (weaknessByEntry.get(weaknessIndex) ?? 0) === part.amount
+        ? (weaknesses[weaknessIndex]?.value ?? 0)
+        : 0;
+    qualifyingAmount.set(key, (qualifyingAmount.get(key) ?? 0) + part.amount + weaknessShare);
+  });
+  let reduction = 0;
+  for (const [key, group] of resistanceGroups) {
+    const applied = Math.min(group.value, qualifyingAmount.get(key) ?? 0);
+    if (!applied) continue;
+    reduction += applied;
+    notes.add(`Resistance ${group.value} to ${group.entry.type}`);
   }
-  return { amount: adjusted, notes };
+  return { amount: Math.max(0, total - reduction), notes: [...notes] };
+}
+
+export function applyDamageDefenses(input: DamageDefenseInput): DamageDefenseResult {
+  return applyDamageDefensesToParts(input, [input]);
 }
 
 export function damageTypeLabel(value: string): string {

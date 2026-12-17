@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyDamageDefenses } from "../src/shared/damageDefenses";
+import { applyDamageDefenses, applyDamageDefensesToParts } from "../src/shared/damageDefenses";
 
 describe("monster damage defenses", () => {
   it("applies resistance, weakness, and immunity by type", () => {
@@ -127,6 +127,17 @@ describe("monster damage defenses", () => {
         damageType: "slashing",
         critical: true,
         immunities: ["critical-hits"],
+      })
+    ).toEqual({
+      amount: 10,
+      notes: ["Critical hit immunity ignores critical doubling"],
+    });
+    expect(
+      applyDamageDefenses({
+        amount: 20,
+        damageType: "slashing",
+        critical: true,
+        immunities: ["critical-hits", "slashing"],
       }).amount
     ).toBe(0);
     expect(
@@ -168,5 +179,49 @@ describe("monster damage defenses", () => {
         weaknesses: [{ type: "splash-damage", value: 5 }],
       }).amount
     ).toBe(10);
+  });
+
+  it("applies broad resistance once to a multi-component effect", () => {
+    const result = applyDamageDefensesToParts(
+      {
+        amount: 0,
+        resistances: [{ type: "all-damage", value: 5 }],
+      },
+      [
+        { amount: 10, damageType: "fire" },
+        { amount: 10, damageType: "bludgeoning", magical: true },
+      ]
+    );
+    expect(result.amount).toBe(15);
+    expect(result.notes).toEqual(["Resistance 5 to all-damage"]);
+
+    expect(
+      applyDamageDefensesToParts(
+        {
+          amount: 0,
+          resistances: [{ type: "physical", value: 5 }],
+        },
+        [
+          { amount: 12, damageType: "slashing" },
+          { amount: 10, damageType: "fire" },
+        ]
+      ).amount
+    ).toBe(17);
+  });
+
+  it("halves damage for critical immunity before applying resistance", () => {
+    const result = applyDamageDefensesToParts(
+      {
+        amount: 0,
+        critical: true,
+        immunities: ["critical-hits"],
+        resistances: [{ type: "fire", value: 5 }],
+      },
+      [
+        { amount: 20, damageType: "slashing" },
+        { amount: 10, damageType: "fire" },
+      ]
+    );
+    expect(result.amount).toBe(10);
   });
 });

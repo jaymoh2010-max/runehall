@@ -7,6 +7,7 @@ import {
   isPreparedCasterClass,
   isSpellbookClass,
   ordinarySpellSlotsFor,
+  skillRankCap,
 } from "../shared/rules";
 import { newId } from "./util";
 import { featGrant } from "../shared/effects";
@@ -440,16 +441,42 @@ export function importPathbuilder(
     .sort((a, b) => a - b);
   const pending = Object.entries(skillRanks)
     .filter(([, rank]) => rank > 1)
-    .map(([id, rank]) => ({ id, remaining: rank - 1 }));
+    .map(([id, rank]) => ({ id, current: 1, target: rank }));
+  const levelsCap = classData?.skillIncreaseLevels ?? [];
+  const earlyExpert = levelsCap.includes(2);
   const increases: Record<string, string> = {};
-  for (const level of increaseLevels) {
-    const candidate = pending.find((entry) => entry.remaining > 0);
-    if (!candidate) break;
-    increases[String(level)] = candidate.id;
-    candidate.remaining -= 1;
-  }
-  draft.skills.increases = increases;
-  if (pending.some((entry) => entry.remaining > 0)) {
+  // Assign increases chronologically and backtrack when an early slot cannot
+  // legally advance the skill a greedy pass picked (for example a level-5 slot
+  // cannot raise a skill from expert to master).
+  const solve = (index: number): boolean => {
+    if (pending.every((entry) => entry.current >= entry.target)) return true;
+    if (index >= increaseLevels.length) return false;
+    const level = increaseLevels[index];
+    const cap = skillRankCap(level, earlyExpert);
+    for (const entry of pending) {
+      if (entry.current >= entry.target || entry.current + 1 > cap) continue;
+      entry.current += 1;
+      increases[String(level)] = entry.id;
+      if (solve(index + 1)) return true;
+      entry.current -= 1;
+      delete increases[String(level)];
+    }
+    return false;
+  };
+  if (solve(0)) {
+    draft.skills.increases = increases;
+  } else {
+    // Keep a partial best-effort reconstruction for the builder warning path.
+    const fallback = Object.entries(skillRanks)
+      .filter(([, rank]) => rank > 1)
+      .map(([id, rank]) => ({ id, remaining: rank - 1 }));
+    for (const level of increaseLevels) {
+      const candidate = fallback.find((entry) => entry.remaining > 0);
+      if (!candidate) break;
+      increases[String(level)] = candidate.id;
+      candidate.remaining -= 1;
+    }
+    draft.skills.increases = increases;
     warnings.push(
       "Some Pathbuilder skill ranks could not be reconstructed from the available skill increases; review the Skills step."
     );
@@ -683,7 +710,11 @@ export function importPathbuilder(
       const rank = Math.max(0, Math.round(num(group.spellLevel, 0)));
       if (rank < 1) continue;
       const key = String(rank);
-      const limit = perDay[rank] ?? Number.POSITIVE_INFINITY;
+      // Divine font slots are additional to ordinary prepared slots, so their
+      // per-day array must not cap what is already prepared in the shared rank.
+      const limit = isFontCaster
+        ? Number.POSITIVE_INFINITY
+        : (perDay[rank] ?? Number.POSITIVE_INFINITY);
       for (const name of arr(group.list)) {
         const id = addSpell(name, spellSets.known);
         if (!id) continue;

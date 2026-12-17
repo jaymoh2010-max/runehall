@@ -236,6 +236,41 @@ describe("compendium search", () => {
     expect(focus.items.every((spell) => spell.traits.includes("focus"))).toBe(true);
   });
 
+  it("includes focus spells when browsing and finds Runesmith runes in global search", () => {
+    expect(searchSpells({ q: "Lay on Hands", limit: 10 }).total).toBe(0);
+    const focused = searchSpells({ q: "Lay on Hands", limit: 10, includeFocus: true });
+    expect(focused.total).toBe(1);
+    expect(focused.items[0]?.traits).toContain("focus");
+    expect(searchSpells({ q: "Lay on Hands", limit: 10 }).total).toBe(0);
+
+    const runes = globalSearch("Atryl", 30, ["rune"]);
+    expect(runes.items.some((item) => item.id === "rune:atryl-rune-of-fire")).toBe(true);
+    expect(runes.items.every((item) => compendiumKindFromId(item.id) === item.kind)).toBe(true);
+  });
+
+  it("applies audited feat level/action and equipment metadata corrections", () => {
+    const byName = (name: string) => feats.find((feat) => feat.name === name);
+    expect(byName("Devoted Focus")).toMatchObject({ level: 12 });
+    expect(byName("Uplifting Winds")).toMatchObject({ level: 16 });
+    expect(byName("Ritual Reversion")).toMatchObject({ actionType: "action", actions: 2 });
+    expect(byName("Unobstructed Shot")).toMatchObject({ actionType: "action", actions: 2 });
+    expect(equipment.find((item) => item.name === "Adamantine Chunk")?.level).toBe(8);
+    expect(equipment.find((item) => item.name === "Orichalcum Ingot")?.level).toBe(17);
+    expect(
+      equipment.find((item) => item.name === "Oneiric Crystals of the Slumberer")?.remaster
+    ).toBe(true);
+  });
+
+  it("returns skill feats with the general trait in the general feat picker", () => {
+    const general = searchFeats({
+      category: ["general"],
+      q: "Pickpocket",
+      limit: 20,
+      includeLegacy: true,
+    });
+    expect(general.items.some((feat) => feat.name === "Pickpocket")).toBe(true);
+  });
+
   it("applies legacy filters to monsters and paginates deities", () => {
     const allMonsters = searchMonsters({ includeLegacy: true, limit: 1 });
     const remasterMonsters = searchMonsters({ includeLegacy: false, limit: 1 });

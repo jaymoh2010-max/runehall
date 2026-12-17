@@ -1003,7 +1003,12 @@ export function VttTable({
     const character = token.characterId
       ? (characters.find((entry) => entry.id === token.characterId) ?? null)
       : null;
-    const modifier = character?.summary?.[save];
+    const damagingArea =
+      save === "reflex" && (Boolean(resolveArea?.damageFormula) || resolveDamageParts.length > 0);
+    const modifier =
+      damagingArea && character?.summary?.reflexAlternates
+        ? character.summary.reflexAlternates.vsDamagingAreaEffect
+        : character?.summary?.[save];
     if (typeof modifier !== "number") {
       toast(`No ${SAVE_LABELS[save]} modifier is available for ${token.name}.`, "info");
       return;

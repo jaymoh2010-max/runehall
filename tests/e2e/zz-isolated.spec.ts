@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+import { io, type Socket } from "socket.io-client";
 
 // This file is intentionally self-contained. It registers its own GM and
 // creates its own campaign/characters through the API, so it can be run alone:
@@ -1500,4 +1501,280 @@ test("GM authors walls, doors, props, token light, bulk actions, and player prev
         .join(",");
     })
     .toBe("0,0");
+});
+
+async function registerAuditUser(page: Page, prefix: string) {
+  const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const response = await page.request.post("/api/auth/register", {
+    data: {
+      username: `${prefix}_${runId}`,
+      displayName: "Audit User",
+      password: "e2e-password-123",
+      bootstrapToken: "e2e-bootstrap-token",
+    },
+  });
+  expect(response.ok(), await response.text()).toBe(true);
+  return (response.headers()["set-cookie"] ?? "").split(";")[0];
+}
+
+test("the builder applies a wounded hero's level-up HP increase only once", async ({ page }) => {
+  await registerAuditUser(page, "audit_hp");
+  const created = await page.request.post("/api/campaigns/demo");
+  expect(created.ok(), await created.text()).toBe(true);
+  const campaignId = ((await created.json()) as { campaign: { id: string } }).campaign.id;
+  const details = await page.request.get(`/api/campaigns/${campaignId}`);
+  expect(details.ok(), await details.text()).toBe(true);
+  const characters = ((await details.json()) as { characters: { id: string; name: string }[] })
+    .characters;
+  const hero = characters.find((entry) => entry.name === "Alden Voss")!;
+  const before = (
+    (await (await page.request.get(`/api/characters/${hero.id}`)).json()) as {
+      character: { data: { play: { hp: number | null } }; summary: { hp: number } };
+    }
+  ).character;
+  expect(before.data.play.hp).not.toBeNull();
+  expect(before.data.play.hp!).toBeLessThan(before.summary.hp);
+
+  await page.goto(`/characters/${hero.id}/edit`);
+  await page.getByLabel("Level", { exact: true }).selectOption("5");
+  await expect
+    .poll(async () => {
+      const current = (
+        (await (await page.request.get(`/api/characters/${hero.id}`)).json()) as {
+          character: { data: { level: number } };
+        }
+      ).character;
+      return current.data.level;
+    })
+    .toBe(5);
+  const after = (
+    (await (await page.request.get(`/api/characters/${hero.id}`)).json()) as {
+      character: { data: { play: { hp: number | null } }; summary: { hp: number } };
+    }
+  ).character;
+  expect(after.data.play.hp).toBe(before.data.play.hp! + (after.summary.hp - before.summary.hp));
+});
+
+test("turn undo, duplicated scene HP, settings, and phone navigation stay consistent", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const cookie = await registerAuditUser(page, "audit_table");
+  await page.goto("/campaigns");
+  const origin = new URL(page.url()).origin;
+  const created = await page.request.post("/api/campaigns/demo");
+  expect(created.ok(), await created.text()).toBe(true);
+  const campaignId = ((await created.json()) as { campaign: { id: string } }).campaign.id;
+  const tableRequest = async () =>
+    (await (await page.request.get(`/api/campaigns/${campaignId}/table`)).json()) as {
+      tokens: {
+        id: string;
+        name: string;
+        sceneId: string;
+        characterId: string | null;
+        hpCurrent: number | null;
+        x: number;
+        y: number;
+      }[];
+      initiative: { id: string; name: string }[];
+      turnIndex: number;
+      undoLabel: string | null;
+    };
+  let table = await tableRequest();
+  const alden = table.tokens.find((entry) => entry.name === "Alden Voss")!;
+  const nym = table.tokens.find((entry) => entry.name === "Nym Quickstep")!;
+  const copied = await page.request.post(`/api/scenes/${alden.sceneId}/duplicate`);
+  expect(copied.ok(), await copied.text()).toBe(true);
+  const twin = (
+    (await copied.json()) as { tokens: { id: string; characterId: string | null }[] }
+  ).tokens.find((entry) => entry.characterId === alden.characterId)!;
+
+  const socket: Socket = io(origin, {
+    transports: ["websocket"],
+    extraHeaders: { Cookie: cookie, Origin: origin },
+    reconnection: false,
+  });
+  try {
+    await new Promise<void>((resolve, reject) => {
+      socket.once("connect", resolve);
+      socket.once("connect_error", reject);
+    });
+    const ack = <T>(event: string, payload: Record<string, unknown>) =>
+      new Promise<T>((resolve, reject) => {
+        socket
+          .timeout(4000)
+          .emit(event, { campaignId, ...payload }, (error: Error | null, result: T) => {
+            if (error) reject(error);
+            else resolve(result);
+          });
+      });
+    await ack("campaign:join", {});
+    const damaged = await ack<{ applied: number }>("token:damage", {
+      tokenId: alden.id,
+      amount: 3,
+    });
+    expect(damaged.applied).toBe(3);
+    await expect
+      .poll(async () => {
+        const next = await tableRequest();
+        return [
+          next.tokens.find((entry) => entry.id === alden.id)?.hpCurrent,
+          next.tokens.find((entry) => entry.id === twin.id)?.hpCurrent,
+        ].join(",");
+      })
+      .toBe("17,17");
+
+    const entry = (token: typeof alden, index: number) => ({
+      id: `audit-${index}`,
+      tokenId: token.id,
+      name: token.name,
+      initiative: 20 - index,
+      sceneId: token.sceneId,
+      ownerId: null,
+    });
+    const entries = [entry(alden, 0), entry(nym, 1)];
+    socket.emit("initiative:update", { campaignId, entries, round: 1, turnIndex: 0 });
+    await expect.poll(async () => (await tableRequest()).initiative[0]?.id).toBe("audit-0");
+    const endTurn = await ack<{ ok: boolean }>("initiative:end-turn", {});
+    expect(endTurn.ok).toBe(true);
+    socket.emit("initiative:update", {
+      campaignId,
+      entries: entries.toReversed(),
+      round: 1,
+      turnIndex: 0,
+    });
+    await expect.poll(async () => (await tableRequest()).initiative[0]?.id).toBe("audit-1");
+    const undo = await ack<{ ok: boolean }>("initiative:undo-turn", {});
+    expect(undo.ok).toBe(true);
+    await expect
+      .poll(async () => {
+        const next = await tableRequest();
+        return next.initiative[next.turnIndex]?.name;
+      })
+      .toBe(alden.name);
+
+    const secondTurn = await ack<{ ok: boolean }>("initiative:end-turn", {});
+    expect(secondTurn.ok).toBe(true);
+    const moveToken = table.tokens.find((entry) => entry.id === nym.id)!;
+    socket.emit("token:move", {
+      campaignId,
+      sceneId: moveToken.sceneId,
+      tokenId: moveToken.id,
+      x: moveToken.x + 10,
+      y: moveToken.y,
+    });
+    await expect.poll(async () => (await tableRequest()).undoLabel).toBe("token move");
+    const rejected = await ack<{ ok: boolean }>("initiative:undo-turn", {});
+    expect(rejected.ok).toBe(false);
+    expect((await tableRequest()).undoLabel).toBe("token move");
+  } finally {
+    socket.disconnect();
+  }
+
+  const settingsPath = `/campaigns/${campaignId}?tab=settings`;
+  const otherPage = await page.context().newPage();
+  await Promise.all([page.goto(settingsPath), otherPage.goto(settingsPath)]);
+  const nameInput = (target: Page) =>
+    target.locator(".settings-card input:not([type=checkbox])").first();
+  await expect(nameInput(page)).toHaveValue("The Sunken Vault (demo)");
+  await nameInput(page).fill("Renamed at table A");
+  await page.getByRole("button", { name: "Save changes", exact: true }).click();
+  await expect
+    .poll(async () => {
+      const current = (
+        (await (await page.request.get(`/api/campaigns/${campaignId}`)).json()) as {
+          campaign: { name: string };
+        }
+      ).campaign;
+      return current.name;
+    })
+    .toBe("Renamed at table A");
+  await expect(otherPage.getByRole("heading", { name: "Renamed at table A" })).toBeVisible();
+  await expect(nameInput(otherPage)).toHaveValue("Renamed at table A");
+  await otherPage.locator(".settings-card textarea").first().fill("Premise from table B");
+  await otherPage.getByRole("button", { name: "Save changes", exact: true }).click();
+  await expect
+    .poll(async () => {
+      const current = (
+        (await (await page.request.get(`/api/campaigns/${campaignId}`)).json()) as {
+          campaign: { name: string; description: string };
+        }
+      ).campaign;
+      return current.description;
+    })
+    .toBe("Premise from table B");
+  expect(
+    (
+      (await (await page.request.get(`/api/campaigns/${campaignId}`)).json()) as {
+        campaign: { name: string };
+      }
+    ).campaign.name
+  ).toBe("Renamed at table A");
+  await otherPage.close();
+
+  await page.setViewportSize({ width: 320, height: 760 });
+  await page.goto("/campaigns");
+  const libraryLink = page.locator('.topnav-link[href="/library"]');
+  await expect(libraryLink).toBeInViewport();
+  await libraryLink.click();
+  await expect(page).toHaveURL(/\/library$/);
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await expect(page.getByRole("link", { name: "Account & security" })).toBeVisible();
+});
+
+test("an existing member can bring an unassigned hero from the invite link", async ({
+  browser,
+}) => {
+  const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const gmContext = await browser.newContext();
+  const playerContext = await browser.newContext();
+  const gmPage = await gmContext.newPage();
+  const playerPage = await playerContext.newPage();
+  const gmRegistered = await gmPage.request.post("/api/auth/register", {
+    data: {
+      username: `join_gm_${runId}`,
+      displayName: "Join GM",
+      password: "e2e-password-123",
+      bootstrapToken: "e2e-bootstrap-token",
+    },
+  });
+  expect(gmRegistered.ok(), await gmRegistered.text()).toBe(true);
+  const campaignCreated = await gmPage.request.post("/api/campaigns", {
+    data: { name: `Existing member invite ${runId}` },
+  });
+  expect(campaignCreated.ok(), await campaignCreated.text()).toBe(true);
+  const { campaign } = (await campaignCreated.json()) as {
+    campaign: { id: string; inviteCode: string };
+  };
+  const playerRegistered = await playerPage.request.post("/api/auth/register", {
+    data: {
+      username: `join_p_${runId}`,
+      displayName: "Join Player",
+      password: "e2e-password-123",
+    },
+  });
+  expect(playerRegistered.ok(), await playerRegistered.text()).toBe(true);
+  const heroCreated = await playerPage.request.post("/api/characters", {
+    data: { name: "Benchwarmer" },
+  });
+  expect(heroCreated.ok(), await heroCreated.text()).toBe(true);
+  const joined = await playerPage.request.post("/api/campaigns/join", {
+    data: { code: campaign.inviteCode },
+  });
+  expect(joined.ok(), await joined.text()).toBe(true);
+
+  await playerPage.goto(`/join/${campaign.inviteCode}`);
+  await expect(playerPage.getByRole("heading", { name: /You're already in/ })).toBeVisible();
+  await playerPage.getByRole("button", { name: "Bring Benchwarmer" }).click();
+  await expect(playerPage).toHaveURL(/\/characters\/char_[^/]+\/edit$/);
+  await expect
+    .poll(async () => {
+      const result = (await (await playerPage.request.get("/api/characters")).json()) as {
+        characters: { name: string; campaignId: string | null }[];
+      };
+      return result.characters.find((character) => character.name === "Benchwarmer")?.campaignId;
+    })
+    .toBe(campaign.id);
+  await gmContext.close();
+  await playerContext.close();
 });

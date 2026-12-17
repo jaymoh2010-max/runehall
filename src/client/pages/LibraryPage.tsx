@@ -447,7 +447,10 @@ export function LibraryPage() {
           const route = TAB_ROUTES[tab];
           if (route) url = `${route}?${params}`;
           if (tab === "feats") url = `/api/compendium/feats?${params}`;
-          if (tab === "spells") url = `/api/compendium/spells?${params}`;
+          if (tab === "spells") {
+            params.set("includeFocus", "1");
+            url = `/api/compendium/spells?${params}`;
+          }
           if (tab === "items") url = `/api/compendium/equipment?${params}`;
           if (tab === "bestiary") url = `/api/compendium/monsters?${params}`;
         }

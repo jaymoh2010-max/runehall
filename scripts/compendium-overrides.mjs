@@ -295,6 +295,11 @@ export const FEAT_OVERRIDES = {
   Chronocognizance: { remaster: true },
   "Shackles of Law": { remaster: true },
   "Trailblazing Stride": { remaster: true },
+  // AoN-verified level/action corrections from the December 2026 site audit.
+  "Devoted Focus": { level: 12 },
+  "Uplifting Winds": { level: 16 },
+  "Ritual Reversion": { actionType: "action", actions: 2 },
+  "Unobstructed Shot": { actionType: "action", actions: 2 },
 };
 
 /** Hazard stat corrections. */
@@ -592,6 +597,12 @@ export const EQUIPMENT_OVERRIDES = {
   "Buckle Armor": { remaster: true },
   "Purloining Cloak": { remaster: true },
   "Kraken's Guard": { bulk: 1 },
+  // Precious-material stock shares the refined material's level.
+  "Adamantine Chunk": { level: 8 },
+  "Adamantine Ingot": { level: 8 },
+  "Orichalcum Chunk": { level: 17 },
+  "Orichalcum Ingot": { level: 17 },
+  "Oneiric Crystals of the Slumberer": { remaster: true },
 
   // Price corrections.
   "Rusting Ammunition (Greater)": { price: { gp: 3600 } },
