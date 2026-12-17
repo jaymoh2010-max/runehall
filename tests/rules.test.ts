@@ -1911,6 +1911,103 @@ describe("PF2e character rules", () => {
     ).toBe(true);
   });
 
+  it("allows a recorded GM prerequisite override and keeps it visible in the ledger", () => {
+    const rogue = classes.find((entry) => entry.name === "Rogue")!;
+    const titan = feats.find((entry) => entry.name === "Titan Wrestler")!;
+    const draft = emptyCharacterDraft("Override Rogue");
+    draft.classId = rogue.id;
+    draft.feats.skill["1"] = titan.id;
+    const context: CharacterContext = {
+      classData: rogue,
+      feats: { [titan.id]: titan },
+      featNames: feats.map((feat) => feat.name.toLowerCase()),
+      spells: {},
+      equipment: {},
+    };
+    const blocked = computeCharacter(draft, context);
+    expect(
+      blocked.validation.some(
+        (issue) =>
+          issue.severity === "error" &&
+          issue.message.includes("Titan Wrestler prerequisites are not met")
+      )
+    ).toBe(true);
+    expect(blocked.prerequisiteOverrides).toEqual([]);
+
+    const overridden = {
+      ...draft,
+      featPrerequisiteOverrides: { [titan.id]: "GM granted for backstory" },
+    };
+    const derived = computeCharacter(overridden, context);
+    expect(featPrerequisiteStatus(titan, overridden, context, derived).status).toBe("met");
+    expect(
+      derived.validation.some(
+        (issue) => issue.severity === "error" && issue.message.includes("Titan Wrestler")
+      )
+    ).toBe(false);
+    expect(
+      derived.validation.some(
+        (issue) =>
+          issue.severity === "warning" &&
+          issue.message.includes(
+            "GM override applied to Titan Wrestler prerequisites: GM granted for backstory"
+          )
+      )
+    ).toBe(true);
+    expect(derived.prerequisiteOverrides).toEqual([
+      {
+        featId: titan.id,
+        featName: titan.name,
+        note: "GM granted for backstory",
+        active: true,
+        waived: ["trained in Athletics"],
+      },
+    ]);
+  });
+
+  it("does not let a prerequisite override bypass class access", () => {
+    const rogue = classes.find((entry) => entry.name === "Rogue")!;
+    const doubleSlice = feats.find((entry) => entry.name === "Double Slice")!;
+    const draft = emptyCharacterDraft("Access Override Rogue");
+    draft.classId = rogue.id;
+    draft.level = 2;
+    draft.feats.class["2"] = doubleSlice.id;
+    draft.featPrerequisiteOverrides = { [doubleSlice.id]: "GM note" };
+    const context: CharacterContext = {
+      classData: rogue,
+      feats: { [doubleSlice.id]: doubleSlice },
+      featNames: feats.map((feat) => feat.name.toLowerCase()),
+      spells: {},
+      equipment: {},
+    };
+    const derived = computeCharacter(draft, context);
+    expect(featPrerequisiteStatus(doubleSlice, draft, context, derived).status).toBe("unmet");
+    expect(
+      derived.validation.some(
+        (issue) =>
+          issue.severity === "error" &&
+          issue.message.includes(`${doubleSlice.name} is not available to Rogue`)
+      )
+    ).toBe(true);
+  });
+
+  it("normalizes stored feat prerequisite overrides", () => {
+    const draft = normalizeCharacterDraft({
+      name: "Override Normalization",
+      featPrerequisiteOverrides: {
+        "feat:approved": "  approved note  ",
+        "feat:blank": "   ",
+        "bad-key": "ignored",
+        "feat:number": 7,
+      },
+    });
+    expect(draft.featPrerequisiteOverrides).toEqual({
+      "feat:approved": "approved note",
+      "feat:blank": "",
+    });
+    expect(emptyCharacterDraft("Defaults").featPrerequisiteOverrides).toEqual({});
+  });
+
   it("validates prerequisites on a feat granted by another feat", () => {
     const fighter = classes.find((entry) => entry.name === "Fighter")!;
     const naturalAmbition = feats.find((entry) => entry.name === "Natural Ambition")!;

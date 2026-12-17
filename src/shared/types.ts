@@ -1103,6 +1103,12 @@ export interface CharacterDraft {
   grantChoices: Record<string, string[]>;
   /** Per-feat option picks for choice-driven feats, keyed by feat id. */
   featChoices: Record<string, string[]>;
+  /**
+   * GM prerequisite overrides keyed by feat id. The value is an optional note.
+   * Present keys allow selecting a feat whose mechanical prerequisites are not
+   * met; class access is still enforced.
+   */
+  featPrerequisiteOverrides: Record<string, string>;
   /** Commander tactics known in the folio and prepared for the day. */
   commander: {
     folio: string[];
@@ -1275,6 +1281,17 @@ export interface ValidationIssue {
   severity: Severity;
   message: string;
   step?: string;
+}
+
+/** A stored GM prerequisite override, as shown in the builder/sheet ledger. */
+export interface PrerequisiteOverrideSummary {
+  featId: string;
+  featName: string;
+  note: string;
+  /** True when the override is currently waiving an unmet or unverified prerequisite. */
+  active: boolean;
+  /** Prerequisite text that is currently waived or awaited from the table. */
+  waived: string[];
 }
 
 export type AmmoKind = "arrows" | "bolts" | "sling" | "firearm";
@@ -1470,6 +1487,8 @@ export interface DerivedCharacter {
   } | null;
   maxSpellRank: number;
   validation: ValidationIssue[];
+  /** Stored GM feat-prerequisite overrides for selected or granted feats. */
+  prerequisiteOverrides?: PrerequisiteOverrideSummary[];
   /** Condition math already folded into AC, saves, checks, DCs, HP, and Speed. */
   conditionEffects: ConditionModifiers;
   /** Transparent math for the sheet's "Show the math" view. */

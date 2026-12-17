@@ -85,6 +85,7 @@ import {
   traitLabel,
   weaponDamageLabel,
   withSourceSpellIds,
+  setFeatPrerequisiteOverride,
 } from "../../shared/rules";
 import { api, ApiError, formatCp } from "../api";
 import { errorMessage } from "../stores";
@@ -837,6 +838,45 @@ export function CharacterBuilderPage({
       };
     });
   };
+  const placeFeatFromPicker = (feat: Feat, overrideNote?: string) => {
+    if (!picker || picker.kind !== "feat") return;
+    setContext((current) => ({
+      ...current,
+      feats: { ...current.feats, [feat.id]: feat },
+    }));
+    update((current) => {
+      const placed: CharacterDraft = {
+        ...current,
+        feats:
+          picker.target === "extras"
+            ? {
+                ...current.feats,
+                extras: current.feats.extras.length
+                  ? [feat.id]
+                  : [...current.feats.extras, feat.id],
+              }
+            : picker.target === "freeArchetype"
+              ? {
+                  ...current.feats,
+                  freeArchetype: {
+                    ...current.feats.freeArchetype,
+                    [String(picker.level)]: feat.id,
+                  },
+                }
+              : {
+                  ...current.feats,
+                  [picker.category]: {
+                    ...current.feats[picker.category],
+                    [String(picker.level)]: feat.id,
+                  },
+                },
+      };
+      return overrideNote === undefined
+        ? placed
+        : setFeatPrerequisiteOverride(placed, feat.id, overrideNote);
+    });
+  };
+
   const completeLevelUp = (targetStep?: StepId) => {
     if (nextLevel === draft.level) return;
     applyLevel(nextLevel);
@@ -857,6 +897,7 @@ export function CharacterBuilderPage({
       contentModeLocked,
       legacyDefault,
       legacyLocked,
+      canOverridePrerequisites: canAdvance,
       openPicker: setPicker,
       onChoosePortrait: () => setPortraitOpen(true),
       setStep,
@@ -1239,38 +1280,9 @@ export function CharacterBuilderPage({
           legacyDefault={legacyDefault}
           legacyLocked={legacyLocked}
           onLegacyChange={(value) => update((current) => ({ ...current, includeLegacy: value }))}
-          onSelect={(feat) => {
-            setContext((current) => ({
-              ...current,
-              feats: { ...current.feats, [feat.id]: feat },
-            }));
-            update((current) => ({
-              ...current,
-              feats:
-                picker.target === "extras"
-                  ? {
-                      ...current.feats,
-                      extras: current.feats.extras.length
-                        ? [feat.id]
-                        : [...current.feats.extras, feat.id],
-                    }
-                  : picker.target === "freeArchetype"
-                    ? {
-                        ...current.feats,
-                        freeArchetype: {
-                          ...current.feats.freeArchetype,
-                          [String(picker.level)]: feat.id,
-                        },
-                      }
-                    : {
-                        ...current.feats,
-                        [picker.category]: {
-                          ...current.feats[picker.category],
-                          [String(picker.level)]: feat.id,
-                        },
-                      },
-            }));
-          }}
+          canOverride={canAdvance}
+          onSelect={(feat) => placeFeatFromPicker(feat, undefined)}
+          onOverrideSelect={(feat, note) => placeFeatFromPicker(feat, note)}
         />
       ) : null}
       {picker?.kind === "spell" ? (

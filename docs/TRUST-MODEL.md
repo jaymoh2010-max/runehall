@@ -76,10 +76,22 @@ visible rather than surprising.
 ## Accountability
 
 The admin audit log records security-relevant actions, including campaign
-changes, awards, transfers, and campaign character duplication. It has
-retention controls and CSV export. It is an accountability aid, not a
-prevention mechanism: a trusted player can still edit their own sheet, and the
-host can still change the database directly.
+changes, awards, transfers, campaign character duplication, and GM
+prerequisite overrides. It has retention controls and CSV export. It is an
+accountability aid, not a prevention mechanism: a trusted player can still edit
+their own sheet, and the host can still change the database directly.
+
+### GM prerequisite overrides
+
+A campaign GM can record a note-backed prerequisite override on a feat in the
+builder. The override waives the feat's mechanical prerequisites, including
+table-verification warnings, and appears in the builder Review ledger, the
+sheet Rules ledger, and the Feats tab. It never bypasses class or archetype
+access restrictions. Players cannot add, change, or remove overrides for a
+campaign character, but a player save that leaves the existing override map
+unchanged is accepted. Override changes are audited as
+`character.prerequisite_override`, and standalone characters follow the same
+owner-controlled gate as level advancement.
 
 ## Stricter hosting
 

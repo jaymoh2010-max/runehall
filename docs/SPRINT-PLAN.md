@@ -1,6 +1,6 @@
 # Runehall sprint plan
 
-**Status:** Sprints 0-8, the Rules-page explainer, and the audit fixes are accepted and merged to `dev`; Sprint 9 (Rules correctness I) is delivered on `dev` (17 December 2026), pending explicit promotion. The home-server release path remains available as optional tooling (10 December 2026).
+**Status:** Sprints 0-9, the Rules-page explainer, and the audit fixes are accepted and merged to `dev`; Sprint 10 (Builder legality & spell state) is delivered on `dev` (17 December 2026), pending explicit promotion. The home-server release path remains available as optional tooling (10 December 2026).
 **Production:** <https://runehallvtt.com> on Oracle Cloud Infrastructure, deployed only from reviewed `master` commits after explicit approval; the legacy home instance `runehall.cavillis.com` is untouched.
 **Current truth:** [STATUS.md](STATUS.md). If this plan conflicts with STATUS, STATUS wins until both are updated.
 
@@ -61,7 +61,7 @@ Sprint 3 shipped as session-local undo with no schema change. If future server s
 | **7** | Dedicated player shell (shipped) | `/play` with Map/Sheet/Chat/Handouts; bottom sheets; touch; pinch; 390/768 E2E. | A logged-in player can use a phone/tablet at the table. |
 | **8** | Map authoring finish (shipped) | Walls/doors/props, token light/vision, player preview, bulk actions, behind the Sprint 1 toggles. | Restored table claims are true and safe. |
 | **9** | Rules correctness I (delivered on `dev`, pending promotion) | Drained HP, Battle Medicine expiry, Stabilize cleanup, Encumbered visibility, two-hand/Reflex-cover UI, docs. | Tests cover each; sheet shows the reason. |
-| **10** | Builder legality & spell state | Duplicate feats, cross-ancestry validation, GM override, reset spell uses, builder/sheet ledger. | Invalid builds blocked/flagged; reset clears every resource. |
+| **10** | Builder legality & spell state (delivered on `dev`, pending promotion) | Duplicate feats, cross-ancestry validation, GM override, reset spell uses, builder/sheet ledger. | Invalid builds blocked/flagged; reset clears every resource. |
 | **11** | UVTT import | `.dd2vtt`/`.uvtt` import with grid, walls, doors, lights, preview. | Sample files import and calibrate correctly. |
 | **12** | Assistive combat | Apply damage/heal/condition from roll cards with GM confirm/undo; target-aware rolls. | GM can apply and undo; no auto-application. |
 | **13** | Session continuity & safety | Next-session/RSVP/ICS, recap export, minimal local-only safety panel. | Session card and recap export work; safety panel is local. |
@@ -305,6 +305,19 @@ Uploaded prop art and a larger asset library are deferred.
 - **Coverage:** 17 new unit tests across conditions/recovery/rest/rules (1,154 total in 121 files), smoke coverage for Drained HP loss and timed Battle Medicine immunity, and a browser test for sheet visibility/Drained behavior.
 - **Status:** delivered on `dev` with `npm run check`, `npm run smoke`, `npm run simulate:campaign`, and `npm run e2e` passing; pending explicit promotion to `master`.
 
+## Sprint 10 - Builder legality & spell state (delivered 17 December 2026)
+
+**Goal:** make invalid builds visible and auditable without turning the table into an enforcement engine, and keep spell-use accounting consistent across the builder and sheet.
+
+- **Duplicate feats and cross-ancestry validation:** existing rules checks remain the gate; non-repeatable duplicates, wrong-ancestry feats, own-class dedications, and repeated Thaumaturge implements stay blocked or flagged.
+- **GM prerequisite overrides:** `featPrerequisiteOverrides` stores note-backed GM approvals keyed by feat id. Overrides waive unmet/unknown mechanical feat prerequisites but never class/archetype access. In campaigns only the GM can change the override map (server 403 for player edits), existing overrides survive player saves unchanged, and changes write `character.prerequisite_override` audit entries. Standalone owners follow the same level-up authorization gate.
+- **Builder UI:** the feat picker exposes unmet feats to GMs with a note field and "Take with GM override"; selected/granted feats expose inline allow/update/remove controls; the Review ledger lists active overrides plus all blocking/warning checks.
+- **Sheet ledger:** the sidebar `LegalityLedger` mirrors blocking issues, warnings, and active/stored overrides; Feats marks overridden feats with their note and waived prerequisites.
+- **Spell state and reset:** shared `resetSpellUses` clears every spell-use counter and the cast ledger, restores focus, and resets daily item uses. Both builder Reset spell uses and the new sheet Reset spell uses use it; the sheet Spells tab shows cast-ledger count and retains per-cast Restore.
+- **Residual:** the deeper multiclass dedication per-rank preparation/known-rank model remains a later candidate.
+- **Coverage:** 4 new unit tests (1,158 total in 121 files), smoke override authorization/audit checks, and an isolated browser test covering builder picker override, Review ledger, sheet ledger/feat badge, and sheet reset clearing spell resources.
+- **Status:** delivered on `dev` with `npm run check`, `npm run smoke`, `npm run simulate:campaign`, and `npm run e2e` (84 tests) passing; pending explicit promotion to `master`.
+
 ## Parallel tracks
 
 ### Legal & privacy
@@ -391,3 +404,4 @@ Requested 10 December 2026. Delivered after the sprint queue; accepted and merge
 | 2026-12-11 | Rules explainer lives in Rules tabs, linked from Basics. | Keeps the contract and GM powers beside the reference material the table already uses. |
 | 2026-12-16 | Public hosting moves to Oracle Cloud Infrastructure `runehallvtt.com` with a fresh public database and private OCI Object Storage backups via instance principal auth. | Keeps public traffic on the new domain within Always Free limits and avoids static storage keys or migrating home data. The legacy `runehall.cavillis.com` home instance stays untouched. |
 | 2026-12-17 | Sprint 9 correctness gaps delivered on `dev`; promotion still requires explicit approval. | Closes Drained HP, Battle Medicine expiry, Stabilize cleanup, Encumbered visibility, and two-hand/Reflex sheet visibility with tests before any live deploy. |
+| 2026-12-17 | Sprint 10 delivered on `dev`; GM prerequisite overrides are note-backed, GM-only for campaign characters, audited, and never bypass class access. | Keeps unstructured/story prerequisites table-trusted without hiding legality issues; spell reset now clears every tracked spell resource and cast-ledger entry. |

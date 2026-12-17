@@ -542,6 +542,56 @@ async function main() {
   }
   log("character saves use optimistic revisions and reject stale writes");
 
+  const overrideDraft = JSON.parse(JSON.stringify(forcedSave.payload.character.data));
+  overrideDraft.featPrerequisiteOverrides = {
+    "feat:KxaYlC50zzHysJj8": "smoke GM override",
+  };
+  const forbiddenOverride = await fetch(`${base}/api/characters/${character.id}`, {
+    method: "PUT",
+    headers: { "content-type": "application/json", cookie: playerCookie },
+    body: JSON.stringify({ data: overrideDraft, force: true }),
+  });
+  if (forbiddenOverride.status !== 403) {
+    throw new Error(`A player changed a GM prerequisite override (${forbiddenOverride.status})`);
+  }
+  await api(`/api/characters/${character.id}`, {
+    method: "PUT",
+    cookie: gmCookie,
+    body: { data: overrideDraft, force: true },
+  });
+  const overrideAudit = await api("/api/admin/audit?limit=50", { cookie: gmCookie });
+  if (
+    !overrideAudit.payload.entries.some(
+      (entry) =>
+        entry.action === "character.prerequisite_override" &&
+        entry.targetId === character.id &&
+        entry.detail.includes("smoke GM override")
+    )
+  ) {
+    throw new Error("GM prerequisite override was not recorded in the audit log");
+  }
+  const playerKeepsOverride = JSON.parse(JSON.stringify(overrideDraft));
+  playerKeepsOverride.play.hp = 9;
+  const keptOverrideSave = await api(`/api/characters/${character.id}`, {
+    method: "PUT",
+    cookie: playerCookie,
+    body: { data: playerKeepsOverride, force: true },
+  });
+  if (
+    keptOverrideSave.payload.character.data.featPrerequisiteOverrides?.["feat:KxaYlC50zzHysJj8"] !==
+    "smoke GM override"
+  ) {
+    throw new Error(
+      "An unchanged GM prerequisite override blocked or disappeared on a player save"
+    );
+  }
+  await api(`/api/characters/${character.id}`, {
+    method: "PUT",
+    cookie: gmCookie,
+    body: { data: forcedSave.payload.character.data, force: true },
+  });
+  log("GM prerequisite overrides are GM-only, audited, and preserved on player saves");
+
   const restDraft = JSON.parse(JSON.stringify(forcedSave.payload.character.data));
   restDraft.play.hp = 0;
   restDraft.play.tempHp = 4;

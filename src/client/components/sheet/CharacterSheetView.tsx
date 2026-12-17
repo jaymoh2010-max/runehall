@@ -109,6 +109,7 @@ import {
   canRestoreSpellUse,
   cantripCastRank,
   castSpell,
+  resetSpellUses,
   restoreSpellUse,
   setApparitionPipsUsed,
   setFontPipsUsed,
@@ -178,6 +179,7 @@ import { CompendiumPreviewModal, parseCompendiumPreviewHref } from "../Compendiu
 import { KitContentsModal } from "./KitContentsModal";
 import { MathModal } from "./MathModal";
 import { RememberRail } from "./RememberRail";
+import { LegalityLedger } from "./LegalityLedger";
 import {
   Avatar,
   Badge,
@@ -3061,6 +3063,9 @@ export function CharacterSheetView({
   const recoveryDcs = recoveryDcsForRank(recoveryMedicineRank, recoveryActivity);
   const recoveryHasBattleMedicine = hasRecoveryFeat(derived, "Battle Medicine");
   const selectedFeatIds = new Set(derived.selectedFeats.map((feat) => feat.id));
+  const prerequisiteOverrideByFeat = new Map(
+    (derived.prerequisiteOverrides ?? []).map((entry) => [entry.featId, entry])
+  );
   const activeItemCategory =
     ITEM_CATEGORIES.find((entry) => entry.id === itemCategory) ?? ITEM_CATEGORIES[0];
   const itemSubcategories = activeItemCategory.subcategories ?? [];
@@ -3289,6 +3294,10 @@ export function CharacterSheetView({
           </div>
 
           <RememberRail items={remember} />
+          <LegalityLedger
+            issues={derived.validation}
+            overrides={derived.prerequisiteOverrides ?? []}
+          />
 
           <div className="pb-build-heading">
             <span>Character plan</span>
@@ -4678,6 +4687,31 @@ export function CharacterSheetView({
                     </div>
                   ) : null}
                 </div>
+                {canEdit ? (
+                  <div className="row-between pb-prep-actions">
+                    <span className="tiny muted">
+                      Spell ledger: {draft.spells.castLog.length} recorded cast
+                      {draft.spells.castLog.length === 1 ? "" : "s"}. Restore undoes one cast; reset
+                      clears spells, focus, and daily item uses.
+                    </span>
+                    <button
+                      type="button"
+                      className="pb-small-button"
+                      onClick={() => {
+                        void (async () => {
+                          const saved = await persist((currentDraft) =>
+                            resetSpellUses(currentDraft, {
+                              focusPointsMax: derived.focusPointsMax,
+                            })
+                          );
+                          if (saved) toast("Spell uses reset.", "success");
+                        })();
+                      }}
+                    >
+                      Reset spell uses
+                    </button>
+                  </div>
+                ) : null}
                 {preparedCaster ? (
                   <div className="row-between pb-prep-actions">
                     <span className="tiny muted">
@@ -5235,17 +5269,35 @@ export function CharacterSheetView({
             {tab === "feats" ? (
               <div className="pb-stack">
                 {derived.selectedFeats.length ? (
-                  derived.selectedFeats.map((feat) => (
-                    <div className="pb-feat-row" key={feat.id}>
-                      <Link to={`/library/feat/${feat.id}`}>
-                        <strong>{feat.name}</strong>
-                        <span>
-                          Level {feat.level} · {feat.traits.slice(0, 3).join(", ") || "Feat"}
-                        </span>
-                      </Link>
-                      {selectedFeatIds.has(feat.id) ? <Badge tone="gold">Selected</Badge> : null}
-                    </div>
-                  ))
+                  derived.selectedFeats.map((feat) => {
+                    const override = prerequisiteOverrideByFeat.get(feat.id);
+                    return (
+                      <div key={feat.id}>
+                        <div className="pb-feat-row">
+                          <Link to={`/library/feat/${feat.id}`}>
+                            <strong>{feat.name}</strong>
+                            <span>
+                              Level {feat.level} · {feat.traits.slice(0, 3).join(", ") || "Feat"}
+                            </span>
+                          </Link>
+                          {selectedFeatIds.has(feat.id) ? (
+                            <Badge tone="gold">Selected</Badge>
+                          ) : null}
+                          {override ? <Badge tone="gold">GM override</Badge> : null}
+                        </div>
+                        {override ? (
+                          <p className="pb-hint">
+                            GM prerequisite override
+                            {override.active ? "" : " (not currently needed)"}
+                            {override.note ? `: ${override.note}` : "."}
+                            {override.waived.length
+                              ? ` Waived: ${override.waived.join("; ")}.`
+                              : ""}
+                          </p>
+                        ) : null}
+                      </div>
+                    );
+                  })
                 ) : (
                   <p className="pb-empty">No feats selected.</p>
                 )}

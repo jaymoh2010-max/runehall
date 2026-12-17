@@ -767,6 +767,20 @@
 .prereq-inline strong {
   color: var(--text-2);
 }
+.prereq-override {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 10px;
+  padding: 9px 10px;
+  border: 1px solid rgba(232, 93, 22, 0.24);
+  border-radius: 8px;
+  background: rgba(232, 93, 22, 0.04);
+}
+.prereq-override .row input {
+  flex: 1 1 180px;
+  min-width: 0;
+}
 .granted-feats {
   padding: 15px 17px;
   margin-top: 13px;

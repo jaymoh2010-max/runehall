@@ -1,6 +1,6 @@
 # Runehall status
 
-**Snapshot:** 17 December 2026; Sprints 0-8, the Rules-page explainer, the second release-audit follow-ups, the gameplay/compendium audit, and remaining release hardening are merged; Sprint 9 (Rules correctness I) is implemented on `dev` pending explicit promotion. Public production runs reviewed `master` (`699b285`) at <https://runehallvtt.com> on Oracle Cloud Infrastructure; the legacy home instance `runehall.cavillis.com` is untouched and is not part of the public deploy path.
+**Snapshot:** 17 December 2026; Sprints 0-8, the Rules-page explainer, the second release-audit follow-ups, the gameplay/compendium audit, and remaining release hardening are merged; Sprint 9 (Rules correctness I) and Sprint 10 (Builder legality & spell state) are implemented on `dev` pending explicit promotion. Public production runs reviewed `master` (`699b285`) at <https://runehallvtt.com> on Oracle Cloud Infrastructure; the legacy home instance `runehall.cavillis.com` is untouched and is not part of the public deploy path.
 **Production:** <https://runehallvtt.com> on an Oracle Cloud Infrastructure Always Free compute instance in `us-ashburn-1` (Docker Compose + Caddy, private OCI Object Storage off-machine backups). Public production deploys reviewed `master` commits only after explicit approval and the GitLab protected-branch merge-request flow.
 **Purpose:** one current source of truth for what is live, partial, retired, or planned. If another document disagrees with this page, this page wins until it is updated.
 
@@ -112,6 +112,17 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 - **Site and legal copy:** The public site and [PRIVACY.md](PRIVACY.md) name Oracle Cloud Infrastructure US East (Ashburn) and the backup practice; the app serves `/licenses` and `/third-party-notices`, keeps traffic on `runehallvtt.com`, and does not use clickable GitHub/GitLab links or self-hosting calls to action. Counsel review remains a P0 legal follow-up.
 - **Operations docs and limits:** [HOME-SERVER.md](HOME-SERVER.md), [DEPLOY.md](DEPLOY.md), and [SPRINT-PLAN.md](SPRINT-PLAN.md) are synced to the Oracle host. The public deploy is a manual reviewed-`master` pull/build/health-check flow; no external uptime monitor or automated CI deploy is configured, and `/api/admin/health` reports local backup age but not off-machine sync age.
 
+## Sprint 10 delivered (17 December 2026)
+
+- **GM prerequisite overrides:** `CharacterDraft.featPrerequisiteOverrides` stores GM-approved feat prerequisites keyed by feat ID with an optional note (normalized on load/save, additive legacy default `{}`). In campaign characters only the GM may add, change, or remove overrides; the server returns 403 for a player override edit, still permits a player save that preserves an existing override, and writes a `character.prerequisite_override` audit entry. Standalone owners retain the same authoring gate as level-ups.
+- **Override scope:** Prerequisite overrides waive unmet and table-verification (`unknown`) feat prerequisites but never bypass class or archetype access restrictions. A waived feat becomes a visible warning rather than a blocking error, and `computeCharacter` exposes `prerequisiteOverrides` for the UI ledger.
+- **Builder UI:** The feat picker includes unmet-prerequisite feats for GMs with a "GM override" tag, note input, and "Take with GM override" action. Selected/granted feats with unmet, unverified, or stored override prerequisites show an inline editor to allow, update, or remove the note-backed override; removing a feat clears its override for GMs and leaves stale entries harmless for players.
+- **Builder/sheet ledger:** Builder Review lists active GM overrides alongside blocking and warning checks (`review-ledger`). The sheet sidebar shows the shared `LegalityLedger` with blocking issues, table warnings, and active/stored overrides (`legality-ledger`); the sheet Feats tab marks overridden feats and shows the recorded note and waived prerequisite text.
+- **Spell state ledger and reset:** `resetSpellUses` in `src/shared/spellcasting.ts` clears ordinary/multiclass/prepared/font/apparition/innate/studious uses and the cast ledger, restores focus points, and resets daily item uses through `resetItemUses`. The builder's Reset spell uses and a new sheet Spells-tab Reset spell uses both call the shared helper; the sheet ledger shows the recorded cast count and keeps per-cast Restore behavior.
+- **Residual partial:** Multiclass dedication spellcasting keeps its existing aggregate per-rank slots and still lacks a full per-rank prepared/spontaneous dedication model; that deeper model stays a later candidate.
+- **Coverage:** Unit tests cover override evaluation/waiver/class-access exclusion/normalization and shared spell reset (1,158 passing in 121 files). Smoke checks GM-only override enforcement, audit logging, and preservation on player saves. The isolated browser test covers picker override, builder Review ledger, sheet sidebar/feat ledger, and sheet reset clearing every tracked spell resource; full E2E passes (84 tests).
+- **Status:** Implemented on `dev`, verified with `npm run check`, `npm run smoke`, `npm run simulate:campaign`, and `npm run e2e`; pending explicit promotion to `master`.
+
 ## Sprint 9 delivered (17 December 2026)
 
 - **Drained current-HP loss:** `applyConditionChanges` in `src/shared/conditions.ts` is used by sheet condition add/remove and linked-token condition updates. Gaining or increasing Drained removes `level x added value` current HP; reducing or ending it does not restore HP; full-HP drafts are materialized first. Legacy drafts and token spellings such as `Drained 2` are handled through the existing condition normalizer.
@@ -195,8 +206,8 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 | **Table core** | Scenes and playlists, built-in maps and uploads, grid calibration, pan/zoom/fit, fog-of-war brush and reveal tools, explored-area memory, server-side LOS/lighting token visibility, tokens (drag/snap, hidden/locked, ownership, player self-service placement), token quick panel (HP/AC, damage with material/magical/precision/splash metadata, conditions, visibility, lock, delete, monster rolls), bestiary palette, multi-select/group drag, mounted riders, shared drawings, pointers/presence, soundtrack, area templates, inline sheet. |
 | **Map authoring** | GM wall/door stamp with hidden-wall toggle and clear-all; click-to-open doors, click/shift-click hide, right-click delete; built-in prop palette with place/drag/rotate/resize/lock/hide/layer/delete; per-token light/vision controls; player-safe preview; bulk token HP, conditions, visibility, lock, and delete. All gated by campaign/scene layer settings. |
 | **Combat flow** | Encounter builder, saved encounters, waves, launch preview, reinforcement into the current order, grouped monsters, hidden combatants, manual initiative, Begin/End turn and End round, end/start-of-turn automation for persistent damage, afflictions, Frightened/round durations, fast healing/regeneration/dying recovery, and one-step GM undo. |
-| **Character builder** | Level 1–20 builder across 11 chapters: ancestry, heritage, background, class, abilities, skills, feats, spells, gear, details, review. Free Archetype and Automatic Bonus Progression, prerequisite checks, automation badges (automated / partly / manual / no structured automation known), autosave/revision conflicts, Pathbuilder import, character JSON export, portrait upload/crop. |
-| **Character sheet** | Eight tabs (Weapons, Defense, Gear, Spells, Feats, Actions, Details, Status), live PF2e math, Show the math breakdowns, Remember rail, attacks/MAP/crit rolls, two-hand damage rolls, Bulwark/cover Reflex alternatives, saves, skills, spellcasting (prepared/spontaneous/focus/innate/ritual/multiclass), inventory/purse, runes, item activation, afflictions/recovery frame, companions, Commander tactics, Runesmith runes, print, in-table overlay. |
+| **Character builder** | Level 1–20 builder across 11 chapters: ancestry, heritage, background, class, abilities, skills, feats, spells, gear, details, review. Free Archetype and Automatic Bonus Progression, prerequisite checks, GM note-backed prerequisite overrides, legality review ledger, automation badges (automated / partly / manual / no structured automation known), autosave/revision conflicts, Pathbuilder import, character JSON export, portrait upload/crop. |
+| **Character sheet** | Eight tabs (Weapons, Defense, Gear, Spells, Feats, Actions, Details, Status), live PF2e math, Show the math breakdowns, Remember rail, Rules ledger with GM overrides, attacks/MAP/crit rolls, two-hand damage rolls, Bulwark/cover Reflex alternatives, saves, skills, spellcasting (prepared/spontaneous/focus/innate/ritual/multiclass) with cast ledger and full spell-use reset, inventory/purse, runes, item activation, afflictions/recovery frame, companions, Commander tactics, Runesmith runes, print, in-table overlay. |
 | **Character play state** | Status tab server-rolled Treat Wounds/Battle Medicine/Stabilize with self/campaign target and DC ladder; timed Battle Medicine immunity (1 day, 1 hour with Robust Health), Drained current-HP loss, derived Encumbered badge; Temp HP, persistent damage, fast healing, and regeneration controls; unlinked token turn-effect editor. |
 | **Rules & content** | Local compendium/library across 19 categories, global `Ctrl+K` search, Rules reference, How-it-works and GM-tools explainers, automation coverage page, full bestiary statblocks, hazards/vehicles/familiars/boons/curses/afflictions/traits, encounter budgets, source/license metadata. |
 | **Party & sessions** | Party rail, individual/party level grants, party long rest, treasure awards, session log (start/end, title, recap, Hero Point reset), live presence. |
@@ -208,7 +219,7 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 
 | Area | What exists | What is missing or misleading | Planned sprint |
 | --- | --- | --- | --- |
-| **Multiclass spellcasting** | Dedication slots, DC/attack, 12 hardcoded dedications, aggregate rank counters. | Prepared dedications have every ranked spell available in every slot; spontaneous dedications only use printed rank; no daily preparation-by-rank model. | 10 (candidate) |
+| **Multiclass spellcasting** | Dedication slots, DC/attack, 12 hardcoded dedications, aggregate rank counters. | Prepared dedications have every ranked spell available in every slot; spontaneous dedications only use printed rank; no daily preparation-by-rank model. | Later (candidate) |
 | **Journal “shared” notes** | GM notes, handouts, quests, visibility, attachments. | Players cannot write notes; closing an editor discards drafts without warning. | 13 (candidate) |
 | **Licensing review** | `LICENSES.md`, `THIRD_PARTY_NOTICES.md`, per-entry source/license metadata, and the `/privacy` summary. | Counsel review of compendium redistribution, exact ORC/OGL notices, upload terms, takedown contact, and bundled art clearance. | Parallel legal track |
 | **Scheduling/safety** | Session log; retired safety tables remain inert. | No next-session/RSVP/ICS, recap export, or live safety panel. | 13 (candidate) |
@@ -233,7 +244,8 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 | Severity | Issue | Evidence | Planned |
 | --- | --- | --- | --- |
 | **P0** | Public licensing notice needs counsel review; the wording is corrected in-repo, but the final public notice is not legal sign-off. Full OGL 1.0a/ORC license texts and a per-entry license pass for class features/conditions remain before promotion. | `README.md` licensing section, `THIRD_PARTY_NOTICES.md`, `LandingPage.tsx`; upstream Foundry README; [LICENSING-REVIEW.md](LICENSING-REVIEW.md) | Counsel review before promotion |
-| **P1** | Feats with unstructured prerequisites still need manual table verification, and there is no GM override for an unmet prerequisite. | `rules.ts`/`pickers.tsx` validation paths | Sprint 10 |
+| **P2** | Feats with unstructured story/campaign prerequisites remain table-verification warnings rather than parsed rules; GMs can now record a note-backed prerequisite override in the builder, visible in the builder/sheet ledger. | `rules.ts`, `pickers.tsx`, `FeatsStep.tsx`, `ReviewStep.tsx` | Manual table judgment |
+| **P2** | Multiclass dedication spellcasting still lacks per-rank daily preparation/known-rank modeling. | `multiclass.ts`, `spellcasting.ts`, `SpellsStep.tsx` | Later candidate |
 | **P2** | Portable (non-self-contained) imports copy uploads the importer can already read; archives that reference files the importer cannot access still need a self-contained export. Member linking is opt-in from the import dialog. | `campaignImport.ts`, `uploadAccess.ts` | Later |
 | **P2** | Roll reveal steals focus for ~4.75s; inline sheet closes on every roll; no help/shortcut overlay. | `DiceRollOverlay.tsx`, `CharacterSheetView.tsx` | Later |
 | **P2** | Socket buffer is 1 MB while HTTP accepts 3 MB drafts; large saves may not broadcast. | `index.ts:69,244` | Later |
@@ -243,9 +255,9 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 
 | Check | Snapshot |
 | --- | --- |
-| Unit tests | 1,154 passing in 121 files |
-| Browser E2E | 83 passing |
-| Smoke | Passes, including GM/player sockets, recovery, timed Battle Medicine immunity, token Drained HP loss, turn automation, stale turn-undo guard, bulk delete undo, general undo, fog-hidden token filtering, health/version, automation coverage, map-layer settings, and imports |
+| Unit tests | 1,158 passing in 121 files |
+| Browser E2E | 84 passing |
+| Smoke | Passes, including GM/player sockets, recovery, timed Battle Medicine immunity, token Drained HP loss, GM prerequisite override enforcement/audit, turn automation, stale turn-undo guard, bulk delete undo, general undo, fog-hidden token filtering, health/version, automation coverage, map-layer settings, and imports |
 | Campaign simulation | 20 passed, 0 failed |
 | Party simulation | 23 passed, 0 failed (7 campaigns, 29 characters, levels 1–20) |
 | Feat audit | 103,008 class/feat combinations classified; 4,511 tested, 0 failures |
@@ -256,8 +268,8 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 | Surface | 123 API routes, 45 inbound socket handlers |
 | Compendium | 29 classes, 547 backgrounds, 6,486 feats, 2,036 spells, 6,005 equipment, 2,384 monsters, 215 afflictions, 571 traits, 53 hazards, 100 vehicles, 240 boons/curses, 44 runes |
 | Compendium pin | `fd0fd918a6b49c0812430db7c5a4662942709c4b` |
-| Repository | 579 commits; 577 by the primary author |
-| Production | <https://runehallvtt.com> on Oracle Cloud Infrastructure, reviewed GitHub `master` `699b285`; Sprint 9 on `dev` pending promotion |
+| Repository | 580 commits; 578 by the primary author |
+| Production | <https://runehallvtt.com> on Oracle Cloud Infrastructure, reviewed GitHub `master` `699b285`; Sprints 9–10 on `dev` pending promotion |
 
 Counts are a snapshot, not a promise. Update this table at each release instead of hard-coding counts across multiple docs.
 

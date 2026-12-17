@@ -68,6 +68,17 @@ import {
 import { logAudit } from "../audit";
 import { newId, now, parseJson, safeInt, safeString, sanitizeUserText } from "../util";
 
+function sameOverrideMap(left: Record<string, string>, right: Record<string, string>): boolean {
+  const leftKeys = Object.keys(left);
+  const rightKeys = Object.keys(right);
+  return (
+    leftKeys.length === rightKeys.length &&
+    leftKeys.every(
+      (key) => Object.prototype.hasOwnProperty.call(right, key) && left[key] === right[key]
+    )
+  );
+}
+
 function parseDraft(raw: unknown, fallbackName = "New Hero"): CharacterDraft {
   const draft = normalizeCharacterDraft(raw, fallbackName);
   if (draft.name === "New Hero" && raw && typeof raw === "object") {
@@ -410,6 +421,14 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
         .code(403)
         .send({ error: "Only the GM can change a campaign character's level." });
     }
+    const beforeOverrides = existingDraft.featPrerequisiteOverrides ?? {};
+    const afterOverrides = draft.featPrerequisiteOverrides ?? {};
+    const overrideChanged = !sameOverrideMap(beforeOverrides, afterOverrides);
+    if (overrideChanged && !canAdvanceCharacter(row, request.user.id)) {
+      return reply.code(403).send({
+        error: "Only the GM can override feat prerequisites for a campaign character.",
+      });
+    }
     if (row.campaign_id) {
       const campaign = getCampaign(row.campaign_id);
       if (campaign) {
@@ -465,6 +484,26 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
     const updated = getCharacter(id);
     const owner = getUser(updated!.user_id);
     syncCharacterDraft(app, row, draft, summary);
+    if (overrideChanged) {
+      const changedFeatIds = [
+        ...new Set([...Object.keys(beforeOverrides), ...Object.keys(afterOverrides)]),
+      ]
+        .filter((featId) => beforeOverrides[featId] !== afterOverrides[featId])
+        .slice(0, 20);
+      const details = changedFeatIds.map((featId) =>
+        featId in afterOverrides
+          ? `${featId} allowed${afterOverrides[featId] ? ` (${afterOverrides[featId]})` : ""}`
+          : `${featId} override removed`
+      );
+      logAudit({
+        action: "character.prerequisite_override",
+        actor: request.user,
+        targetType: "character",
+        targetId: id,
+        detail: `${draft.name}: ${details.join("; ")}`.slice(0, 2000),
+        request,
+      });
+    }
     if (row.campaign_id) {
       const actorRole = getCampaignRole(row.campaign_id, request.user.id);
       const currencyChanged =

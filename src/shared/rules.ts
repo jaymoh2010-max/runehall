@@ -25,6 +25,7 @@ import {
   type MathBreakdown,
   type MathPart,
   type ProficiencyRank,
+  type PrerequisiteOverrideSummary,
   type SaveKey,
   type Severity,
   type SkillId,
@@ -1803,6 +1804,7 @@ export function emptyCharacterDraft(name = "New Hero"): CharacterDraft {
     classChoices: {},
     grantChoices: {},
     featChoices: {},
+    featPrerequisiteOverrides: {},
     commander: {
       folio: [],
       prepared: [],
@@ -1974,6 +1976,13 @@ export function normalizeCharacterDraft(input: unknown, fallbackName = "New Hero
   const featChoices: Record<string, string[]> = {};
   for (const [key, value] of Object.entries(featChoicesRaw))
     featChoices[key] = arr<string>(value).filter((x) => typeof x === "string");
+  const featPrerequisiteOverridesRaw = obj(raw.featPrerequisiteOverrides);
+  const featPrerequisiteOverrides: Record<string, string> = {};
+  for (const [key, value] of Object.entries(featPrerequisiteOverridesRaw).slice(0, 100)) {
+    const featId = key.trim().slice(0, 120);
+    if (!featId.startsWith("feat:") || typeof value !== "string") continue;
+    featPrerequisiteOverrides[featId] = value.trim().slice(0, 300);
+  }
   const commanderRaw = obj(raw.commander);
   const commander = {
     folio: [...new Set(arr<string>(commanderRaw.folio).filter((x) => typeof x === "string"))].slice(
@@ -2141,6 +2150,7 @@ export function normalizeCharacterDraft(input: unknown, fallbackName = "New Hero
     classChoices,
     grantChoices,
     featChoices,
+    featPrerequisiteOverrides,
     commander,
     runesmith,
     spells: {
@@ -2856,6 +2866,15 @@ export type PrerequisiteStatus = "met" | "unmet" | "unknown";
 export interface PrerequisiteCheck {
   text: string;
   status: PrerequisiteStatus;
+  /** Class/access restrictions cannot be waived by a prerequisite override. */
+  source?: "access" | "prerequisite";
+}
+
+export interface FeatPrerequisiteEvaluation {
+  status: PrerequisiteStatus;
+  checks: PrerequisiteCheck[];
+  /** Present when a GM override is actively waiving unmet/unverified prerequisites. */
+  override?: { note: string; waivedStatus: "unmet" | "unknown" };
 }
 
 const PREREQUISITE_RANKS: Record<string, number> = {
@@ -3342,6 +3361,7 @@ export function featPrerequisiteChecks(
   return (feat.prerequisites ?? []).map((text) => ({
     text,
     status: checkFeatPrerequisite(text, draft, context, derived),
+    source: "prerequisite" as const,
   }));
 }
 
@@ -3426,23 +3446,47 @@ export function featPrerequisiteStatus(
   draft: CharacterDraft,
   context: CharacterContext,
   derived: DerivedCharacter
-): { status: PrerequisiteStatus; checks: PrerequisiteCheck[] } {
+): FeatPrerequisiteEvaluation {
   const grantedByHeritage = heritageChosenFeatId(draft, context.heritage) === feat.id;
   const access =
     grantedByHeritage && !isOwnClassDedication(feat, context)
       ? { allowed: true }
       : featClassAccess(feat, context);
-  const checks: PrerequisiteCheck[] = [
-    ...(access.allowed
-      ? []
-      : [{ text: access.reason ?? "Not available to this class.", status: "unmet" as const }]),
-    ...featPrerequisiteChecks(feat, draft, context, derived),
-  ];
+  const accessChecks: PrerequisiteCheck[] = access.allowed
+    ? []
+    : [
+        {
+          text: access.reason ?? "Not available to this class.",
+          status: "unmet" as const,
+          source: "access" as const,
+        },
+      ];
+  const prerequisiteChecks = featPrerequisiteChecks(feat, draft, context, derived);
+  const checks: PrerequisiteCheck[] = [...accessChecks, ...prerequisiteChecks];
+  const accessStatus = combineStatuses(
+    accessChecks.map((check) => check.status),
+    "and"
+  );
+  const prerequisiteStatus = combineStatuses(
+    prerequisiteChecks.map((check) => check.status),
+    "and"
+  );
+  // A GM prerequisite override waives mechanical feat prerequisites, but it
+  // never bypasses class/archetype access restrictions. An empty string is a
+  // valid override note, so test key presence instead of truthiness.
+  const storedOverride =
+    draft.featPrerequisiteOverrides && feat.id in draft.featPrerequisiteOverrides
+      ? draft.featPrerequisiteOverrides[feat.id]
+      : undefined;
+  if (accessStatus === "met" && prerequisiteStatus !== "met" && storedOverride !== undefined) {
+    return {
+      status: "met",
+      checks,
+      override: { note: storedOverride, waivedStatus: prerequisiteStatus },
+    };
+  }
   return {
-    status: combineStatuses(
-      checks.map((check) => check.status),
-      "and"
-    ),
+    status: combineStatuses([accessStatus, prerequisiteStatus], "and"),
     checks,
   };
 }
@@ -6864,6 +6908,7 @@ export function computeCharacter(
             ? "Includes one extra curriculum spell slot at each rank."
             : null;
 
+  const prerequisiteOverrides: PrerequisiteOverrideSummary[] = [];
   const summary = {
     abilities,
     abilityMods,
@@ -6951,6 +6996,7 @@ export function computeCharacter(
         : null,
     maxSpellRank,
     validation,
+    prerequisiteOverrides,
     conditionEffects,
     math: {
       hp: hpMath,
@@ -6977,7 +7023,21 @@ export function computeCharacter(
   }
   addCheckedFeat(chosenHeritageFeat);
   for (const feat of checkedFeats) {
-    const { status, checks } = featPrerequisiteStatus(feat, draft, context, summary);
+    const evaluation = featPrerequisiteStatus(feat, draft, context, summary);
+    const { status, checks, override } = evaluation;
+    const storedOverride =
+      draft.featPrerequisiteOverrides && feat.id in draft.featPrerequisiteOverrides
+        ? draft.featPrerequisiteOverrides[feat.id]
+        : undefined;
+    if (storedOverride !== undefined || override) {
+      prerequisiteOverrides.push({
+        featId: feat.id,
+        featName: feat.name,
+        note: override?.note ?? storedOverride ?? "",
+        active: Boolean(override),
+        waived: checks.filter((check) => check.status !== "met").map((check) => check.text),
+      });
+    }
     if (status === "unmet") {
       const unmet = checks.filter((check) => check.status === "unmet").map((check) => check.text);
       issue("error", `${feat.name} prerequisites are not met: ${unmet.join("; ")}.`, "feats");
@@ -6986,10 +7046,48 @@ export function computeCharacter(
         .filter((check) => check.status === "unknown")
         .map((check) => check.text);
       issue("warning", `Verify ${feat.name} prerequisites: ${unknown.join("; ")}.`, "feats");
+    } else if (override) {
+      issue(
+        "warning",
+        `GM override applied to ${feat.name} prerequisites${override.note ? `: ${override.note}` : "."}`,
+        "feats"
+      );
     }
   }
 
   return summary;
+}
+
+export function hasFeatPrerequisiteOverride(draft: CharacterDraft, featId: string): boolean {
+  return Boolean(
+    draft.featPrerequisiteOverrides &&
+    Object.prototype.hasOwnProperty.call(draft.featPrerequisiteOverrides, featId)
+  );
+}
+
+export function setFeatPrerequisiteOverride(
+  draft: CharacterDraft,
+  featId: string,
+  note = ""
+): CharacterDraft {
+  if (!featId.startsWith("feat:")) return draft;
+  return {
+    ...draft,
+    featPrerequisiteOverrides: {
+      ...(draft.featPrerequisiteOverrides ?? {}),
+      [featId]: note.trim().slice(0, 300),
+    },
+  };
+}
+
+export function clearFeatPrerequisiteOverride(
+  draft: CharacterDraft,
+  featId: string
+): CharacterDraft {
+  if (!hasFeatPrerequisiteOverride(draft, featId)) return draft;
+  const next = { ...(draft.featPrerequisiteOverrides ?? {}) };
+  delete next[featId];
+  return { ...draft, featPrerequisiteOverrides: next };
 }
 
 export function equippedArmor(draft: CharacterDraft, context: CharacterContext): Equipment | null {

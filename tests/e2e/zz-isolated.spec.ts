@@ -1035,6 +1035,142 @@ test("sheet surfaces Drained HP loss, derived Encumbered, two-hand damage, and R
     .toBe(maxHp - level);
 });
 
+test("builder and sheet ledger show a GM prerequisite override and reset clears spell resources", async ({
+  page,
+}) => {
+  const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const registered = await page.request.post("/api/auth/register", {
+    data: {
+      username: `legality_gm_${runId}`,
+      displayName: "Legality GM",
+      password: "e2e-password-123",
+      bootstrapToken: "e2e-bootstrap-token",
+    },
+  });
+  expect(registered.ok(), await registered.text()).toBe(true);
+  const demo = await page.request.post("/api/campaigns/demo");
+  expect(demo.status(), await demo.text()).toBe(201);
+  const campaignId = ((await demo.json()) as { campaign: { id: string } }).campaign.id;
+  const tableResponse = await page.request.get(`/api/campaigns/${campaignId}/table`);
+  expect(tableResponse.ok()).toBe(true);
+  const table = (await tableResponse.json()) as {
+    characters: {
+      id: string;
+      name: string;
+      data: {
+        feats: { skill: Record<string, string> };
+        spells: Record<string, unknown>;
+      };
+    }[];
+  };
+  const hero = table.characters.find((entry) => entry.name === "Torvald Ironbraid");
+  if (!hero) throw new Error("Demo campaign did not include Torvald Ironbraid");
+  const battleMedicineId = "feat:wYerMk6F1RZb0Fwt";
+  const draft = JSON.parse(JSON.stringify(hero.data)) as typeof hero.data;
+  draft.feats.skill["4"] = battleMedicineId;
+  draft.spells.slotsUsed = { "1": 1 };
+  draft.spells.multiclassSlotsUsed = { "1": 1 };
+  draft.spells.innateUsed = { "spell:gpzpAAAJ1Lza2JVl": 1 };
+  draft.spells.castLog = [
+    { spellId: "spell:gpzpAAAJ1Lza2JVl", resource: "slot", rank: 1, castRank: 1 },
+  ];
+  const saved = await page.request.put(`/api/characters/${hero.id}`, {
+    data: { data: draft, force: true },
+  });
+  expect(saved.ok(), await saved.text()).toBe(true);
+
+  await page.goto(`/characters/${hero.id}/edit`);
+  await expect(page.locator(".builder-page")).toBeVisible({ timeout: 15_000 });
+  await page
+    .locator(".builder-steps")
+    .getByRole("button", { name: /^Feats/ })
+    .click();
+  const featCard = page
+    .locator(".feat-slot")
+    .filter({ hasText: "Skill feat" })
+    .filter({ hasText: "Battle Medicine" });
+  await expect(featCard).toBeVisible({ timeout: 15_000 });
+  await expect(featCard).toContainText("GM prerequisite override");
+  await featCard.getByRole("button", { name: "Change" }).click();
+  await page.getByPlaceholder(/Search feats/).fill("Battle Medicine");
+  await page
+    .locator(".picker-item-name", { hasText: /^Battle Medicine$/ })
+    .first()
+    .click();
+  await page.getByLabel("GM override note").fill("GM story award");
+  await page.getByRole("button", { name: "Take with GM override" }).click();
+  await expect(page.getByRole("dialog")).toBeHidden({ timeout: 15_000 });
+  await expect(featCard).toContainText("GM story award");
+  await expect
+    .poll(
+      async () => {
+        const response = await page.request.get(`/api/characters/${hero.id}`);
+        if (!response.ok()) return null;
+        const record = (await response.json()) as {
+          character: {
+            data: { featPrerequisiteOverrides?: Record<string, string> };
+          };
+        };
+        return record.character.data.featPrerequisiteOverrides?.[battleMedicineId] ?? null;
+      },
+      { timeout: 15_000 }
+    )
+    .toBe("GM story award");
+
+  await page
+    .locator(".builder-steps")
+    .getByRole("button", { name: /^Review/ })
+    .click();
+  const reviewLedger = page.getByTestId("review-ledger");
+  await expect(reviewLedger).toBeVisible();
+  await expect(reviewLedger).toContainText("GM override:");
+  await expect(reviewLedger).toContainText("Battle Medicine");
+  await expect(reviewLedger).toContainText("GM story award");
+
+  await page.goto(`/characters/${hero.id}`);
+  await expect(page.locator(".pb-sheet-page")).toBeVisible({ timeout: 15_000 });
+  const sheetLedger = page.getByTestId("legality-ledger");
+  await expect(sheetLedger).toBeVisible();
+  await expect(sheetLedger).toContainText("GM override: Battle Medicine");
+  await expect(sheetLedger).toContainText("GM story award");
+
+  await page.getByRole("button", { name: "Feats", exact: true }).click();
+  const sheetFeatRow = page.locator(".pb-feat-row").filter({ hasText: "Battle Medicine" });
+  await expect(sheetFeatRow).toContainText("GM override");
+
+  await page.getByRole("button", { name: "Spells", exact: true }).click();
+  await expect(page.getByText(/Spell ledger: 1 recorded cast/)).toBeVisible();
+  await page.getByRole("button", { name: "Reset spell uses", exact: true }).click();
+  await expect
+    .poll(
+      async () => {
+        const response = await page.request.get(`/api/characters/${hero.id}`);
+        if (!response.ok()) return null;
+        const record = (await response.json()) as {
+          character: {
+            data: {
+              spells: {
+                slotsUsed: Record<string, number>;
+                multiclassSlotsUsed: Record<string, number>;
+                innateUsed: Record<string, number>;
+                castLog: unknown[];
+              };
+            };
+          };
+        };
+        const spells = record.character.data.spells;
+        return {
+          slots: spells.slotsUsed,
+          multiclass: spells.multiclassSlotsUsed,
+          innate: spells.innateUsed,
+          casts: spells.castLog.length,
+        };
+      },
+      { timeout: 15_000 }
+    )
+    .toEqual({ slots: {}, multiclass: {}, innate: {}, casts: 0 });
+});
+
 test("a dying hero with a Hero Point gets an in-table Heroic Recovery prompt", async ({ page }) => {
   const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   const gm = {

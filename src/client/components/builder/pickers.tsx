@@ -187,6 +187,8 @@ export function FeatPicker({
   legacyLocked,
   onLegacyChange,
   onSelect,
+  canOverride = false,
+  onOverrideSelect,
 }: PickerBase & {
   category: "ancestry" | "class" | "skill" | "general";
   slotLevel: number;
@@ -202,6 +204,9 @@ export function FeatPicker({
   legacyLocked?: boolean;
   onLegacyChange?: (value: boolean) => void;
   onSelect: (feat: Feat) => void;
+  /** GMs may select a feat with unmet prerequisites and record an override note. */
+  canOverride?: boolean;
+  onOverrideSelect?: (feat: Feat, note: string) => void;
 }) {
   const [query, setQuery] = useState("");
   const [onlyMine, setOnlyMine] = useState(
@@ -210,13 +215,19 @@ export function FeatPicker({
   const [legacy, setLegacy] = useState(Boolean(legacyDefault));
   const [recommended, setRecommended] = useState(true);
   const [selected, setSelected] = useState<Feat | null>(null);
+  const [overrideNote, setOverrideNote] = useState("");
 
   useEffect(() => {
     if (open) {
       setQuery("");
       setSelected(null);
+      setOverrideNote("");
     }
   }, [open, category, slotLevel]);
+
+  useEffect(() => {
+    setOverrideNote("");
+  }, [selected?.id]);
 
   useEffect(() => {
     setLegacy(Boolean(legacyDefault));
@@ -282,11 +293,24 @@ export function FeatPicker({
     [pool, selectionDraft, context, selectionDerived]
   );
   const grantedFeatIds = selectedClassGrantFeatIds(draft, context.classData);
-  const eligible = pool.filter(
-    (feat) => statusById[feat.id]?.status !== "unmet" && !grantedFeatIds.has(feat.id)
-  );
+  const accessBlocked = (featId: string) =>
+    Boolean(
+      statusById[featId]?.checks.some(
+        (check) => check.source === "access" && check.status === "unmet"
+      )
+    );
+  const eligible = pool.filter((feat) => {
+    const status = statusById[feat.id]?.status;
+    if (grantedFeatIds.has(feat.id)) return false;
+    if (canOverride) return !accessBlocked(feat.id);
+    return status !== "unmet";
+  });
   const hiddenCount = pool.length - eligible.length;
   const selectedStatus = selected ? statusById[selected.id] : undefined;
+  const selectedAccessBlocked = selected ? accessBlocked(selected.id) : false;
+  const selectedNeedsOverride = Boolean(
+    selected && selectedStatus?.status === "unmet" && !selectedAccessBlocked && canOverride
+  );
 
   return (
     <PickerShell
@@ -370,6 +394,9 @@ export function FeatPicker({
               <p className="tiny muted picker-prereq-note">
                 {hiddenCount} feat{hiddenCount === 1 ? "" : "s"} hidden because prerequisites or
                 class access are not met, or the feat is already granted by a class choice.
+                {canOverride
+                  ? " Unmet prerequisites remain selectable below with a GM override note."
+                  : ""}
               </p>
             ) : null}
             {eligible.map((feat) => (
@@ -398,6 +425,9 @@ export function FeatPicker({
                     {feat.rarity !== "common" ? <RarityTag rarity={feat.rarity} /> : null}
                     {statusById[feat.id]?.status === "unknown" ? (
                       <Tag tone="gold">Check prereqs</Tag>
+                    ) : null}
+                    {statusById[feat.id]?.status === "unmet" && canOverride ? (
+                      <Tag tone="gold">GM override</Tag>
                     ) : null}
                     {feat.traits.slice(0, 3).map((trait) => (
                       <Tag key={trait}>{trait}</Tag>
@@ -466,8 +496,9 @@ export function FeatPicker({
                   </ul>
                   {selectedStatus?.status === "unmet" ? (
                     <p className="tiny danger-text">
-                      This character does not meet these prerequisites, so this feat cannot be
-                      selected.
+                      {selectedAccessBlocked
+                        ? "This character cannot access this feat because of class or archetype restrictions."
+                        : "This character does not meet these prerequisites, so this feat cannot be selected without a GM override."}
                     </p>
                   ) : null}
                   {selectedStatus?.status === "unknown" ? (
@@ -476,6 +507,21 @@ export function FeatPicker({
                       but confirm it with your GM before play.
                     </p>
                   ) : null}
+                  {selectedNeedsOverride && onOverrideSelect ? (
+                    <div className="prereq-override">
+                      <Input
+                        value={overrideNote}
+                        aria-label="GM override note"
+                        placeholder="GM override note (optional)"
+                        maxLength={300}
+                        onChange={(event) => setOverrideNote(event.target.value)}
+                      />
+                      <p className="tiny muted">
+                        Record why this character may take the feat. The override is shown in the
+                        builder and sheet ledger and cannot bypass class access.
+                      </p>
+                    </div>
+                  ) : null}
                 </div>
               ) : null}
               <RichText html={selected.description} />
@@ -483,22 +529,35 @@ export function FeatPicker({
                 <Button variant="ghost" onClick={onClose}>
                   Cancel
                 </Button>
-                <Button
-                  variant="primary"
-                  icon={<Check size={15} />}
-                  disabled={selectedStatus?.status === "unmet"}
-                  title={
-                    selectedStatus?.status === "unmet"
-                      ? "All prerequisites must be met before this feat can be selected"
-                      : undefined
-                  }
-                  onClick={() => {
-                    onSelect(selected);
-                    onClose();
-                  }}
-                >
-                  Take {selected.name}
-                </Button>
+                {selectedNeedsOverride && onOverrideSelect ? (
+                  <Button
+                    variant="primary"
+                    icon={<Check size={15} />}
+                    onClick={() => {
+                      onOverrideSelect(selected, overrideNote.trim());
+                      onClose();
+                    }}
+                  >
+                    Take with GM override
+                  </Button>
+                ) : (
+                  <Button
+                    variant="primary"
+                    icon={<Check size={15} />}
+                    disabled={selectedStatus?.status === "unmet"}
+                    title={
+                      selectedStatus?.status === "unmet"
+                        ? "All prerequisites must be met before this feat can be selected"
+                        : undefined
+                    }
+                    onClick={() => {
+                      onSelect(selected);
+                      onClose();
+                    }}
+                  >
+                    Take {selected.name}
+                  </Button>
+                )}
               </div>
             </>
           ) : (
