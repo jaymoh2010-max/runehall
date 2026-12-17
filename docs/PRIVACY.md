@@ -1,14 +1,14 @@
 # Privacy and data handling
 
-**Status:** draft surfaced in the app at `/privacy`; operator/counsel review still required, 11 December 2026.
-**Instance:** <https://runehall.cavillis.com>.
-**Scope:** this page describes the Runehall-hosted instance. A self-hosted copy is controlled by whoever runs it.
+**Status:** draft surfaced in the app at `/privacy`; operator/counsel review still required, 17 December 2026.
+**Instance:** <https://runehallvtt.com>.
+**Scope:** this page describes the public Runehall instance at runehallvtt.com. A self-hosted copy is controlled by whoever runs it.
 
 > This is a product draft, not legal advice. Have the final public copy reviewed before promoting the site.
 
 ## The short version
 
-- Runehall is a local-first table. Campaign data, characters, chat, journals, and uploads live in the operator’s SQLite database and uploads folder.
+- Runehall is self-hostable. This public instance stores campaign data, characters, chat, journals, and uploads in an SQLite database and uploads folder on its Oracle Cloud Infrastructure server in US East (Ashburn).
 - There is no third-party analytics, telemetry, advertising, or generative-AI service in the app.
 - The site uses a session cookie for sign-in. It does not use tracking cookies.
 - The operator can export or delete campaign data. Account deletion is handled by the operator.
@@ -25,16 +25,18 @@
 
 ## Where it lives
 
-The hosted instance runs on the operator’s server. Data is stored in the instance’s SQLite database and uploads folder. Backups are stored on the same machine and, if configured, copied to an off-machine location chosen by the operator.
+This public instance runs on an Oracle Cloud Infrastructure compute instance in the US East (Ashburn) region. Account and campaign data are stored in the instance’s SQLite database and uploads folder on that server’s disk.
 
-Runehall does not require a cloud account and does not send campaign data to a Runehall cloud service.
+Runehall keeps up to 14 daily backups on the same Oracle server and synchronizes a copy to a private Oracle Cloud Infrastructure Object Storage bucket in Ashburn for off-machine recovery. Hosting and off-machine backup storage are provided by Oracle Cloud Infrastructure.
+
+You do not need a cloud account to use Runehall, and campaign data is not sent to a separate Runehall cloud service, analytics provider, or AI processor. Self-hosted copies store their data wherever their operator runs them.
 
 ## What is not collected
 
 - No third-party analytics or advertising scripts.
 - No telemetry or usage beacons.
 - No generative-AI processing.
-- No email address is required for a local account.
+- No email address is required for an account.
 - No tracking cookies. The session cookie is HTTP-only and used only for authentication.
 
 ## Cookies
@@ -51,7 +53,7 @@ If a user enters an external image URL, the browser may load that image from a t
 
 - **Campaign data:** the operator can export a campaign or delete it. Deleting a campaign removes its live database rows and associated uploads through the normal cleanup path.
 - **Audit log:** retention is configurable by the administrator. Expired entries are pruned.
-- **Backups:** backup retention is controlled by the operator. A deleted live row may remain in older backup archives until those archives are pruned.
+- **Backups:** up to 14 daily backups are kept on the Oracle server and synchronized to a private Oracle Object Storage bucket. A deleted live row may remain in older backup archives until those archives are pruned.
 - **Accounts:** there is no self-service account-deletion button in the current build. Contact the operator to request account deletion; the operator can remove the account and related data directly.
 - **Character/campaign export:** character and campaign export exists for portability.
 
@@ -65,8 +67,8 @@ If a user enters an external image URL, the browser may load that image from a t
 
 ## AI
 
-Runehall does not use generative AI, AI assistants, AI-generated content, or AI training on campaign data. The product position is human-run, manual-first, and local-first.
+Runehall does not use generative AI, AI assistants, AI-generated content, or AI training on campaign data. The product position is human-run, manual-first, and self-hostable.
 
 ## Changes and contact
 
-The operator may update this page as the product changes. For privacy, deletion, or takedown requests, contact the operator of <https://runehall.cavillis.com>. Add a monitored contact address before publishing this page.
+The operator may update this page as the product changes. For privacy, deletion, or takedown requests, contact the operator of <https://runehallvtt.com>. Self-hosted copies are controlled by whoever runs them. Add a monitored contact address before publishing this page.
