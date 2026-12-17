@@ -11,9 +11,6 @@ import {
 import { useSession } from "../stores";
 import { PageEyebrow } from "../components/ui";
 
-const NOTICES_URL = "https://github.com/jaymoh2010-max/runehall/blob/master/THIRD_PARTY_NOTICES.md";
-const LICENSES_URL = "https://github.com/jaymoh2010-max/runehall/blob/master/LICENSES.md";
-
 export function PrivacyPage() {
   const user = useSession((state) => state.user);
   useEffect(() => {
@@ -46,10 +43,10 @@ export function PrivacyPage() {
           </PageEyebrow>
           <h1>Your table stays yours.</h1>
           <p className="hero-lede">
-            Runehall is a self-hostable table. This public instance runs on Oracle Cloud
-            Infrastructure in the US East (Ashburn) region, where campaign data lives in its SQLite
-            database and uploads folder. There is no telemetry, advertising, or generative AI in the
-            app.
+            Runehall is a Pathfinder 2e table for your group. This public instance runs on Oracle
+            Cloud Infrastructure in the US East (Ashburn) region, where campaign data lives in its
+            SQLite database and uploads folder. There is no telemetry, advertising, or generative AI
+            in the app.
           </p>
           <div className="privacy-badges">
             <span>
@@ -107,8 +104,7 @@ export function PrivacyPage() {
             </p>
             <p>
               You do not need a cloud account to use Runehall, and campaign data is not sent to a
-              separate Runehall cloud service, analytics provider, or AI processor. Self-hosted
-              copies store their data wherever their operator runs them.
+              separate Runehall cloud service, analytics provider, or AI processor.
             </p>
           </section>
 
@@ -193,24 +189,17 @@ export function PrivacyPage() {
           <section className="card privacy-section">
             <h2>Licensing</h2>
             <p>
-              Runehall&apos;s source code is MIT-licensed. The generated rules compendium is built
-              from multiple sources and preserves each entry&apos;s source/license metadata. It
-              includes Open Game License 1.0a and ORC-licensed material and is <strong>not</strong>{" "}
-              blanket-licensed as Apache-2.0. The Foundry VTT PF2e system&apos;s code is Apache-2.0;
-              its Pathfinder content is used by Foundry under a separate Paizo agreement. Runehall
-              ships no Paizo artwork.
+              Runehall is MIT-licensed. The generated rules compendium is built from multiple
+              sources and preserves each entry&apos;s source/license metadata. It includes Open Game
+              License 1.0a and ORC-licensed material and is <strong>not</strong> blanket-licensed as
+              Apache-2.0. The Foundry VTT PF2e system&apos;s code is Apache-2.0; its Pathfinder
+              content is used by Foundry under a separate Paizo agreement. Runehall ships no Paizo
+              artwork.
             </p>
             <p className="tiny muted">
-              See the{" "}
-              <a href={LICENSES_URL} target="_blank" rel="noreferrer">
-                license map
-              </a>{" "}
-              and{" "}
-              <a href={NOTICES_URL} target="_blank" rel="noreferrer">
-                third-party notices
-              </a>
-              . Pathfinder and all related marks are trademarks of Paizo Inc. Runehall is
-              independent and unofficial.
+              See the <Link to="/licenses">license map</Link> and{" "}
+              <Link to="/third-party-notices">third-party notices</Link>. Pathfinder and all related
+              marks are trademarks of Paizo Inc. Runehall is independent and unofficial.
             </p>
           </section>
 
@@ -218,7 +207,7 @@ export function PrivacyPage() {
             <h2>Contact</h2>
             <p>
               For privacy, deletion, or takedown requests, contact the operator of this public
-              instance at runehallvtt.com. Self-hosted copies are controlled by whoever runs them.
+              instance at runehallvtt.com.
             </p>
             <p className="tiny muted">
               This page describes the product&apos;s data handling. It is not legal advice; the
