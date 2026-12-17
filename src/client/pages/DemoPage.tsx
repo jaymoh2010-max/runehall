@@ -12,6 +12,7 @@ import {
   Sparkles,
   Users,
 } from "lucide-react";
+import { DEMO_HEROES, DEMO_MONSTERS } from "../../shared/demoArt";
 import { useSession } from "../stores";
 import { useRegistrationStatus } from "../useRegistrationStatus";
 
@@ -24,7 +25,7 @@ const SHOTS = [
   },
   {
     src: "/demo/player-sheet.jpg",
-    alt: "Runehall character sheet with four-hero party data",
+    alt: "Alden Voss’s character sheet with his stats, skills, and weapons",
     title: "A live character sheet",
     body: "PF2e math, inventory, spells, conditions, and rolls.",
   },
@@ -79,9 +80,9 @@ export function DemoPage() {
             </div>
             <h1>The Sunken Vault</h1>
             <p className="hero-lede">
-              A four-hero level-4 party is already mid-fight in the drowned caverns beneath
-              Gloomwater: a cavern troll and two giant bats, a shared table, a live sheet, and a GM
-              screen. This is a read-only showcase of a real Runehall campaign.
+              Four level-4 heroes face a cavern troll and two giant bats beneath Gloomwater. See
+              their shared table, a live character sheet, and the GM’s controls in this read-only
+              showcase of a real Runehall campaign.
             </p>
             <div className="hero-actions">
               <Link className="btn btn-primary btn-lg" to={accountTarget}>
@@ -116,7 +117,7 @@ export function DemoPage() {
           <div className="demo-hero-art">
             <img
               src="/demo/player-table.jpg"
-              alt="Runehall demo table with the Sunken Vault map"
+              alt="Four hero portraits face a cavern troll and two giant bats on the Sunken Vault map"
               loading="eager"
             />
           </div>
@@ -131,24 +132,31 @@ export function DemoPage() {
             <p>Everything shown is synthetic demo data; player data is not exposed.</p>
           </div>
           <div className="demo-party">
-            {["Alden Voss", "Nym Quickstep", "Elowen Starfall", "Torvald Ironbraid"].map(
-              (name, index) => (
-                <div className="demo-party-card" key={name}>
-                  <span className="demo-party-index">{index + 1}</span>
-                  <div>
-                    <strong>{name}</strong>
-                    <small>Level 4 pregen</small>
-                  </div>
+            {DEMO_HEROES.map(({ name, role, portraitUrl }) => (
+              <div className="demo-party-card" key={name}>
+                <img className="demo-portrait" src={portraitUrl} alt="" />
+                <div>
+                  <strong>{name}</strong>
+                  <small>Level 4 {role}</small>
                 </div>
-              )
-            )}
+              </div>
+            ))}
+          </div>
+          <h3 className="demo-encounter-heading">Cavern Ambush</h3>
+          <div className="demo-party demo-encounter">
+            {DEMO_MONSTERS.map(({ id, name, count, portraitUrl }) => (
+              <div className="demo-party-card demo-monster-card" key={id}>
+                <img className="demo-portrait" src={portraitUrl} alt="" />
+                <div>
+                  <strong>{count > 1 ? `${name}s` : name}</strong>
+                  <small>{count === 1 ? "1 combatant" : `${count} combatants`}</small>
+                </div>
+              </div>
+            ))}
           </div>
           <div className="demo-facts">
             <span>
               <Map size={15} /> Gloomwater Cavern
-            </span>
-            <span>
-              <Users size={15} /> Cavern troll + 2 giant bats
             </span>
             <span>
               <BookOpen size={15} /> Shared journal and handouts

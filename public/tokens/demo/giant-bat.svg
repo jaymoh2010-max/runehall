@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160">
+  <defs>
+    <radialGradient id="cave">
+      <stop stop-color="#8672a2"/>
+      <stop offset="1" stop-color="#232136"/>
+    </radialGradient>
+    <linearGradient id="wing" x2="0" y2="1">
+      <stop stop-color="#a76f9b"/>
+      <stop offset="1" stop-color="#503956"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#cave)" d="M0 0h160v160H0z"/>
+  <circle cx="80" cy="76" r="52" fill="none" stroke="#d7bbeb" opacity=".38"/>
+  <g stroke="#251d30" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+    <path fill="url(#wing)" d="M73 78C54 52 33 43 10 43c13 15 15 36 8 55 16-2 26 6 30 20 10-8 21-5 30 9zm14 0c19-26 40-35 63-35-13 15-15 36-8 55-16-2-26 6-30 20-10-8-21-5-30 9z"/>
+    <path fill="none" stroke="#624769" stroke-width="3" d="M22 53q32 13 53 58M42 63q12 18 8 49m88-59q-32 13-53 58m33-48q-12 18-8 49"/>
+    <path fill="#504356" d="M61 95q-8 26 19 47 27-21 19-47z"/>
+    <path fill="#776175" d="M56 77q-6-21 0-42l22 28h4l22-28q6 21 0 42c8 21-6 38-24 38S48 98 56 77z"/>
+    <path fill="#a97494" stroke-width="2" d="m60 48 12 18-11 4zm40 0-12 18 11 4z"/>
+    <path fill="#fbc98c" stroke-width="2" d="m61 80 13 3-5 7-6-3zm38 0-13 3 5 7 6-3z"/>
+    <path fill="#392a3f" stroke-width="2" d="m73 92 7-3 7 3-7 6zm-6 9q13 5 26 0-4 10-13 10t-13-10z"/>
+    <path fill="#f2dfd3" stroke="none" d="m68 101 7 2-2 7zm24 0-7 2 2 7z"/>
+  </g>
+</svg>

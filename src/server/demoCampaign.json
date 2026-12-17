@@ -40,7 +40,7 @@
         "deitySkill": null,
         "backgroundFeat": null,
         "keyAbility": "str",
-        "portraitUrl": null,
+        "portraitUrl": "/portraits/human-berserker.webp",
         "boosts": {
           "ancestry": ["str", "dex"],
           "background": ["con", "str"],
@@ -205,7 +205,7 @@
         "downtimeDays": 0,
         "xp": 0,
         "conditions": ["Off-Guard"],
-        "portraitUrl": null,
+        "portraitUrl": "/portraits/human-berserker.webp",
         "validationErrors": 0,
         "validationWarnings": 2
       },
@@ -237,7 +237,7 @@
         "deitySkill": null,
         "backgroundFeat": null,
         "keyAbility": "int",
-        "portraitUrl": null,
+        "portraitUrl": "/portraits/elf-mage.webp",
         "boosts": {
           "ancestry": ["str"],
           "background": ["int", "dex"],
@@ -433,7 +433,7 @@
         "downtimeDays": 0,
         "xp": 0,
         "conditions": [],
-        "portraitUrl": null,
+        "portraitUrl": "/portraits/elf-mage.webp",
         "validationErrors": 0,
         "validationWarnings": 0
       },
@@ -465,7 +465,7 @@
         "deitySkill": null,
         "backgroundFeat": null,
         "keyAbility": "dex",
-        "portraitUrl": null,
+        "portraitUrl": "/portraits/halfling-scout.webp",
         "boosts": {
           "ancestry": ["str"],
           "background": ["dex", "con"],
@@ -642,7 +642,7 @@
         "downtimeDays": 0,
         "xp": 0,
         "conditions": ["Frightened 1 (2r)"],
-        "portraitUrl": null,
+        "portraitUrl": "/portraits/halfling-scout.webp",
         "validationErrors": 0,
         "validationWarnings": 2
       },
@@ -674,7 +674,7 @@
         "deitySkill": null,
         "backgroundFeat": null,
         "keyAbility": "wis",
-        "portraitUrl": null,
+        "portraitUrl": "/portraits/dwarf-forgewarden.webp",
         "boosts": {
           "ancestry": ["str"],
           "background": ["wis", "str"],
@@ -882,7 +882,7 @@
         "downtimeDays": 0,
         "xp": 0,
         "conditions": ["Clumsy 1 (3r)"],
-        "portraitUrl": null,
+        "portraitUrl": "/portraits/dwarf-forgewarden.webp",
         "validationErrors": 0,
         "validationWarnings": 0
       },
@@ -1109,7 +1109,7 @@
       "id": "tok_7f049b5426c305d597a4bf17",
       "sceneId": "scene_eb342ca492721a20425dc6f",
       "name": "Cavern Troll",
-      "imageUrl": null,
+      "imageUrl": "/tokens/demo/cavern-troll.svg",
       "defaultImageUrl": "/tokens/creature/troll.svg",
       "characterId": null,
       "monsterId": "mon:yHduMu4VBVUHnssz",
@@ -1163,7 +1163,7 @@
       "id": "tok_2ab18b653cdcbdc977c02632",
       "sceneId": "scene_eb342ca492721a20425dc6f",
       "name": "Giant Bat 1",
-      "imageUrl": null,
+      "imageUrl": "/tokens/demo/giant-bat.svg",
       "defaultImageUrl": "/tokens/creature/bat.svg",
       "characterId": null,
       "monsterId": "mon:xnpuGO8jEMba9wy5",
@@ -1203,7 +1203,7 @@
       "id": "tok_5c5bf528b7f6d0b206466c21",
       "sceneId": "scene_eb342ca492721a20425dc6f",
       "name": "Giant Bat 2",
-      "imageUrl": null,
+      "imageUrl": "/tokens/demo/giant-bat.svg",
       "defaultImageUrl": "/tokens/creature/bat.svg",
       "characterId": null,
       "monsterId": "mon:xnpuGO8jEMba9wy5",
