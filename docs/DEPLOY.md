@@ -478,11 +478,14 @@ inside the checkout at `/home/ubuntu/runehall`:
 ```
 
 A second daily job at 03:30 UTC runs `/home/ubuntu/runehall-offsite-sync.sh`,
-which checks for a valid local backup manifest and runs `rclone sync` to the
-private OCI Object Storage bucket `runehall-backups` using instance-principal
-auth (`oracle-runehall` rclone remote, dynamic group `runehall-backup-dg`,
-policy `runehall-backup-policy`). See [HOME-SERVER.md](HOME-SERVER.md) for the
-off-machine setup and verification.
+which checks for a valid local backup manifest and copies archives with
+`rclone copy` (not `sync`) to the private OCI Object Storage bucket
+`runehall-backups` using instance-principal auth (`oracle-runehall` rclone
+remote, dynamic group `runehall-backup-dg`, policy `runehall-backup-policy`).
+Copying keeps earlier off-machine archives when local retention prunes them;
+prune off-machine history separately only after verifying the newest copy.
+See [HOME-SERVER.md](HOME-SERVER.md) for the off-machine setup and
+verification.
 
 For Docker on a home server, run the same command from the host schedule:
 

@@ -262,12 +262,18 @@ The Oracle host runs two daily cron jobs at 03:15 and 03:30 UTC:
 
 The first job creates a local archive and keeps the newest 14. The second runs
 `/home/ubuntu/runehall-offsite-sync.sh`, which refuses to sync when no valid
-local backup manifest is present and otherwise runs:
+local backup manifest is present and otherwise copies current archives to
+separate off-machine history (for example with `rclone copy`, not `rclone sync`):
 
 ```bash
-rclone sync /home/ubuntu/runehall/backups oracle-runehall:runehall-backups \
+rclone copy /home/ubuntu/runehall/backups oracle-runehall:runehall-backups \
   --fast-list --log-file /home/ubuntu/runehall-backup.log --log-level INFO
 ```
+
+Copying instead of mirroring means a local prune or a later corrupted archive
+cannot delete earlier off-machine copies. Retain off-machine history with a
+separate OCI Object Storage lifecycle rule or a verified archive-pruning job;
+only prune off-machine archives after confirming the newest one restores.
 
 Off-machine backups use OCI Object Storage instance-principal authentication,
 not static S3 keys:
