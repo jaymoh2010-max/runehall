@@ -439,6 +439,26 @@ export interface CampaignSession {
   updatedAt: number;
 }
 
+export type RsvpStatus = "yes" | "maybe" | "no";
+
+export interface CampaignScheduleRsvp {
+  userId: string;
+  displayName: string;
+  role: "gm" | "player";
+  status: RsvpStatus | null;
+  updatedAt: number | null;
+}
+
+/** Next-session planning shared with members; separate from the session log. */
+export interface CampaignSchedule {
+  nextSessionAt: number | null;
+  durationMinutes: number;
+  note: string;
+  updatedAt: number | null;
+  updatedBy: string | null;
+  rsvps: CampaignScheduleRsvp[];
+}
+
 export interface RitualData {
   /** Formatted primary-check text, e.g. "Religion (expert)". */
   primaryCheck: string;
@@ -2099,6 +2119,7 @@ export interface CampaignTable {
   scenes: Scene[];
   tokens: Token[];
   activeSceneId: string | null;
+  schedule?: CampaignSchedule;
   initiative: InitiativeEntry[];
   round: number;
   turnIndex: number;
@@ -2496,6 +2517,7 @@ export interface ServerToClientEvents {
   "journal:updated": (entry: JournalEntry) => void;
   "journal:deleted": (payload: { entryId: string }) => void;
   "sessions:updated": (sessions: CampaignSession[]) => void;
+  "schedule:updated": (schedule: import("./types").CampaignSchedule) => void;
   "join-request:created": (payload: {
     requestId: string;
     characterName: string;

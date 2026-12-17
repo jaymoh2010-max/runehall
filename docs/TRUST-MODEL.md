@@ -132,6 +132,16 @@ lighting keeps the stored geometry inert, and collision stays off until the GM
 enables it. Hidden-scene and player-vision filtering still applies on the
 server.
 
+### Safety notes and scheduling are table-facing, not enforcement
+
+Next-session schedule and RSVP data are shared with campaign members and included
+in campaign export/import so a table can coordinate sessions. They are simple
+planning fields, not reminders or attendance enforcement. The safety panel is
+deliberately local-only: its pause reminder and private note live in the
+player's browser storage, never reach the server or other players, and are not
+included in exports. Tables that need formal safety tooling should still agree
+on their own out-of-band process.
+
 ## Stricter hosting
 
 If Runehall is ever offered to untrusted players, the following would need to

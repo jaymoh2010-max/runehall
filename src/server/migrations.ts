@@ -1260,4 +1260,29 @@ export const migrations: Migration[] = [
       ALTER TABLE scenes ADD COLUMN lights TEXT NOT NULL DEFAULT '[]';
     `,
   },
+  {
+    version: 70,
+    name: "session_schedule",
+    sql: `
+      -- Next-session planning and member RSVPs stay separate from the session
+      -- log so scheduling can be cleared or edited without touching history.
+      CREATE TABLE IF NOT EXISTS campaign_schedule (
+        campaign_id TEXT PRIMARY KEY REFERENCES campaigns(id) ON DELETE CASCADE,
+        next_session_at INTEGER,
+        duration_minutes INTEGER NOT NULL DEFAULT 180,
+        note TEXT NOT NULL DEFAULT '',
+        updated_at INTEGER NOT NULL,
+        updated_by TEXT REFERENCES users(id) ON DELETE SET NULL
+      );
+      CREATE TABLE IF NOT EXISTS campaign_schedule_rsvps (
+        campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        status TEXT NOT NULL CHECK (status IN ('yes', 'maybe', 'no')),
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (campaign_id, user_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_campaign_schedule_rsvps_campaign
+        ON campaign_schedule_rsvps(campaign_id);
+    `,
+  },
 ];

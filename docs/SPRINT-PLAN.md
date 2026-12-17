@@ -1,6 +1,6 @@
 # Runehall sprint plan
 
-**Status:** Sprints 0-9, the Rules-page explainer, and the audit fixes are accepted and merged to `dev`; Sprints 10 (Builder legality & spell state), 11 (UVTT import), and 12 (Assistive combat) are delivered on `dev` (17 December 2026), pending explicit promotion. The home-server release path remains available as optional tooling (10 December 2026).
+**Status:** Sprints 0-9, the Rules-page explainer, and the audit fixes are accepted and merged to `dev`; Sprints 10 (Builder legality & spell state), 11 (UVTT import), 12 (Assistive combat), and 13 (Session continuity & safety) are delivered on `dev` (17 December 2026), pending explicit promotion. Sprints 14-16 remain next. The home-server release path remains available as optional tooling (10 December 2026).
 **Production:** <https://runehallvtt.com> on Oracle Cloud Infrastructure, deployed only from reviewed `master` commits after explicit approval; the legacy home instance `runehall.cavillis.com` is untouched.
 **Current truth:** [STATUS.md](STATUS.md). If this plan conflicts with STATUS, STATUS wins until both are updated.
 
@@ -64,7 +64,7 @@ Sprint 3 shipped as session-local undo with no schema change. If future server s
 | **10** | Builder legality & spell state (delivered on `dev`, pending promotion) | Duplicate feats, cross-ancestry validation, GM override, reset spell uses, builder/sheet ledger. | Invalid builds blocked/flagged; reset clears every resource. |
 | **11** | UVTT import (delivered on `dev`, pending promotion) | `.dd2vtt`/`.uvtt`/`.df2vtt` import with grid, walls, doors, lights, preview. | Sample files import and calibrate correctly. |
 | **12** | Assistive combat (delivered on `dev`, pending promotion) | Apply damage/heal/condition from roll cards with GM confirm/undo; optional target-aware rolls with untargeted default. | GM can preview/apply and undo; no auto-application. |
-| **13** | Session continuity & safety | Next-session/RSVP/ICS, recap export, minimal local-only safety panel. | Session card and recap export work; safety panel is local. |
+| **13** | Session continuity & safety (delivered on `dev`, pending promotion) | Next-session/RSVP/ICS, recap export, minimal local-only safety panel. | Session card and recap export work; safety panel is local. |
 | **14** | Companion workspace | Animal companion/familiar/eidolon statblock, token link, commands, manual advancement. | Companion can be added and used at the table. |
 | **15** | Interop & portability | Pathbuilder/Foundry character export; move-campaign wizard. | Round-trip tests pass. |
 | **16** | Accessibility, PWA & performance | Keyboard map, screen-reader summary, 200% zoom, high contrast, PWA cache, map tiling. | Axe/E2E/benchmark checks pass. |
@@ -328,6 +328,16 @@ Uploaded prop art and a larger asset library are deferred.
 - **Coverage:** 7 unit tests in `tests/uvtt.test.ts` plus lighting/player-vision assertions (1,170 tests in 123 files), smoke checks for schema 69 and UVTT scene metadata persistence/player snapshot/duplicate/clear, and an isolated browser test that imports `tests/fixtures/uvtt-sample.dd2vtt`, verifies the simple default and option toggles/preview, creates both simple and fully enabled calibrated scenes, verifies canvas walls, and clears lights in Scene Edit (86 E2E tests). `npm run check`, `npm run smoke`, `npm run simulate:campaign`, and `npm run e2e` pass.
 - **Status:** delivered on `dev`; pending explicit promotion to `master`.
 
+## Sprint 13 - Session continuity & safety (delivered 17 December 2026)
+
+**Goal:** keep the next session and its recap easy to coordinate without sending private safety notes off-device.
+
+- **Schedule/RSVP:** migration 70 adds `campaign_schedule` and `campaign_schedule_rsvps`. GM schedules/clears next session (date, 15-720 minute duration, note); members RSVP yes/maybe/no; schedule is shared through details, table snapshot, export/import, and live `schedule:updated` socket broadcasts.
+- **ICS/recap:** `schedule.ics` provides a UTC calendar event with escaped text, stable UID, and expected end; `recap` returns Markdown with next-session info and the chronological session log. Both download from the UI.
+- **Local safety panel:** campaign header and player shell open a dialog whose pause reminder and private note live only in browser `localStorage` per campaign; nothing is uploaded, broadcast, or exported.
+- **Coverage:** 3 unit tests in `tests/sessionSchedule.test.ts` (1,173 in 124 files), smoke permission/RSVP/ICS/recap/clear checks, and an isolated browser test covering GM scheduling, player RSVP live update, ICS/recap downloads, local safety persistence, and player-shell card (87 E2E tests). `npm run check`, `npm run smoke`, `npm run simulate:campaign`, and `npm run e2e` pass.
+- **Status:** delivered on `dev`; pending explicit promotion to `master`. Sprints 14-16 remain.
+
 ## Sprint 12 - Assistive combat (delivered 17 December 2026)
 
 **Goal:** let a table choose between more assistive application from roll cards and keeping everything manual, without adding tactical enforcement.
@@ -429,3 +439,4 @@ Requested 10 December 2026. Delivered after the sprint queue; accepted and merge
 | 2026-12-17 | Sprint 10 delivered on `dev`; GM prerequisite overrides are note-backed, GM-only for campaign characters, audited, and never bypass class access. | Keeps unstructured/story prerequisites table-trusted without hiding legality issues; spell reset now clears every tracked spell resource and cast-ledger entry. |
 | 2026-12-17 | Sprint 12 delivered on `dev`; roll targeting is optional and untargeted remains default, while GM-confirmed roll-card apply supports damage/heal/condition with preview and one-step undo. | Lets a table prefer structured confirmation without forcing automation; hit/miss, prose interpretation, movement, and action economy stay manual, and the token panel's manual path is unchanged. |
 | 2026-12-17 | Sprint 11 delivered on `dev`; UVTT uploads default to a simple map + grid, with walls, doors, lights, ambient light, advanced layers/LOS, and collision available as GM checkboxes. | Keeps scene upload simple for tables that do not want advanced layers while preserving the existing map-layer switches and manual collision default. |
+| 2026-12-17 | Sprint 13 delivered on `dev`; next-session schedule/RSVP/ICS and recap export are shared table tools, while the safety panel is explicitly browser-local only. | Coordinates sessions without adding email/notification infrastructure or storing private safety notes on the server. |

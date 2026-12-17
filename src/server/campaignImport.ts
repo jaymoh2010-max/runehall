@@ -31,6 +31,11 @@ import {
   normalizeJournalKind,
   normalizeQuestStatus,
 } from "../shared/journal";
+import {
+  DEFAULT_SESSION_MINUTES,
+  isRsvpStatus,
+  normalizeScheduleInput,
+} from "../shared/sessionSchedule";
 import { normalizeTokenConditions } from "../shared/tokens";
 import { MAX_SCENE_FOG_CELLS } from "../shared/fog";
 import { normalizeAoeTemplates } from "../shared/templates";
@@ -1070,6 +1075,40 @@ export function importCampaign(
           timestamp(session.updatedAt, startedAt)
         );
         stats.sessions += 1;
+      }
+
+      const importedSchedule = record(payload.schedule);
+      if (importedSchedule) {
+        const normalized = normalizeScheduleInput(importedSchedule);
+        const hasSchedule =
+          normalized.nextSessionAt !== null ||
+          normalized.note !== "" ||
+          normalized.durationMinutes !== DEFAULT_SESSION_MINUTES;
+        if (hasSchedule) {
+          db.prepare(
+            `INSERT INTO campaign_schedule
+               (campaign_id, next_session_at, duration_minutes, note, updated_at, updated_by)
+             VALUES (?, ?, ?, ?, ?, ?)`
+          ).run(
+            campaignId,
+            normalized.nextSessionAt,
+            normalized.durationMinutes,
+            normalized.note,
+            timestamp(importedSchedule.updatedAt, ts),
+            mapExportUser(importedSchedule.updatedBy) ?? userId
+          );
+        }
+        for (const rsvp of records(importedSchedule.rsvps, 500, "schedule.rsvps")) {
+          const rsvpUserId = mapExportUser(rsvp.userId);
+          if (!rsvpUserId || !memberIds.has(rsvpUserId) || !isRsvpStatus(rsvp.status)) continue;
+          db.prepare(
+            `INSERT INTO campaign_schedule_rsvps (campaign_id, user_id, status, updated_at)
+             VALUES (?, ?, ?, ?)
+             ON CONFLICT(campaign_id, user_id) DO UPDATE SET
+               status = excluded.status,
+               updated_at = excluded.updated_at`
+          ).run(campaignId, rsvpUserId, rsvp.status, timestamp(rsvp.updatedAt, ts));
+        }
       }
 
       return { campaignId, stats };

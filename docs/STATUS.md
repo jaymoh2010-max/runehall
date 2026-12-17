@@ -1,6 +1,6 @@
 # Runehall status
 
-**Snapshot:** 17 December 2026; Sprints 0-8, the Rules-page explainer, the second release-audit follow-ups, the gameplay/compendium audit, and remaining release hardening are merged; Sprint 9 (Rules correctness I), Sprint 10 (Builder legality & spell state), Sprint 11 (UVTT import), and Sprint 12 (Assistive combat) are implemented on `dev` pending explicit promotion. Public production runs reviewed `master` (`699b285`) at <https://runehallvtt.com> on Oracle Cloud Infrastructure; the legacy home instance `runehall.cavillis.com` is untouched and is not part of the public deploy path.
+**Snapshot:** 17 December 2026; Sprints 0-8, the Rules-page explainer, the second release-audit follow-ups, the gameplay/compendium audit, and remaining release hardening are merged; Sprint 9 (Rules correctness I), Sprint 10 (Builder legality & spell state), Sprint 11 (UVTT import), Sprint 12 (Assistive combat), and Sprint 13 (Session continuity & safety) are implemented on `dev` pending explicit promotion. Public production runs reviewed `master` (`699b285`) at <https://runehallvtt.com> on Oracle Cloud Infrastructure; the legacy home instance `runehall.cavillis.com` is untouched and is not part of the public deploy path.
 **Production:** <https://runehallvtt.com> on an Oracle Cloud Infrastructure Always Free compute instance in `us-ashburn-1` (Docker Compose + Caddy, private OCI Object Storage off-machine backups). Public production deploys reviewed `master` commits only after explicit approval and the GitLab protected-branch merge-request flow.
 **Purpose:** one current source of truth for what is live, partial, retired, or planned. If another document disagrees with this page, this page wins until it is updated.
 
@@ -120,6 +120,15 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 - **Compatibility:** existing scenes, built-in maps, custom uploads, and archives default to no map lights; no existing fields change. Map-layer gates still apply, so turning off the lighting layer keeps stored lights inert.
 - **Coverage:** 7 new UVTT/scene-light unit tests (1,170 total in 123 files), including per-option import data and a simple all-off scene, plus lighting and player-vision assertions for explicit dim radii and scene lights. Smoke covers schema 69 and UVTT scene metadata persistence/player snapshot/duplicate/clear. The isolated browser test uploads a sample `.dd2vtt`, checks the simple default, toggles grid/walls/doors/lights/ambient/layers/collision options and preview overlays, creates a simple scene, enables the features to create a calibrated scene with canvas walls, and clears imported lights in Scene Edit (86 E2E tests). `npm run check`, `npm run smoke`, `npm run simulate:campaign`, and `npm run e2e` pass.
 - **Status:** Implemented on `dev`, pending explicit promotion to `master`.
+
+## Sprint 13 delivered (17 December 2026)
+
+- **Next-session scheduling:** additive migration 70 adds `campaign_schedule` (`next_session_at`, `duration_minutes` 15-720 default 180, `note`, `updated_at`, `updated_by`) and `campaign_schedule_rsvps`. The GM can schedule, edit, or clear the next session from the Party tab; the shared card shows the local date/time, expected duration, note, and calendar download. The schedule is included in campaign details, table snapshots, exports/imports, and live `schedule:updated` broadcasts.
+- **RSVP:** every campaign member can answer **Yes**, **Maybe**, or **No** (click again to clear); the card lists responses by display name for all members. Players cannot edit the schedule (server 403); RSVP writes are member-scoped.
+- **Calendar and recap export:** `GET /api/campaigns/:id/schedule.ics` returns a UTC `VCALENDAR`/`VEVENT` with escaped summary/description, duration, and stable UID; the card downloads `next-session.ics`. `GET /api/campaigns/:id/recap` returns a Markdown campaign recap with next-session details and the chronological session log; the Session log downloads `<campaign>-recap.md`.
+- **Local-only safety panel:** **Safety** in the campaign header and player shell opens a local dialog explaining that its content stays in this browser. A pause reminder toggle and private note persist only in `localStorage` per campaign; nothing is sent to the server, broadcast, exported, or shown to the table.
+- **Coverage:** 3 new unit tests for schedule normalization, ICS escaping/UTC fields, and recap Markdown (1,173 total in 124 files); smoke covers schedule permissions, RSVP persistence, ICS, recap, and clear; the isolated browser test covers GM scheduling, player RSVP/live update, ICS/recap downloads, local safety persistence across reload, and the player-shell session card (87 E2E tests). `npm run check`, `npm run smoke`, `npm run simulate:campaign`, and `npm run e2e` pass.
+- **Status:** Implemented on `dev`, pending explicit promotion to `master`; Sprints 14-16 remain before any promotion.
 
 ## Sprint 12 delivered (17 December 2026)
 
@@ -242,7 +251,7 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 | **Multiclass spellcasting** | Dedication slots, DC/attack, 12 hardcoded dedications, aggregate rank counters. | Prepared dedications have every ranked spell available in every slot; spontaneous dedications only use printed rank; no daily preparation-by-rank model. | Later (candidate) |
 | **Journal “shared” notes** | GM notes, handouts, quests, visibility, attachments. | Players cannot write notes; closing an editor discards drafts without warning. | 13 (candidate) |
 | **Licensing review** | `LICENSES.md`, `THIRD_PARTY_NOTICES.md`, per-entry source/license metadata, and the `/privacy` summary. | Counsel review of compendium redistribution, exact ORC/OGL notices, upload terms, takedown contact, and bundled art clearance. | Parallel legal track |
-| **Scheduling/safety** | Session log; retired safety tables remain inert. | No next-session/RSVP/ICS, recap export, or live safety panel. | 13 (candidate) |
+| **Scheduling/safety** | Next-session schedule with duration/note, live member RSVP (yes/maybe/no), `.ics` calendar download, Markdown recap export, and a local-only safety panel with pause reminder/private note in browser storage. | No email/SMS reminders or server-side RSVP notifications beyond live in-app updates. | Done (Sprint 13) |
 | **Map light authoring** | UVTT scene lights import, render, feed player vision/cover, and can be cleared in Scene Edit. | No manual add/move/edit light UI beyond UVTT import and clear. | Later candidate |
 
 ## Retired / archive-only
@@ -276,21 +285,21 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 
 | Check | Snapshot |
 | --- | --- |
-| Unit tests | 1,170 passing in 123 files |
-| Browser E2E | 86 passing |
-| Smoke | Passes, including GM/player sockets, recovery, timed Battle Medicine immunity, token Drained HP loss, GM prerequisite override enforcement/audit, roll targeting/hidden-token filtering/preview/apply/undo, UVTT scene metadata/walls/lights persistence, turn automation, stale turn-undo guard, bulk delete undo, general undo, fog-hidden token filtering, health/version, automation coverage, map-layer settings, and imports |
+| Unit tests | 1,173 passing in 124 files |
+| Browser E2E | 87 passing |
+| Smoke | Passes, including GM/player sockets, recovery, timed Battle Medicine immunity, token Drained HP loss, GM prerequisite override enforcement/audit, roll targeting/hidden-token filtering/preview/apply/undo, UVTT scene metadata/walls/lights persistence, next-session schedule/RSVP/ICS/recap, turn automation, stale turn-undo guard, bulk delete undo, general undo, fog-hidden token filtering, health/version, automation coverage, map-layer settings, and imports |
 | Campaign simulation | 20 passed, 0 failed |
 | Party simulation | 23 passed, 0 failed (7 campaigns, 29 characters, levels 1–20) |
 | Feat audit | 103,008 class/feat combinations classified; 4,511 tested, 0 failures |
 | Restore drill | Pass end-to-end, including corrupted-archive, same-host, and cross-host live-instance-lock refusal |
-| Bundle | 122.7 KB entry JS gzip; 47.3 KB entry CSS gzip (budgets 180/50) |
-| Schema | Migration 69 (`scene_lights`) |
+| Bundle | 122.7 KB entry JS gzip; 47.5 KB entry CSS gzip (budgets 180/50) |
+| Schema | Migration 70 (`session_schedule`) |
 | Source size | ~45.6k client TS/TSX (~63k with CSS), ~17.6k server, ~29k shared, ~15.5k scripts, ~24.4k test lines |
 | Surface | 123 API routes, 45 inbound socket handlers |
 | Compendium | 29 classes, 547 backgrounds, 6,486 feats, 2,036 spells, 6,005 equipment, 2,384 monsters, 215 afflictions, 571 traits, 53 hazards, 100 vehicles, 240 boons/curses, 44 runes |
 | Compendium pin | `fd0fd918a6b49c0812430db7c5a4662942709c4b` |
 | Repository | 580 commits; 578 by the primary author |
-| Production | <https://runehallvtt.com> on Oracle Cloud Infrastructure, reviewed GitHub `master` `699b285`; Sprints 9, 10, 11, and 12 on `dev` pending promotion |
+| Production | <https://runehallvtt.com> on Oracle Cloud Infrastructure, reviewed GitHub `master` `699b285`; Sprints 9-13 on `dev` pending promotion |
 
 Counts are a snapshot, not a promise. Update this table at each release instead of hard-coding counts across multiple docs.
 

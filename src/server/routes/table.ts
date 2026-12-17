@@ -40,6 +40,7 @@ import {
   visibleTokenIdsForState,
 } from "../tokenEvents";
 import { broadcastCampaignInitiative, type TypedServer } from "../socket";
+import { serializeCampaignSchedule } from "../campaignSchedule";
 import { emitSceneTokenChanges } from "../tokenBroadcasts";
 import { clamp, now, parseJson, safeInt, safeString } from "../util";
 import { normalizeAmbientLight, normalizePartyVisionScope } from "../../shared/lighting";
@@ -220,6 +221,7 @@ export async function registerTableRoutes(app: FastifyInstance): Promise<void> {
         state.active_scene_id && sceneIds.has(state.active_scene_id)
           ? state.active_scene_id
           : (scenes[0]?.id ?? null),
+      schedule: serializeCampaignSchedule(id),
       initiative: visibleInitiative,
       round: state.round,
       turnIndex: visibleTurnIndex,

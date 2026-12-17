@@ -2261,3 +2261,134 @@ test("UVTT import previews and creates a calibrated scene with walls, doors, and
     })
     .toBe(0);
 });
+
+test("next-session schedule, RSVP, ICS, recap export, and local safety panel", async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(60_000);
+  const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const registered = await page.request.post("/api/auth/register", {
+    data: {
+      username: `sg_${runId}`,
+      displayName: "Schedule GM",
+      password: "e2e-password-123",
+      bootstrapToken: "e2e-bootstrap-token",
+    },
+  });
+  expect(registered.ok(), await registered.text()).toBe(true);
+  const created = await page.request.post("/api/campaigns", {
+    data: { name: `Schedule Isolation ${runId}` },
+  });
+  expect(created.ok(), await created.text()).toBe(true);
+  const { campaign } = (await created.json()) as {
+    campaign: { id: string; inviteCode: string };
+  };
+
+  const playerContext = await browser.newContext();
+  const playerPage = await playerContext.newPage();
+  const playerRegistered = await playerPage.request.post("/api/auth/register", {
+    data: {
+      username: `sp_${runId}`,
+      displayName: "Schedule Player",
+      password: "e2e-password-123",
+    },
+  });
+  expect(playerRegistered.ok(), await playerRegistered.text()).toBe(true);
+  const joined = await playerPage.request.post("/api/campaigns/join", {
+    data: { code: campaign.inviteCode },
+  });
+  expect(joined.ok(), await joined.text()).toBe(true);
+
+  await page.goto(`/campaigns/${campaign.id}?tab=party`);
+  await expect(page.getByRole("heading", { name: "Who's at the table?" })).toBeVisible({
+    timeout: 15_000,
+  });
+  const scheduleCard = page.locator(".session-schedule-card");
+  await expect(scheduleCard).toContainText("No next session scheduled yet.");
+  await scheduleCard.getByRole("button", { name: "Schedule next session" }).click();
+  const scheduleDialog = page.getByRole("dialog", { name: "Next session" });
+  await expect(scheduleDialog).toBeVisible();
+  await scheduleDialog.getByLabel("Date and time").fill("2026-12-20T19:00");
+  await scheduleDialog.getByLabel("Duration (minutes)").fill("150");
+  await scheduleDialog.getByLabel("Note for players").fill("Bring dice and snacks");
+  await scheduleDialog.getByRole("button", { name: "Save schedule" }).click();
+  await expect(scheduleDialog).toBeHidden({ timeout: 15_000 });
+  await expect(scheduleCard).toContainText("About 150 minutes - Bring dice and snacks");
+  await expect(scheduleCard.getByRole("button", { name: "Edit schedule" })).toBeVisible();
+
+  const savedSchedule = (await (
+    await playerPage.request.get(`/api/campaigns/${campaign.id}/schedule`)
+  ).json()) as {
+    schedule: { nextSessionAt: number | null; durationMinutes: number; note: string };
+  };
+  expect(savedSchedule.schedule.nextSessionAt).toBeGreaterThan(0);
+  expect(savedSchedule.schedule.durationMinutes).toBe(150);
+  expect(savedSchedule.schedule.note).toBe("Bring dice and snacks");
+
+  await playerPage.goto(`/campaigns/${campaign.id}?tab=party`);
+  await expect(playerPage.getByRole("heading", { name: "Who's at the table?" })).toBeVisible({
+    timeout: 15_000,
+  });
+  const playerCard = playerPage.locator(".session-schedule-card");
+  await expect(playerCard).toContainText("Bring dice and snacks");
+  await playerCard
+    .getByRole("group", { name: "RSVP for next session" })
+    .getByRole("button", { name: "Yes", exact: true })
+    .click();
+  await expect(
+    playerCard
+      .getByRole("group", { name: "RSVP for next session" })
+      .getByRole("button", { name: "Yes", exact: true })
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(scheduleCard.locator(".session-rsvp-summary")).toContainText(
+    "Yes: Schedule Player",
+    { timeout: 15_000 }
+  );
+
+  const icsDownloadPromise = playerPage.waitForEvent("download");
+  await playerCard.getByRole("button", { name: "Add to calendar (.ics)" }).click();
+  const icsDownload = await icsDownloadPromise;
+  expect(icsDownload.suggestedFilename()).toBe("next-session.ics");
+  const icsPath = await icsDownload.path();
+  expect(icsPath).toBeTruthy();
+  const icsText = fs.readFileSync(icsPath!, "utf8");
+  expect(icsText).toContain("BEGIN:VEVENT");
+  expect(icsText).toContain("Bring dice and snacks");
+
+  const recapDownloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export recap" }).click();
+  const recapDownload = await recapDownloadPromise;
+  expect(recapDownload.suggestedFilename()).toMatch(/-recap\.md$/);
+  const recapPath = await recapDownload.path();
+  expect(recapPath).toBeTruthy();
+  const recapText = fs.readFileSync(recapPath!, "utf8");
+  expect(recapText).toContain("# Schedule Isolation");
+  expect(recapText).toContain("Bring dice and snacks");
+  expect(recapText).toContain("## Session log");
+
+  await page.getByRole("button", { name: "Safety", exact: true }).click();
+  const safetyDialog = page.getByRole("dialog", { name: "Safety tools (local only)" });
+  await expect(safetyDialog).toBeVisible();
+  await safetyDialog.getByLabel("Private local note").fill("Pause at torture scenes");
+  await safetyDialog.getByRole("button", { name: "Save locally" }).click();
+  await expect(safetyDialog.getByText("Saved on this device.")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(safetyDialog).toBeHidden();
+  await page.reload();
+  await page.getByRole("button", { name: "Safety", exact: true }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Safety tools (local only)" }).getByLabel("Private local note")
+  ).toHaveValue("Pause at torture scenes");
+  const localSafety = await page.evaluate(
+    (campaignId) => localStorage.getItem(`runehall:safety:v1:${campaignId}`),
+    campaign.id
+  );
+  expect(localSafety).toContain("Pause at torture scenes");
+
+  await playerPage.goto(`/play/${campaign.id}`);
+  await playerPage.getByRole("button", { name: "Sheet", exact: true }).click();
+  await expect(playerPage.locator(".session-schedule-card")).toContainText("Bring dice and snacks");
+  await expect(playerPage.getByRole("button", { name: "Safety", exact: true })).toBeVisible();
+  await playerContext.close();
+});

@@ -14,12 +14,14 @@ import {
   X,
 } from "lucide-react";
 import type {
+  CampaignSchedule,
   CampaignSummary,
   CampaignTable,
   JournalEntry,
   PublicUser,
   Token,
 } from "../../shared/types";
+import { emptySchedule } from "../../shared/sessionSchedule";
 import { PLAYER_POINTER_COLORS, pointerInitials } from "../../shared/pointer";
 import { api } from "../api";
 import { errorMessage, useSession, useToasts } from "../stores";
@@ -30,6 +32,8 @@ import { SoundPanel } from "../components/table/SoundPanel";
 import { PlayerMap } from "../components/play/PlayerMap";
 import { PlayerSheetPanel } from "../components/play/PlayerSheetPanel";
 import { JournalBody } from "../components/JournalBody";
+import { SessionScheduleCard } from "../components/campaign/SessionScheduleCard";
+import { SafetyPanel } from "../components/campaign/SafetyPanel";
 import {
   Badge,
   Button,
@@ -228,6 +232,7 @@ function PlayerShell({
   } = useCampaignTable({ initial, campaignId: initial.campaign.id, toast });
   const [tab, setTab] = useState<ShellTab>("map");
   const [soundOpen, setSoundOpen] = useState(false);
+  const [schedule, setSchedule] = useState<CampaignSchedule>(initial.schedule ?? emptySchedule());
   const [journal, setJournal] = useState<JournalEntry[]>(initial.journal);
   const [selectedCharacterId, setSelectedCharacterId] = useState<string | null>(null);
   const online = connectionStatus === "online";
@@ -258,11 +263,16 @@ function PlayerShell({
       toast("That campaign was deleted.", "info");
       navigate("/play");
     };
+    const onScheduleUpdated = (next: CampaignSchedule) => {
+      if (next) setSchedule(next);
+    };
+    socket.on("schedule:updated", onScheduleUpdated);
     socket.on("journal:created", upsert);
     socket.on("journal:updated", upsert);
     socket.on("journal:deleted", remove);
     socket.on("campaign:deleted", onDeleted);
     return () => {
+      socket.off("schedule:updated", onScheduleUpdated);
       socket.off("journal:created", upsert);
       socket.off("journal:updated", upsert);
       socket.off("journal:deleted", remove);
@@ -396,6 +406,11 @@ function PlayerShell({
             </option>
           ))}
         </select>
+        <SafetyPanel
+          campaignId={initial.campaign.id}
+          campaignName={initial.campaign.name}
+          buttonClassName="btn btn-ghost btn-sm"
+        />
         <button
           type="button"
           className={`play-header-button ${soundOpen ? "is-active" : ""}`}
@@ -468,6 +483,14 @@ function PlayerShell({
 
         {tab === "sheet" ? (
           <div className="play-panel-scroll">
+            <SessionScheduleCard
+              campaignId={initial.campaign.id}
+              schedule={schedule}
+              isGm={initial.campaign.role === "gm"}
+              userId={user.id}
+              onScheduleChange={setSchedule}
+              compact
+            />
             {myCharacters.length > 1 ? (
               <label className="play-character-picker">
                 <span>Character</span>

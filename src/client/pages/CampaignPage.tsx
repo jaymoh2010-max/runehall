@@ -27,6 +27,7 @@ import type {
   CampaignMember,
   CampaignAsset,
   CampaignRuleset,
+  CampaignSchedule,
   CampaignSession,
   CampaignSummary,
   CampaignTable,
@@ -40,6 +41,7 @@ import type {
 } from "../../shared/types";
 import { CAMPAIGN_RULESET_OPTIONS, rulesetLabel } from "../../shared/content";
 import { QUEST_STATUS_OPTIONS } from "../../shared/journal";
+import { emptySchedule } from "../../shared/sessionSchedule";
 import { SIMPLE_MAP_LAYERS } from "../../shared/mapLayers";
 import { api, copyText, formatDate, uploadImage } from "../api";
 import { connectSocket, joinCampaign } from "../socket";
@@ -67,6 +69,7 @@ import { VttTable } from "../components/table/VttTable";
 import { InviteModal } from "../components/campaign/InviteModal";
 import { AwardTreasureModal } from "../components/campaign/AwardTreasureModal";
 import { CorePartyPanel } from "../components/campaign/CorePartyPanel";
+import { SafetyPanel } from "../components/campaign/SafetyPanel";
 import { FirstRunChecklist } from "../components/campaign/FirstRunChecklist";
 import { UndoBar } from "../components/campaign/UndoBar";
 import { JournalBody } from "../components/JournalBody";
@@ -88,6 +91,7 @@ interface CampaignDetails {
   characters: CharacterRecord[];
   joinRequests?: CampaignJoinRequest[];
   sessions?: CampaignSession[];
+  schedule?: CampaignSchedule;
 }
 
 const TABS: { id: Tab; label: string; icon: React.ReactNode; gmOnly?: boolean }[] = [
@@ -112,6 +116,7 @@ export function CampaignPage() {
   const [characters, setCharacters] = useState<CharacterRecord[]>([]);
   const [joinRequests, setJoinRequests] = useState<CampaignJoinRequest[]>([]);
   const [sessions, setSessions] = useState<CampaignSession[]>([]);
+  const [schedule, setSchedule] = useState<CampaignSchedule>(emptySchedule);
   const [sessionBusy, setSessionBusy] = useState(false);
   const [endSessionOpen, setEndSessionOpen] = useState(false);
   const [sessionTitle, setSessionTitle] = useState("");
@@ -203,6 +208,7 @@ export function CampaignPage() {
       setCharacters(details.characters);
       setJoinRequests(details.joinRequests ?? []);
       setSessions(details.sessions ?? []);
+      setSchedule(details.schedule ?? emptySchedule());
       setTableData(table);
       setUndoLabel(table.undoLabel ?? null);
       applyCampaignSettings(details.campaign);
@@ -256,6 +262,7 @@ export function CampaignPage() {
         setCharacters(details.characters);
         setJoinRequests(details.joinRequests ?? []);
         setSessions(details.sessions ?? []);
+        setSchedule(details.schedule ?? emptySchedule());
         applyCampaignSettings(details.campaign, true);
       })
       .catch(() => undefined);
@@ -295,6 +302,7 @@ export function CampaignPage() {
           setCharacters(details.characters);
           setJoinRequests(details.joinRequests ?? []);
           setSessions(details.sessions ?? []);
+          setSchedule(details.schedule ?? emptySchedule());
           applyCampaignSettings(details.campaign, true);
         })
         .catch(() => undefined);
@@ -401,6 +409,7 @@ export function CampaignPage() {
     socket.on("character:created", onCharacterCreated);
     socket.on("character:removed", onCharacterRemoved);
     const onSessionsUpdated = (next: CampaignSession[]) => setSessions(next);
+    const onScheduleUpdated = (next: CampaignSchedule) => setSchedule(next);
     const onUndoAvailable = ({ label }: { label: string | null }) => setUndoLabel(label);
     const onCampaignDeleted = ({ campaignId }: { campaignId?: string }) => {
       if (campaignId && campaignId !== id) return;
@@ -414,6 +423,7 @@ export function CampaignPage() {
     socket.on("scene:updated", onSceneUpdated);
     socket.on("scene:deleted", onSceneDeleted);
     socket.on("sessions:updated", onSessionsUpdated);
+    socket.on("schedule:updated", onScheduleUpdated);
     socket.on("join-request:created", refreshDetails);
     socket.on("join-request:updated", refreshDetails);
     socket.on("campaign:undo-available", onUndoAvailable);
@@ -432,6 +442,7 @@ export function CampaignPage() {
       socket.off("scene:updated", onSceneUpdated);
       socket.off("scene:deleted", onSceneDeleted);
       socket.off("sessions:updated", onSessionsUpdated);
+      socket.off("schedule:updated", onScheduleUpdated);
       socket.off("join-request:created", refreshDetails);
       socket.off("join-request:updated", refreshDetails);
       socket.off("campaign:undo-available", onUndoAvailable);
@@ -1045,6 +1056,11 @@ export function CampaignPage() {
           </div>
         </div>
         <div className="campaign-top-actions">
+          <SafetyPanel
+            campaignId={campaign.id}
+            campaignName={campaign.name}
+            buttonClassName="btn btn-ghost btn-md"
+          />
           <Link className="btn btn-secondary btn-md" to={`/play/${campaign.id}`}>
             <Smartphone size={15} /> Player shell
           </Link>
@@ -1167,6 +1183,11 @@ export function CampaignPage() {
             sessionBusy={sessionBusy}
             levelingId={levelingId}
             resting={restBusy}
+            campaignId={campaign.id}
+            campaignName={campaign.name}
+            schedule={schedule}
+            userId={user?.id ?? ""}
+            onScheduleChange={setSchedule}
           />
         ) : null}
 

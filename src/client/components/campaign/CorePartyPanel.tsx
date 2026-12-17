@@ -1,8 +1,9 @@
 import { Link } from "react-router-dom";
 import { Gift, Moon, Pencil, Plus, ScrollText, Sparkles, TrendingUp, Users } from "lucide-react";
-import type { CampaignSession, CharacterRecord } from "../../../shared/types";
+import type { CampaignSchedule, CampaignSession, CharacterRecord } from "../../../shared/types";
 import { Avatar, Badge, Button, EmptyState, PageEyebrow, Stat } from "../ui";
 import { SessionLog } from "./SessionLog";
+import { SessionScheduleCard } from "./SessionScheduleCard";
 
 export function CorePartyPanel({
   characters,
@@ -20,6 +21,11 @@ export function CorePartyPanel({
   sessionBusy,
   levelingId,
   resting,
+  campaignId,
+  campaignName,
+  schedule,
+  userId,
+  onScheduleChange,
 }: {
   characters: CharacterRecord[];
   isGm: boolean;
@@ -36,6 +42,11 @@ export function CorePartyPanel({
   sessionBusy: boolean;
   levelingId: string | null;
   resting: boolean;
+  campaignId: string;
+  campaignName: string;
+  schedule: CampaignSchedule;
+  userId: string;
+  onScheduleChange: (schedule: CampaignSchedule) => void;
 }) {
   return (
     <div className="page-inner">
@@ -173,6 +184,14 @@ export function CorePartyPanel({
         ) : null}
       </div>
 
+      <SessionScheduleCard
+        campaignId={campaignId}
+        schedule={schedule}
+        isGm={isGm}
+        userId={userId}
+        onScheduleChange={onScheduleChange}
+      />
+
       <SessionLog
         sessions={sessions}
         isGm={isGm}
@@ -180,6 +199,8 @@ export function CorePartyPanel({
         onStart={onStartSession}
         onEnd={onEndSession}
         busy={sessionBusy}
+        campaignId={campaignId}
+        campaignName={campaignName}
       />
     </div>
   );

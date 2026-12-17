@@ -259,9 +259,9 @@ async function main() {
   if (player.isAdmin) throw new Error("A later account was incorrectly made an administrator");
 
   const healthDetail = await api("/api/admin/health", { cookie: gmCookie });
-  if (healthDetail.payload.schemaVersion !== 69) {
+  if (healthDetail.payload.schemaVersion !== 70) {
     throw new Error(
-      `Admin health schema version was ${healthDetail.payload.schemaVersion}, expected 69`
+      `Admin health schema version was ${healthDetail.payload.schemaVersion}, expected 70`
     );
   }
   if (healthDetail.payload.uploads?.status !== "ok") {
@@ -2621,7 +2621,83 @@ async function main() {
   ) {
     throw new Error("GM could not end the session with a recap");
   }
-  log("quests track status and sessions start/end with a recap");
+  const scheduleForbidden = await fetch(`${base}/api/campaigns/${campaign.id}/schedule`, {
+    method: "PUT",
+    headers: { "content-type": "application/json", cookie: playerCookie },
+    body: JSON.stringify({ nextSessionAt: Date.UTC(2026, 11, 20, 19, 0) }),
+  });
+  if (scheduleForbidden.status !== 403) {
+    throw new Error("A player could set the next-session schedule");
+  }
+  const scheduledAt = Date.UTC(2026, 11, 20, 19, 0);
+  const scheduleSaved = await api(`/api/campaigns/${campaign.id}/schedule`, {
+    method: "PUT",
+    cookie: gmCookie,
+    body: {
+      nextSessionAt: scheduledAt,
+      durationMinutes: 150,
+      note: "Bring snacks & dice; be ready",
+    },
+  });
+  if (
+    scheduleSaved.payload.schedule?.nextSessionAt !== scheduledAt ||
+    scheduleSaved.payload.schedule?.durationMinutes !== 150 ||
+    scheduleSaved.payload.schedule?.rsvps?.length < 2
+  ) {
+    throw new Error("GM could not schedule the next session");
+  }
+  const playerScheduleView = await api(`/api/campaigns/${campaign.id}/schedule`, {
+    cookie: playerCookie,
+  });
+  const rsvpSaved = await api(`/api/campaigns/${campaign.id}/schedule/rsvp`, {
+    method: "PUT",
+    cookie: playerCookie,
+    body: { status: "yes" },
+  });
+  const playerRsvp = rsvpSaved.payload.schedule?.rsvps?.find((entry) => entry.userId === player.id);
+  if (
+    playerScheduleView.payload.schedule?.nextSessionAt !== scheduledAt ||
+    playerRsvp?.status !== "yes" ||
+    rsvpSaved.payload.schedule?.rsvps?.find((entry) => entry.userId === gm.id)?.status !== null
+  ) {
+    throw new Error("Member schedule view or RSVP did not persist");
+  }
+  const icsResponse = await fetch(`${base}/api/campaigns/${campaign.id}/schedule.ics`, {
+    headers: { cookie: playerCookie },
+  });
+  const icsText = await icsResponse.text();
+  if (
+    icsResponse.status !== 200 ||
+    !String(icsResponse.headers.get("content-type")).includes("text/calendar") ||
+    !icsText.includes("DTSTART:20261220T190000Z") ||
+    !icsText.includes("DTEND:20261220T213000Z") ||
+    !icsText.includes("SUMMARY:") ||
+    !icsText.includes("Bring snacks")
+  ) {
+    throw new Error("Next-session ICS export was not generated correctly");
+  }
+  const recapResponse = await fetch(`${base}/api/campaigns/${campaign.id}/recap`, {
+    headers: { cookie: playerCookie },
+  });
+  const recapText = await recapResponse.text();
+  if (
+    recapResponse.status !== 200 ||
+    !String(recapResponse.headers.get("content-type")).includes("text/markdown") ||
+    !recapText.includes("## Session log") ||
+    !recapText.includes("The brass key was recovered.") ||
+    !recapText.includes("2026-12-20 19:00 UTC")
+  ) {
+    throw new Error("Campaign recap export did not include schedule and session log");
+  }
+  const clearedSchedule = await api(`/api/campaigns/${campaign.id}/schedule`, {
+    method: "PUT",
+    cookie: gmCookie,
+    body: { nextSessionAt: null, durationMinutes: 180, note: "" },
+  });
+  if (clearedSchedule.payload.schedule?.nextSessionAt !== null) {
+    throw new Error("GM could not clear the next-session schedule");
+  }
+  log("next-session scheduling, RSVPs, ICS, and recap export work for members");
 
   const recoveryDraft = JSON.parse(JSON.stringify(forcedSave.payload.character.data));
   recoveryDraft.skills.trained = [
