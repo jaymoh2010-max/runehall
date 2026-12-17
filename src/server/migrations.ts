@@ -1285,4 +1285,13 @@ export const migrations: Migration[] = [
         ON campaign_schedule_rsvps(campaign_id);
     `,
   },
+  {
+    version: 71,
+    name: "companion_tokens",
+    sql: `
+      -- A table token may represent a companion workspace entry. The token
+      -- keeps its own HP/AC snapshot and is linked by id for placement/sync.
+      ALTER TABLE tokens ADD COLUMN companion_id TEXT;
+    `,
+  },
 ];

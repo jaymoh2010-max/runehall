@@ -1,6 +1,6 @@
 # Runehall sprint plan
 
-**Status:** Sprints 0-9, the Rules-page explainer, and the audit fixes are accepted and merged to `dev`; Sprints 10 (Builder legality & spell state), 11 (UVTT import), 12 (Assistive combat), and 13 (Session continuity & safety) are delivered on `dev` (17 December 2026), pending explicit promotion. Sprints 14-16 remain next. The home-server release path remains available as optional tooling (10 December 2026).
+**Status:** Sprints 0-9, the Rules-page explainer, and the audit fixes are accepted and merged to `dev`; Sprints 10-14 (Builder legality & spell state, UVTT import, Assistive combat, Session continuity & safety, Companion workspace) are delivered on `dev` (17 December 2026), pending explicit promotion. Sprints 15-16 remain next. The home-server release path remains available as optional tooling (10 December 2026).
 **Production:** <https://runehallvtt.com> on Oracle Cloud Infrastructure, deployed only from reviewed `master` commits after explicit approval; the legacy home instance `runehall.cavillis.com` is untouched.
 **Current truth:** [STATUS.md](STATUS.md). If this plan conflicts with STATUS, STATUS wins until both are updated.
 
@@ -65,7 +65,7 @@ Sprint 3 shipped as session-local undo with no schema change. If future server s
 | **11** | UVTT import (delivered on `dev`, pending promotion) | `.dd2vtt`/`.uvtt`/`.df2vtt` import with grid, walls, doors, lights, preview. | Sample files import and calibrate correctly. |
 | **12** | Assistive combat (delivered on `dev`, pending promotion) | Apply damage/heal/condition from roll cards with GM confirm/undo; optional target-aware rolls with untargeted default. | GM can preview/apply and undo; no auto-application. |
 | **13** | Session continuity & safety (delivered on `dev`, pending promotion) | Next-session/RSVP/ICS, recap export, minimal local-only safety panel. | Session card and recap export work; safety panel is local. |
-| **14** | Companion workspace | Animal companion/familiar/eidolon statblock, token link, commands, manual advancement. | Companion can be added and used at the table. |
+| **14** | Companion workspace (delivered on `dev`, pending promotion) | Animal companion/familiar/eidolon statblock, token link, commands, manual advancement. | Companion can be added and used at the table. |
 | **15** | Interop & portability | Pathbuilder/Foundry character export; move-campaign wizard. | Round-trip tests pass. |
 | **16** | Accessibility, PWA & performance | Keyboard map, screen-reader summary, 200% zoom, high contrast, PWA cache, map tiling. | Axe/E2E/benchmark checks pass. |
 | **17** | Host UX/security (optional) | Launcher, tunnel/QR guide, optional OAuth/passkeys/2FA. | Deferred unless a non-technical host target is approved. |
@@ -327,6 +327,16 @@ Uploaded prop art and a larger asset library are deferred.
 - **Scene lights:** additive migration 69 adds `scenes.lights` default `'[]'`; serialization, create/patch/duplicate, campaign export/import, player snapshots, table/player map rendering, server player visibility, and cover/concealment include scene lights. Scene Edit shows the imported light count and can clear lights.
 - **Coverage:** 7 unit tests in `tests/uvtt.test.ts` plus lighting/player-vision assertions (1,170 tests in 123 files), smoke checks for schema 69 and UVTT scene metadata persistence/player snapshot/duplicate/clear, and an isolated browser test that imports `tests/fixtures/uvtt-sample.dd2vtt`, verifies the simple default and option toggles/preview, creates both simple and fully enabled calibrated scenes, verifies canvas walls, and clears lights in Scene Edit (86 E2E tests). `npm run check`, `npm run smoke`, `npm run simulate:campaign`, and `npm run e2e` pass.
 - **Status:** delivered on `dev`; pending explicit promotion to `master`.
+
+## Sprint 14 - Companion workspace (delivered 17 December 2026)
+
+**Goal:** make animal companions, familiars, eidolons, and summons usable at the table as manual-first bookkeeping.
+
+- **Editor/card:** add/edit/remove companions on the sheet Details tab with kind, level, HP, AC, notes, free-text commands, and optional bestiary statblock search; manual advancement only.
+- **Rolls:** linked bestiary cards expose save/Perception/attack/damage/ability rolls through the normal chat roll pipeline and targeting metadata.
+- **Token link:** migration 71 adds nullable `tokens.companion_id`; **Place token** creates an active-scene companion token for the GM or owning player; later sheet saves sync linked token name/HP/AC/statblock.
+- **Coverage:** 1 unit test (1,174 in 125 files), smoke schema 71, and an isolated browser test covering add with Air Scamp, attack roll, linked token placement, and manual advancement sync (88 E2E tests).
+- **Status:** delivered on `dev`; pending promotion. Sprints 15-16 remain.
 
 ## Sprint 13 - Session continuity & safety (delivered 17 December 2026)
 

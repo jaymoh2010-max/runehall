@@ -2349,6 +2349,7 @@ export function normalizeCharacterDraft(input: unknown, fallbackName = "New Hero
               ? Math.max(0, Math.floor(companion.ac))
               : null,
           monsterId: typeof companion.monsterId === "string" ? companion.monsterId : null,
+          commands: str(companion.commands).slice(0, 2000),
           notes: str(companion.notes).slice(0, 4000),
         };
       }),

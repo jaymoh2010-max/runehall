@@ -2392,3 +2392,130 @@ test("next-session schedule, RSVP, ICS, recap export, and local safety panel", a
   await expect(playerPage.getByRole("button", { name: "Safety", exact: true })).toBeVisible();
   await playerContext.close();
 });
+
+test("companion workspace adds a statblock, rolls, places a linked token, and advances manually", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const registered = await page.request.post("/api/auth/register", {
+    data: {
+      username: `cg_${runId}`,
+      displayName: "Companion GM",
+      password: "e2e-password-123",
+      bootstrapToken: "e2e-bootstrap-token",
+    },
+  });
+  expect(registered.ok(), await registered.text()).toBe(true);
+  const campaignResponse = await page.request.post("/api/campaigns", {
+    data: { name: `Companion Isolation ${runId}` },
+  });
+  expect(campaignResponse.ok(), await campaignResponse.text()).toBe(true);
+  const campaignId = ((await campaignResponse.json()) as { campaign: { id: string } }).campaign.id;
+  const characterResponse = await page.request.post("/api/characters", {
+    data: { name: "Companion Ranger", campaignId },
+  });
+  expect(characterResponse.ok(), await characterResponse.text()).toBe(true);
+  const characterId = ((await characterResponse.json()) as { character: { id: string } }).character
+    .id;
+
+  await page.goto(`/characters/${characterId}`);
+  await expect(page.getByRole("heading", { name: "Companion Ranger" })).toBeVisible({
+    timeout: 15_000,
+  });
+  await page.getByRole("button", { name: "Details", exact: true }).click();
+  const workspace = page.getByTestId("companion-workspace");
+  await expect(workspace).toBeVisible();
+  await workspace.getByRole("button", { name: "Add companion" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add companion" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel("Companion name").fill("Ember");
+  await dialog.getByLabel("Search companion bestiary").fill("Air Scamp");
+  const result = dialog.locator(".companion-monster-option").filter({ hasText: "Air Scamp" });
+  await expect(result).toBeVisible({ timeout: 15_000 });
+  await result.click();
+  await expect(dialog.getByText(/Linked to Air Scamp/)).toBeVisible();
+  await dialog.getByLabel("Commands & reminders").fill("Strike\nDefend");
+  await dialog.getByRole("button", { name: "Save companion" }).click();
+  await expect(dialog).toBeHidden({ timeout: 15_000 });
+
+  const card = workspace.locator(".companion-row").filter({ hasText: "Ember" });
+  await expect(card).toBeVisible();
+  await expect(card).toContainText("Animal companion · level 1");
+  await expect(card).toContainText("Strike");
+  await expect(card.getByRole("button", { name: "Attack" }).first()).toBeVisible({
+    timeout: 15_000,
+  });
+  await card.getByRole("button", { name: "Attack" }).first().click();
+  const reveal = page.locator(".dice-roll-overlay");
+  await expect(reveal).toBeVisible();
+  await expect(reveal).toBeHidden({ timeout: 10_000 });
+
+  await card.getByRole("button", { name: "Place token" }).click();
+  await expect
+    .poll(async () => {
+      const table = (await (
+        await page.request.get(`/api/campaigns/${campaignId}/table`)
+      ).json()) as {
+        tokens: {
+          name: string;
+          companionId?: string | null;
+          hpMax: number | null;
+          ac: number | null;
+        }[];
+      };
+      const token = table.tokens.find((entry) => entry.companionId && entry.name === "Ember");
+      return token ? `${token.hpMax}/${token.ac}` : null;
+    })
+    .not.toBeNull();
+
+  await card.getByRole("button", { name: "Edit" }).click();
+  const editDialog = page.getByRole("dialog", { name: "Edit companion" });
+  await editDialog.getByLabel("Level").fill("3");
+  await editDialog.getByLabel("HP maximum").fill("20");
+  await editDialog.getByLabel("HP current").fill("15");
+  await editDialog.getByRole("spinbutton", { name: "AC", exact: true }).fill("16");
+  await editDialog.getByRole("button", { name: "Save companion" }).click();
+  await expect(editDialog).toBeHidden({ timeout: 15_000 });
+  const characterAfter = (await (
+    await page.request.get(`/api/characters/${characterId}`)
+  ).json()) as {
+    character: {
+      data: {
+        companions: {
+          id: string;
+          name: string;
+          level: number;
+          hpMax: number | null;
+          hpCurrent: number | null;
+          ac: number | null;
+          commands: string;
+        }[];
+      };
+    };
+  };
+  const saved = characterAfter.character.data.companions.find((entry) => entry.name === "Ember");
+  expect(saved).toMatchObject({
+    level: 3,
+    hpMax: 20,
+    hpCurrent: 15,
+    ac: 16,
+    commands: "Strike\nDefend",
+  });
+  await expect
+    .poll(async () => {
+      const table = (await (
+        await page.request.get(`/api/campaigns/${campaignId}/table`)
+      ).json()) as {
+        tokens: {
+          name: string;
+          hpCurrent: number | null;
+          hpMax: number | null;
+          ac: number | null;
+        }[];
+      };
+      const token = table.tokens.find((entry) => entry.name === "Ember");
+      return token ? `${token.hpCurrent}/${token.hpMax}/${token.ac}` : null;
+    })
+    .toBe("15/20/16");
+});

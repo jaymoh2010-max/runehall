@@ -906,6 +906,8 @@ export interface CharacterCompanion {
   ac: number | null;
   /** Optional bestiary entry used as the companion's statblock. */
   monsterId: string | null;
+  /** Free-text commands or reminders for the companion, one per line. */
+  commands?: string;
   notes: string;
 }
 
@@ -1917,6 +1919,8 @@ export interface Token {
   characterId: string | null;
   /** Bestiary source for an unlinked monster token, used for defenses. */
   monsterId?: string | null;
+  /** Companion workspace entry this table token is linked to. */
+  companionId?: string | null;
   ownerId: string | null;
   ownerName?: string;
   x: number;

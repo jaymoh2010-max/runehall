@@ -171,6 +171,7 @@ import { DailyPreparationsModal } from "../DailyPreparationsModal";
 import { DiceRollOverlay } from "../DiceRollOverlay";
 import { LongRestModal } from "../LongRestModal";
 import { AfflictionPicker } from "./AfflictionPicker";
+import { CompanionWorkspace } from "./CompanionWorkspace";
 import { RollTargetPicker } from "../table/RollTargetPicker";
 import { TurnEffectsEditor } from "../table/TurnEffectsEditor";
 
@@ -5860,76 +5861,23 @@ export function CharacterSheetView({
                   <h3>Senses</h3>
                   <p>{derived.senses.join(", ") || "Normal"}</p>
                 </div>
-                {draft.companions.length ? (
-                  <div>
-                    <h3>Companions &amp; summons</h3>
-                    <div className="stack" style={{ gap: 8 }}>
-                      {draft.companions.map((companion) => {
-                        const monster = companion.monsterId
-                          ? (context.monsters?.[companion.monsterId] ?? null)
-                          : null;
-                        const hpMax = companion.hpMax ?? monster?.hp ?? null;
-                        const ac = companion.ac ?? monster?.ac ?? null;
-                        return (
-                          <div key={companion.id} className="companion-row">
-                            <div className="companion-row-head">
-                              <strong>{companion.name || "Companion"}</strong>
-                              <span className="tiny muted">
-                                {COMPANION_KIND_LABELS[companion.kind] ?? companion.kind} · level{" "}
-                                {companion.level}
-                              </span>
-                            </div>
-                            <div className="tiny muted">
-                              HP {companion.hpCurrent ?? "—"} / {hpMax ?? "—"} · AC {ac ?? "—"}
-                            </div>
-                            {monster ? (
-                              <div className="companion-statblock">
-                                <div className="tiny muted">
-                                  Fort {signed(monster.fortitude)} · Ref {signed(monster.reflex)} ·
-                                  Will {signed(monster.will)} · Per {signed(monster.perception)}
-                                </div>
-                                {monster.attacks.length ? (
-                                  <div className="tiny">
-                                    {monster.attacks
-                                      .map(
-                                        (attack) =>
-                                          `${attack.name} ${signed(attack.bonus)} (${attack.damage})`
-                                      )
-                                      .join(" · ")}
-                                  </div>
-                                ) : null}
-                                {monster.abilities.length ? (
-                                  <details>
-                                    <summary className="tiny gold-text">
-                                      {monster.abilities.length} abilities
-                                    </summary>
-                                    {monster.abilities.map((ability, abilityIndex) => (
-                                      <div
-                                        key={`${ability.name}-${abilityIndex}`}
-                                        className="companion-ability"
-                                      >
-                                        <strong>{ability.name}</strong>
-                                        {ability.actions ? (
-                                          <span className="tiny muted"> · {ability.actions}</span>
-                                        ) : null}
-                                        {ability.description ? (
-                                          <RichText html={ability.description} />
-                                        ) : (
-                                          <p className="tiny muted">No additional rules text.</p>
-                                        )}
-                                      </div>
-                                    ))}
-                                  </details>
-                                ) : null}
-                              </div>
-                            ) : null}
-                            {companion.notes ? <p className="tiny">{companion.notes}</p> : null}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ) : null}
+                <CompanionWorkspace
+                  companions={draft.companions}
+                  monsters={context.monsters ?? {}}
+                  canEdit={canEdit}
+                  campaignId={character.campaignId}
+                  onSave={async (companions) => persist((current) => ({ ...current, companions }))}
+                  onRoll={(formula, label, kind) =>
+                    postRoll(
+                      formula,
+                      label,
+                      null,
+                      undefined,
+                      false,
+                      kind === "attack" ? { rollKind: "attack" } : { rollKind: "damage" }
+                    )
+                  }
+                />
                 {derived.notes.length ? (
                   <div>
                     <h3>Manual tracking</h3>

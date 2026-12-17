@@ -335,6 +335,7 @@ export function serializeToken(row: TokenRow, ownerName?: string): Token {
     imageUrl: row.image_url,
     defaultImageUrl: monster ? creatureAvatarUrl(monster) : null,
     characterId: row.character_id,
+    companionId: row.companion_id ?? null,
     monsterId: row.monster_id ?? null,
     ownerId: row.owner_id,
     ownerName,

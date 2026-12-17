@@ -259,9 +259,9 @@ async function main() {
   if (player.isAdmin) throw new Error("A later account was incorrectly made an administrator");
 
   const healthDetail = await api("/api/admin/health", { cookie: gmCookie });
-  if (healthDetail.payload.schemaVersion !== 70) {
+  if (healthDetail.payload.schemaVersion !== 71) {
     throw new Error(
-      `Admin health schema version was ${healthDetail.payload.schemaVersion}, expected 70`
+      `Admin health schema version was ${healthDetail.payload.schemaVersion}, expected 71`
     );
   }
   if (healthDetail.payload.uploads?.status !== "ok") {

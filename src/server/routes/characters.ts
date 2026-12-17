@@ -125,6 +125,37 @@ export function syncCharacterDraft(
       Boolean(token.hidden)
     );
   }
+  const companionIds = draft.companions.map((companion) => companion.id).filter(Boolean);
+  if (companionIds.length) {
+    const companionTokens = db
+      .prepare(
+        `SELECT t.* FROM tokens t JOIN scenes s ON s.id = t.scene_id
+         WHERE s.campaign_id = ? AND t.companion_id IN (${companionIds.map(() => "?").join(", ")})`
+      )
+      .all(row.campaign_id, ...companionIds) as TokenRow[];
+    for (const token of companionTokens) {
+      const companion = draft.companions.find((entry) => entry.id === token.companion_id);
+      if (!companion) continue;
+      db.prepare(
+        "UPDATE tokens SET name = ?, hp_max = ?, hp_current = ?, ac = ?, monster_id = ?, updated_at = ? WHERE id = ?"
+      ).run(
+        companion.name || token.name,
+        companion.hpMax ?? token.hp_max,
+        companion.hpCurrent ?? companion.hpMax ?? token.hp_current,
+        companion.ac ?? token.ac,
+        companion.monsterId ?? token.monster_id,
+        now(),
+        token.id
+      );
+      const updatedToken = db
+        .prepare("SELECT * FROM tokens WHERE id = ?")
+        .get(token.id) as TokenRow;
+      tokenEventsFor(app, row.campaign_id).updated(
+        serializeToken(updatedToken),
+        Boolean(token.hidden)
+      );
+    }
+  }
   const revisionRow = db.prepare("SELECT revision FROM characters WHERE id = ?").get(row.id) as
     { revision: number } | undefined;
   app.broadcastCampaign(row.campaign_id, "character:updated", {
