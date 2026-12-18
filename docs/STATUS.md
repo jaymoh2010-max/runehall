@@ -329,8 +329,8 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 
 | Check | Snapshot |
 | --- | --- |
-| Unit tests | 1,197 passing in 128 files |
-| Browser E2E | 98 passing, including Axe WCAG A/AA audits on public, table, dialog, high-contrast, and player-shell pages, 390/320 phone overflow checks, opaque player fog, and GM token stacking |
+| Unit tests | 1,198 passing in 128 files |
+| Browser E2E | 99 passing, including Axe WCAG A/AA audits on public, table, dialog, high-contrast, and player-shell pages, 390/320 phone overflow checks, opaque player fog, and GM token stacking |
 | Smoke | Passes, including GM/player sockets, recovery, timed Battle Medicine immunity, companion ownership/collision checks, recovery-email privacy/validation/removal, token Drained HP loss, GM prerequisite override enforcement/audit, roll targeting/hidden-token filtering/preview/apply/undo, UVTT scene metadata/walls/lights persistence, next-session schedule/RSVP/ICS/recap, character export permissions and Pathbuilder round-trip, move-campaign ruleset/revision/ownership/unlink checks, turn automation, stale turn-undo guard, bulk delete undo, general undo, fog-hidden token filtering, health/version, automation coverage, map-layer settings, PWA manifest/service-worker/offline/index cache headers, immutable assets, and imports |
 | Campaign simulation | 20 passed, 0 failed |
 | Party simulation | 23 passed, 0 failed (7 campaigns, 29 characters, levels 1-20) |
@@ -338,7 +338,7 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 | Restore drill | Pass end-to-end, including corrupted-archive, same-host, and cross-host live-instance-lock refusal |
 | Benchmark | `npm run benchmark` passes visible-tile query and screen-reader summary checks |
 | Bundle | 123.5 KB entry JS gzip; 49.3 KB entry CSS gzip (budgets 180/50) |
-| Schema | Migration 72 (`account_recovery_email`) |
+| Schema | Migration 73 (`campaign_source_packs`) |
 | Source size | ~45.6k client TS/TSX (~63k with CSS), ~17.6k server, ~29k shared, ~15.5k scripts, ~24.4k test lines |
 | Surface | 125 API routes, 45 inbound socket handlers |
 | Compendium | 29 classes, 547 backgrounds, 6,486 feats, 2,036 spells, 6,005 equipment, 2,384 monsters, 215 afflictions, 571 traits, 53 hazards, 100 vehicles, 240 boons/curses, 44 runes |
