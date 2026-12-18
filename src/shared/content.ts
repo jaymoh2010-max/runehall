@@ -684,18 +684,32 @@ export function characterContentViolations(
   return violations;
 }
 
+function describeContentViolations(violations: CharacterContentViolation[]): string {
+  const listed = violations
+    .slice(0, 6)
+    .map((entry) => `${entry.kind}: ${entry.name} (${entry.source})`)
+    .join(", ");
+  const extra = violations.length > 6 ? ` and ${violations.length - 6} more` : "";
+  return `${listed}${extra}`;
+}
+
 /** A player-facing explanation of out-of-scope Pathbuilder content. */
 export function characterContentViolationMessage(
   violations: CharacterContentViolation[],
   ruleset: CampaignRuleset | null | undefined
 ): string {
   if (!violations.length) return "";
-  const listed = violations
-    .slice(0, 6)
-    .map((entry) => `${entry.kind}: ${entry.name} (${entry.source})`)
-    .join(", ");
-  const extra = violations.length > 6 ? ` and ${violations.length - 6} more` : "";
-  return `This character uses options outside ${rulesetLabel(ruleset)}: ${listed}${extra}. Remove those options or ask the GM to use a broader ruleset.`;
+  return `This character uses options outside ${rulesetLabel(ruleset)}: ${describeContentViolations(violations)}. Remove those options or ask the GM to use a broader ruleset.`;
+}
+
+/** GM-only notice when a player saves a character that uses out-of-scope options. */
+export function characterContentConflictNotice(
+  characterName: string,
+  violations: CharacterContentViolation[],
+  ruleset: CampaignRuleset | null | undefined
+): string {
+  if (!violations.length) return "";
+  return `${characterName} has options outside ${rulesetLabel(ruleset)}: ${describeContentViolations(violations)}. The save was allowed so play could continue; review the character when convenient.`;
 }
 
 export const CAMPAIGN_RULESET_OPTIONS: {

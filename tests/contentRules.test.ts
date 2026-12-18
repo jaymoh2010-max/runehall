@@ -5,6 +5,7 @@ import type { CharacterContext, CharacterDraft, Publication } from "../src/share
 import {
   CAMPAIGN_SOURCE_PACK_GROUPS,
   CAMPAIGN_SOURCE_PACKS,
+  characterContentConflictNotice,
   characterContentViolationMessage,
   characterContentViolations,
   normalizeCampaignSourcePacks,
@@ -47,6 +48,20 @@ describe("campaign content rules", () => {
       },
     ]);
     expect(characterContentViolationMessage(violations, "core")).toContain("Core Remastered");
+  });
+
+  it("formats a concise GM notice for a save with out-of-scope options", () => {
+    const violations = Array.from({ length: 8 }, (_, index) => ({
+      kind: "Feat",
+      name: `Feat ${index + 1}`,
+      source: "Pathfinder Test",
+    }));
+    const notice = characterContentConflictNotice("Aria", violations, "core");
+    expect(notice).toContain("Aria has options outside Core Remastered");
+    expect(notice).toContain("Feat: Feat 1 (Pathfinder Test)");
+    expect(notice).toContain("and 2 more");
+    expect(notice).not.toContain("Feat: Feat 7");
+    expect(characterContentConflictNotice("Aria", [], "core")).toBe("");
   });
 
   it("allows expanded remastered options in an expanded campaign", () => {
