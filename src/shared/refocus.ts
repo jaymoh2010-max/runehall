@@ -30,6 +30,7 @@ export interface RefocusResult {
   curseboundBefore: number;
   curseboundAfter: number;
   curseboundReduced: boolean;
+  thrallDestroyed: boolean;
   spentSinceLastRefocus: number;
   notes: string[];
 }
@@ -205,6 +206,7 @@ export function applyRefocus(
     curseboundBefore,
     curseboundAfter: curseboundBefore,
     curseboundReduced: false,
+    thrallDestroyed: false,
     spentSinceLastRefocus,
     notes: [],
     ...extra,
@@ -304,6 +306,7 @@ export function applyRefocus(
     curseboundBefore,
     curseboundAfter,
     curseboundReduced,
+    thrallDestroyed,
     spentSinceLastRefocus,
     notes,
   };

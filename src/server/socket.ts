@@ -74,6 +74,7 @@ import {
 import { normalizeLightColor, normalizeTokenVisionMode } from "../shared/lighting";
 import {
   CREATE_THRALL_SPELL_ID,
+  normalizeThrallTokenData,
   THRALL_DURATION_MS,
   thrallProfileForCharacter,
 } from "../shared/thralls";
@@ -2173,11 +2174,12 @@ function restoreTurnUndo(io: TypedServer, campaignId: string): { ok: boolean; er
  * emit one token:delete per row, but the one-step undo slot only kept the last
  * snapshot, so every earlier token was lost.
  */
-function deleteCampaignTokens(
+export function deleteCampaignTokens(
   io: TypedServer,
   app: FastifyInstance,
   campaignId: string,
-  tokenIds: string[]
+  tokenIds: string[],
+  options: { automatic?: boolean; persist?: () => void } = {}
 ): void {
   const unique = [
     ...new Set(
@@ -2230,6 +2232,7 @@ function deleteCampaignTokens(
       );
     }
     db.prepare(`DELETE FROM tokens WHERE id IN (${placeholders})`).run(...ids);
+    options.persist?.();
   });
 
   const state = ensureState(campaignId);
@@ -2280,14 +2283,15 @@ function deleteCampaignTokens(
     broadcastInitiative(io, campaignId, ensureState(campaignId));
   }
 
-  offerUndo(app, campaignId, {
-    kind: "token-delete",
-    label: tokens.length > 1 ? "bulk token delete" : "token delete",
-    sceneId: tokens[0].scene_id,
-    tokens,
-    riders: [...riders.values()],
-    initiative: initiativeUndo,
-  });
+  if (!options.automatic)
+    offerUndo(app, campaignId, {
+      kind: "token-delete",
+      label: tokens.length > 1 ? "bulk token delete" : "token delete",
+      sceneId: tokens[0].scene_id,
+      tokens,
+      riders: [...riders.values()],
+      initiative: initiativeUndo,
+    });
 
   for (const sceneId of affectedSceneIds) {
     const changes: TokenChange[] = [];
@@ -2315,6 +2319,31 @@ function deleteCampaignTokens(
     if (visibilityChanged) broadcastInitiative(io, campaignId, ensureState(campaignId));
   }
   touchCampaign(campaignId);
+}
+
+function expireThralls(io: TypedServer, app: FastifyInstance): void {
+  const timestamp = now();
+  const rows = db
+    .prepare(
+      `SELECT t.id, t.thrall, s.campaign_id FROM tokens t
+     JOIN scenes s ON s.id = t.scene_id WHERE t.thrall IS NOT NULL`
+    )
+    .all() as { id: string; thrall: string; campaign_id: string }[];
+  const expired = new Map<string, string[]>();
+  for (const row of rows) {
+    const thrall = normalizeThrallTokenData(parseJson(row.thrall, null));
+    if (!thrall || thrall.expiresAt > timestamp) continue;
+    const ids = expired.get(row.campaign_id) ?? [];
+    ids.push(row.id);
+    expired.set(row.campaign_id, ids);
+  }
+  for (const [campaignId, ids] of expired) {
+    for (let offset = 0; offset < ids.length; offset += 200) {
+      deleteCampaignTokens(io, app, campaignId, ids.slice(offset, offset + 200), {
+        automatic: true,
+      });
+    }
+  }
 }
 
 /** Advance the active marker, wrapping into the next round. */
@@ -2428,6 +2457,16 @@ function addTokenToSetup(io: TypedServer, campaignId: string, row: TokenRow): vo
 }
 
 export function registerSocketServer(io: TypedServer, app: FastifyInstance): void {
+  const sweepThralls = () => {
+    try {
+      expireThralls(io, app);
+    } catch (error) {
+      app.log.error({ err: error }, "Could not expire thralls");
+    }
+  };
+  app.addHook("onReady", async () => sweepThralls());
+  const thrallTimer = setInterval(sweepThralls, 1_000).unref();
+  app.addHook("onClose", async () => clearInterval(thrallTimer));
   io.use((socket, next) => {
     const user = userFromCookieHeader(socket.handshake.headers.cookie);
     if (!user) return next(new Error("unauthorized"));

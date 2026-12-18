@@ -38,7 +38,7 @@ import { broadcastCampaignSummary } from "../campaignEvents";
 import { sendGmChatNotice } from "../chatNotices";
 import { tokenEventsFor } from "../tokenEvents";
 import { emitTokenUpdatedFromApp } from "../tokenBroadcasts";
-import { broadcastCampaignInitiative, type TypedServer } from "../socket";
+import { broadcastCampaignInitiative, deleteCampaignTokens, type TypedServer } from "../socket";
 import { userRoom } from "../rooms";
 import { canUseUploadReference } from "../uploadAccess";
 import { characterUndoSnapshot, offerUndo } from "../undo";
@@ -59,6 +59,7 @@ import { conditionNumericValue, conditionsFromSheet } from "../../shared/tokens"
 import { characterTokenTurnEffects } from "../../shared/characterTurnEffects";
 import { applyHeroicRecovery, recoveryDcForDraft } from "../../shared/damage";
 import { applyRefocus, REFOCUS_MINUTES } from "../../shared/refocus";
+import { normalizeThrallTokenData } from "../../shared/thralls";
 import { campaignHasActiveEncounter } from "../campaignState";
 import { rollFormula, signed } from "../../shared/dice";
 import {
@@ -862,9 +863,37 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
       return reply.code(400).send({ error: message });
     }
     const summary = characterSummary(result.draft, contextForCharacter(character, result.draft));
-    db.prepare(
-      "UPDATE characters SET data = ?, summary = ?, updated_at = ?, revision = revision + 1 WHERE id = ?"
-    ).run(JSON.stringify(result.draft), JSON.stringify(summary), now(), character.id);
+    const persist = () => {
+      db.prepare(
+        "UPDATE characters SET data = ?, summary = ?, updated_at = ?, revision = revision + 1 WHERE id = ?"
+      ).run(JSON.stringify(result.draft), JSON.stringify(summary), now(), character.id);
+    };
+    if (result.thrallDestroyed) {
+      const campaignId = character.campaign_id;
+      const timestamp = now();
+      const rows = db
+        .prepare(
+          `SELECT t.id, t.thrall FROM tokens t JOIN scenes s ON s.id = t.scene_id
+           WHERE s.campaign_id = ? AND t.thrall IS NOT NULL AND t.hp_current > 0
+           ORDER BY t.created_at, t.id`
+        )
+        .all(campaignId) as { id: string; thrall: string }[];
+      const thrall = rows.find((row) => {
+        const data = normalizeThrallTokenData(parseJson(row.thrall, null));
+        return data?.ownerCharacterId === character.id && data.expiresAt > timestamp;
+      });
+      if (!thrall || !campaignId) {
+        return reply
+          .code(400)
+          .send({ error: "Grave Spells requires one of this character's living thralls." });
+      }
+      deleteCampaignTokens(app.io as unknown as TypedServer, app, campaignId, [thrall.id], {
+        automatic: true,
+        persist,
+      });
+    } else {
+      persist();
+    }
     syncCharacterDraft(app, character, result.draft, summary);
     if (character.campaign_id) {
       touchCampaign(character.campaign_id);

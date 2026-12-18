@@ -11,6 +11,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { io } from "socket.io-client";
 
 const projectRoot = path.resolve(import.meta.dirname, "..");
@@ -4509,6 +4510,11 @@ async function main() {
           ...necroInitial.data,
           classId: "cls:x0vpqoK830wozKMH",
           keyAbility: "int",
+          spells: {
+            ...necroInitial.data.spells,
+            focus: ["spell:zNN9212H2FGfM7VS", "spell:jFmWSIpJGGebim6y"],
+          },
+          play: { ...necroInitial.data.play, focusPoints: 0 },
           classChoices: {
             ...necroInitial.data.classChoices,
             "cf:lM2qUPIKrxDGp5HQ:necromancer-fatal-method": ["cf:vt0idZAV9EDD1UN1"],
@@ -4532,6 +4538,19 @@ async function main() {
   if (!necroToken) throw new Error("Could not place the necromancer's caster token");
   const thrallPlayerSocket = await connectSocket(playerCookie);
   await emitAck(thrallPlayerSocket, "campaign:join", { campaignId: campaign.id });
+  const refocusPath = `/api/characters/${necromancer.id}/refocus`;
+  await emitAck(gmSocket, "initiative:end", { campaignId: campaign.id });
+  const withoutThrall = await fetch(`${base}${refocusPath}`, {
+    method: "POST",
+    headers: { Cookie: playerCookie, "Content-Type": "application/json" },
+    body: JSON.stringify({ destroyThrall: true }),
+  });
+  const withoutThrallBody = await withoutThrall.json();
+  if (withoutThrall.status !== 400 || !withoutThrallBody.error?.includes("living thralls")) {
+    throw new Error(
+      `Expected Grave Spells to require a living thrall: ${JSON.stringify(withoutThrallBody)}`
+    );
+  }
   const notNecromancerThralls = await emitAck(thrallPlayerSocket, "thrall:create", {
     campaignId: campaign.id,
     characterId: character.id,
@@ -4592,6 +4611,52 @@ async function main() {
     throw new Error("Player table snapshot did not preserve thrall token sheets");
   }
   log("necromancer Create Thrall placement, ownership, stats, and player visibility verified");
+  const createdThrallIds = new Set(thrallResult.tokens.map((token) => token.id));
+  const consumed = waitForEvent(thrallPlayerSocket, "token:deleted", ({ tokenId }) =>
+    createdThrallIds.has(tokenId)
+  );
+  const graveRefocus = await api(refocusPath, {
+    method: "POST",
+    cookie: playerCookie,
+    body: { destroyThrall: true },
+  });
+  const { tokenId: consumedId } = await consumed;
+  if (graveRefocus.payload.focusBefore !== 0 || graveRefocus.payload.restored !== 2) {
+    throw new Error("Consuming a thrall did not restore two Focus Points");
+  }
+  const expiredIds = [...createdThrallIds].filter((id) => id !== consumedId);
+  const afterRefocus = await api(`/api/campaigns/${campaign.id}/table`, { cookie: gmCookie });
+  const remainingThralls = afterRefocus.payload.tokens.filter((token) =>
+    createdThrallIds.has(token.id)
+  );
+  if (
+    remainingThralls.length !== expiredIds.length ||
+    remainingThralls.some((token) => token.id === consumedId)
+  ) {
+    throw new Error("Grave Spells did not remove exactly one thrall");
+  }
+  const expired = expiredIds.map((id) =>
+    waitForEvent(thrallPlayerSocket, "token:deleted", ({ tokenId }) => tokenId === id)
+  );
+  const smokeDb = new DatabaseSync(databasePath);
+  try {
+    smokeDb.exec("PRAGMA busy_timeout = 5000");
+    for (const id of expiredIds) {
+      smokeDb
+        .prepare("UPDATE tokens SET thrall = json_set(thrall, '$.expiresAt', ?) WHERE id = ?")
+        .run(Date.now() - 1, id);
+    }
+  } finally {
+    smokeDb.close();
+  }
+  await Promise.all(expired);
+  const afterThralls = await api(`/api/campaigns/${campaign.id}/table`, { cookie: gmCookie });
+  if (afterThralls.payload.tokens.some((token) => createdThrallIds.has(token.id))) {
+    throw new Error("Consumed or expired thralls remained in the table snapshot");
+  }
+  log(
+    "Grave Spells consumes one living thrall and expired thralls disappear for connected players"
+  );
   thrallPlayerSocket.close();
 
   // Movement, speed limits, and wall/prop collision are table judgement calls now.
