@@ -18,28 +18,28 @@
   .pb-sheet-overlay {
     width: var(--pb-sheet-w, clamp(460px, 38vw, 540px));
   }
-  .pb-sheet-overlay .pb-build {
+  .pb-sheet-overlay:not(.is-expanded) .pb-build {
     display: none;
   }
-  .pb-sheet-overlay .pb-layout {
+  .pb-sheet-overlay:not(.is-expanded) .pb-layout {
     grid-template-columns: minmax(150px, 34%) minmax(0, 1fr);
   }
-  .pb-sheet-overlay .pb-topbar {
+  .pb-sheet-overlay:not(.is-expanded) .pb-topbar {
     gap: 4px 8px;
     padding: 5px 9px;
   }
-  .pb-sheet-overlay .pb-topbar-right {
+  .pb-sheet-overlay:not(.is-expanded) .pb-topbar-right {
     flex-wrap: wrap;
     justify-content: flex-start;
     gap: 4px;
   }
-  .pb-sheet-overlay .pb-button {
+  .pb-sheet-overlay:not(.is-expanded) .pb-button {
     height: 27px;
     padding: 0 7px;
     gap: 4px;
     font-size: 0.7rem;
   }
-  .pb-sheet-overlay .pb-compact-button {
+  .pb-sheet-overlay:not(.is-expanded) .pb-compact-button {
     width: 28px;
     padding: 0;
     justify-content: center;
@@ -53,150 +53,172 @@
     color: var(--pb-orange-bright);
     font-weight: 700;
   }
-  .pb-sheet-overlay .pb-dc-control input {
+  .pb-sheet-overlay:not(.is-expanded) .pb-dc-control input {
     width: 38px;
     height: 25px;
   }
-  .pb-sheet-overlay .pb-target-button {
+  .pb-sheet-overlay:not(.is-expanded) .pb-target-button {
     max-width: 120px;
   }
-  .pb-sheet-overlay .pb-center {
+  .pb-sheet-overlay:not(.is-expanded) .pb-center {
     padding: 8px 8px 14px;
   }
-  .pb-sheet-overlay .pb-abilities {
+  .pb-sheet-overlay:not(.is-expanded) .pb-abilities {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 2px;
     margin-top: 0;
     padding: 4px;
   }
-  .pb-sheet-overlay :is(.pb-abilities > div, .pb-ability) {
+  .pb-sheet-overlay:not(.is-expanded) :is(.pb-abilities > div, .pb-ability) {
     flex-direction: row;
     justify-content: space-between;
     gap: 4px;
     padding: 2px 4px;
   }
-  .pb-sheet-overlay :is(.pb-abilities em, .pb-ability em) {
+  .pb-sheet-overlay:not(.is-expanded) :is(.pb-abilities em, .pb-ability em) {
     font-size: 0.56rem;
   }
-  .pb-sheet-overlay :is(.pb-abilities strong, .pb-ability strong) {
+  .pb-sheet-overlay:not(.is-expanded) :is(.pb-abilities strong, .pb-ability strong) {
     font-size: 0.72rem;
   }
-  .pb-sheet-overlay .pb-vitals {
+  .pb-sheet-overlay:not(.is-expanded) .pb-vitals {
     grid-template-columns: 40px minmax(0, 1fr);
     gap: 3px;
     margin-top: 4px;
   }
-  .pb-sheet-overlay .pb-saves {
+  .pb-sheet-overlay:not(.is-expanded) .pb-saves {
     grid-column: 1 / -1;
     padding: 3px;
   }
-  .pb-sheet-overlay .pb-ac strong {
+  .pb-sheet-overlay:not(.is-expanded) .pb-ac strong {
     font-size: 1.1rem;
   }
-  .pb-sheet-overlay .pb-hp {
+  .pb-sheet-overlay:not(.is-expanded) .pb-hp {
     padding: 4px;
   }
-  .pb-sheet-overlay .pb-hp-controls button {
+  .pb-sheet-overlay:not(.is-expanded) .pb-hp-controls button {
     height: 20px;
     min-width: 20px;
     padding: 0 4px;
     font-size: 0.58rem;
   }
-  .pb-sheet-overlay .pb-hp-controls input {
+  .pb-sheet-overlay:not(.is-expanded) .pb-hp-controls input {
     width: 34px;
     height: 20px;
     font-size: 0.65rem;
   }
-  .pb-sheet-overlay :is(.pb-save-row, .pb-skill-row) a {
+  .pb-sheet-overlay:not(.is-expanded) :is(.pb-save-row, .pb-skill-row) a {
     gap: 3px;
     font-size: 0.66rem;
   }
-  .pb-sheet-overlay :is(.pb-save-row, .pb-skill-row) strong {
+  .pb-sheet-overlay:not(.is-expanded) :is(.pb-save-row, .pb-skill-row) strong {
     min-width: 20px;
     font-size: 0.68rem;
   }
-  .pb-sheet-overlay :is(.pb-save-row, .pb-skill-row) :is(button, .pb-favorite-star) {
+  .pb-sheet-overlay:not(.is-expanded)
+    :is(.pb-save-row, .pb-skill-row)
+    :is(button, .pb-favorite-star) {
     width: 22px;
     height: 22px;
   }
-  .pb-sheet-overlay .pb-points {
+  .pb-sheet-overlay:not(.is-expanded) .pb-points {
     display: grid;
     grid-template-columns: 1fr;
     gap: 2px;
     margin-top: 4px;
     padding: 4px 6px;
   }
-  .pb-sheet-overlay .pb-points > div {
+  .pb-sheet-overlay:not(.is-expanded) .pb-points > div {
     min-height: 20px;
     padding-right: 0;
     border-right: 0;
     gap: 4px;
   }
-  .pb-sheet-overlay .pb-points > div > span {
+  .pb-sheet-overlay:not(.is-expanded) .pb-points > div > span {
     flex: 1;
   }
-  .pb-sheet-overlay .pb-pips button {
+  .pb-sheet-overlay:not(.is-expanded) .pb-pips button {
     width: 18px;
     height: 18px;
   }
-  .pb-sheet-overlay .pb-point-stat button {
+  .pb-sheet-overlay:not(.is-expanded) .pb-point-stat button {
     width: 22px;
     height: 22px;
   }
-  .pb-sheet-overlay .pb-skills {
+  .pb-sheet-overlay:not(.is-expanded) .pb-skills {
     margin-top: 6px;
   }
-  .pb-sheet-overlay .pb-skills-head {
+  .pb-sheet-overlay:not(.is-expanded) .pb-skills-head {
     padding-bottom: 3px;
   }
-  .pb-sheet-overlay .pb-skills-head h2 {
+  .pb-sheet-overlay:not(.is-expanded) .pb-skills-head h2 {
     font-size: 0.78rem;
   }
-  .pb-sheet-overlay .pb-skills-head span,
-  .pb-sheet-overlay .pb-skill-row em {
+  .pb-sheet-overlay:not(.is-expanded) .pb-skills-head span,
+  .pb-sheet-overlay:not(.is-expanded) .pb-skill-row em {
     display: none;
   }
-  .pb-sheet-overlay .pb-skill-row {
+  .pb-sheet-overlay:not(.is-expanded) .pb-skill-row {
     padding: 1px 0;
     gap: 2px;
   }
-  .pb-sheet-overlay .pb-tabs {
+  .pb-sheet-overlay:not(.is-expanded) .pb-tabs {
     flex-wrap: wrap;
     gap: 2px 6px;
     padding: 3px 9px 0;
     overflow-x: visible;
   }
-  .pb-sheet-overlay .pb-tabs button {
+  .pb-sheet-overlay:not(.is-expanded) .pb-tabs button {
     padding: 7px 0 6px;
     font-size: 0.7rem;
   }
-  .pb-sheet-overlay .pb-tab-body {
+  .pb-sheet-overlay:not(.is-expanded) .pb-tab-body {
     padding: 8px 9px 72px;
   }
-  .pb-sheet-overlay :is(.pb-weapon-row, .pb-spell-row, .pb-feat-row, .pb-inventory-row) {
+  .pb-sheet-overlay:not(.is-expanded)
+    :is(.pb-weapon-row, .pb-spell-row, .pb-feat-row, .pb-inventory-row) {
     flex-wrap: wrap;
     align-items: flex-start;
     gap: 5px;
     padding: 6px 8px;
   }
-  .pb-sheet-overlay
+  .pb-sheet-overlay:not(.is-expanded)
     :is(.pb-weapon-row, .pb-spell-row, .pb-feat-row, .pb-inventory-row)
     > :first-child {
     flex: 1 1 100%;
   }
-  .pb-sheet-overlay .pb-row-actions {
+  .pb-sheet-overlay:not(.is-expanded) .pb-row-actions {
     flex: 1 1 100%;
     justify-content: flex-start;
     gap: 3px;
   }
-  .pb-sheet-overlay :is(.pb-die-button, .pb-small-button, .pb-favorite-star) {
+  .pb-sheet-overlay:not(.is-expanded) :is(.pb-die-button, .pb-small-button, .pb-favorite-star) {
     height: 23px;
     padding: 0 6px;
     font-size: 0.64rem;
   }
-  .pb-sheet-overlay .pb-favorite-star {
+  .pb-sheet-overlay:not(.is-expanded) .pb-favorite-star {
     width: 23px;
     padding: 0;
+  }
+  .pb-sheet-overlay.is-expanded {
+    width: 100vw;
+    border-left: 0;
+    box-shadow: none;
+  }
+  .pb-sheet-overlay.is-expanded .pb-build {
+    display: block;
+  }
+  .pb-sheet-overlay.is-expanded .pb-layout {
+    grid-template-columns: 232px 318px minmax(0, 1fr);
+  }
+}
+@media screen and (max-width: 1000px) {
+  .pb-sheet-overlay.is-expanded .pb-build {
+    display: none;
+  }
+  .pb-sheet-overlay.is-expanded .pb-layout {
+    grid-template-columns: 314px minmax(0, 1fr);
   }
 }
 @media screen and (max-width: 760px) {
@@ -208,14 +230,17 @@
     border-left: 0;
     box-shadow: none;
   }
-  .pb-sheet-overlay .pb-abilities {
+  .pb-expand-sheet {
+    display: none;
+  }
+  .pb-sheet-overlay:not(.is-expanded) .pb-abilities {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
-  .pb-sheet-overlay :is(.pb-abilities > div, .pb-ability) {
+  .pb-sheet-overlay:not(.is-expanded) :is(.pb-abilities > div, .pb-ability) {
     flex-direction: column;
     gap: 0;
   }
-  .pb-sheet-overlay .pb-points {
+  .pb-sheet-overlay:not(.is-expanded) .pb-points {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
