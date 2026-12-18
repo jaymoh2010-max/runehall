@@ -953,6 +953,97 @@ test("advanced map layers do not leak fog-hidden tokens to players", async ({ pa
   await playerContext.close();
 });
 
+test("monster statblocks are visible to the GM only", async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const registeredGm = await page.request.post("/api/auth/register", {
+    data: {
+      username: `sb_gm_${runId}`,
+      displayName: "Statblock GM",
+      password: "e2e-password-123",
+      bootstrapToken: "e2e-bootstrap-token",
+    },
+  });
+  expect(registeredGm.ok(), await registeredGm.text()).toBe(true);
+  const campaignResponse = await page.request.post("/api/campaigns", {
+    data: { name: `Statblock Privacy ${runId}` },
+  });
+  expect(campaignResponse.ok(), await campaignResponse.text()).toBe(true);
+  const campaign = (
+    (await campaignResponse.json()) as { campaign: { id: string; inviteCode: string } }
+  ).campaign;
+
+  const playerContext = await browser.newContext();
+  try {
+    const playerRequest = playerContext.request;
+    const registeredPlayer = await playerRequest.post("/api/auth/register", {
+      data: {
+        username: `sb_p_${runId}`,
+        displayName: "Statblock Player",
+        password: "e2e-password-123",
+      },
+    });
+    expect(registeredPlayer.ok(), await registeredPlayer.text()).toBe(true);
+    const joined = await playerRequest.post("/api/campaigns/join", {
+      data: { code: campaign.inviteCode },
+    });
+    expect(joined.ok(), await joined.text()).toBe(true);
+
+    // Reveal the map so the player can select the monster token.
+    const tableResponse = await page.request.get(`/api/campaigns/${campaign.id}/table`);
+    expect(tableResponse.ok(), await tableResponse.text()).toBe(true);
+    const table = (await tableResponse.json()) as { scenes: { id: string }[] };
+    const sceneId = table.scenes[0]?.id;
+    expect(sceneId).toBeTruthy();
+    const scenePatch = await page.request.patch(`/api/scenes/${sceneId}`, {
+      data: { fogEnabled: false },
+    });
+    expect(scenePatch.ok(), await scenePatch.text()).toBe(true);
+
+    await page.goto(`/campaigns/${campaign.id}?tab=table`);
+    await expect(page.locator(".core-connection")).toHaveClass(/is-online/, { timeout: 15_000 });
+    await page.getByRole("button", { name: "Bestiary", exact: true }).click();
+    await page.getByPlaceholder(/Search creatures/).fill("Air Scamp");
+    const row = page.locator(".vtt-bestiary-row").filter({ hasText: "Air Scamp" });
+    await expect(row).toBeVisible({ timeout: 15_000 });
+    await row.getByRole("button", { name: "Add", exact: true }).click();
+    await page.getByRole("button", { name: "Close bestiary" }).click();
+
+    const gmToken = page.locator('.scene-token[aria-label*="Air Scamp"]');
+    await expect(gmToken).toBeVisible({ timeout: 15_000 });
+    await gmToken.click();
+    const gmPanel = page.locator(".core-token-panel");
+    await expect(gmPanel).toBeVisible();
+    await expect(gmPanel.getByText("Monster statblock")).toBeVisible();
+    await expect(gmPanel.locator(".monster-stat-grid")).toBeVisible({ timeout: 15_000 });
+
+    const playerPage = await playerContext.newPage();
+    const monsterRequests: string[] = [];
+    playerPage.on("request", (request) => {
+      if (request.url().includes("/api/compendium/monsters/")) monsterRequests.push(request.url());
+    });
+    await playerPage.goto(`/campaigns/${campaign.id}?tab=table`);
+    await expect(playerPage.locator(".core-connection")).toHaveClass(/is-online/, {
+      timeout: 15_000,
+    });
+    const playerToken = playerPage.locator('.scene-token[aria-label*="Air Scamp"]');
+    await expect(playerToken).toBeVisible({ timeout: 15_000 });
+    await playerToken.click();
+    const playerPanel = playerPage.locator(".core-token-panel");
+    await expect(playerPanel).toBeVisible();
+    await expect(playerPanel).toContainText("Air Scamp");
+    await expect(playerPanel.locator(".core-token-statblock")).toHaveCount(0);
+    await expect(playerPanel.getByText("Monster statblock")).toHaveCount(0);
+    await expect(playerPanel.locator(".monster-stat-grid")).toHaveCount(0);
+    await expect(playerPanel.locator(".monster-actions")).toHaveCount(0);
+    await expect(playerPanel.locator(".core-token-head .tiny")).toHaveText("Token");
+    await playerPage.waitForTimeout(300);
+    expect(monsterRequests).toEqual([]);
+  } finally {
+    await playerContext.close();
+  }
+});
+
 test("player-facing fog is fully opaque in dynamic and manual reveal modes", async ({
   browser,
 }) => {

@@ -351,7 +351,8 @@ export function TokenQuickPanel({
   );
 
   useEffect(() => {
-    if (!token.monsterId) {
+    // The statblock and its derived token subtitle are GM-only rules reference.
+    if (!isGm || !token.monsterId) {
       setMonster(null);
       setMonsterError("");
       return;
@@ -376,7 +377,7 @@ export function TokenQuickPanel({
     return () => {
       cancelled = true;
     };
-  }, [token.monsterId, token.name]);
+  }, [isGm, token.monsterId, token.name]);
 
   const setHp = (value: number) => {
     const next =
@@ -821,14 +822,14 @@ export function TokenQuickPanel({
         />
       ) : null}
 
-      {monster ? (
+      {isGm && monster ? (
         <details className="core-token-statblock" open>
           <summary>
             <BookOpen size={12} /> Monster statblock
           </summary>
           <CompendiumDetail kind="monster" entry={monster} />
         </details>
-      ) : monsterError ? (
+      ) : isGm && monsterError ? (
         <p className="core-token-error">{monsterError}</p>
       ) : null}
 
