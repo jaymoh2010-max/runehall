@@ -149,7 +149,7 @@ describe("campaign content rules", () => {
   });
 
   it("ships a grouped catalog of popular source packs", () => {
-    expect(CAMPAIGN_SOURCE_PACKS.length).toBeGreaterThanOrEqual(60);
+    expect(CAMPAIGN_SOURCE_PACKS.length).toBeGreaterThanOrEqual(70);
     expect(new Set(CAMPAIGN_SOURCE_PACKS.map((pack) => pack.id)).size).toBe(
       CAMPAIGN_SOURCE_PACKS.length
     );
@@ -162,32 +162,92 @@ describe("campaign content rules", () => {
     expect(
       CAMPAIGN_SOURCE_PACKS.find((pack) => pack.id === "abomination-vaults")?.sources
     ).toContain("Pathfinder #163: Ruins of Gauntlight");
+    expect(CAMPAIGN_SOURCE_PACKS.find((pack) => pack.id === "treasure-vault")?.sources).toContain(
+      "Treasure Vault (Remastered)"
+    );
+    expect(CAMPAIGN_SOURCE_PACKS.find((pack) => pack.id === "bestiary")?.sources).toContain(
+      "Pathfinder Bestiary"
+    );
   });
 
-  it("maps every source pack to shipped compendium sources", () => {
-    const files = [
+  it("maps every source pack source to shipped compendium data without overlaps", () => {
+    const dir = path.resolve("data", "compendium");
+    const files = fs
+      .readdirSync(dir)
+      .filter((file) => file.endsWith(".json") && file !== "manifest.json");
+    const shipped = new Set<string>();
+    for (const file of files) {
+      const parsed = JSON.parse(fs.readFileSync(path.join(dir, file), "utf8")) as unknown;
+      const items = Array.isArray(parsed) ? parsed : Object.values(parsed as object);
+      for (const item of items) {
+        if (item && typeof item === "object" && "source" in item) {
+          const source = (item as { source?: unknown }).source;
+          if (typeof source === "string" && source) shipped.add(source);
+        }
+      }
+    }
+    const contentFiles = [
       "ancestries",
       "heritages",
       "backgrounds",
       "classes",
+      "classFeatures",
       "feats",
       "spells",
       "equipment",
       "deities",
+      "monsters",
+      "hazards",
+      "vehicles",
+      "runes",
+      "actions",
+      "boonsAndCurses",
+      "familiarAbilities",
     ];
-    const shipped = new Set<string>();
-    for (const file of files) {
-      const items = JSON.parse(
-        fs.readFileSync(path.resolve("data", "compendium", `${file}.json`), "utf8")
-      ) as { source?: string }[];
-      for (const item of items) if (item.source) shipped.add(item.source);
+    const contentSources = new Set<string>();
+    for (const file of contentFiles) {
+      const items = JSON.parse(fs.readFileSync(path.join(dir, `${file}.json`), "utf8")) as {
+        source?: string;
+      }[];
+      for (const item of items) if (item.source) contentSources.add(item.source);
     }
-    // Preserve the legacy alias that older exports may carry.
-    shipped.add("Book of the Dead");
+    const seen = new Map<string, string>();
     for (const pack of CAMPAIGN_SOURCE_PACKS) {
       expect(pack.sources.length, `${pack.id} has no sources`).toBeGreaterThan(0);
+      expect(
+        pack.sources.some((source) => contentSources.has(source)),
+        `${pack.id} has no playable data`
+      ).toBe(true);
       for (const source of pack.sources) {
         expect(shipped.has(source), `${pack.id} references unknown source ${source}`).toBe(true);
+        const owner = seen.get(source);
+        expect(owner, `${source} is claimed by both ${owner} and ${pack.id}`).toBeUndefined();
+        seen.set(source, pack.id);
+      }
+    }
+    const sourcePacksBySource = new Map(
+      CAMPAIGN_SOURCE_PACKS.flatMap((pack) => pack.sources.map((source) => [source, pack] as const))
+    );
+    for (const source of shipped) {
+      if (/^Pathfinder #\d+/.test(source)) {
+        expect(sourcePacksBySource.has(source), `adventure issue ${source} is in no pack`).toBe(
+          true
+        );
+      }
+      if (/^Pathfinder Lost Omens/.test(source)) {
+        expect(sourcePacksBySource.get(source)?.group, `${source} should be in Lost Omens`).toBe(
+          "lost-omens"
+        );
+      }
+      if (
+        /^Pathfinder Adventures?:|^Pathfinder Claws of the Tyrant$|^The Dead God's Hand$/.test(
+          source
+        )
+      ) {
+        expect(
+          sourcePacksBySource.get(source)?.id,
+          `${source} should be a standalone adventure`
+        ).toBe("standalone-adventures");
       }
     }
   });

@@ -25,6 +25,9 @@ describe("content tiers", () => {
     expect(isCoreSource("Pathfinder Lost Omens Divine Mysteries", "deity")).toBe(true);
     expect(isCoreSource("Pathfinder Lost Omens Gods & Magic", "deity")).toBe(false);
     expect(isCoreSource("Pathfinder Battlecry!", "deity")).toBe(false);
+    expect(isCoreSource("Player Core")).toBe(true);
+    expect(isCoreSource("GM Core")).toBe(true);
+    expect(isCoreSource("Core Rulebook")).toBe(true);
   });
 
   it("keeps a meaningful core feat list", () => {
