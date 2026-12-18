@@ -1,0 +1,327 @@
+/* Admin and account */
+.admin-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 18px 0;
+}
+.admin-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: 16px;
+  align-items: start;
+  margin-bottom: 16px;
+}
+.admin-card {
+  padding: 20px;
+}
+.admin-card + .admin-card {
+  margin-top: 0;
+}
+.admin-mode-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 14px;
+}
+.admin-mode {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.015);
+  padding: 10px 12px;
+  color: var(--text);
+  cursor: pointer;
+  transition:
+    border-color 120ms ease,
+    background 120ms ease;
+}
+.admin-mode:hover:not(:disabled) {
+  border-color: rgba(232, 93, 22, 0.45);
+  background: rgba(232, 93, 22, 0.04);
+}
+.admin-mode.is-active {
+  border-color: rgba(232, 93, 22, 0.6);
+  background: rgba(232, 93, 22, 0.08);
+}
+.admin-mode:disabled {
+  cursor: default;
+}
+.admin-mode span:last-child {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.admin-mode small {
+  color: var(--muted);
+  font-size: 0.76rem;
+  line-height: 1.4;
+}
+.admin-mode-icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 7px;
+  background: rgba(232, 93, 22, 0.1);
+  color: var(--gold-bright);
+}
+.admin-invite-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 130px auto;
+  gap: 10px;
+  align-items: end;
+  margin-top: 8px;
+}
+.admin-new-code {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border: 1px solid rgba(232, 93, 22, 0.35);
+  border-radius: 8px;
+  background: rgba(232, 93, 22, 0.06);
+  padding: 10px 12px;
+  margin-top: 12px;
+}
+.admin-new-code button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  background: none;
+  color: var(--gold-bright);
+  cursor: pointer;
+  padding: 0;
+}
+.admin-new-code code {
+  font-family: var(--font-head);
+  font-size: 1.1rem;
+  letter-spacing: 0.14em;
+}
+.admin-invite-list {
+  display: flex;
+  flex-direction: column;
+  margin-top: 14px;
+  max-height: 320px;
+  overflow: auto;
+}
+.admin-invite {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+.admin-accounts {
+  margin-bottom: 16px;
+}
+.admin-user-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+.admin-user-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.02);
+}
+.admin-user-row.is-suspended {
+  border-color: rgba(196, 92, 92, 0.3);
+  background: rgba(196, 92, 92, 0.05);
+}
+.admin-user-main {
+  min-width: 0;
+}
+.admin-user-main p {
+  margin: 3px 0 0;
+}
+.admin-user-actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.admin-invite.is-used,
+.admin-invite.is-expired {
+  opacity: 0.62;
+}
+.admin-invite-code {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.admin-invite-code code {
+  font-family: var(--font-head);
+  letter-spacing: 0.12em;
+  color: var(--gold-bright);
+}
+.admin-invite-actions {
+  display: flex;
+  gap: 6px;
+  flex: none;
+}
+.admin-audit-filter {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.admin-audit-filter .input {
+  width: 190px;
+  height: 32px;
+  font-size: 0.8rem;
+}
+.admin-audit-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.admin-retention-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+.admin-retention-row .field {
+  margin: 0;
+  max-width: 220px;
+  flex: 1;
+}
+.admin-audit-list {
+  display: flex;
+  flex-direction: column;
+  margin-top: 8px;
+}
+.admin-audit-row {
+  display: grid;
+  grid-template-columns: 132px 170px 130px minmax(0, 1fr) 100px;
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+  font-size: 0.78rem;
+  align-items: baseline;
+}
+.admin-audit-time,
+.admin-audit-ip {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.admin-audit-action {
+  color: var(--gold-bright);
+  font-family: var(--font-mono, monospace);
+  font-size: 0.74rem;
+}
+.admin-audit-actor {
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.admin-audit-detail {
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.account-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.account-identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 0 14px;
+}
+.account-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.account-note svg {
+  color: var(--gold);
+  flex: none;
+  margin-top: 2px;
+}
+.account-note p {
+  margin: 4px 0 0;
+}
+.account-sessions {
+  margin: 16px 0;
+}
+.account-session-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+.account-session {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.02);
+}
+.account-session.is-current {
+  border-color: rgba(91, 163, 111, 0.35);
+  background: rgba(91, 163, 111, 0.06);
+}
+.account-session-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--muted);
+}
+.account-session p {
+  margin: 3px 0 0;
+}
+.auth-closed {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 14px;
+}
+
+@media (max-width: 900px) {
+  .admin-grid,
+  .account-grid {
+    grid-template-columns: 1fr;
+  }
+  .admin-stats {
+    grid-template-columns: 1fr;
+  }
+  .admin-invite-form {
+    grid-template-columns: 1fr;
+  }
+  .admin-audit-row {
+    grid-template-columns: 1fr;
+    gap: 2px;
+    padding: 9px 0;
+  }
+  .admin-user-row {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
