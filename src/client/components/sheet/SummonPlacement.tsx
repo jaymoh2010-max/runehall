@@ -69,28 +69,26 @@ export function SummonPlacement({
     }
     setPlacing(true);
     setError("");
-    socket
-      .timeout(8_000)
-      .emit(
-        "summon:create",
-        {
-          campaignId,
-          characterId,
-          spellId: summon.spellId,
-          castId: summon.id,
-          rank: summon.rank,
-          monsterId: choice,
-        },
-        (cause, result) => {
-          setPlacing(false);
-          if (cause || !result?.ok) {
-            setError(result?.error ?? "The table did not confirm placement.");
-            return;
-          }
-          toast("Summon placed on the map.", "success");
-          onClose();
+    socket.timeout(8_000).emit(
+      "summon:create",
+      {
+        campaignId,
+        characterId,
+        spellId: summon.spellId,
+        castId: summon.id,
+        rank: summon.rank,
+        monsterId: choice,
+      },
+      (cause, result) => {
+        setPlacing(false);
+        if (cause || !result?.ok) {
+          setError(result?.error ?? "The table did not confirm placement.");
+          return;
         }
-      );
+        toast("Summon placed on the map.", "success");
+        onClose();
+      }
+    );
   };
 
   return (
