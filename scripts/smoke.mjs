@@ -3575,6 +3575,14 @@ async function main() {
       payload.data?.play?.fastHealing === startHealAmount,
     15_000
   );
+  const initiativeRollCardPromise = waitForEvent(
+    gmSocket,
+    "chat:message",
+    (message) =>
+      message.type === "roll" &&
+      typeof message.content === "string" &&
+      message.content.startsWith("Initiative (")
+  );
   const submitted = await emitAck(playerSocket, "initiative:submit", {
     campaignId: campaign.id,
     entryId: pendingEntry.id,
@@ -3583,6 +3591,16 @@ async function main() {
   if (!submitted?.ok || typeof submitted.initiative !== "number") {
     throw new Error("Player initiative submission did not produce a roll");
   }
+  const initiativeRollCard = await initiativeRollCardPromise;
+  if (
+    initiativeRollCard.visibility !== "all" ||
+    initiativeRollCard.data?.total !== submitted.initiative ||
+    typeof initiativeRollCard.data?.d20 !== "number" ||
+    !/^1d20[+-]\d+$/.test(initiativeRollCard.data?.formula ?? "")
+  ) {
+    throw new Error("Prompted initiative roll was not shared as a public roll card");
+  }
+  log("prompted initiative rolls post a public roll card");
   await startHealPromise;
   const clearedStartHeal = JSON.parse(JSON.stringify(startHealDraft));
   clearedStartHeal.play.fastHealing = 0;
