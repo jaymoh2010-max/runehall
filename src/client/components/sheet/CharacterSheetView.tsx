@@ -1,3 +1,4 @@
+import "../../styles.sheet-overlay.css";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
@@ -3623,6 +3624,17 @@ export function CharacterSheetView({
           ) : null}
         </div>
         <div className="pb-topbar-right">
+          {mode === "overlay" && onClose ? (
+            <button
+              type="button"
+              className="pb-button pb-close-sheet"
+              aria-label="Close sheet"
+              title="Close sheet to see chat, dice roller, and favorites"
+              onClick={requestClose}
+            >
+              <X size={15} /> Close sheet
+            </button>
+          ) : null}
           {canEdit ? (
             <button
               type="button"
@@ -3645,7 +3657,7 @@ export function CharacterSheetView({
               <input
                 type="number"
                 value={sheetDc}
-                placeholder="—"
+                placeholder="-"
                 aria-label="Target DC for sheet rolls"
                 onChange={(event) => setSheetDc(event.target.value)}
               />
@@ -3660,34 +3672,44 @@ export function CharacterSheetView({
               Secret
             </button>
           </div>
-          <button type="button" className="pb-button" onClick={() => window.print()}>
+          <button
+            type="button"
+            className="pb-button pb-compact-button"
+            aria-label="Print"
+            title="Print sheet"
+            onClick={() => window.print()}
+          >
             <Printer size={14} /> Print
           </button>
-          <button type="button" className="pb-button" onClick={() => setMathOpen(true)}>
+          <button
+            type="button"
+            className="pb-button pb-compact-button"
+            aria-label="Show the math"
+            title="Show the math"
+            onClick={() => setMathOpen(true)}
+          >
             <Calculator size={14} /> Show the math
           </button>
           {canEdit ? (
-            <button type="button" className="pb-button" onClick={() => setRestOpen(true)}>
+            <button
+              type="button"
+              className="pb-button pb-compact-button"
+              aria-label="Long rest"
+              title="Take a long rest"
+              onClick={() => setRestOpen(true)}
+            >
               <Moon size={14} /> Long rest
             </button>
           ) : null}
           {canEdit ? (
             <button
               type="button"
-              className="pb-button is-primary"
+              className="pb-button is-primary pb-compact-button"
+              aria-label="Edit build"
+              title="Edit build"
               onClick={() => setBuilderOpen(true)}
             >
               <Pencil size={14} /> Edit build
-            </button>
-          ) : null}
-          {mode === "overlay" && onClose ? (
-            <button
-              type="button"
-              className="pb-icon-button"
-              aria-label="Close sheet"
-              onClick={requestClose}
-            >
-              <X size={18} />
             </button>
           ) : null}
         </div>
@@ -3791,7 +3813,7 @@ export function CharacterSheetView({
         </aside>
 
         <section className="pb-center">
-          <div className="pb-character-line">
+          <div className={mode === "overlay" ? "pb-character-line sr-only" : "pb-character-line"}>
             <div>
               <span className="pb-label">Character</span>
               <h1>{draft.name}</h1>

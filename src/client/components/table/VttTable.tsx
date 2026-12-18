@@ -1546,7 +1546,7 @@ export function VttTable({
 
   return (
     <div
-      className={`vtt core-table-vtt ${partyOpen ? "" : "party-collapsed"} ${rightOpen ? "" : "right-collapsed"} ${fullscreenMode ? "is-fullscreen" : ""} ${previewAsPlayer ? "is-preview" : ""} ${connectionStatus === "online" ? "" : "is-offline"}`}
+      className={`vtt core-table-vtt ${partyOpen ? "" : "party-collapsed"} ${rightOpen ? "" : "right-collapsed"} ${sheetCharacterId && !previewAsPlayer ? "sheet-open" : ""} ${fullscreenMode ? "is-fullscreen" : ""} ${previewAsPlayer ? "is-preview" : ""} ${connectionStatus === "online" ? "" : "is-offline"}`}
     >
       {connectionStatus !== "online" ? (
         <div className="vtt-offline-banner" role="status" aria-live="polite">
