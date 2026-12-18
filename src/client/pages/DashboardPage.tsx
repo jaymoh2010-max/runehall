@@ -411,7 +411,7 @@ export function DashboardPage() {
                   setCreateOpen(true);
                 }}
               >
-                Create a campaign
+                Create campaign
               </Button>
               <Button
                 icon={<Sparkles size={16} />}
@@ -427,7 +427,7 @@ export function DashboardPage() {
                   setJoinOpen(true);
                 }}
               >
-                Join with a code
+                Join campaign
               </Button>
               <Button
                 icon={<Upload size={16} />}

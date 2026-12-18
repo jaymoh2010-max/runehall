@@ -4764,39 +4764,6 @@
 .campaign-first-run > .row-between {
   gap: 8px;
 }
-.dashboard-setup-list {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 7px;
-}
-.dashboard-setup-step {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  padding: 7px 9px;
-  background: rgba(255, 255, 255, 0.014);
-  font-size: 0.84rem;
-  color: var(--text-2);
-}
-.dashboard-setup-step.is-done {
-  color: var(--muted);
-}
-.dashboard-setup-check {
-  display: grid;
-  place-items: center;
-  width: 17px;
-  height: 17px;
-  flex: none;
-  border: 1px solid var(--line);
-  border-radius: 50%;
-  color: var(--green);
-}
-.dashboard-setup-step.is-done .dashboard-setup-check {
-  border-color: rgba(127, 190, 149, 0.45);
-  background: rgba(127, 190, 149, 0.08);
-}
 .dashboard-party-grid {
   display: flex;
   flex-direction: column;
@@ -9727,6 +9694,12 @@ body.table-fullscreen-active {
 .landing-mobile-demo.btn {
   display: none;
 }
+@media (max-width: 620px) {
+  .landing-mobile-demo.btn {
+    display: inline-flex;
+    margin-top: 8px;
+  }
+}
 .action-disclosure {
   position: relative;
 }
@@ -10402,11 +10375,7 @@ body.table-fullscreen-active {
   .library-filters {
     grid-column: 2;
   }
-  .landing-mobile-demo.btn {
-    display: inline-flex;
-    margin-top: 8px;
-  }
-  .builder-header-actions .btn > span:not(.btn-icon),
+  .builder-header-actions .btn:not(.builder-import) > span:not(.btn-icon),
   .builder-header-actions .field-label {
     display: none;
   }
@@ -14833,110 +14802,6 @@ body.table-fullscreen-active {
   overflow: hidden;
   background: var(--bg);
 }
-.play-header {
-  position: relative;
-  z-index: 36;
-  flex: 0 0 auto;
-  min-height: 56px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 6px 12px;
-  border-bottom: 1px solid var(--line);
-  background: var(--panel);
-}
-.play-home {
-  width: 36px;
-  height: 36px;
-  display: grid;
-  place-items: center;
-  flex: none;
-}
-.play-home img {
-  width: 28px;
-  height: 28px;
-}
-.play-header-copy {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-.play-eyebrow {
-  color: var(--muted);
-  font-size: 0.62rem;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-}
-.play-header-copy h1 {
-  margin: 0;
-  font-family: var(--font-head);
-  font-size: 0.92rem;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.play-campaign-select {
-  width: 100%;
-  min-height: 40px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--panel-2, #121821);
-  color: var(--text-2);
-  font-size: 0.72rem;
-  padding: 0 6px;
-}
-.play-header-button {
-  flex: none;
-  width: 40px;
-  height: 40px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  display: grid;
-  place-items: center;
-  background: transparent;
-  color: var(--muted);
-}
-.play-header-button.is-active {
-  color: var(--gold-bright);
-  border-color: rgba(232, 93, 22, 0.45);
-  background: rgba(232, 93, 22, 0.1);
-}
-.play-soundtrack {
-  position: fixed;
-  top: calc(56px + env(safe-area-inset-top, 0px) + 8px);
-  right: 10px;
-  z-index: 35;
-  width: min(300px, calc(100vw - 20px));
-  max-height: min(70dvh, 520px);
-  overflow-y: auto;
-  border: 1px solid var(--line-strong);
-  border-radius: 12px;
-  background: rgba(14, 19, 27, 0.97);
-  box-shadow: 0 16px 44px rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(12px);
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transform: translateY(-6px);
-  transition:
-    opacity 0.15s ease,
-    transform 0.15s ease,
-    visibility 0.15s;
-}
-.play-soundtrack.is-open {
-  opacity: 1;
-  visibility: visible;
-  pointer-events: auto;
-  transform: translateY(0);
-}
-.play-soundtrack .sound-panel {
-  border-bottom: 0;
-}
-.play-soundtrack .sound-track-list {
-  max-height: 220px;
-}
 .public-action-short {
   display: none;
 }
@@ -15396,9 +15261,6 @@ body.table-fullscreen-active {
 @media (max-width: 380px) {
   .play-skill-grid {
     grid-template-columns: 1fr;
-  }
-  .play-campaign-select {
-    display: none;
   }
 }
 @media (min-width: 768px) {

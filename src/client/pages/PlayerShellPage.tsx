@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import "../styles.play-header.css";
 import {
   ArrowLeft,
   BookOpen,
@@ -450,7 +451,10 @@ function PlayerShell({
               size="sm"
               icon={<Music size={15} />}
               onClick={() => {
-                if (viewOptions.current) viewOptions.current.open = false;
+                if (viewOptions.current) {
+                  viewOptions.current.open = false;
+                  viewOptions.current.querySelector("summary")?.focus();
+                }
                 setSoundOpen((open) => !open);
               }}
             >
@@ -461,18 +465,17 @@ function PlayerShell({
             </Link>
           </div>
         </details>
+        <div className="play-soundtrack" hidden={!soundOpen}>
+          <SoundPanel
+            campaignId={initial.campaign.id}
+            isGm={false}
+            tracks={audioTracks}
+            state={audioState}
+            onTracksChange={setAudioTracks}
+            defaultOpen
+          />
+        </div>
       </header>
-
-      <div className={`play-soundtrack ${soundOpen ? "is-open" : ""}`} aria-hidden={!soundOpen}>
-        <SoundPanel
-          campaignId={initial.campaign.id}
-          isGm={false}
-          tracks={audioTracks}
-          state={audioState}
-          onTracksChange={setAudioTracks}
-          defaultOpen
-        />
-      </div>
 
       <main className="play-main">
         {tab === "map" ? (

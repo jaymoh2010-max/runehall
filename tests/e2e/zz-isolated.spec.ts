@@ -2270,6 +2270,10 @@ test("player shell exposes map, sheet, chat, and handouts on phone and tablet", 
   });
   expect(secondCharacterResponse.ok(), await secondCharacterResponse.text()).toBe(true);
 
+  await page.goto(`/characters/${shellHeroId}`);
+  await page.getByRole("button", { name: "Add Fortitude to favorites" }).click();
+  await expect(page.getByText("Saved.", { exact: true }).first()).toBeVisible();
+
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto(`/campaigns/${campaignId}`);
   await expect(page.locator(".scene-viewport")).toBeVisible({ timeout: 15_000 });
@@ -2332,6 +2336,9 @@ test("player shell exposes map, sheet, chat, and handouts on phone and tablet", 
   await expect(
     page.locator(".play-attack").filter({ hasText: "Longsword" }).locator(".action-cost")
   ).toHaveText("1 action");
+  const favorites = page.locator(".play-sheet .favorites-tray");
+  await favorites.getByRole("button", { name: "Roll Fortitude save" }).click();
+  await expect(favorites).toBeVisible();
   await expect(page.getByRole("button", { name: "Open sheet" })).toHaveCount(0);
   await page.getByRole("button", { name: "Map" }).click();
 
@@ -2361,6 +2368,7 @@ test("player shell exposes map, sheet, chat, and handouts on phone and tablet", 
 
   await page.getByRole("button", { name: "Chat" }).click();
   await expect(page.getByText("Table talk", { exact: false }).first()).toBeVisible();
+  await expect(page.locator(".chat-log")).toContainText("Fortitude save");
   await page.getByRole("button", { name: "Handouts" }).click();
   await expect(page.getByText("No handouts yet", { exact: false })).toBeVisible();
 
@@ -2370,7 +2378,11 @@ test("player shell exposes map, sheet, chat, and handouts on phone and tablet", 
   await page.getByRole("button", { name: "Sheet" }).click();
   await expect(page.getByRole("heading", { name: "Shell Hero" })).toBeVisible();
 
-  await page.locator(".play-campaign-select").selectOption(secondCampaignId);
+  await page.setViewportSize({ width: 320, height: 844 });
+  const campaignPicker = page.getByLabel("Switch campaign");
+  await expect(campaignPicker).toBeVisible();
+  expect((await campaignPicker.boundingBox())?.width).toBeGreaterThan(100);
+  await campaignPicker.selectOption(secondCampaignId);
   await expect(page.locator(".play-header")).toContainText(`Shell Table B ${runId}`, {
     timeout: 15_000,
   });

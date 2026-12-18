@@ -1033,7 +1033,7 @@ export function CharacterBuilderPage({
         <div className="builder-header-actions">
           {!canAdvance ? (
             <span title="Only the campaign GM can change this character's level.">
-              <Badge tone="neutral">GM levels up</Badge>
+              <Badge tone="neutral">Level {draft.level} · GM levels up</Badge>
             </span>
           ) : null}
           {canAdvance ? (
@@ -1078,6 +1078,7 @@ export function CharacterBuilderPage({
           <Button
             variant="ghost"
             size="sm"
+            className="builder-import"
             icon={<FileUp size={15} />}
             onClick={openImport}
             aria-label="Import character"

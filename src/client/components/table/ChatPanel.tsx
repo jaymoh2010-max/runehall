@@ -468,6 +468,7 @@ export function FavoriteTray({
                       type="button"
                       className="favorite-roll"
                       disabled={disabled}
+                      aria-label={`Roll ${roll.label}`}
                       title={`Roll ${roll.label} (${roll.formula})`}
                       onClick={() => onRoll(roll)}
                     >
