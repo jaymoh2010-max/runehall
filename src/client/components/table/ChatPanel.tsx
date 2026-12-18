@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   Dices,
   EyeOff,
+  Loader2,
   Megaphone,
   MessageSquare,
   Send,
@@ -29,7 +30,7 @@ import { filterChatMessages, rollResponsesForRequest, type ChatFilter } from "..
 import { formatTime } from "../../api";
 import { formatRollLabel } from "./rollHelpers";
 import { RollApplyModal } from "./RollApplyModal";
-import { Avatar, Badge, Button, Input } from "../ui";
+import { Avatar, Badge, Button, Input, Tag } from "../ui";
 
 interface ChatPanelProps {
   messages: ChatMessage[];
