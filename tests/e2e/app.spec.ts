@@ -2087,6 +2087,86 @@ test("GM prompts only selected players for initiative", async ({ page }) => {
   if (addedPlayer) await deleteToken(playerToken, "Pathbuilder E2E Hero");
 });
 
+test("prompted player initiative rolls show their dice to the table", async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  await signIn(page, admin);
+  await page.goto(campaignPath);
+  await expect(page.locator(".core-connection")).toHaveClass(/is-online/, { timeout: 15_000 });
+
+  const playerToken = page.getByRole("button", { name: /Pathbuilder E2E Hero, character token/ });
+  let addedPlayer = false;
+  if (!(await playerToken.count())) {
+    addedPlayer = true;
+    await page.getByRole("button", { name: "Add token", exact: true }).click();
+    const addToken = page.getByRole("dialog", { name: "Add a token" });
+    await expect(addToken).toBeVisible();
+    await addToken
+      .locator(".token-add-row")
+      .filter({ has: page.locator("strong", { hasText: /^Pathbuilder E2E Hero$/ }) })
+      .getByRole("button", { name: "Place" })
+      .click();
+    await expect(addToken).toBeHidden();
+    await expect(playerToken).toBeVisible({ timeout: 15_000 });
+  }
+
+  const playerContext = await browser.newContext();
+  const playerPage = await playerContext.newPage();
+  await signIn(playerPage, importer);
+  await playerPage.goto(campaignPath);
+  await expect(playerPage.locator(".core-connection")).toHaveClass(/is-online/, {
+    timeout: 15_000,
+  });
+
+  await page.getByRole("button", { name: "Start combat", exact: true }).click();
+  const combatStart = page.getByRole("dialog", { name: "Start combat" });
+  await expect(combatStart).toBeVisible();
+  await combatStart.getByRole("button", { name: "Clear" }).click();
+  await combatStart
+    .locator(".combat-prompt-row")
+    .filter({ hasText: "E2E Importer" })
+    .getByRole("checkbox")
+    .check();
+  await combatStart.getByRole("button", { name: "Prompt selected" }).click();
+  await expect(combatStart).toBeHidden({ timeout: 15_000 });
+
+  await playerPage
+    .getByRole("button", { name: "Roll Pathbuilder E2E Hero", exact: true })
+    .click({ timeout: 15_000 });
+
+  // The prompted roll is a normal public roll: both tables get the dice reveal.
+  const playerReveal = playerPage.locator(".dice-roll-overlay");
+  await expect(playerReveal).toContainText("Initiative (Pathbuilder E2E Hero)", {
+    timeout: 15_000,
+  });
+  await expect(playerReveal).toContainText("E2E Importer rolls");
+  const gmReveal = page.locator(".dice-roll-overlay");
+  await expect(gmReveal).toContainText("Initiative (Pathbuilder E2E Hero)", { timeout: 15_000 });
+  await expect(gmReveal).toContainText("E2E Importer rolls");
+  await page.getByRole("button", { name: "Dismiss roll" }).click();
+  await expect(gmReveal).toHaveCount(0);
+  await playerContext.close();
+
+  // The last prompted roll starts round one automatically.
+  await expect(page.locator(".initiative-round strong")).toHaveText("1", { timeout: 15_000 });
+  page.once("dialog", (dialog) => dialog.accept());
+  await page
+    .locator(".initiative-gm-menu")
+    .getByRole("button", { name: "GM", exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: "End combat" }).click();
+  await expect(page.locator(".initiative-chip")).toHaveCount(0);
+
+  if (addedPlayer) {
+    await playerToken.first().click();
+    const quickPanel = page.locator(".core-token-panel");
+    await expect(quickPanel).toBeVisible();
+    await quickPanel.getByText("Token settings", { exact: true }).click();
+    await quickPanel.getByRole("button", { name: "Delete token" }).click();
+    await quickPanel.getByRole("button", { name: "Confirm delete" }).click();
+    await expect(playerToken).toHaveCount(0, { timeout: 15_000 });
+  }
+});
+
 test("drawing tools add and erase shared map annotations", async ({ page }) => {
   test.setTimeout(60_000);
   await signIn(page, admin);
