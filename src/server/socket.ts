@@ -138,7 +138,6 @@ import {
 } from "./tokenEvents";
 import { emitSceneTokenChanges, type TokenChange } from "./tokenBroadcasts";
 import { room, gmRoom, userRoom, campaignUserRoom } from "./rooms";
-import { redactTokenForPlayers } from "../shared/tokenVisibility";
 import {
   clearTurnUndo,
   loadTurnUndo,
@@ -225,22 +224,6 @@ export function emitSceneVisibilityChange(
 ): void {
   emitSceneTokenChanges(io, campaignId, before, after);
   broadcastInitiative(io, campaignId, ensureState(campaignId));
-}
-
-/**
- * Compatibility helper for callers that only know the new scene state. It
- * diffs against an empty view, which can only add/remove tokens safely.
- * Prefer emitSceneVisibilityChange with real before/after snapshots.
- */
-export function emitFogTokenVisibility(
-  io: TypedServer,
-  campaignId: string,
-  sceneId: string,
-  _mode: "reveal" | "hide" | "replace" | "all"
-): void {
-  const after = loadSceneVisibilityState(sceneId);
-  if (!after) return;
-  emitSceneVisibilityChange(io, campaignId, null, after);
 }
 
 function presenceList(campaignId: string): PresenceUser[] {
@@ -605,15 +588,6 @@ function initiativeBonusForToken(row: TokenRow): number {
 function initiativeBonusForEntry(entry: InitiativeEntry): number {
   const row = entry.tokenId ? tokenRow(entry.tokenId) : null;
   return row ? initiativeBonusForToken(row) : (entry.perception ?? 0);
-}
-
-function speedForToken(row: TokenRow): number | null {
-  if (!row.character_id) return null;
-  const character = getCharacter(row.character_id);
-  if (!character) return null;
-  const summary = parseJson(character.summary, null) as { speed?: unknown } | null;
-  const speed = Number(summary?.speed);
-  return Number.isFinite(speed) && speed > 0 ? speed : null;
 }
 
 function initiativeEntryForToken(row: TokenRow, value?: number): InitiativeEntry {
@@ -2141,7 +2115,6 @@ function restoreTurnUndo(io: TypedServer, campaignId: string): { ok: boolean; er
   }
   for (const update of characterUpdates) {
     const token = update.tokenId ? tokenRow(update.tokenId) : null;
-    const character = getCharacter(update.characterId);
     emitCharacterUpdated(io, campaignId, update.characterId, update.draft, update.summary, token);
   }
   for (const sceneId of restoredSceneIds) {
@@ -4468,10 +4441,6 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
       }
     });
   });
-}
-
-export function onlinePresence(campaignId: string): PresenceUser[] {
-  return presenceList(campaignId);
 }
 
 /** Drop a user's presence after a REST leave or membership removal. */

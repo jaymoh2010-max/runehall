@@ -155,8 +155,6 @@ export function selectedFeatGrantInstances(
   return out;
 }
 
-export const GRANTED_FEAT_IDS = Object.keys(FEAT_GRANTS);
-
 /**
  * Verified feat effects, keyed by compendium id. Add one entry per feat as it
  * is verified; automation.ts reads the same table to label the feat "Automated".

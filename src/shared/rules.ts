@@ -1,12 +1,10 @@
 import {
   ABILITIES,
   ABILITY_LABELS,
-  SAVE_ABILITY,
   SKILLS,
   SKILL_BY_ID,
   type AbilityKey,
   type Ancestry,
-  type Background,
   type CasterProgression,
   type CharacterContext,
   type CharacterCustomItem,
@@ -24,7 +22,6 @@ import {
   type FeatureSummary,
   type MathBreakdown,
   type MathPart,
-  type ProficiencyRank,
   type PrerequisiteOverrideSummary,
   type SaveKey,
   type Severity,
@@ -113,12 +110,6 @@ export const STARTING_WEALTH_CP = [
 export function startingWealthCp(level: number): number {
   const safe = Math.max(1, Math.min(20, Math.floor(level || 1)));
   return STARTING_WEALTH_CP[safe] ?? 1_500;
-}
-
-/** Currency needed to bring an existing character up to the new-character benchmark. */
-export function replacementWealthGrantCp(level: number, committedCp: number): number {
-  const committed = Math.max(0, Math.round(Number.isFinite(committedCp) ? committedCp : 0));
-  return Math.max(0, startingWealthCp(level) - committed);
 }
 
 const FULL_CASTER_CLASSES = new Set([
@@ -1581,15 +1572,6 @@ export function removeKnownSpellAtRank(
   };
 }
 
-/** Whether a spontaneous spell is known at this rank. */
-export function knowsSpellAtRank(
-  draft: Pick<CharacterDraft, "spells">,
-  spell: Pick<Spell, "id" | "rank">,
-  rank: number
-): boolean {
-  return knownSpellRanks(draft, spell).includes(rank);
-}
-
 /** Ordinary prepared slots available at one rank, excluding the divine font. */
 export function ordinaryPreparedLimitAt(
   draft: CharacterDraft,
@@ -2456,10 +2438,6 @@ export function flexibleBoosts(ancestry: Ancestry | null | undefined) {
   return (ancestry?.boosts ?? []).filter((entry) => !entry.fixed);
 }
 
-export function fixedBoosts(ancestry: Ancestry | null | undefined) {
-  return (ancestry?.boosts ?? []).filter((entry) => entry.fixed);
-}
-
 export function selectedChoiceOptions(
   draft: CharacterDraft,
   classData: ClassData | null | undefined
@@ -2474,17 +2452,6 @@ export function selectedChoiceOptions(
     }
   }
   return out;
-}
-
-export function choiceOptionsById(
-  classData: ClassData | null | undefined
-): Map<string, ClassChoiceOption> {
-  const map = new Map<string, ClassChoiceOption>();
-  if (!classData) return map;
-  for (const group of classData.choiceGroups) {
-    for (const option of group.options) map.set(option.id, option);
-  }
-  return map;
 }
 
 export function applicableChoiceGroups(
@@ -3586,15 +3553,6 @@ export function spellRepertoireLimits(
   };
 }
 
-// ---------------------------------------------------------------------------
-// Ability scores
-// ---------------------------------------------------------------------------
-export interface BoostApplication {
-  source: string;
-  ability: AbilityKey;
-  amount: number;
-}
-
 export function baseAbilityScores(
   draft: CharacterDraft,
   context: CharacterContext,
@@ -3718,7 +3676,6 @@ export const WEAPON_GROUPS = [
   "spear",
   "sword",
 ] as const;
-export type WeaponGroup = (typeof WEAPON_GROUPS)[number];
 const WEAPON_GROUP_SET = new Set<string>(WEAPON_GROUPS);
 
 function fighterWeaponGroupFor(draft: CharacterDraft, context: CharacterContext): string | null {
@@ -7131,14 +7088,6 @@ export function weaponDamageLabel(weapon: Equipment["weapon"] | null | undefined
   if (!weapon) return "";
   if (weapon.damage.dice <= 0 || !/^d\d+$/.test(weapon.damage.die)) return "No direct damage";
   return `${weapon.damage.dice}${weapon.damage.die} ${weapon.damage.type}`;
-}
-
-export function abilityLabel(ability: AbilityKey): string {
-  return ABILITY_LABELS[ability];
-}
-
-export function saveAbility(save: SaveKey): AbilityKey {
-  return SAVE_ABILITY[save];
 }
 
 // ---------------------------------------------------------------------------

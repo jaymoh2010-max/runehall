@@ -15,7 +15,6 @@ import {
   Map,
   Plus,
   Search,
-  Shield,
   Swords,
   Trash2,
   Upload,
@@ -84,9 +83,7 @@ import {
   RichText,
   Select,
   Spinner,
-  Stat,
   Tag,
-  Textarea,
   Toggle,
 } from "../ui";
 

@@ -1,89 +1,31 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useState } from "react";
 import {
-  ArrowLeft,
   ArrowRight,
-  Backpack,
   BookOpen,
   Check,
-  CheckCircle2,
-  ChevronDown,
-  ChevronUp,
   CircleAlert,
-  Coins,
-  Dice5,
-  Download,
-  Dna,
-  FileUp,
-  FlaskConical,
-  Heart,
-  Loader2,
   Minus,
   Plus,
-  ScrollText,
-  Shield,
   Sparkles,
-  Swords,
   Trash2,
-  TrendingUp,
-  Upload,
-  UserRound,
-  Users,
 } from "lucide-react";
+import { type CharacterDraft, type Spell, type SpellTradition } from "../../../../shared/types";
 import {
-  ABILITIES,
-  ABILITY_DESCRIPTIONS,
-  ABILITY_LABELS,
-  ABILITY_SHORT,
-  PROFICIENCY_NAMES,
-  SIZES,
-  SKILLS,
-  SKILL_BY_ID,
-  VISION_LABELS,
-  type AbilityKey,
-  type Ancestry,
-  type Background,
-  type CampaignRuleset,
-  type CharacterContext,
-  type CharacterDraft,
-  type CharacterRecord,
-  type ClassData,
-  type ContentMode,
-  type Deity,
-  type DerivedCharacter,
-  type Equipment,
-  type Feat,
-  type Heritage,
-  type SkillId,
-  type Spell,
-  type SpellTradition,
-} from "../../../../shared/types";
-import {
-  abilityMod,
   addPreparedCantrip,
   addPreparedSpellCopy,
   addStudiousSpell,
-  applicableChoiceGroups,
   canPrepareCantrip,
   canPrepareSpellAtRank,
   canPrepareStudiousSpell,
   casterInfo,
   cantripLimitFor,
   cantripPreparedLimitFor,
-  classKeyOptions,
-  computeCharacter,
   deityFontChoices,
-  deitySkillOptions,
   effectiveFontChoice,
-  emptyCharacterDraft,
-  featSlotsFor,
-  flexibleBoosts,
-  grantedTrainedSkills,
   isChosenFontSpell,
   isFontSpell,
   isPreparedCasterClass,
   knownSpellRanks,
-  normalizeCharacterDraft,
   ordinaryPreparedLimitAt,
   preparedCantripIds,
   preparedEntries,
@@ -93,20 +35,11 @@ import {
   removePreparedSpellEverywhere,
   removeKnownSpellAtRank,
   removeStudiousSpell,
-  requiredExtraSkills,
-  selectedChoiceOptions,
-  selectedDeitySkill,
-  signed,
-  skillRankCap,
   spellRepertoireLimits,
-  spellSlotsFor,
   spellbookUsage,
   spellSourceLabel,
   sourceSpellIds,
-  startingWealthCp,
   titleCase,
-  traitLabel,
-  weaponDamageLabel,
   withSourceSpellIds,
   type DivineFontChoice,
 } from "../../../../shared/rules";
@@ -118,44 +51,13 @@ import {
   defaultWizardCurriculumIds,
   wizardCurriculumLimit,
 } from "../../../../shared/classGrants";
-import { api, formatCp, uploadImage } from "../../../api";
 import { AnimistApparitionsCard } from "../../AnimistApparitionsCard";
-import { errorMessage } from "../../../stores";
-import { useToasts } from "../../../stores";
-import {
-  Avatar,
-  Badge,
-  Button,
-  Card,
-  EmptyState,
-  Field,
-  IconButton,
-  Input,
-  Modal,
-  PageEyebrow,
-  ProgressBar,
-  RichText,
-  Select,
-  Spinner,
-  Stat,
-  Tag,
-  Textarea,
-  Toggle,
-} from "../../ui";
-import { DeityPicker, EquipmentPicker, FeatPicker, SpellPicker } from "../pickers";
-import { ContentSourceToggle } from "../ContentSourceToggle";
-import { RunePicker } from "../RunePicker";
+import { Badge, Button, Card, Field, Select, Tag } from "../../ui";
+import { SpellPicker } from "../pickers";
 import { DailyPreparationsModal } from "../../DailyPreparationsModal";
-import {
-  isCoreSource,
-  rulesetContentMode,
-  rulesetIncludesLegacy,
-  rulesetLabel,
-} from "../../../../shared/content";
-import { summarizeRunes } from "../../../../shared/runes";
 import { psiAmpFor, type PsiAmpInfo } from "../../../../shared/psiAmps";
 import type { BuilderProps } from "../shared";
-import { StepHeading, ValidationNote, SearchInput, MiniFeatureList } from "../shared";
+import { StepHeading, ValidationNote } from "../shared";
 
 function spellTestId(value: string): string {
   return value
@@ -231,9 +133,6 @@ export function SpellsStep({
   });
   const fontNeedsChoice = Boolean(
     fontSlots && fontChoices.length > 1 && !draft.spells.fontChoice && !fontChoice
-  );
-  const curriculumIds = new Set(
-    derived.grantedSpells.filter((spell) => spell.kind === "curriculum").map((spell) => spell.id)
   );
   const curriculumRanks = new Set(
     derived.grantedSpells
@@ -341,26 +240,6 @@ export function SpellsStep({
     const resolved = context.spells[spell.id];
     if (resolved) addRanked(resolved);
   }
-  const addSpell = (spell: Spell, target: "cantrips" | "known" | "focus") =>
-    update((current) => {
-      if (target === "known") {
-        const currentIds = sourceSpellIds(current, classData);
-        if (currentIds.includes(spell.id)) return current;
-        return withSourceSpellIds(current, classData, [...currentIds, spell.id]);
-      }
-      const key = target;
-      if (current.spells[key].includes(spell.id)) return current;
-      let next: CharacterDraft = {
-        ...current,
-        spells: { ...current.spells, [key]: [...current.spells[key], spell.id] },
-      };
-      if (target === "cantrips" && isPreparedCaster) {
-        if (canPrepareCantrip(next, cantripContext, spell)) {
-          next = addPreparedCantrip(next, cantripContext, spell.id);
-        }
-      }
-      return next;
-    });
   const removeSpell = (id: string, target: "cantrips" | "known" | "focus" | "rituals" | "innate") =>
     update((current) => {
       const cleared = removePreparedSpellEverywhere(current, id);

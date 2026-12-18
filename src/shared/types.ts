@@ -2681,8 +2681,6 @@ export interface ServerToClientEvents {
   "error:toast": (payload: { message: string }) => void;
 }
 
-export type AuthResponse = { user: PublicUser } | { error: string };
-
 export type RegistrationMode = "open" | "invite" | "closed";
 
 export interface RegistrationStatus {

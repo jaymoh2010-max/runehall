@@ -116,7 +116,6 @@ function mulberry32(seed: number) {
   };
 }
 
-const random = (rng: () => number) => rng();
 const pick = <T>(rng: () => number, items: T[]): T => items[Math.floor(rng() * items.length)];
 const sample = <T>(rng: () => number, items: T[], count: number): T[] => {
   const copy = [...items];

@@ -109,10 +109,6 @@ export function sortInitiativeEntries(entries: InitiativeEntry[]): InitiativeEnt
   return [...entries].sort(compareInitiative);
 }
 
-export function normalizeTieBreaks(entries: InitiativeEntry[]): InitiativeEntry[] {
-  return entries.map((entry, index) => ({ ...entry, tieBreak: index }));
-}
-
 /**
  * Keep initiative chips in step with token and group renames. Group entries
  * keep their "×N" suffix; renaming one member must not relabel the whole group.

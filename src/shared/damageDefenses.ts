@@ -304,7 +304,3 @@ export function applyDamageDefensesToParts(
 export function applyDamageDefenses(input: DamageDefenseInput): DamageDefenseResult {
   return applyDamageDefensesToParts(input, [input]);
 }
-
-export function damageTypeLabel(value: string): string {
-  return value ? value.charAt(0).toUpperCase() + value.slice(1) : "Untyped";
-}

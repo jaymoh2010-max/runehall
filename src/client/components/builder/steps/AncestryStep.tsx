@@ -1,121 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
-import {
-  ArrowLeft,
-  ArrowRight,
-  Backpack,
-  BookOpen,
-  Check,
-  CheckCircle2,
-  ChevronDown,
-  ChevronUp,
-  CircleAlert,
-  Coins,
-  Dice5,
-  Download,
-  Dna,
-  FileUp,
-  FlaskConical,
-  Heart,
-  Loader2,
-  Minus,
-  Plus,
-  ScrollText,
-  Shield,
-  Sparkles,
-  Swords,
-  Trash2,
-  TrendingUp,
-  Upload,
-  UserRound,
-  Users,
-} from "lucide-react";
-import {
-  ABILITIES,
-  ABILITY_DESCRIPTIONS,
-  ABILITY_LABELS,
-  ABILITY_SHORT,
-  PROFICIENCY_NAMES,
-  SIZES,
-  SKILLS,
-  SKILL_BY_ID,
-  VISION_LABELS,
-  type AbilityKey,
-  type Ancestry,
-  type Background,
-  type CampaignRuleset,
-  type CharacterContext,
-  type CharacterDraft,
-  type CharacterRecord,
-  type ClassData,
-  type ContentMode,
-  type Deity,
-  type DerivedCharacter,
-  type Equipment,
-  type Feat,
-  type Heritage,
-  type SkillId,
-  type Spell,
-} from "../../../../shared/types";
-import {
-  abilityMod,
-  applicableChoiceGroups,
-  casterInfo,
-  classKeyOptions,
-  computeCharacter,
-  deitySkillOptions,
-  emptyCharacterDraft,
-  featSlotsFor,
-  flexibleBoosts,
-  grantedTrainedSkills,
-  normalizeCharacterDraft,
-  requiredExtraSkills,
-  selectedChoiceOptions,
-  selectedDeitySkill,
-  signed,
-  skillRankCap,
-  spellRepertoireLimits,
-  spellSlotsFor,
-  startingWealthCp,
-  titleCase,
-  traitLabel,
-  weaponDamageLabel,
-} from "../../../../shared/rules";
-import { api, formatCp, uploadImage } from "../../../api";
-import { errorMessage } from "../../../stores";
-import { useToasts } from "../../../stores";
-import {
-  Avatar,
-  Badge,
-  Button,
-  Card,
-  EmptyState,
-  Field,
-  IconButton,
-  Input,
-  Modal,
-  PageEyebrow,
-  ProgressBar,
-  RichText,
-  Select,
-  Spinner,
-  Stat,
-  Tag,
-  Textarea,
-  Toggle,
-} from "../../ui";
-import { DeityPicker, EquipmentPicker, FeatPicker, SpellPicker } from "../pickers";
+import { useEffect, useState } from "react";
+import { ArrowRight, CheckCircle2, Dna } from "lucide-react";
+import { ABILITY_SHORT, SIZES, VISION_LABELS, type Ancestry } from "../../../../shared/types";
+import { flexibleBoosts, titleCase, traitLabel } from "../../../../shared/rules";
+import { Button, Card, Field, PageEyebrow, RichText, Select, Tag, Toggle } from "../../ui";
 import { ContentSourceToggle } from "../ContentSourceToggle";
-import { RunePicker } from "../RunePicker";
-import {
-  sourceAllowedByContent,
-  rulesetContentMode,
-  rulesetIncludesLegacy,
-  rulesetLabel,
-} from "../../../../shared/content";
-import { summarizeRunes } from "../../../../shared/runes";
+import { sourceAllowedByContent } from "../../../../shared/content";
 import type { BuilderProps } from "../shared";
-import { StepHeading, ValidationNote, SearchInput, MiniFeatureList } from "../shared";
+import { StepHeading, SearchInput, MiniFeatureList } from "../shared";
 
 export function AncestryStep({
   draft,

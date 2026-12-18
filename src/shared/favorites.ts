@@ -159,13 +159,6 @@ export function toggleFavorite(
     : addFavorite(favorites, favorite);
 }
 
-export function replaceFavorite(
-  favorites: CharacterFavorite[],
-  favorite: CharacterFavorite
-): CharacterFavorite[] {
-  return favorites.map((entry) => (entry.id === favorite.id ? favorite : entry));
-}
-
 function sameDamageInfo(left?: RollDamageInfo, right?: RollDamageInfo): boolean {
   if (!left || !right) return !left && !right;
   return (

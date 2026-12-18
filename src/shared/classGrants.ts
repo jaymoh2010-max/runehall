@@ -1140,11 +1140,3 @@ export function selectedClassGrantFeatIds(
 ): Set<string> {
   return new Set(selectedClassGrants(draft, classData, deity).feats.map((feat) => feat.id));
 }
-
-export function selectedClassGrantSpells(
-  draft: CharacterDraft,
-  classData: ClassData | null | undefined,
-  deity?: Deity | null
-): ClassGrantSpell[] {
-  return selectedClassGrants(draft, classData, deity).spells;
-}

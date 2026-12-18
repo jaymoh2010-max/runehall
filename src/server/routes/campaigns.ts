@@ -105,7 +105,7 @@ import {
 } from "../../shared/journal";
 import { resetHeroPoints } from "../../shared/heroPoints";
 import { collectUploadUrls } from "../../shared/campaignArchive";
-import { compendiumManifest, contextForDraft } from "../compendium";
+import { compendiumManifest } from "../compendium";
 import { contextForCampaign, contextForCharacter } from "../campaignContext";
 import { importCampaign } from "../campaignImport";
 import { campaignImportBodyLimit } from "../campaignImportLimits";

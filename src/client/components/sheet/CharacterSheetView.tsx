@@ -19,7 +19,6 @@ import {
   Pencil,
   Plus,
   Printer,
-  RefreshCw,
   Search,
   Shield,
   Sparkles,
@@ -92,7 +91,6 @@ import {
   scrollSpellRank,
   specificWandSpell,
   staffSpells,
-  staffSpecialEffect,
   staffEffectInfo,
   type StaffEffectBonus,
   wandSpellRank,
@@ -166,7 +164,7 @@ import {
   runeUsageForTarget,
 } from "../../../shared/runes";
 import { psiAmpFor } from "../../../shared/psiAmps";
-import { ritualPrimaryCheckInfo, ritualPrimarySkillNames } from "../../../shared/ritual";
+import { ritualPrimaryCheckInfo } from "../../../shared/ritual";
 import { classActionsFor } from "../../../shared/classActions";
 import { rememberItems } from "../../../shared/remember";
 import {
@@ -225,7 +223,6 @@ import { RememberRail } from "./RememberRail";
 import { LegalityLedger } from "./LegalityLedger";
 import {
   ActionCost,
-  Avatar,
   Badge,
   Button,
   Field,
@@ -297,13 +294,6 @@ const TABS: { id: SheetTab; label: string }[] = [
 const RANK_LABELS = ["U", "T", "E", "M", "L"];
 
 const COIN_LABELS = { gp: "Gold", sp: "Silver", cp: "Copper" } as const;
-
-const COMPANION_KIND_LABELS: Record<string, string> = {
-  animal: "Animal companion",
-  familiar: "Familiar",
-  eidolon: "Eidolon",
-  summon: "Summon",
-};
 
 function castOptionValue(option: { rank: number; resource: string; castRank?: number }): string {
   const suffix =
