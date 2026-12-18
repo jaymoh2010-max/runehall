@@ -1,38 +1,7 @@
 import { conditionModifiers } from "../../../shared/conditions";
 import type { SaveKey, TokenCondition } from "../../../shared/types";
 
-/**
- * Format a statblock action cost for display. Source data mixes numbers,
- * numeric strings, durations ("1 minute"), ranges ("1 to 3"), and action types
- * ("reaction", "free"). Only real action counts get the word "action".
- */
-export function formatActionCost(
-  actions: string | number | null | undefined,
-  actionType?: string | null
-): string {
-  const raw = typeof actions === "number" ? String(actions) : String(actions ?? "").trim();
-  if (raw) {
-    if (/^\d+$/.test(raw)) return `${raw} action${raw === "1" ? "" : "s"}`;
-    if (/^\d+\s*(?:to|or|-|–)\s*\d+$/i.test(raw)) {
-      return `${raw.replace(/\s*[-–]\s*/g, " to ")} actions`;
-    }
-    const lower = raw.toLowerCase();
-    if (lower === "reaction") return "Reaction";
-    if (lower === "free") return "Free action";
-    if (lower === "action") return "Action";
-    if (lower === "passive") return "Passive";
-    // Durations and other unusual costs are already readable without a noun.
-    return raw;
-  }
-  const type = String(actionType ?? "")
-    .trim()
-    .toLowerCase();
-  if (!type || type === "passive") return type === "passive" ? "Passive" : "Ability";
-  if (type === "action") return "Action";
-  if (type === "reaction") return "Reaction";
-  if (type === "free") return "Free action";
-  return type.charAt(0).toUpperCase() + type.slice(1);
-}
+export { formatActionCost } from "../../../shared/actionCost";
 
 /** Append a flat bonus or penalty to a dice formula without rewriting it. */
 export function addFlatModifier(formula: string, modifier: number): string {

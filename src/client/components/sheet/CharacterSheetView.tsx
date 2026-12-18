@@ -190,6 +190,7 @@ import { MathModal } from "./MathModal";
 import { RememberRail } from "./RememberRail";
 import { LegalityLedger } from "./LegalityLedger";
 import {
+  ActionCost,
   Avatar,
   Badge,
   Button,
@@ -3773,9 +3774,12 @@ export function CharacterSheetView({
                   derived.attacks.map((attack) => (
                     <div className="pb-weapon-row" key={attack.id}>
                       <div className="pb-weapon-name">
-                        <Link to={weaponNameHref(attack.sourceItemId, attack.name)}>
-                          <strong>{attack.name}</strong>
-                        </Link>
+                        <div className="pb-item-title">
+                          <Link to={weaponNameHref(attack.sourceItemId, attack.name)}>
+                            <strong>{attack.name}</strong>
+                          </Link>
+                          <ActionCost actions={1} />
+                        </div>
                         <span>
                           {signed(attack.attackBonus)} to hit · {attack.damageFormula}{" "}
                           {attack.damageType}
@@ -5174,7 +5178,12 @@ export function CharacterSheetView({
                     return (
                       <div className="pb-spell-row" key={`${group}-${id}-${index}`}>
                         <Link to={`/library/spell/${id}`}>
-                          <strong>{spell?.name ?? id}</strong>
+                          <div className="pb-spell-title">
+                            <strong>{spell?.name ?? id}</strong>
+                            {spell ? (
+                              <ActionCost actions={spell.actions} actionType={spell.actionType} />
+                            ) : null}
+                          </div>
                           <span>
                             {group} ·{" "}
                             {spell
@@ -5629,7 +5638,7 @@ export function CharacterSheetView({
                     <div className="pb-action-list">
                       {sheetClassActions.map((ability) => (
                         <div className="pb-action-row pb-class-action" key={ability.id}>
-                          <span className="pb-action-cost">{ability.actionCost}</span>
+                          <ActionCost label={ability.actionCost} />
                           <div className="pb-class-action-body">
                             <div className="pb-action-copy">
                               <strong>{ability.name}</strong>
@@ -5773,11 +5782,7 @@ export function CharacterSheetView({
                       return (
                         <div className="pb-action-row" key={action.id}>
                           <Link className="pb-action-main" to={`/library/action/${action.id}`}>
-                            <span className="pb-action-cost">
-                              {action.actions !== null
-                                ? "◆".repeat(Math.max(0, Math.min(3, action.actions)))
-                                : (action.actionType ?? "—")}
-                            </span>
+                            <ActionCost actions={action.actions} actionType={action.actionType} />
                             <span className="pb-action-copy">
                               <strong>{action.name}</strong>
                               <em>
@@ -7410,7 +7415,7 @@ export function CharacterSheetView({
               <div className="stack">
                 <div className="chip-row">
                   <Tag>Rank {ritualView.rank}</Tag>
-                  {ritualView.actions ? <Tag>{ritualView.actions}</Tag> : null}
+                  {ritualView.actions ? <ActionCost actions={ritualView.actions} /> : null}
                 </div>
                 {ritualView.cost ? (
                   <p>

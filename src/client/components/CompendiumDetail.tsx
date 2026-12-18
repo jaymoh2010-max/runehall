@@ -41,7 +41,7 @@ import {
 import { formatCp } from "../api";
 import { automationForEquipment, automationForFeat } from "../../shared/automation";
 import { ItemContents } from "./ItemContents";
-import { AutomationTag, PageEyebrow, RarityTag, RichText, Tag } from "./ui";
+import { ActionCost, AutomationTag, PageEyebrow, RarityTag, RichText, Tag } from "./ui";
 
 export type CompendiumEntry =
   | Ancestry
@@ -495,9 +495,11 @@ function renderBody(kind: CompendiumEntryKind, entry: CompendiumEntry): ReactNod
           <MetaGrid>
             <Meta label="Level">{feature.level}</Meta>
             <Meta label="Action">
-              {feature.actions
-                ? `${feature.actions} action${feature.actions === 1 ? "" : "s"}`
-                : feature.actionType || "—"}
+              {feature.actions || feature.actionType ? (
+                <ActionCost actions={feature.actions} actionType={feature.actionType} />
+              ) : (
+                "—"
+              )}
             </Meta>
             <Meta label="Prerequisites">{unknownList(feature.prerequisites) || "—"}</Meta>
           </MetaGrid>
@@ -514,9 +516,11 @@ function renderBody(kind: CompendiumEntryKind, entry: CompendiumEntry): ReactNod
             <Meta label="Level">{feat.level}</Meta>
             <Meta label="Category">{titleCase(feat.category)}</Meta>
             <Meta label="Action">
-              {feat.actions
-                ? `${feat.actions} action${feat.actions === 1 ? "" : "s"}`
-                : feat.actionType || "—"}
+              {feat.actions || feat.actionType ? (
+                <ActionCost actions={feat.actions} actionType={feat.actionType} />
+              ) : (
+                "—"
+              )}
             </Meta>
           </MetaGrid>
           {feat.prerequisites.length ? (
@@ -540,7 +544,13 @@ function renderBody(kind: CompendiumEntryKind, entry: CompendiumEntry): ReactNod
         <>
           <MetaGrid>
             <Meta label="Rank">{spell.rank === 0 ? "Cantrip" : spell.rank}</Meta>
-            <Meta label="Cast">{spell.actions || "—"}</Meta>
+            <Meta label="Cast">
+              {spell.actions || spell.actionType ? (
+                <ActionCost actions={spell.actions} actionType={spell.actionType} />
+              ) : (
+                "—"
+              )}
+            </Meta>
             <Meta label="Traditions">{spellTraditionLabel(spell)}</Meta>
             <Meta label="Range">{spell.range || "—"}</Meta>
             <Meta label="Area">{spell.area || "—"}</Meta>
@@ -726,9 +736,11 @@ function renderBody(kind: CompendiumEntryKind, entry: CompendiumEntry): ReactNod
           <MetaGrid>
             <Meta label="Category">{titleCase(action.category)}</Meta>
             <Meta label="Action">
-              {action.actions
-                ? `${action.actions} action${action.actions === 1 ? "" : "s"}`
-                : action.actionType || "—"}
+              {action.actions || action.actionType ? (
+                <ActionCost actions={action.actions} actionType={action.actionType} />
+              ) : (
+                "—"
+              )}
             </Meta>
           </MetaGrid>
           <Description html={action.description} />
@@ -813,6 +825,7 @@ function renderBody(kind: CompendiumEntryKind, entry: CompendiumEntry): ReactNod
               {monster.attacks.map((attack, index) => (
                 <div key={`${attack.name}-${attack.bonus}-${index}`} className="monster-attack-row">
                   <strong>{attack.name}</strong>
+                  <ActionCost actions={1} />
                   <span className="mono">
                     {attack.bonus >= 0 ? `+${attack.bonus}` : attack.bonus}
                   </span>
@@ -865,9 +878,7 @@ function renderBody(kind: CompendiumEntryKind, entry: CompendiumEntry): ReactNod
                     {ability.type === "spell" && typeof ability.rank === "number" ? (
                       <span className="tiny muted"> · rank {ability.rank}</span>
                     ) : null}
-                    {ability.actions ? (
-                      <span className="tiny muted"> · {ability.actions}</span>
-                    ) : null}
+                    <ActionCost actions={ability.actions} actionType={ability.actionType} />
                     {ability.traits.length ? (
                       <span className="tiny muted">
                         {" "}
@@ -942,9 +953,7 @@ function renderBody(kind: CompendiumEntryKind, entry: CompendiumEntry): ReactNod
                 <details key={`${ability.name}-${ability.type}`}>
                   <summary>
                     <strong>{ability.name}</strong>
-                    {ability.actions ? (
-                      <span className="tiny muted"> · {ability.actions}</span>
-                    ) : null}
+                    <ActionCost actions={ability.actions} actionType={ability.actionType} />
                   </summary>
                   <RichText html={ability.description} />
                 </details>
@@ -981,6 +990,7 @@ function renderBody(kind: CompendiumEntryKind, entry: CompendiumEntry): ReactNod
                 <details key={`${ability.name}-${ability.type}`}>
                   <summary>
                     <strong>{ability.name}</strong>
+                    <ActionCost actions={ability.actions} actionType={ability.actionType} />
                   </summary>
                   <RichText html={ability.description} />
                 </details>

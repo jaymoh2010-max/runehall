@@ -1962,7 +1962,35 @@ test("player shell exposes map, sheet, chat, and handouts on phone and tablet", 
   const characterResponse = await page.request.post("/api/characters", {
     data: { name: "Shell Hero", campaignId },
   });
-  expect(characterResponse.ok(), await characterResponse.text()).toBe(true);
+  const characterBody = await characterResponse.text();
+  expect(characterResponse.ok(), characterBody).toBe(true);
+  const shellHeroId = (JSON.parse(characterBody) as { character: { id: string } }).character.id;
+  const swordResponse = await page.request.get(
+    `/api/compendium/equipment?q=${encodeURIComponent("Longsword")}&limit=10`
+  );
+  const swordBody = await swordResponse.text();
+  expect(swordResponse.ok(), swordBody).toBe(true);
+  const sword = (JSON.parse(swordBody) as { items: { id: string; name: string }[] }).items.find(
+    (entry) => entry.name === "Longsword"
+  );
+  expect(sword).toBeTruthy();
+  const heroResponse = await page.request.get(`/api/characters/${shellHeroId}`);
+  const heroBody = await heroResponse.text();
+  expect(heroResponse.ok(), heroBody).toBe(true);
+  const heroData = (JSON.parse(heroBody) as { character: { data: Record<string, unknown> } })
+    .character.data;
+  const savedHero = await page.request.put(`/api/characters/${shellHeroId}`, {
+    data: {
+      data: {
+        ...heroData,
+        equipment: [{ itemId: sword!.id, quantity: 1, equipped: true, invested: false, runes: [] }],
+        wealthBudgetCp: null,
+      },
+      force: true,
+    },
+  });
+  const savedHeroBody = await savedHero.text();
+  expect(savedHero.ok(), savedHeroBody).toBe(true);
   const secondCampaignResponse = await page.request.post("/api/campaigns", {
     data: { name: `Shell Table B ${runId}` },
   });
@@ -2029,6 +2057,9 @@ test("player shell exposes map, sheet, chat, and handouts on phone and tablet", 
 
   await page.getByRole("button", { name: "Sheet" }).click();
   await expect(page.getByRole("heading", { name: "Shell Hero" })).toBeVisible();
+  await expect(
+    page.locator(".play-attack").filter({ hasText: "Longsword" }).locator(".action-cost")
+  ).toHaveText("1 action");
   await expect(page.getByRole("button", { name: "Open sheet" })).toHaveCount(0);
   await page.getByRole("button", { name: "Map" }).click();
 
@@ -2885,6 +2916,19 @@ test("companion workspace adds a statblock, rolls, places a linked token, and ad
   await expect(card).toBeVisible();
   await expect(card).toContainText("Animal companion · level 1");
   await expect(card).toContainText("Strike");
+  await expect(
+    card.locator(".companion-attack-row").filter({ hasText: "Jaws" }).locator(".action-cost")
+  ).toHaveText("1 action");
+  await card
+    .locator("details summary")
+    .filter({ hasText: /\d+ abilities/ })
+    .click();
+  await expect(
+    card.locator(".companion-ability").filter({ hasText: "Sirocco Breath" }).locator(".action-cost")
+  ).toHaveText("2 actions");
+  await expect(
+    card.locator(".companion-ability").filter({ hasText: "Fog Vision" }).locator(".action-cost")
+  ).toHaveText("Passive");
   await expect(card.getByRole("button", { name: "Attack" }).first()).toBeVisible({
     timeout: 15_000,
   });

@@ -9994,6 +9994,9 @@ body.table-fullscreen-active {
   cursor: pointer;
   font-size: 0.83rem;
 }
+.monster-abilities summary .action-cost {
+  margin-left: 6px;
+}
 .monster-abilities .rich-text {
   padding: 0 9px 9px;
   font-size: 0.84rem;
@@ -11124,6 +11127,13 @@ body.table-fullscreen-active {
   display: flex;
   flex-direction: column;
   gap: 1px;
+  min-width: 0;
+}
+.monster-action-title-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
   min-width: 0;
 }
 .monster-action-title strong {
@@ -13560,11 +13570,22 @@ body.table-fullscreen-active {
 .pb-action-roll {
   white-space: nowrap;
 }
-.pb-action-cost {
-  min-width: 28px;
+.pb-item-title,
+.pb-spell-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pb-action-row .action-cost {
+  flex: none;
+  margin-top: 1px;
+}
+.pb-spell-row .action-cost,
+.pb-sheet-page .action-cost,
+.pb-sheet-overlay .action-cost {
   color: var(--pb-orange-bright);
-  font-size: 0.72rem;
-  text-align: center;
+  font-size: 0.66rem;
 }
 .pb-action-copy {
   display: flex;
@@ -14838,6 +14859,16 @@ body.table-fullscreen-active {
   gap: 2px;
   min-width: 0;
 }
+.play-attack-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.play-attack-title .action-cost {
+  color: var(--gold-bright);
+  font-size: 0.66rem;
+}
 .play-attack span {
   color: var(--muted);
   font-size: 0.72rem;
@@ -15846,6 +15877,12 @@ body.table-fullscreen-active {
   flex-wrap: wrap;
   gap: 4px;
   margin-bottom: 4px;
+}
+.companion-attack-label {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
 }
 .companion-attack-row {
   display: flex;
