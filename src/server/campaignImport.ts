@@ -20,6 +20,7 @@ import {
 } from "../shared/people";
 import { normalizeChapterLevel, normalizeChapterStatus } from "../shared/chapters";
 import { normalizeTokenTurnEffects } from "../shared/tokenTurnEffects";
+import { normalizeThrallTokenData } from "../shared/thralls";
 import { legacySceneMapLayers, normalizeMapLayers, SIMPLE_MAP_LAYERS } from "../shared/mapLayers";
 import {
   normalizeAmbientLight,
@@ -645,10 +646,22 @@ export function importCampaign(
             ? (memberUserByExportId.get(oldOwner) ?? (memberIds.has(oldOwner) ? oldOwner : null))
             : null;
         const tokenId = newId("tok");
+        let thrall = normalizeThrallTokenData(token.thrall);
+        if (thrall) {
+          const mappedCharacter = characterMap.get(thrall.ownerCharacterId);
+          const mappedUser =
+            memberUserByExportId.get(thrall.ownerUserId) ??
+            (memberIds.has(thrall.ownerUserId) ? thrall.ownerUserId : null);
+          thrall = {
+            ...thrall,
+            ownerCharacterId: mappedCharacter ?? thrall.ownerCharacterId,
+            ownerUserId: mappedUser ?? ownerId ?? thrall.ownerUserId,
+          };
+        }
         db.prepare(
           `INSERT INTO tokens
-          (id, scene_id, name, image_url, character_id, companion_id, monster_id, owner_id, x, y, size, vision_radius, light_radius, light_color, vision_mode, color, hp_current, hp_max, ac, initiative_bonus, group_id, group_name, conditions, turn_effects, hidden, locked, sort_order, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          (id, scene_id, name, image_url, character_id, companion_id, monster_id, owner_id, x, y, size, vision_radius, light_radius, light_color, vision_mode, color, hp_current, hp_max, ac, initiative_bonus, group_id, group_name, conditions, turn_effects, hidden, locked, sort_order, created_at, updated_at, thrall)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         ).run(
           tokenId,
           sceneId,
@@ -682,7 +695,8 @@ export function importCampaign(
           token.locked ? 1 : 0,
           numberValue(token.sortOrder, 0),
           ts,
-          ts
+          ts,
+          thrall ? JSON.stringify(thrall) : null
         );
         tokenMap.set(oldId, tokenId);
         const oldMount = text(token.mountedOnId, "", 120);

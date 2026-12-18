@@ -236,6 +236,7 @@ export interface TokenRow {
   encounter_id: string | null;
   companion_id: string | null;
   monster_id: string | null;
+  thrall?: string | null;
   owner_id: string | null;
   x: number;
   y: number;

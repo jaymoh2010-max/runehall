@@ -111,6 +111,123 @@ test("campaign source packs can be combined and changed independently", async ({
   await expect(page.getByText("Firebrand Follower", { exact: true })).toHaveCount(0);
 });
 
+test("necromancer Create Thrall places rollable thrall tokens", async ({ page }) => {
+  const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const registered = await page.request.post("/api/auth/register", {
+    data: {
+      username: `thrall_gm_${runId}`,
+      displayName: "Thrall GM",
+      password: "e2e-password-123",
+      bootstrapToken: "e2e-bootstrap-token",
+    },
+  });
+  expect(registered.ok(), await registered.text()).toBe(true);
+  const campaignResponse = await page.request.post("/api/campaigns", {
+    data: { name: `Thrall Campaign ${runId}`, ruleset: "expanded" },
+  });
+  expect(campaignResponse.ok(), await campaignResponse.text()).toBe(true);
+  const campaignId = ((await campaignResponse.json()) as { campaign: { id: string } }).campaign.id;
+  const characterResponse = await page.request.post("/api/characters", {
+    data: { name: `Thrall Necromancer ${runId}`, campaignId },
+  });
+  expect(characterResponse.ok(), await characterResponse.text()).toBe(true);
+  const character = ((await characterResponse.json()) as { character: any }).character;
+  const saved = await page.request.put(`/api/characters/${character.id}`, {
+    data: {
+      force: true,
+      data: {
+        ...character.data,
+        level: 5,
+        classId: "cls:x0vpqoK830wozKMH",
+        keyAbility: "int",
+        classChoices: {
+          ...character.data.classChoices,
+          "cf:lM2qUPIKrxDGp5HQ:necromancer-fatal-method": ["cf:vt0idZAV9EDD1UN1"],
+          "cf:PGUiN4995rreH3aU:necromancer-grim-fascination": ["cf:qle7hjEReQK0nByC"],
+        },
+      },
+    },
+  });
+  expect(saved.ok(), await saved.text()).toBe(true);
+
+  await page.goto(`/characters/${character.id}`);
+  await expect(page.getByRole("heading", { name: `Thrall Necromancer ${runId}` })).toBeVisible({
+    timeout: 15_000,
+  });
+  await page.getByRole("button", { name: "Spells", exact: true }).click();
+  const createThrall = page.locator(".pb-spell-row").filter({ hasText: "Create Thrall" }).first();
+  await expect(createThrall).toBeVisible({ timeout: 15_000 });
+  await createThrall.getByRole("button", { name: "Cast", exact: true }).click();
+  await expect(page.getByText("Place thralls on the map?")).toBeVisible();
+  await page.getByLabel("Thralls to create").selectOption("3");
+  await page.getByLabel("Thrall size").selectOption("small");
+  await page.getByRole("button", { name: "Place 3 thralls" }).click();
+  await expect(page.getByText("3 thralls placed on the map.")).toBeVisible({ timeout: 15_000 });
+
+  const table = (await (await page.request.get(`/api/campaigns/${campaignId}/table`)).json()) as {
+    tokens: {
+      id: string;
+      name: string;
+      ownerId: string | null;
+      hpCurrent: number | null;
+      hpMax: number | null;
+      thrall?: {
+        ownerCharacterId: string;
+        level: number;
+        spellAttack: number;
+        damageDice: number;
+        damageFormula: string;
+        damageTypes: string[];
+        speed: number;
+        maxPerCast: number;
+        size: string;
+        grimFascination: string;
+        puppeteer: boolean;
+      } | null;
+    }[];
+  };
+  const thralls = table.tokens.filter((token) => token.thrall);
+  expect(thralls).toHaveLength(3);
+  for (const thrall of thralls) {
+    expect(thrall.name).toBe("Thrall");
+    expect(thrall.hpCurrent).toBe(1);
+    expect(thrall.hpMax).toBe(1);
+    expect(thrall.thrall).toMatchObject({
+      ownerCharacterId: character.id,
+      level: 5,
+      damageDice: 2,
+      damageFormula: "2d6",
+      speed: 15,
+      maxPerCast: 3,
+      size: "small",
+      grimFascination: "spirit",
+      puppeteer: true,
+    });
+    expect(thrall.thrall?.damageTypes).toEqual(
+      expect.arrayContaining(["bludgeoning", "piercing", "slashing", "spirit", "void"])
+    );
+    expect(thrall.ownerId).toBeTruthy();
+  }
+  expect(new Set(thralls.map((token) => token.id)).size).toBe(3);
+
+  await page.goto(`/campaigns/${campaignId}?tab=table`);
+  await expect(page.locator(".core-connection")).toHaveClass(/is-online/, { timeout: 15_000 });
+  await page.locator('.scene-token[aria-label*="Thrall"]').first().click();
+  const sheet = page.locator(".core-token-panel .thrall-sheet");
+  await expect(sheet).toBeVisible();
+  await expect(sheet).toContainText("Temporary character sheet");
+  await expect(sheet).toContainText("Level -1");
+  await expect(sheet).toContainText("2d6");
+  await expect(sheet).toContainText("spirit");
+  await sheet.getByRole("button", { name: /Strike \+/ }).click();
+  const reveal = page.locator(".dice-roll-overlay");
+  await expect(reveal).toBeVisible();
+  await expect(reveal).toBeHidden({ timeout: 10_000 });
+  await sheet.getByRole("button", { name: "2d6 spirit" }).click();
+  await expect(reveal).toBeVisible();
+  await expect(reveal).toBeHidden({ timeout: 10_000 });
+});
+
 // This file is intentionally self-contained. It registers its own GM and
 // creates its own campaign/characters through the API, so it can be run alone:
 //

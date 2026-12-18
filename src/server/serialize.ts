@@ -43,6 +43,7 @@ import { normalizeWalls } from "../shared/walls";
 import { normalizeSceneLights } from "../shared/sceneLights";
 import { normalizeSceneProps } from "../shared/props";
 import { normalizeSceneDrawings } from "../shared/drawings";
+import { normalizeThrallTokenData } from "../shared/thralls";
 import {
   db,
   type AudioLibraryTrackRow,
@@ -340,6 +341,7 @@ export function serializeToken(row: TokenRow, ownerName?: string): Token {
     characterId: row.character_id,
     companionId: row.companion_id ?? null,
     monsterId: row.monster_id ?? null,
+    thrall: row.thrall ? normalizeThrallTokenData(parseJson(row.thrall, null)) : null,
     ownerId: row.owner_id,
     ownerName,
     x: row.x,

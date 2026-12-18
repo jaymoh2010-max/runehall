@@ -1304,4 +1304,9 @@ export const migrations: Migration[] = [
     name: "campaign_source_packs",
     sql: `ALTER TABLE campaigns ADD COLUMN source_packs TEXT NOT NULL DEFAULT '[]';`,
   },
+  {
+    version: 74,
+    name: "necromancer_thrall_tokens",
+    sql: `ALTER TABLE tokens ADD COLUMN thrall TEXT;`,
+  },
 ];

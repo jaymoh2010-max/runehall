@@ -35,6 +35,7 @@ import { CompendiumDetail } from "../CompendiumDetail";
 import { PortraitPicker } from "../PortraitPicker";
 import { Avatar, Button, IconButton, Select, Tag } from "../ui";
 import { MonsterActions } from "./MonsterActions";
+import { ThrallSheet, type ThrallRollHandler } from "./ThrallSheet";
 import { TOKEN_SIZE_MAX } from "./tokenResize";
 import { defaultSecretRolls } from "./tokenPanelDefaults";
 import { TurnEffectsEditor } from "./TurnEffectsEditor";
@@ -294,7 +295,7 @@ export function TokenQuickPanel({
   onDelete: () => void;
   onOpenCharacter: (characterId: string) => void;
   onAddToInitiative: () => void;
-  onRoll: (formula: string, label: string, dc: number | null, gmOnly: boolean) => void;
+  onRoll: ThrallRollHandler;
   onChat: (content: string, gmOnly: boolean) => void;
 }) {
   const [condition, setCondition] = useState("");
@@ -459,11 +460,13 @@ export function TokenQuickPanel({
           <span className="tiny muted">
             {character
               ? `Level ${character.summary?.level ?? "?"} ${character.summary?.className ?? ""}`
-              : monster
-                ? `Level ${monster.level} · ${monster.traits.slice(0, 4).join(", ") || monster.size}`
-                : token.groupId
-                  ? "Monster group"
-                  : "Token"}
+              : token.thrall
+                ? `Level -1 · Temporary thrall`
+                : monster
+                  ? `Level ${monster.level} · ${monster.traits.slice(0, 4).join(", ") || monster.size}`
+                  : token.groupId
+                    ? "Monster group"
+                    : "Token"}
           </span>
         </div>
         <IconButton label="Close token details" onClick={onClose}>
@@ -490,6 +493,16 @@ export function TokenQuickPanel({
             </span>
           )}
         </div>
+      ) : null}
+
+      {token.thrall ? (
+        <ThrallSheet
+          token={token}
+          canRoll={canManage}
+          onRoll={onRoll}
+          secret={secretRolls}
+          onSecretChange={setSecretRolls}
+        />
       ) : null}
 
       {showVitals ? (
