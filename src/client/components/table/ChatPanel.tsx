@@ -429,7 +429,7 @@ function FavoriteTray({
           <Star size={24} />
           <p>No favorites yet. Star weapons, spells, and checks on your character sheet.</p>
         </div>
-        <p className="tiny muted favorites-hint">
+        <p className="tiny muted">
           Open your character sheet and click the star beside a roll to add it here.
         </p>
       </div>
@@ -447,23 +447,17 @@ function FavoriteTray({
         <Star size={17} className="gold-text" />
       </div>
       {visibleGroups.map((group) => (
-        <section
-          className="favorites-group"
-          key={group.characterId}
-          aria-label={`${group.characterName} favorites`}
-        >
-          {visibleGroups.length > 1 ? (
-            <h4 className="favorites-character">{group.characterName}</h4>
-          ) : null}
+        <section key={group.characterId} aria-label={`${group.characterName} favorites`}>
+          {visibleGroups.length > 1 ? <h4 className="gold-text">{group.characterName}</h4> : null}
           <div className="favorites-list">
             {group.favorites.map((favorite) => (
               <article className="favorite-card" key={favorite.id}>
-                <div className="favorite-card-head">
-                  <span className="favorite-kind">{FAVORITE_KIND_LABELS[favorite.kind]}</span>
+                <div className="row">
+                  <span className="tag tag-gold">{FAVORITE_KIND_LABELS[favorite.kind]}</span>
                   <strong>{favorite.name}</strong>
                 </div>
-                {favorite.detail ? <p className="favorite-detail">{favorite.detail}</p> : null}
-                <div className="favorite-rolls">
+                {favorite.detail ? <p className="tiny muted">{favorite.detail}</p> : null}
+                <div className="chip-row">
                   {favorite.rolls.map((roll, index) => (
                     <button
                       key={`${roll.label}-${roll.formula}-${index}`}
@@ -475,7 +469,7 @@ function FavoriteTray({
                     >
                       <Dices size={12} />
                       <span>{roll.shortLabel}</span>
-                      <em className="mono">{roll.formula}</em>
+                      <small className="mono muted">{roll.formula}</small>
                     </button>
                   ))}
                 </div>
@@ -484,7 +478,7 @@ function FavoriteTray({
           </div>
         </section>
       ))}
-      <p className="tiny muted favorites-hint">
+      <p className="tiny muted">
         Star or unstar abilities on your character sheet to update this list.
       </p>
     </div>

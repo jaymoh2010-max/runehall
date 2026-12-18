@@ -21,12 +21,12 @@ export const FAVORITE_KINDS: FavoriteKind[] = [
 ];
 
 export const FAVORITE_KIND_LABELS: Record<FavoriteKind, string> = {
-  weapon: "Weapon",
-  spell: "Spell",
-  check: "Check",
-  save: "Save",
-  ability: "Ability",
-  action: "Action",
+  weapon: "WEAPON",
+  spell: "SPELL",
+  check: "CHECK",
+  save: "SAVE",
+  ability: "ABILITY",
+  action: "ACTION",
 };
 
 const ROLL_KINDS: RollKind[] = ["attack", "damage", "heal", "check", "other"];
