@@ -44,10 +44,11 @@ import { errorMessage, useToasts } from "../../stores";
 import { api } from "../../api";
 import { getSocket } from "../../socket";
 import { Button, EmptyState, Modal, Select } from "../ui";
+import { useConfirm } from "../useConfirm";
 import { SceneCanvas, type SceneCanvasHandle } from "./SceneCanvas";
 import type { DrawingTool } from "./DrawingToolbar";
 import { ChatPanel } from "./ChatPanel";
-import { InitiativeBar } from "./InitiativeBar";
+import { INITIATIVE_BAR_ID, InitiativeBar } from "./InitiativeBar";
 import { SustainReminder } from "./SustainReminder";
 import { PartyRail } from "./PartyRail";
 import { AddTokenModal, SceneEditModal, SceneManagerModal } from "./TableModals";
@@ -104,6 +105,7 @@ export function VttTable({
   campaignSettings,
 }: VttTableProps) {
   const toast = useToasts((state) => state.push);
+  const [confirm, confirmDialog] = useConfirm();
   const [rollReveals, setRollReveals] = useState<RollReveal[]>([]);
   const queueRollReveal = useCallback(({ messageId, result, roller }: LiveRollReveal) => {
     setRollReveals((current) => enqueueRollReveal(current, { id: messageId, result, roller }));
@@ -1224,26 +1226,36 @@ export function VttTable({
     );
   };
 
-  const rollInitiative = () => {
+  const rollInitiative = async () => {
     if (!activeSceneId) return;
     if (!requireOnline()) return;
     if (
       initiative.length &&
-      !window.confirm("Reroll initiative? This resets the current order and round.")
+      !(await confirm({
+        title: "Re-roll all initiative?",
+        message: "Every combatant rolls again. This resets the current order and round.",
+        confirmLabel: "Re-roll all",
+        danger: true,
+      }))
     ) {
       return;
     }
     getSocket().emit("initiative:roll", { campaignId, sceneId: activeSceneId });
   };
 
-  const startCombat = () => {
+  const startCombat = async () => {
     if (!activeSceneId) {
       toast("Choose a scene before starting combat.", "info");
       return;
     }
     if (
       initiative.length > 0 &&
-      !window.confirm("Start a new combat? This replaces the current initiative order.")
+      !(await confirm({
+        title: "Restart combat?",
+        message: "Starting a new combat replaces the current initiative order.",
+        confirmLabel: "Restart combat",
+        danger: true,
+      }))
     ) {
       return;
     }
@@ -1299,15 +1311,17 @@ export function VttTable({
     });
   };
 
-  const undoTurn = () => {
+  const undoTurn = async () => {
     if (!canUndoTurn) return;
     if (!requireOnline()) return;
     const subject = undoTurnKind === "round" ? "end of round" : "end of turn";
     const detail = undoTurnLabel ? ` (${undoTurnLabel})` : "";
     if (
-      !window.confirm(
-        `Undo the last ${subject}${detail}? This restores HP, conditions, and the turn marker from before it.`
-      )
+      !(await confirm({
+        title: `Undo the last ${subject}?`,
+        message: `This restores HP, conditions, and the turn marker from before the last ${subject}${detail}.`,
+        confirmLabel: "Undo",
+      }))
     ) {
       return;
     }
@@ -1329,8 +1343,17 @@ export function VttTable({
     });
   };
 
-  const endCombat = () => {
-    if (!window.confirm("End combat and clear the initiative order?")) return;
+  const endCombat = async () => {
+    if (
+      !(await confirm({
+        title: "End combat?",
+        message: "This clears the initiative order for everyone at the table.",
+        confirmLabel: "End combat",
+        danger: true,
+      }))
+    ) {
+      return;
+    }
     if (!requireOnline()) return;
     getSocket().emit("initiative:end", { campaignId }, (result) => {
       if (!result?.ok) {
@@ -1556,17 +1579,7 @@ export function VttTable({
       }
       if (key === "i" && activeSceneId) {
         event.preventDefault();
-        rollInitiative();
-        return;
-      }
-      if (event.key === "ArrowRight" && initiative.length) {
-        event.preventDefault();
-        getSocket().emit("initiative:next", { campaignId, direction: 1 });
-        return;
-      }
-      if (event.key === "ArrowLeft" && initiative.length) {
-        event.preventDefault();
-        getSocket().emit("initiative:next", { campaignId, direction: -1 });
+        void rollInitiative();
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -1735,6 +1748,22 @@ export function VttTable({
         onAddToken={() => setAddTokenOpen(true)}
         onStartCombat={startCombat}
         combatSetup={round === 0}
+        combatRound={
+          round > 0 && (previewAsPlayer ? previewInitiative.entries : initiative).length
+            ? round
+            : null
+        }
+        onFocusInitiative={() => {
+          const bar = document.getElementById(INITIATIVE_BAR_ID);
+          if (!bar) return;
+          bar.scrollIntoView({ block: "nearest" });
+          // Land on the main turn action when there is one, else the bar itself.
+          const target =
+            bar.querySelector<HTMLElement>(".initiative-next-turn:not(:disabled)") ??
+            bar.querySelector<HTMLElement>(".combat-setup-actions button:not(:disabled)") ??
+            bar;
+          target.focus();
+        }}
         bestiaryOpen={bestiaryOpen}
         onToggleBestiary={() => {
           setBestiaryOpen((open) => !open);
@@ -2434,6 +2463,8 @@ export function VttTable({
         onClose={() => setCombatStartOpen(false)}
         onStart={startCombatNow}
       />
+
+      {confirmDialog}
 
       <Modal
         open={encounterBuilderOpen}
