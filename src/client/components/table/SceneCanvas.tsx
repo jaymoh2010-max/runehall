@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useImperativeHandle,
   useMemo,
   useRef,
   useState,
@@ -10,6 +11,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactElement,
+  type Ref,
 } from "react";
 import { Maximize, Minus, Move, Plus, Ruler } from "lucide-react";
 import type {
@@ -71,7 +73,12 @@ interface DragPath {
   unreachable: boolean;
 }
 
+export interface SceneCanvasHandle {
+  locateToken: (token: Pick<Token, "x" | "y">) => void;
+}
+
 interface SceneCanvasProps {
+  ref?: Ref<SceneCanvasHandle>;
   scene: Scene;
   tokens: Token[];
   characters: CharacterRecord[];
@@ -139,6 +146,7 @@ interface Pan {
 }
 
 export function SceneCanvas({
+  ref,
   scene,
   tokens,
   characters,
@@ -554,6 +562,24 @@ export function SceneCanvas({
     setZoom(nextZoom);
     setPan(nextPan);
   }, [scene.width, scene.height]);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      locateToken(token) {
+        const viewport = viewportRef.current;
+        if (!viewport) return;
+        const zoom = zoomRef.current;
+        const nextPan = {
+          x: viewport.clientWidth / 2 - token.x * zoom,
+          y: viewport.clientHeight / 2 - token.y * zoom,
+        };
+        panRef.current = nextPan;
+        setPan(nextPan);
+      },
+    }),
+    []
+  );
 
   const applyZoom = useCallback(
     (factor: number, anchorX?: number, anchorY?: number) => {

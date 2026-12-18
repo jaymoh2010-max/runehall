@@ -111,12 +111,14 @@ export function MonsterActions({
         <label className="monster-secret" title="Keep these rolls out of the player chat">
           <input
             type="checkbox"
+            aria-label="GM only"
             checked={secret}
             onChange={(event) => onSecretChange(event.target.checked)}
           />
-          <Lock size={11} /> GM only
+          {secret ? <Lock size={11} /> : null} {secret ? "GM only" : "Public"}
         </label>
       </div>
+      <p className="tiny muted">Untargeted rolls</p>
       {conditionNames.length ? (
         <p
           className="monster-condition-note tiny muted"

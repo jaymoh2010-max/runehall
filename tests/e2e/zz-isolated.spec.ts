@@ -1129,6 +1129,11 @@ test("monster statblocks are visible to the GM only", async ({ page, browser }) 
     });
     expect(scenePatch.ok(), await scenePatch.text()).toBe(true);
 
+    const hero = await page.request.post("/api/characters", {
+      data: { name: "Pinned Test Hero", campaignId: campaign.id },
+    });
+    expect(hero.ok(), await hero.text()).toBe(true);
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/campaigns/${campaign.id}?tab=table`);
     await expect(page.locator(".core-connection")).toHaveClass(/is-online/, { timeout: 15_000 });
     await page.getByRole("button", { name: "Bestiary", exact: true }).click();
@@ -1143,7 +1148,7 @@ test("monster statblocks are visible to the GM only", async ({ page, browser }) 
     await gmToken.click();
     const gmPanel = page.locator(".core-token-panel");
     await expect(gmPanel).toBeVisible();
-    await expect(gmPanel.getByText("Monster statblock")).toBeVisible();
+    await gmPanel.getByText("Monster statblock", { exact: true }).click();
     await expect(gmPanel.locator(".monster-stat-grid")).toBeVisible({ timeout: 15_000 });
 
     const playerPage = await playerContext.newPage();
@@ -1168,6 +1173,61 @@ test("monster statblocks are visible to the GM only", async ({ page, browser }) 
     await expect(playerPanel.locator(".core-token-head .tiny")).toHaveText("Token");
     await playerPage.waitForTimeout(300);
     expect(monsterRequests).toEqual([]);
+
+    await page.getByRole("button", { name: "Add token", exact: true }).click();
+    const addToken = page.getByRole("dialog", { name: "Add a token" });
+    await addToken
+      .locator(".token-add-row")
+      .filter({ hasText: "Pinned Test Hero" })
+      .getByRole("button", { name: "Place" })
+      .click();
+    const heroToken = page.getByRole("button", { name: /Pinned Test Hero, character token/ });
+    await expect(heroToken).toBeVisible();
+
+    await gmToken.click();
+    await gmPanel.getByRole("checkbox", { name: "GM only" }).uncheck();
+    await gmPanel.getByRole("button", { name: "Pin token", exact: true }).click();
+    const shelf = page.getByRole("complementary", { name: "Pinned tokens", exact: true });
+    const pinned = shelf.getByRole("complementary", { name: "Air Scamp token details" });
+    await expect(pinned.getByText("Public", { exact: true })).toBeVisible();
+    await pinned.getByText("Monster statblock", { exact: true }).click();
+    await expect(pinned.locator(".monster-stat-grid")).toBeVisible();
+    const monsterHp = await pinned.getByLabel("Current hit points").inputValue();
+
+    await heroToken.click();
+    const selected = page.getByRole("complementary", { name: "Pinned Test Hero token details" });
+    await expect(selected).toBeVisible();
+    await expect(pinned.locator(".monster-stat-grid")).toBeVisible();
+    const heroHp = selected.getByLabel("Current hit points");
+    const startingHp = Number(await heroHp.inputValue());
+    const hpStep = startingHp === 0 ? 1 : -1;
+    await selected.getByRole("button", { name: hpStep === 1 ? "+1" : "-1", exact: true }).click();
+    await expect(heroHp).toHaveValue(String(startingHp + hpStep));
+    await expect(pinned.getByLabel("Current hit points")).toHaveValue(monsterHp);
+
+    await pinned.getByRole("button", { name: "Locate on map" }).click();
+    await expect(selected).toBeVisible();
+    await pinned.getByRole("button", { name: "+9", exact: true }).first().click();
+    await expect(page.getByRole("dialog", { name: /Air Scamp: Jaws attack roll/ })).toBeVisible();
+
+    await selected.getByRole("button", { name: "Pin token", exact: true }).click();
+    await shelf.getByRole("button", { name: /Air Scamp.* HP/ }).click();
+    await expect(pinned.locator(".monster-stat-grid")).toBeVisible();
+
+    await page.setViewportSize({ width: 900, height: 800 });
+    const paneSwitch = page.getByRole("group", { name: "Token details view" });
+    await paneSwitch.getByRole("button", { name: "Selected", exact: true }).click();
+    await expect(selected).toBeVisible();
+    await expect(pinned).toBeHidden();
+    await paneSwitch.getByRole("button", { name: "Pinned (2)", exact: true }).click();
+    await expect(pinned).toBeVisible();
+    await expect(selected).toBeHidden();
+
+    await page.getByRole("button", { name: "Prep", exact: true }).click();
+    await page.getByRole("button", { name: "Preview as player" }).click();
+    await expect(shelf).toBeHidden();
+    await page.getByRole("button", { name: "Exit preview" }).click();
+    await expect(pinned).toBeVisible();
   } finally {
     await playerContext.close();
   }
@@ -1937,6 +1997,7 @@ test("GM undo restores a deleted token from the table", async ({ page }) => {
   await page.locator(`.scene-token[aria-label*="${heroName}"]`).click();
   const panel = page.locator(".core-token-panel");
   await expect(panel).toBeVisible();
+  await panel.getByText("Token settings", { exact: true }).click();
   await panel.getByRole("button", { name: "Delete token" }).click();
   await panel.getByRole("button", { name: "Confirm delete" }).click();
   await expect(page.locator(".undo-bar")).toContainText("token delete", { timeout: 15_000 });
@@ -2495,6 +2556,7 @@ test("GM authors walls, doors, props, token light, bulk actions, and player prev
   });
 
   await page.getByRole("button", { name: /Author One, character token/ }).click();
+  await page.getByText("Token settings", { exact: true }).click();
   await expect(page.getByText("Light and vision", { exact: false })).toBeVisible();
   await page.getByLabel("Token vision radius").fill("90");
   await page.getByLabel("Token vision radius").press("Enter");

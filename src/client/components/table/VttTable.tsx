@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Map, Plus, Volume2, X } from "lucide-react";
+import { Map, Pin, Plus, Volume2, X } from "lucide-react";
 import type {
   CampaignTable,
   CharacterRecord,
@@ -28,6 +28,7 @@ import { playerVisibleTokenIds } from "../../../shared/playerVision";
 import { GM_POINTER_COLOR, PLAYER_POINTER_COLORS, pointerInitials } from "../../../shared/pointer";
 import { DRAWING_COLORS, DRAWING_WIDTHS } from "../../../shared/drawings";
 import { tokenTurnEffectsFromMonster } from "../../../shared/tokenTurnEffects";
+import { canSeeCreatureStats } from "../../../shared/tokenVisibility";
 import {
   basicSaveDamageMultiplier,
   TEMPLATE_COLOR,
@@ -43,7 +44,7 @@ import { errorMessage, useToasts } from "../../stores";
 import { api } from "../../api";
 import { getSocket } from "../../socket";
 import { Button, EmptyState, Modal, Select } from "../ui";
-import { SceneCanvas } from "./SceneCanvas";
+import { SceneCanvas, type SceneCanvasHandle } from "./SceneCanvas";
 import type { DrawingTool } from "./DrawingToolbar";
 import { ChatPanel } from "./ChatPanel";
 import { InitiativeBar } from "./InitiativeBar";
@@ -58,6 +59,7 @@ import { CombatStartModal, type CombatPromptGroup } from "./CombatStartModal";
 import { SoundPanel } from "./SoundPanel";
 import { CoreToolbar } from "./CoreToolbar";
 import { TokenQuickPanel } from "./TokenQuickPanel";
+import { defaultSecretRolls } from "./tokenPanelDefaults";
 import { MapScreenReaderSummary } from "./MapScreenReaderSummary";
 import { CharacterSheetView } from "../sheet/CharacterSheetView";
 import { EncounterBuilder } from "../campaign/EncounterBuilder";
@@ -172,6 +174,18 @@ export function VttTable({
   const [bestiaryOpen, setBestiaryOpen] = useState(false);
   const [partyOpen, setPartyOpen] = useState(true);
   const [rightOpen, setRightOpen] = useState(true);
+  const [pins, setPins] = useState<{
+    sceneId: string;
+    ids: string[];
+    activeId: string;
+    expanded: boolean;
+  } | null>(null);
+  const [showPinnedOnNarrow, setShowPinnedOnNarrow] = useState(false);
+  const [tokenRollVisibility, setTokenRollVisibility] = useState<
+    Record<string, { hidden: boolean; sceneGmOnly: boolean; secret: boolean }>
+  >({});
+  const canvasRef = useRef<SceneCanvasHandle>(null);
+  const pinListRef = useRef<HTMLDivElement>(null);
   const [sheetCharacterId, setSheetCharacterId] = useState<string | null>(null);
   const [sheetRollTargetId, setSheetRollTargetId] = useState<string | null>(null);
   const [myCharacterChoice, setMyCharacterChoice] = useState<string | null>(null);
@@ -230,6 +244,7 @@ export function VttTable({
     [campaignSettings.enabled, campaignSettings.layers, activeScene?.mapLayers]
   );
   const resolveArea = activeScene?.templates.find((entry) => entry.id === resolveAreaId) ?? null;
+  const sceneGmOnly = activeScene?.visible === false;
   const activeEntry = initiative[turnIndex] ?? null;
   const activeToken = activeEntry?.tokenId
     ? (tokens.find((token) => token.id === activeEntry.tokenId) ?? null)
@@ -302,12 +317,82 @@ export function VttTable({
     );
   }, [sceneTokens, user.id, characters]);
   const selectedToken = sceneTokens.find((token) => token.id === selectedTokenId) ?? null;
-  const selectedTokenMount = selectedToken?.mountedOnId
-    ? (sceneTokens.find((token) => token.id === selectedToken.mountedOnId) ?? null)
-    : null;
-  const selectedTokenRider = selectedToken
-    ? (sceneTokens.find((token) => token.mountedOnId === selectedToken.id) ?? null)
-    : null;
+  const scenePins = !previewAsPlayer && pins?.sceneId === activeSceneId ? pins : null;
+  const pinnedTokens =
+    scenePins?.ids.flatMap((id) => sceneTokens.find((token) => token.id === id) ?? []) ?? [];
+  const lastPinnedToken =
+    pinnedTokens.find((token) => token.id === scenePins?.activeId) ?? pinnedTokens[0];
+  const activePin = scenePins?.expanded ? lastPinnedToken : null;
+  const showPinPane = Boolean(activePin && showPinnedOnNarrow);
+
+  useEffect(() => {
+    setPins((current) => {
+      if (!current || current.sceneId !== activeSceneId) return null;
+      const ids = current.ids.filter((id) => sceneTokens.some((token) => token.id === id));
+      if (ids.length === current.ids.length) return current;
+      if (!ids.length) return null;
+      const activeId = ids.includes(current.activeId) ? current.activeId : ids[0];
+      return { ...current, ids, activeId };
+    });
+  }, [activeSceneId, sceneTokens]);
+
+  useEffect(() => {
+    setTokenRollVisibility((current) => {
+      const entries = Object.entries(current);
+      const visibleEntries = entries.filter(
+        ([id, setting]) =>
+          setting.sceneGmOnly === sceneGmOnly &&
+          (id === selectedTokenId || pins?.ids.includes(id)) &&
+          sceneTokens.some((token) => token.id === id && token.hidden === setting.hidden)
+      );
+      return visibleEntries.length === entries.length
+        ? current
+        : Object.fromEntries(visibleEntries);
+    });
+  }, [pins, sceneGmOnly, sceneTokens, selectedTokenId]);
+
+  const toggleTokenPin = (token: Token) => {
+    const alreadyPinned = scenePins?.ids.includes(token.id);
+    setShowPinnedOnNarrow(!alreadyPinned);
+    if (!alreadyPinned) {
+      if (window.matchMedia("(max-width: 1199px)").matches) setRightOpen(false);
+      requestAnimationFrame(() => {
+        pinListRef.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus();
+      });
+    }
+    setPins((current) => {
+      const ids = current?.sceneId === token.sceneId ? current.ids : [];
+      if (!ids.includes(token.id)) {
+        return {
+          sceneId: token.sceneId,
+          ids: [...ids, token.id],
+          activeId: token.id,
+          expanded: true,
+        };
+      }
+      const remaining = ids.filter((id) => id !== token.id);
+      if (!remaining.length) return null;
+      return {
+        sceneId: token.sceneId,
+        ids: remaining,
+        activeId:
+          current?.activeId !== token.id && current?.activeId ? current.activeId : remaining[0],
+        expanded: current?.expanded ?? false,
+      };
+    });
+  };
+
+  const openPinnedToken = (id: string | null) => {
+    setPins((current) =>
+      current ? { ...current, activeId: id ?? current.activeId, expanded: id !== null } : current
+    );
+    setShowPinnedOnNarrow(Boolean(id));
+  };
+
+  const isTokenTurn = (token: Token) =>
+    round > 0 &&
+    (activeEntry?.tokenId === token.id ||
+      Boolean(token.groupId && activeEntry?.groupId === token.groupId));
   const myCharacters = useMemo(
     () =>
       characters
@@ -818,7 +903,9 @@ export function VttTable({
   const deleteToken = (tokenId: string) => {
     if (!requireOnline()) return;
     setTokens((current) => current.filter((token) => token.id !== tokenId));
-    setSelectedTokenId(null);
+    if (selectedTokenIds.includes(tokenId)) {
+      selectTokens(selectedTokenIds.filter((id) => id !== tokenId));
+    }
     getSocket().emit("token:delete", { campaignId, tokenId });
   };
 
@@ -1243,13 +1330,9 @@ export function VttTable({
     });
   };
 
-  const addSelectedToInitiative = () => {
-    if (!selectedToken) {
-      toast("Select a token first.", "info");
-      return;
-    }
+  const addTokenToInitiative = (tokenId: string) => {
     if (!requireOnline()) return;
-    getSocket().emit("initiative:add", { campaignId, tokenId: selectedToken.id });
+    getSocket().emit("initiative:add", { campaignId, tokenId });
   };
 
   const moveInitiativeEntry = (entryId: string, direction: -1 | 1) => {
@@ -1535,6 +1618,49 @@ export function VttTable({
   const propsEnabled = Boolean(campaignSettings.enabled && activeLayers.props);
   const wallCount = activeScene.walls.length;
 
+  const renderTokenPanel = (token: Token, pinned = false) => {
+    const rollVisibility = tokenRollVisibility[token.id];
+    const secretRolls =
+      rollVisibility?.hidden === token.hidden && rollVisibility.sceneGmOnly === sceneGmOnly
+        ? rollVisibility.secret
+        : defaultSecretRolls(token.hidden, sceneGmOnly, isGm);
+    return (
+      <TokenQuickPanel
+        key={token.id}
+        token={token}
+        campaignId={campaignId}
+        characters={characters}
+        isGm={isGm}
+        canManage={isGm || token.ownerId === user.id}
+        lightingEnabled={activeLayers.lighting}
+        mount={sceneTokens.find((entry) => entry.id === token.mountedOnId)}
+        rider={sceneTokens.find((entry) => entry.mountedOnId === token.id)}
+        isPinned={scenePins?.ids.includes(token.id) ?? false}
+        isCurrentTurn={isTokenTurn(token)}
+        secretRolls={secretRolls}
+        onSecretChange={(secret) =>
+          setTokenRollVisibility((current) => ({
+            ...current,
+            [token.id]: { hidden: token.hidden, sceneGmOnly, secret },
+          }))
+        }
+        onTogglePin={() => toggleTokenPin(token)}
+        onLocate={() => canvasRef.current?.locateToken(token)}
+        onClose={pinned ? () => openPinnedToken(null) : () => setSelectedTokenId(null)}
+        onUpdate={(patch) => updateToken(token.id, patch)}
+        onDismount={() => mountToken(token.id, null)}
+        onDamage={(amount, damageType, nonlethal, critical, metadata) =>
+          damageToken(token.id, { amount, damageType, nonlethal, critical, metadata })
+        }
+        onDelete={() => deleteToken(token.id)}
+        onOpenCharacter={setSheetCharacterId}
+        onAddToInitiative={() => addTokenToInitiative(token.id)}
+        onRoll={roll}
+        onChat={sendChat}
+      />
+    );
+  };
+
   return (
     <div
       className={`vtt core-table-vtt ${partyOpen ? "" : "party-collapsed"} ${rightOpen ? "" : "right-collapsed"} ${sheetCharacterId && !previewAsPlayer ? "sheet-open" : ""} ${fullscreenMode ? "is-fullscreen" : ""} ${previewAsPlayer ? "is-preview" : ""} ${connectionStatus === "online" ? "" : "is-offline"}`}
@@ -1650,6 +1776,33 @@ export function VttTable({
           if (myCharacterId) setSheetCharacterId(myCharacterId);
           else toast("You do not have a character in this campaign yet.", "info");
         }}
+        tokenViewSwitch={
+          lastPinnedToken ? (
+            <div className="vtt-pins-view-switch" role="group" aria-label="Token details view">
+              <Button
+                size="sm"
+                aria-pressed={!showPinPane}
+                onClick={() => {
+                  setShowPinnedOnNarrow(false);
+                  setRightOpen(false);
+                }}
+              >
+                Selected
+              </Button>
+              <Button
+                size="sm"
+                icon={<Pin size={14} />}
+                aria-pressed={showPinPane}
+                onClick={() => {
+                  openPinnedToken(lastPinnedToken.id);
+                  setRightOpen(false);
+                }}
+              >
+                Pinned ({pinnedTokens.length})
+              </Button>
+            </div>
+          ) : undefined
+        }
       />
 
       {isGm && !previewAsPlayer && prepTool ? (
@@ -1719,7 +1872,10 @@ export function VttTable({
             presence={presence}
             sceneId={activeSceneId}
             selectedTokenId={selectedTokenId}
-            onSelectToken={setSelectedTokenId}
+            onSelectToken={(id) => {
+              setShowPinnedOnNarrow(false);
+              setSelectedTokenId(id);
+            }}
             onOpenCharacter={previewAsPlayer ? undefined : setSheetCharacterId}
             canDragCharacter={(character) =>
               !previewAsPlayer && (isGm || character.userId === user.id)
@@ -1727,342 +1883,374 @@ export function VttTable({
           />
         ) : null}
 
-        <div className={`vtt-center ${bestiaryOpen ? "has-bestiary" : ""}`}>
-          <InitiativeBar
-            entries={previewAsPlayer ? previewInitiative.entries : initiative}
-            round={round}
-            turnIndex={previewAsPlayer ? previewInitiative.turnIndex : turnIndex}
-            isGm={isGm && !previewAsPlayer}
-            myUserId={user.id}
-            onStartCombat={startCombat}
-            onSubmitInitiative={submitInitiative}
-            onBeginCombat={beginCombat}
-            onEndTurn={endTurn}
-            onUndoTurn={undoTurn}
-            canUndoTurn={previewAsPlayer ? false : canUndoTurn}
-            undoTurnLabel={undoTurnLabel}
-            undoTurnKind={undoTurnKind}
-            onResolveStart={resolveStartChoice}
-            onEndCombat={endCombat}
-            onRoll={rollInitiative}
-            onEndRound={() => {
-              if (!requireOnline()) return;
-              getSocket().emit("initiative:end-round", { campaignId }, (result) => {
-                if (!result?.ok) toast(result?.error ?? "Could not end the round.", "error");
-              });
-            }}
-            onRemove={(entryId) => {
-              if (!requireOnline()) return;
-              getSocket().emit("initiative:remove", { campaignId, entryId });
-            }}
-            onReroll={(entryId) => {
-              if (!requireOnline()) return;
-              getSocket().emit("initiative:reroll", { campaignId, entryId });
-            }}
-            onMove={moveInitiativeEntry}
-            onSetValue={setInitiativeValue}
-            onAddManual={addManualInitiative}
-            onSetTurn={(index) => emitInitiative(initiative, round, index)}
-            readOnly={previewAsPlayer}
-          />
-
-          {activeCharacter ? (
-            <SustainReminder
-              key={`${activeCharacter.id}:${round}:${turnIndex}`}
-              character={activeCharacter}
-              canEnd={!previewAsPlayer && (isGm || activeCharacter.userId === user.id)}
-              onEnd={(spellId) => {
-                void endTableSustain(activeCharacter, spellId);
-                endTableAreas(activeCharacter, spellId);
-              }}
-              onSustain={() => sustainTableAreas(activeCharacter)}
-              onOpenSheet={() => setSheetCharacterId(activeCharacter.id)}
-            />
-          ) : null}
-
-          {templateKind ? (
-            <div className="aoe-placement-bar" role="status">
-              <div className="aoe-placement-copy">
-                <strong>
-                  {templatePlacement
-                    ? templatePlacement.label
-                    : `Place a ${TEMPLATE_LABELS[templateKind].toLowerCase()}`}
-                </strong>
-                <span className="tiny muted">
-                  {templatePlacement
-                    ? `${templatePlacement.size} ft. · ${
-                        templatePlacement.effect || "click and drag on the map"
-                      }`
-                    : "Click and drag on the map to place the area."}
-                </span>
-              </div>
-              {templatePlacement ? (
-                <span className="aoe-placement-size">{templatePlacement.size} ft.</span>
-              ) : (
-                <>
-                  <Select
-                    aria-label="Area shape"
-                    value={templateKind}
-                    onChange={(event) => setTemplateKind(event.target.value as TemplateKind)}
-                  >
-                    {(Object.keys(TEMPLATE_LABELS) as TemplateKind[]).map((kind) => (
-                      <option key={kind} value={kind}>
-                        {TEMPLATE_LABELS[kind]}
-                      </option>
-                    ))}
-                  </Select>
-                  <Select
-                    aria-label="Area size in feet"
-                    value={templateSize}
-                    onChange={(event) => setTemplateSize(Number(event.target.value))}
-                  >
-                    {TEMPLATE_SIZES.map((size) => (
-                      <option key={size} value={size}>
-                        {size} ft.
-                      </option>
-                    ))}
-                  </Select>
-                  <Select
-                    aria-label="Area duration in rounds"
-                    value={templateDurationRounds ?? ""}
-                    onChange={(event) =>
-                      setTemplateDurationRounds(
-                        event.target.value ? Number(event.target.value) : null
-                      )
-                    }
-                  >
-                    <option value="">Until cleared</option>
-                    {[1, 2, 3, 5, 10].map((rounds) => (
-                      <option key={rounds} value={rounds}>
-                        {rounds} round{rounds === 1 ? "" : "s"}
-                      </option>
-                    ))}
-                  </Select>
-                </>
-              )}
-              <Button size="sm" variant="ghost" onClick={cancelAreaPlacement}>
-                Cancel
-              </Button>
-            </div>
-          ) : null}
-
-          {previewHiddenScene ? (
-            <div className="vtt-preview-hidden-scene" role="status">
-              <p>This scene is hidden from players.</p>
-              <span>Choose a visible scene or exit preview to keep preparing.</span>
-            </div>
-          ) : (
-            <SceneCanvas
-              scene={displayScene ?? canvasScene}
-              tokens={displayTokens}
-              characters={characters}
+        <div
+          className={`vtt-map-and-pins${activePin ? " has-open-pin" : ""}${showPinPane ? " show-pinned-on-narrow" : ""}`}
+        >
+          <div className={`vtt-center ${bestiaryOpen ? "has-bestiary" : ""}`}>
+            <InitiativeBar
+              entries={previewAsPlayer ? previewInitiative.entries : initiative}
+              round={round}
+              turnIndex={previewAsPlayer ? previewInitiative.turnIndex : turnIndex}
               isGm={isGm && !previewAsPlayer}
-              userId={user.id}
-              selectedTokenId={selectedTokenId}
-              selectedTokenIds={selectedTokenIds}
-              onSelectToken={selectToken}
-              onSelectTokens={selectTokens}
-              onOpenCharacter={previewAsPlayer ? undefined : setSheetCharacterId}
-              onMoveToken={previewAsPlayer ? () => undefined : moveToken}
-              onResizeToken={
-                previewAsPlayer ? undefined : (tokenId, size) => updateToken(tokenId, { size })
-              }
-              onMountToken={previewAsPlayer ? () => undefined : mountToken}
-              onBlockedMove={(message) => toast(message, "info")}
-              onFog={previewAsPlayer ? () => undefined : applyFog}
-              fogBrush={!previewAsPlayer && activeScene.fogEnabled ? fogBrush : null}
-              fogDrag={!previewAsPlayer && activeScene.fogEnabled && fogTool === "drag"}
-              brushSize={brushSize}
-              brushShape={brushShape}
-              measureMode={measureMode}
-              wallMode={wallMode && !previewAsPlayer}
-              wallKind={wallKind}
-              wallHidden={wallHidden}
-              onWalls={saveWalls}
-              previewMode={previewAsPlayer}
-              propMode={propMode && !previewAsPlayer}
-              pendingProp={pendingProp}
-              selectedPropId={selectedPropId}
-              onPlaceProp={placeProp}
-              onSelectProp={setSelectedPropId}
-              onMoveProp={moveProp}
-              pointerMode={previewAsPlayer ? false : pointerMode}
-              onPointerMode={previewAsPlayer ? () => undefined : changePointerMode}
-              pointerColor={selfPointerColor}
-              selfPointerLabel={selfPointerLabel}
-              remotePointers={remotePointers}
-              onPointer={(x, y) => {
-                if (!previewAsPlayer) {
-                  getSocket().emit("pointer", { campaignId, sceneId: activeScene.id, x, y });
-                }
+              myUserId={user.id}
+              onStartCombat={startCombat}
+              onSubmitInitiative={submitInitiative}
+              onBeginCombat={beginCombat}
+              onEndTurn={endTurn}
+              onUndoTurn={undoTurn}
+              canUndoTurn={previewAsPlayer ? false : canUndoTurn}
+              undoTurnLabel={undoTurnLabel}
+              undoTurnKind={undoTurnKind}
+              onResolveStart={resolveStartChoice}
+              onEndCombat={endCombat}
+              onRoll={rollInitiative}
+              onEndRound={() => {
+                if (!requireOnline()) return;
+                getSocket().emit("initiative:end-round", { campaignId }, (result) => {
+                  if (!result?.ok) toast(result?.error ?? "Could not end the round.", "error");
+                });
               }}
-              onPointerEnd={() => {
-                if (!previewAsPlayer) {
-                  getSocket().emit("pointer:hide", { campaignId, sceneId: activeScene.id });
-                }
+              onRemove={(entryId) => {
+                if (!requireOnline()) return;
+                getSocket().emit("initiative:remove", { campaignId, entryId });
               }}
-              onDropMonster={isGm && !previewAsPlayer ? placeMonster : undefined}
-              onDropCharacter={previewAsPlayer ? undefined : placeCharacterAt}
-              templateKind={previewAsPlayer ? null : templateKind}
-              templateSize={templateSize}
-              templateHidden={false}
-              onTemplate={placeTemplate}
-              drawingTool={previewAsPlayer ? null : drawingTool}
-              drawingColor={drawingColor}
-              drawingWidth={drawingWidth}
-              onDrawingToolChange={(next) => {
-                setDrawingTool(next);
-                if (next) {
-                  setFogTool(null);
-                  setMeasureMode(false);
-                  setPointerMode(false);
-                }
+              onReroll={(entryId) => {
+                if (!requireOnline()) return;
+                getSocket().emit("initiative:reroll", { campaignId, entryId });
               }}
-              onDrawingColorChange={setDrawingColor}
-              onDrawingWidthChange={setDrawingWidth}
-              onAddDrawing={(points, color, width) =>
-                getSocket().emit("drawing:add", {
-                  campaignId,
-                  sceneId: activeScene.id,
-                  drawing: { points, color, width },
-                })
-              }
-              onEraseDrawing={(drawingId) =>
-                getSocket().emit("drawing:erase", {
-                  campaignId,
-                  sceneId: activeScene.id,
-                  drawingId,
-                })
-              }
-              onClearMyDrawings={() =>
-                getSocket().emit("drawing:clear", {
-                  campaignId,
-                  sceneId: activeScene.id,
-                  scope: "mine",
-                })
-              }
-              onClearAllDrawings={() =>
-                getSocket().emit("drawing:clear", {
-                  campaignId,
-                  sceneId: activeScene.id,
-                  scope: "all",
-                })
-              }
+              onMove={moveInitiativeEntry}
+              onSetValue={setInitiativeValue}
+              onAddManual={addManualInitiative}
+              onSetTurn={(index) => emitInitiative(initiative, round, index)}
+              readOnly={previewAsPlayer}
             />
-          )}
 
-          {displayTemplates.length ? (
-            <div className="aoe-active-panel">
-              <div className="aoe-active-title">
-                <strong>Active areas</strong>
-                <span>{displayTemplates.length}</span>
-              </div>
-              <div className="aoe-active-list">
-                {displayTemplates.map((entry, index) => {
-                  const remaining = entry.expiresRound
-                    ? Math.max(0, entry.expiresRound - round + 1)
-                    : null;
-                  const sustainedAtMax =
-                    entry.sustained && entry.placedRound && entry.maxDurationRounds
-                      ? round - entry.placedRound + 1 >= entry.maxDurationRounds
-                      : false;
-                  return (
-                    <div className="aoe-active-row" key={entry.id ?? `${entry.kind}-${index}`}>
-                      <span
-                        className="aoe-swatch"
-                        style={{ background: entry.color ?? TEMPLATE_COLOR }}
-                      />
-                      <div className="grow">
-                        <div className="aoe-active-name">{templateLabel(entry)}</div>
-                        {entry.effect ? <span className="tiny muted">{entry.effect}</span> : null}
-                      </div>
-                      <div className="aoe-active-meta">
-                        {entry.sustained ? <span className="aoe-badge">Sustained</span> : null}
-                        <span className="tiny muted">
-                          {remaining === null ? "until cleared" : `${remaining} rd`}
-                        </span>
-                      </div>
-                      {entry.id && !previewAsPlayer && (isGm || entry.casterUserId === user.id) ? (
-                        <div className="aoe-row-actions">
-                          {entry.sustained && !sustainedAtMax ? (
-                            <button
-                              type="button"
-                              className="aoe-action"
-                              aria-label={`Sustain area ${templateLabel(entry)}`}
-                              onClick={() => sustainTemplate(entry)}
-                            >
-                              Sustain
-                            </button>
-                          ) : null}
-                          {isGm && !previewAsPlayer ? (
-                            <button
-                              type="button"
-                              className="aoe-action"
-                              aria-label={`Resolve area ${templateLabel(entry)}`}
-                              onClick={() => openResolveArea(entry)}
-                            >
-                              Resolve
-                            </button>
-                          ) : null}
-                          <button
-                            type="button"
-                            className="aoe-clear"
-                            aria-label={`Clear area ${templateLabel(entry)}`}
-                            onClick={() => removeTemplate(entry)}
-                          >
-                            <X size={12} />
-                          </button>
-                        </div>
-                      ) : null}
-                    </div>
-                  );
-                })}
-              </div>
-              {isGm && !previewAsPlayer ? (
-                <Button size="sm" variant="ghost" onClick={clearTemplates}>
-                  Clear all
+            {activeCharacter ? (
+              <SustainReminder
+                key={`${activeCharacter.id}:${round}:${turnIndex}`}
+                character={activeCharacter}
+                canEnd={!previewAsPlayer && (isGm || activeCharacter.userId === user.id)}
+                onEnd={(spellId) => {
+                  void endTableSustain(activeCharacter, spellId);
+                  endTableAreas(activeCharacter, spellId);
+                }}
+                onSustain={() => sustainTableAreas(activeCharacter)}
+                onOpenSheet={() => setSheetCharacterId(activeCharacter.id)}
+              />
+            ) : null}
+
+            {templateKind ? (
+              <div className="aoe-placement-bar" role="status">
+                <div className="aoe-placement-copy">
+                  <strong>
+                    {templatePlacement
+                      ? templatePlacement.label
+                      : `Place a ${TEMPLATE_LABELS[templateKind].toLowerCase()}`}
+                  </strong>
+                  <span className="tiny muted">
+                    {templatePlacement
+                      ? `${templatePlacement.size} ft. · ${
+                          templatePlacement.effect || "click and drag on the map"
+                        }`
+                      : "Click and drag on the map to place the area."}
+                  </span>
+                </div>
+                {templatePlacement ? (
+                  <span className="aoe-placement-size">{templatePlacement.size} ft.</span>
+                ) : (
+                  <>
+                    <Select
+                      aria-label="Area shape"
+                      value={templateKind}
+                      onChange={(event) => setTemplateKind(event.target.value as TemplateKind)}
+                    >
+                      {(Object.keys(TEMPLATE_LABELS) as TemplateKind[]).map((kind) => (
+                        <option key={kind} value={kind}>
+                          {TEMPLATE_LABELS[kind]}
+                        </option>
+                      ))}
+                    </Select>
+                    <Select
+                      aria-label="Area size in feet"
+                      value={templateSize}
+                      onChange={(event) => setTemplateSize(Number(event.target.value))}
+                    >
+                      {TEMPLATE_SIZES.map((size) => (
+                        <option key={size} value={size}>
+                          {size} ft.
+                        </option>
+                      ))}
+                    </Select>
+                    <Select
+                      aria-label="Area duration in rounds"
+                      value={templateDurationRounds ?? ""}
+                      onChange={(event) =>
+                        setTemplateDurationRounds(
+                          event.target.value ? Number(event.target.value) : null
+                        )
+                      }
+                    >
+                      <option value="">Until cleared</option>
+                      {[1, 2, 3, 5, 10].map((rounds) => (
+                        <option key={rounds} value={rounds}>
+                          {rounds} round{rounds === 1 ? "" : "s"}
+                        </option>
+                      ))}
+                    </Select>
+                  </>
+                )}
+                <Button size="sm" variant="ghost" onClick={cancelAreaPlacement}>
+                  Cancel
                 </Button>
-              ) : null}
-            </div>
-          ) : null}
+              </div>
+            ) : null}
 
-          {isGm && bestiaryOpen && !previewAsPlayer ? (
-            <BestiaryPalette
-              onAdd={(monster, count) => placeMonster(monster, count)}
-              onClose={() => setBestiaryOpen(false)}
-            />
-          ) : null}
+            {previewHiddenScene ? (
+              <div className="vtt-preview-hidden-scene" role="status">
+                <p>This scene is hidden from players.</p>
+                <span>Choose a visible scene or exit preview to keep preparing.</span>
+              </div>
+            ) : (
+              <SceneCanvas
+                ref={canvasRef}
+                scene={displayScene ?? canvasScene}
+                tokens={displayTokens}
+                characters={characters}
+                isGm={isGm && !previewAsPlayer}
+                userId={user.id}
+                selectedTokenId={selectedTokenId}
+                selectedTokenIds={selectedTokenIds}
+                onSelectToken={(id, additive) => {
+                  if (id) setShowPinnedOnNarrow(false);
+                  selectToken(id, additive);
+                }}
+                onSelectTokens={(ids, additive) => {
+                  if (ids.length) setShowPinnedOnNarrow(false);
+                  selectTokens(ids, additive);
+                }}
+                onOpenCharacter={previewAsPlayer ? undefined : setSheetCharacterId}
+                onMoveToken={previewAsPlayer ? () => undefined : moveToken}
+                onResizeToken={
+                  previewAsPlayer ? undefined : (tokenId, size) => updateToken(tokenId, { size })
+                }
+                onMountToken={previewAsPlayer ? () => undefined : mountToken}
+                onBlockedMove={(message) => toast(message, "info")}
+                onFog={previewAsPlayer ? () => undefined : applyFog}
+                fogBrush={!previewAsPlayer && activeScene.fogEnabled ? fogBrush : null}
+                fogDrag={!previewAsPlayer && activeScene.fogEnabled && fogTool === "drag"}
+                brushSize={brushSize}
+                brushShape={brushShape}
+                measureMode={measureMode}
+                wallMode={wallMode && !previewAsPlayer}
+                wallKind={wallKind}
+                wallHidden={wallHidden}
+                onWalls={saveWalls}
+                previewMode={previewAsPlayer}
+                propMode={propMode && !previewAsPlayer}
+                pendingProp={pendingProp}
+                selectedPropId={selectedPropId}
+                onPlaceProp={placeProp}
+                onSelectProp={setSelectedPropId}
+                onMoveProp={moveProp}
+                pointerMode={previewAsPlayer ? false : pointerMode}
+                onPointerMode={previewAsPlayer ? () => undefined : changePointerMode}
+                pointerColor={selfPointerColor}
+                selfPointerLabel={selfPointerLabel}
+                remotePointers={remotePointers}
+                onPointer={(x, y) => {
+                  if (!previewAsPlayer) {
+                    getSocket().emit("pointer", { campaignId, sceneId: activeScene.id, x, y });
+                  }
+                }}
+                onPointerEnd={() => {
+                  if (!previewAsPlayer) {
+                    getSocket().emit("pointer:hide", { campaignId, sceneId: activeScene.id });
+                  }
+                }}
+                onDropMonster={isGm && !previewAsPlayer ? placeMonster : undefined}
+                onDropCharacter={previewAsPlayer ? undefined : placeCharacterAt}
+                templateKind={previewAsPlayer ? null : templateKind}
+                templateSize={templateSize}
+                templateHidden={false}
+                onTemplate={placeTemplate}
+                drawingTool={previewAsPlayer ? null : drawingTool}
+                drawingColor={drawingColor}
+                drawingWidth={drawingWidth}
+                onDrawingToolChange={(next) => {
+                  setDrawingTool(next);
+                  if (next) {
+                    setFogTool(null);
+                    setMeasureMode(false);
+                    setPointerMode(false);
+                  }
+                }}
+                onDrawingColorChange={setDrawingColor}
+                onDrawingWidthChange={setDrawingWidth}
+                onAddDrawing={(points, color, width) =>
+                  getSocket().emit("drawing:add", {
+                    campaignId,
+                    sceneId: activeScene.id,
+                    drawing: { points, color, width },
+                  })
+                }
+                onEraseDrawing={(drawingId) =>
+                  getSocket().emit("drawing:erase", {
+                    campaignId,
+                    sceneId: activeScene.id,
+                    drawingId,
+                  })
+                }
+                onClearMyDrawings={() =>
+                  getSocket().emit("drawing:clear", {
+                    campaignId,
+                    sceneId: activeScene.id,
+                    scope: "mine",
+                  })
+                }
+                onClearAllDrawings={() =>
+                  getSocket().emit("drawing:clear", {
+                    campaignId,
+                    sceneId: activeScene.id,
+                    scope: "all",
+                  })
+                }
+              />
+            )}
 
-          {selectedToken && !previewAsPlayer ? (
-            <TokenQuickPanel
-              key={selectedToken.id}
-              token={selectedToken}
-              campaignId={campaignId}
-              characters={characters}
-              isGm={isGm}
-              sceneGmOnly={activeScene.visible === false}
-              canManage={isGm || selectedToken.ownerId === user.id}
-              lightingEnabled={activeLayers.lighting}
-              mount={selectedTokenMount}
-              rider={selectedTokenRider}
-              onClose={() => setSelectedTokenId(null)}
-              onUpdate={(patch) => updateToken(selectedToken.id, patch)}
-              onDismount={() => mountToken(selectedToken.id, null)}
-              onDamage={(amount, damageType, nonlethal, critical, metadata) =>
-                damageToken(selectedToken.id, {
-                  amount,
-                  damageType,
-                  nonlethal,
-                  critical,
-                  metadata,
-                })
-              }
-              onDelete={() => deleteToken(selectedToken.id)}
-              onOpenCharacter={setSheetCharacterId}
-              onAddToInitiative={addSelectedToInitiative}
-              onRoll={roll}
-              onChat={sendChat}
-            />
+            {displayTemplates.length ? (
+              <div className="aoe-active-panel">
+                <div className="aoe-active-title">
+                  <strong>Active areas</strong>
+                  <span>{displayTemplates.length}</span>
+                </div>
+                <div className="aoe-active-list">
+                  {displayTemplates.map((entry, index) => {
+                    const remaining = entry.expiresRound
+                      ? Math.max(0, entry.expiresRound - round + 1)
+                      : null;
+                    const sustainedAtMax =
+                      entry.sustained && entry.placedRound && entry.maxDurationRounds
+                        ? round - entry.placedRound + 1 >= entry.maxDurationRounds
+                        : false;
+                    return (
+                      <div className="aoe-active-row" key={entry.id ?? `${entry.kind}-${index}`}>
+                        <span
+                          className="aoe-swatch"
+                          style={{ background: entry.color ?? TEMPLATE_COLOR }}
+                        />
+                        <div className="grow">
+                          <div className="aoe-active-name">{templateLabel(entry)}</div>
+                          {entry.effect ? <span className="tiny muted">{entry.effect}</span> : null}
+                        </div>
+                        <div className="aoe-active-meta">
+                          {entry.sustained ? <span className="aoe-badge">Sustained</span> : null}
+                          <span className="tiny muted">
+                            {remaining === null ? "until cleared" : `${remaining} rd`}
+                          </span>
+                        </div>
+                        {entry.id &&
+                        !previewAsPlayer &&
+                        (isGm || entry.casterUserId === user.id) ? (
+                          <div className="aoe-row-actions">
+                            {entry.sustained && !sustainedAtMax ? (
+                              <button
+                                type="button"
+                                className="aoe-action"
+                                aria-label={`Sustain area ${templateLabel(entry)}`}
+                                onClick={() => sustainTemplate(entry)}
+                              >
+                                Sustain
+                              </button>
+                            ) : null}
+                            {isGm && !previewAsPlayer ? (
+                              <button
+                                type="button"
+                                className="aoe-action"
+                                aria-label={`Resolve area ${templateLabel(entry)}`}
+                                onClick={() => openResolveArea(entry)}
+                              >
+                                Resolve
+                              </button>
+                            ) : null}
+                            <button
+                              type="button"
+                              className="aoe-clear"
+                              aria-label={`Clear area ${templateLabel(entry)}`}
+                              onClick={() => removeTemplate(entry)}
+                            >
+                              <X size={12} />
+                            </button>
+                          </div>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
+                {isGm && !previewAsPlayer ? (
+                  <Button size="sm" variant="ghost" onClick={clearTemplates}>
+                    Clear all
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
+
+            {isGm && bestiaryOpen && !previewAsPlayer ? (
+              <BestiaryPalette
+                onAdd={(monster, count) => placeMonster(monster, count)}
+                onClose={() => setBestiaryOpen(false)}
+              />
+            ) : null}
+
+            {selectedToken && !previewAsPlayer ? (
+              <div
+                className={`vtt-selected-token-panel${selectedToken.id === activePin?.id ? " is-already-open" : ""}`}
+              >
+                {renderTokenPanel(selectedToken)}
+              </div>
+            ) : null}
+          </div>
+          {pinnedTokens.length ? (
+            <aside className="vtt-pinned-tokens" aria-label="Pinned tokens">
+              <div className="vtt-pinned-controls">
+                <Button
+                  size="sm"
+                  icon={<Pin size={14} />}
+                  aria-expanded={Boolean(activePin)}
+                  onClick={() => openPinnedToken(activePin ? null : lastPinnedToken.id)}
+                  className="vtt-pins-desktop-toggle"
+                >
+                  Pinned tokens ({pinnedTokens.length})
+                </Button>
+              </div>
+              <div className="vtt-pinned-content" hidden={!activePin}>
+                <div
+                  ref={pinListRef}
+                  className="vtt-pin-list"
+                  role="group"
+                  aria-label="Choose pinned token"
+                >
+                  {pinnedTokens.map((token) => (
+                    <Button
+                      key={token.id}
+                      size="sm"
+                      aria-pressed={token.id === activePin?.id}
+                      onClick={() => openPinnedToken(token.id)}
+                    >
+                      {token.name}
+                      {canSeeCreatureStats(token, isGm) && token.hpCurrent !== null
+                        ? ` · ${token.hpCurrent} HP`
+                        : ""}
+                      {isTokenTurn(token) ? " · Current turn" : ""}
+                    </Button>
+                  ))}
+                </div>
+                {pinnedTokens.map((token) => (
+                  <div className="vtt-pin-panel" key={token.id} hidden={token.id !== activePin?.id}>
+                    {renderTokenPanel(token, true)}
+                  </div>
+                ))}
+              </div>
+            </aside>
           ) : null}
         </div>
 
