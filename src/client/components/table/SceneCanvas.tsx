@@ -1572,10 +1572,11 @@ export function SceneCanvas({
     const target = tokenAtPoint(tokens, position.x, position.y, scene.gridSize, movingIds);
     const currentMountId = token.mountedOnId ?? null;
 
-    if (target && target.id !== currentMountId) {
+    // The GM may stack tokens on an occupied square (for example, a swarm on
+    // top of a hero). Players still need a valid mount to share a square.
+    if (target && target.id !== currentMountId && !isGm) {
       const reason = mountBlockReason(token, target, tokens);
       if (reason) {
-        // Tokens cannot share a square unless one is riding the other.
         onBlockedMove?.(reason);
         endTokenDrag(event);
         return;
@@ -1779,7 +1780,7 @@ export function SceneCanvas({
         )
       : null;
   const dragTargetReason =
-    draggedToken && dragTargetToken
+    !isGm && draggedToken && dragTargetToken
       ? mountBlockReason(draggedToken, dragTargetToken, tokens)
       : null;
   const builtinMapColor = BUILTIN_MAPS.some((map) => map.imageUrl === scene.imageUrl && map.color);
@@ -1891,14 +1892,16 @@ export function SceneCanvas({
         onBlockedMove?.(message);
         return;
       }
-      const occupied = tokenAtPoint(tokens, nextX, nextY, scene.gridSize, movingSet);
-      if (occupied) {
-        const message =
-          mountBlockReason(token, occupied, tokens) ??
-          "That square is occupied. Drag onto a token to mount it.";
-        setMapAnnouncement(message);
-        onBlockedMove?.(message);
-        return;
+      if (!isGm) {
+        const occupied = tokenAtPoint(tokens, nextX, nextY, scene.gridSize, movingSet);
+        if (occupied) {
+          const message =
+            mountBlockReason(token, occupied, tokens) ??
+            "That square is occupied. Drag onto a token to mount it.";
+          setMapAnnouncement(message);
+          onBlockedMove?.(message);
+          return;
+        }
       }
       updates.push({ id: token.id, x: nextX, y: nextY });
     }
@@ -1950,7 +1953,8 @@ export function SceneCanvas({
       <p id={keyboardHelpId} className="sr-only">
         Use Tab to move between map tokens. Press Enter or Space to select a token. Arrow keys move
         the selected token one grid square when you can move it, otherwise they pan the map. Shift
-        plus an arrow key always pans. Plus and minus zoom, and zero fits the map. Escape clears the
+        plus an arrow key always pans. Occupied squares block players unless they mount; the GM may
+        stack tokens on them. Plus and minus zoom, and zero fits the map. Escape clears the
         selection and active map tools.
       </p>
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
@@ -2070,9 +2074,11 @@ export function SceneCanvas({
             : null;
           const dropClass =
             dragTargetToken?.id === token.id
-              ? dragTargetReason
-                ? " is-stack-blocked"
-                : " is-mount-target"
+              ? isGm
+                ? " is-stack-target"
+                : dragTargetReason
+                  ? " is-stack-blocked"
+                  : " is-mount-target"
               : "";
           const showCreatureStats = canSeeCreatureStats(token, isGm);
           const character = token.characterId ? characterMap.get(token.characterId) : null;

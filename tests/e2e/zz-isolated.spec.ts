@@ -1035,6 +1035,165 @@ test("player-facing fog is fully opaque in dynamic and manual reveal modes", asy
   }
 });
 
+test("GM can stack tokens on an occupied player square", async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const registeredGm = await page.request.post("/api/auth/register", {
+    data: {
+      username: `stack_gm_${runId}`,
+      displayName: "Stack GM",
+      password: "e2e-password-123",
+      bootstrapToken: "e2e-bootstrap-token",
+    },
+  });
+  expect(registeredGm.ok(), await registeredGm.text()).toBe(true);
+  const campaignResponse = await page.request.post("/api/campaigns", {
+    data: { name: `Token Stacking ${runId}` },
+  });
+  expect(campaignResponse.ok(), await campaignResponse.text()).toBe(true);
+  const campaign = (
+    (await campaignResponse.json()) as {
+      campaign: { id: string; inviteCode: string };
+    }
+  ).campaign;
+  // A 19×13 grid puts the scene center on an exact grid-cell center.
+  const sceneResponse = await page.request.post(`/api/campaigns/${campaign.id}/scenes`, {
+    data: {
+      name: "Stacking Court",
+      width: 1330,
+      height: 910,
+      gridSize: 70,
+      activate: true,
+    },
+  });
+  expect(sceneResponse.ok(), await sceneResponse.text()).toBe(true);
+  const scene = ((await sceneResponse.json()) as { scene: { id: string } }).scene;
+
+  const playerContext = await browser.newContext();
+  try {
+    const player = playerContext.request;
+    const registeredPlayer = await player.post("/api/auth/register", {
+      data: {
+        username: `stk_p_${runId}`,
+        displayName: "Stack Player",
+        password: "e2e-password-123",
+      },
+    });
+    expect(registeredPlayer.ok(), await registeredPlayer.text()).toBe(true);
+    const joined = await player.post("/api/campaigns/join", {
+      data: { code: campaign.inviteCode },
+    });
+    expect(joined.ok(), await joined.text()).toBe(true);
+    const heroName = `Stack Hero ${runId}`;
+    const heroResponse = await player.post("/api/characters", {
+      data: { name: heroName, campaignId: campaign.id },
+    });
+    expect(heroResponse.ok(), await heroResponse.text()).toBe(true);
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(`/campaigns/${campaign.id}`);
+    await expect(page.locator(".core-connection")).toHaveClass(/is-online/, {
+      timeout: 15_000,
+    });
+
+    await page.getByRole("button", { name: "Add token", exact: true }).click();
+    const addDialog = page.getByRole("dialog", { name: "Add a token" });
+    await expect(addDialog).toBeVisible();
+    const heroRow = addDialog.locator(".token-add-row").filter({ hasText: heroName });
+    await expect(heroRow).toBeVisible();
+    await heroRow.getByRole("button", { name: "Place" }).click();
+    const heroToken = page.locator(`.scene-token[aria-label*="${heroName}"]`);
+    await expect(heroToken).toBeVisible({ timeout: 15_000 });
+
+    await page.getByRole("button", { name: "Bestiary", exact: true }).click();
+    await page.getByPlaceholder(/Search creatures/).fill("Spider Swarm");
+    const monsterRow = page.locator(".vtt-bestiary-row").filter({ hasText: "Spider Swarm" });
+    await expect(monsterRow).toBeVisible({ timeout: 15_000 });
+    await monsterRow.getByRole("button", { name: "Add" }).click();
+    const spiderToken = page.locator('.scene-token[aria-label*="Spider Swarm"]');
+    await expect(spiderToken).toBeVisible({ timeout: 15_000 });
+    await page.getByRole("button", { name: "Close bestiary" }).click();
+
+    const tokenPositions = async () => {
+      const table = (await (
+        await page.request.get(`/api/campaigns/${campaign.id}/table`)
+      ).json()) as {
+        tokens: { id: string; name: string; x: number; y: number; sceneId: string }[];
+      };
+      const hero = table.tokens.find((entry) => entry.name === heroName);
+      const spider = table.tokens.find((entry) => entry.name === "Spider Swarm");
+      return { hero, spider };
+    };
+    const dragCenter = async (locator: typeof heroToken, dx: number, dy: number) => {
+      const box = await locator.boundingBox();
+      expect(box).toBeTruthy();
+      const x = box!.x + box!.width / 2;
+      const y = box!.y + box!.height / 2;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + dx, y + dy, { steps: 12 });
+      await page.mouse.up();
+    };
+
+    // Move the spider off the hero first so the drag back proves stacking works.
+    const initialSpiderBox = await spiderToken.boundingBox();
+    expect(initialSpiderBox).toBeTruthy();
+    await dragCenter(spiderToken, -140, 90);
+    await expect
+      .poll(async () => {
+        const { hero, spider } = await tokenPositions();
+        return Boolean(hero && spider && (hero.x !== spider.x || hero.y !== spider.y));
+      })
+      .toBe(true);
+    await expect
+      .poll(async () => {
+        const box = await spiderToken.boundingBox();
+        return box ? Math.abs(box.x - initialSpiderBox!.x) : 0;
+      })
+      .toBeGreaterThan(20);
+
+    const heroBox = await heroToken.boundingBox();
+    const spiderBox = await spiderToken.boundingBox();
+    expect(heroBox).toBeTruthy();
+    expect(spiderBox).toBeTruthy();
+    const spiderCenter = {
+      x: spiderBox!.x + spiderBox!.width / 2,
+      y: spiderBox!.y + spiderBox!.height / 2,
+    };
+    await page.mouse.move(spiderCenter.x, spiderCenter.y);
+    await page.mouse.down();
+    await page.mouse.move(heroBox!.x + heroBox!.width / 2, heroBox!.y + heroBox!.height / 2, {
+      steps: 12,
+    });
+    await page.mouse.up();
+    await expect
+      .poll(async () => {
+        const { hero, spider } = await tokenPositions();
+        return Boolean(hero && spider && hero.x === spider.x && hero.y === spider.y);
+      })
+      .toBe(true);
+
+    // Keyboard movement allows the GM to step back onto the occupied square too.
+    await spiderToken.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect
+      .poll(async () => {
+        const { hero, spider } = await tokenPositions();
+        return Boolean(hero && spider && spider.x > hero.x);
+      })
+      .toBe(true);
+    await page.keyboard.press("ArrowLeft");
+    await expect
+      .poll(async () => {
+        const { hero, spider } = await tokenPositions();
+        return Boolean(hero && spider && hero.x === spider.x && hero.y === spider.y);
+      })
+      .toBe(true);
+  } finally {
+    await playerContext.close();
+  }
+});
+
 test("sheet exposes recovery and turn-effect controls", async ({ page }) => {
   const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   const registered = await page.request.post("/api/auth/register", {
