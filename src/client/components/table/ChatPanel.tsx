@@ -22,11 +22,7 @@ import type {
   PresenceUser,
   Token,
 } from "../../../shared/types";
-import {
-  FAVORITE_KIND_LABELS,
-  favoriteRollMeta,
-  type FavoriteCharacterGroup,
-} from "../../../shared/favorites";
+import { FAVORITE_KIND_LABELS, type FavoriteCharacterGroup } from "../../../shared/favorites";
 import { DEGREE_LABELS, applyRollMode, validateFormula, type RollMode } from "../../../shared/dice";
 import { filterChatMessages, rollResponsesForRequest, type ChatFilter } from "../../../shared/chat";
 import { formatTime } from "../../api";
@@ -54,9 +50,6 @@ interface ChatPanelProps {
   campaignId?: string;
   /** Active-scene tokens offered as targets in the GM roll-card apply flow. */
   tokens?: Token[];
-  /** Characters whose starred abilities appear in the Favorites tab. */
-  favoriteCharacters?: FavoriteCharacterGroup[];
-  showFavorites?: boolean;
 }
 
 export function ChatPanel({
@@ -70,10 +63,8 @@ export function ChatPanel({
   disabled,
   campaignId,
   tokens = [],
-  favoriteCharacters = [],
-  showFavorites = true,
 }: ChatPanelProps) {
-  const [tab, setTab] = useState<"chat" | "dice" | "favorites">("chat");
+  const [tab, setTab] = useState<"chat" | "dice">("chat");
   const [filter, setFilter] = useState<ChatFilter>("all");
   const [text, setText] = useState("");
   const [formula, setFormula] = useState("1d20+5");
@@ -185,15 +176,6 @@ export function ChatPanel({
         >
           <Dices size={14} /> Dice tray
         </button>
-        {showFavorites ? (
-          <button
-            type="button"
-            className={tab === "favorites" ? "is-active" : ""}
-            onClick={() => setTab("favorites")}
-          >
-            <Star size={14} /> Favorites
-          </button>
-        ) : null}
       </div>
 
       {tab === "dice" ? (
@@ -326,18 +308,6 @@ export function ChatPanel({
             </div>
           ) : null}
         </div>
-      ) : tab === "favorites" ? (
-        <FavoriteTray
-          groups={favoriteCharacters}
-          disabled={disabled}
-          onRoll={(roll) => {
-            if (disabled) return;
-            onRoll(roll.formula, roll.label, null, false, null, {
-              upgradeSuccess: roll.upgradeSuccess,
-              meta: favoriteRollMeta(roll),
-            });
-          }}
-        />
       ) : (
         <div className="chat-log">
           <div className="chat-filters">

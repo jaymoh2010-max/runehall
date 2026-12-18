@@ -1,10 +1,4 @@
 /* Assistive combat: optional roll targets and GM roll-card apply preview. */
-.pb-target-button {
-  max-width: 200px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .roll-target-picker {
   display: flex;
   flex-direction: column;
