@@ -48,6 +48,7 @@ import {
   remainingStackSpace,
   currencyToCp,
   formatCopper,
+  itemGrantNotice,
   purseChangeNotice,
   removeItemQuantity,
   spendCurrency,
@@ -1400,15 +1401,6 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
     const quantity = Math.max(1, Math.min(999, Math.round(Number(body.quantity) || 1)));
     const mode = body.mode === "grant" ? "grant" : "buy";
     const campaign = row.campaign_id ? getCampaign(row.campaign_id) : null;
-    const role = row.campaign_id ? getCampaignRole(row.campaign_id, request.user.id) : null;
-    if (mode === "grant") {
-      const canGrant = role === "gm" || !campaign || Boolean(campaign.player_item_grant);
-      if (!canGrant) {
-        return reply
-          .code(403)
-          .send({ error: "The GM has not allowed players to add gear without paying." });
-      }
-    }
 
     const draft = parseDraft(parseJson(row.data, {}), row.name);
     const ruleset = campaign ? normalizeCampaignRuleset(campaign.ruleset) : null;
@@ -1459,7 +1451,20 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
       "UPDATE characters SET data = ?, summary = ?, updated_at = ?, revision = revision + 1 WHERE id = ?"
     ).run(JSON.stringify(nextDraft), JSON.stringify(summary), now(), id);
     syncCharacterDraft(app, row, nextDraft, summary);
-    if (row.campaign_id) touchCampaign(row.campaign_id);
+    if (row.campaign_id) {
+      if (mode === "grant" && getCampaignRole(row.campaign_id, request.user.id) === "player") {
+        try {
+          sendGmChatNotice(app, {
+            campaignId: row.campaign_id,
+            authorName: "Gear",
+            content: itemGrantNotice(nextDraft.name, item.name, quantity),
+          });
+        } catch {
+          // The inventory update is authoritative; a chat notice must not undo it.
+        }
+      }
+      touchCampaign(row.campaign_id);
+    }
     const updated = getCharacter(id)!;
     if (row.campaign_id) {
       app.broadcastCampaign(row.campaign_id, "character:updated", {

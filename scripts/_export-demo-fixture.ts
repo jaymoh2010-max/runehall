@@ -94,7 +94,6 @@ const fixture = {
     xpMode: "milestone",
     freeArchetype: false,
     automaticBonusProgression: false,
-    playerItemGrant: false,
     mapLayersEnabled: true,
   },
   members: [

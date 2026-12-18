@@ -67,7 +67,7 @@ Four campaign sections:
 - Core sources by default, with an **Expanded sources** toggle.
 - Feat prerequisite checks with manual table verification, GM note-backed prerequisite overrides, curated always-on effects for common feats and items, and a shared builder/sheet legality ledger.
 - Weapon, armor, and shield runes; bulk; wealth; inventory.
-- **Gear browser** in the sheet: search the item database, buy with coins, and equip or invest. The GM can enable free **Grant** access for players in campaign settings. Players can also edit their carried coins from the sheet; changes post a private notice to the GM in chat.
+- **Gear browser** in the sheet: search the item database, buy with coins, or **Grant** an item without paying, then equip or invest. A player's grant posts a private notice to the GM in chat. Players can also edit their carried coins from the sheet; changes post a private notice to the GM in chat.
 - Prepared spells and cantrips, spontaneous, focus, innate, and ritual spell tracking.
 - Printable character sheet.
 - **Companion workspace:** on the Details tab, add/edit/remove animal companions, familiars, eidolons, and summons with manual level/HP/AC, notes, free-text commands, an optional bestiary statblock with chat roll buttons, and a **Place token** link to the active map scene.

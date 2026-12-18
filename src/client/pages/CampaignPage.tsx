@@ -157,7 +157,6 @@ export function CampaignPage() {
   const [settingsSourcePacks, setSettingsSourcePacks] = useState<CampaignSourcePack[]>([]);
   const [settingsFreeArchetype, setSettingsFreeArchetype] = useState(false);
   const [settingsAutomaticBonusProgression, setSettingsAutomaticBonusProgression] = useState(false);
-  const [settingsPlayerItemGrant, setSettingsPlayerItemGrant] = useState(false);
   const [settingsMapLayersEnabled, setSettingsMapLayersEnabled] = useState(true);
   const [settingsMapLayers, setSettingsMapLayers] = useState<MapLayerSettings>(SIMPLE_MAP_LAYERS);
   const settingsDirtyRef = useRef<Set<string>>(new Set());
@@ -178,7 +177,6 @@ export function CampaignPage() {
       setSettingsAutomaticBonusProgression,
       next.automaticBonusProgression
     );
-    set("playerItemGrant", setSettingsPlayerItemGrant, next.playerItemGrant);
     set("mapLayersEnabled", setSettingsMapLayersEnabled, next.mapLayersEnabled ?? true);
     set("mapLayers", setSettingsMapLayers, next.mapLayers ?? SIMPLE_MAP_LAYERS);
     if (!preserveDirty) settingsDirtyRef.current.clear();
@@ -683,7 +681,6 @@ export function CampaignPage() {
           sourcePacks: settingsSourcePacks,
           freeArchetype: settingsFreeArchetype,
           automaticBonusProgression: settingsAutomaticBonusProgression,
-          playerItemGrant: settingsPlayerItemGrant,
           mapLayersEnabled: settingsMapLayersEnabled,
           mapLayers: settingsMapLayers,
         },
@@ -703,7 +700,6 @@ export function CampaignPage() {
                 sourcePacks: result.campaign.sourcePacks,
                 freeArchetype: result.campaign.freeArchetype,
                 automaticBonusProgression: result.campaign.automaticBonusProgression,
-                playerItemGrant: result.campaign.playerItemGrant,
                 mapLayersEnabled: result.campaign.mapLayersEnabled,
                 mapLayers: result.campaign.mapLayers,
               },
@@ -1465,21 +1461,6 @@ export function CampaignPage() {
                   <p className="tiny muted">
                     Replaces fundamental weapon and armor rune math with level-based attack, damage,
                     AC, save, Perception, and skill potency. Property runes still work.
-                  </p>
-                </div>
-                <div>
-                  <Checkbox
-                    label="Players may add gear without paying"
-                    checked={settingsPlayerItemGrant}
-                    onChange={(value) => {
-                      markSettingDirty("playerItemGrant");
-                      setSettingsPlayerItemGrant(value);
-                    }}
-                    disabled={!isGm}
-                  />
-                  <p className="tiny muted">
-                    Adds a free “Grant” action beside Buy in every character&apos;s gear browser.
-                    The GM can always grant gear.
                   </p>
                 </div>
                 <div>

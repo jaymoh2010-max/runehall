@@ -41,8 +41,9 @@ enforcement mechanism, and so a table can see what it is choosing to trust.
 - Duplicate a character they own, or any campaign character if they are that
   campaign's GM. A duplicate is a full copy into the same campaign, including
   gear, coins, custom items, and play state.
-- Award treasure and grant gear as the GM. These are table decisions, not a
-  server-side economy.
+- Award treasure as the GM, and grant gear from a character sheet. Player
+  grants and purse edits post a private chat notice to the GM. These are table
+  decisions, not a server-side economy.
 
 ## Decisions
 
@@ -75,7 +76,9 @@ infer a purchase would be an anti-cheat feature the product does not promise.
 The purchase route remains the priced path: it checks coins and rejects items
 that are not available under the campaign ruleset. The sheet labels the manual
 controls and explains that they do not charge coins, so the behavior is
-visible rather than surprising.
+visible rather than surprising. The gear browser's **Grant** button is the
+explicit free-item path for items the GM says the character found; when a
+player uses it, the server posts a GM-only chat notice so the GM can review it.
 
 ## Accountability
 

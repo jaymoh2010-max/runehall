@@ -99,7 +99,6 @@ export function serializeCampaignSummary(
     sourcePacks: normalizeCampaignSourcePacks(parseJson(campaign.source_packs, [])),
     freeArchetype: Boolean(campaign.free_archetype),
     automaticBonusProgression: Boolean(campaign.automatic_bonus_progression),
-    playerItemGrant: Boolean(campaign.player_item_grant),
     mapLayersEnabled:
       campaign.map_layers_enabled === undefined ? true : Boolean(campaign.map_layers_enabled),
     mapLayers: normalizeMapLayers(
@@ -246,7 +245,7 @@ export function serializeCharacter(
   const campaignRow = row.campaign_id
     ? (db
         .prepare(
-          "SELECT ruleset, source_packs, free_archetype, automatic_bonus_progression, player_item_grant FROM campaigns WHERE id = ?"
+          "SELECT ruleset, source_packs, free_archetype, automatic_bonus_progression FROM campaigns WHERE id = ?"
         )
         .get(row.campaign_id) as
         | {
@@ -254,7 +253,6 @@ export function serializeCharacter(
             source_packs: string;
             free_archetype: number;
             automatic_bonus_progression: number;
-            player_item_grant: number;
           }
         | undefined)
     : undefined;
@@ -272,7 +270,6 @@ export function serializeCharacter(
     campaignAutomaticBonusProgression: campaignRow
       ? Boolean(campaignRow.automatic_bonus_progression)
       : null,
-    campaignPlayerItemGrant: campaignRow ? Boolean(campaignRow.player_item_grant) : null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     revision: Number(row.revision ?? 1),

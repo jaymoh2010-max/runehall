@@ -978,14 +978,16 @@ test("sheet HP corrections and GM conditions stay live", async ({ page, browser 
   await adminContext.close();
 });
 
-test("players buy gear and only grant it when the GM allows", async ({ page, browser }) => {
+test("players buy and grant themselves gear with a private GM chat notice", async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(60_000);
   await signIn(page, admin);
-  await page.goto(`${campaignPath}?tab=settings`);
-  await page.getByLabel("Players may add gear without paying").check();
-  await page.getByRole("button", { name: "Save changes" }).click();
-  await expect(page.getByText("Campaign settings saved.")).toBeVisible({ timeout: 15_000 });
-
   const campaignId = campaignPath.split("/").pop();
+  await page.goto(`${campaignPath}?tab=table`);
+  await expect(page.locator(".core-connection")).toHaveClass(/is-online/, { timeout: 15_000 });
+
   const list = await page.request.get(`/api/characters?campaignId=${campaignId}`);
   const characters = (await list.json()) as { characters: { id: string; name: string }[] };
   const hero = characters.characters.find((entry) => entry.name === "Pathbuilder E2E Hero");
@@ -1011,23 +1013,18 @@ test("players buy gear and only grant it when the GM allows", async ({ page, bro
   await expect(
     playerPage.locator(".pb-inventory-group").filter({ hasText: "Containers" })
   ).toBeVisible();
+
+  const notice = page
+    .locator(".chat-message.is-system")
+    .filter({ hasText: "Pathbuilder E2E Hero granted themselves 1× Backpack without paying." });
+  await expect(notice).toBeVisible({ timeout: 15_000 });
+
+  await playerPage.goto(`${campaignPath}?tab=table`);
+  await expect(playerPage.locator(".core-connection")).toHaveClass(/is-online/, {
+    timeout: 15_000,
+  });
+  await expect(playerPage.locator(".chat-message.is-system")).toHaveCount(0);
   await playerContext.close();
-
-  await page.reload();
-  await page.getByLabel("Players may add gear without paying").uncheck();
-  await page.getByRole("button", { name: "Save changes" }).click();
-  await expect(page.getByText("Campaign settings saved.")).toBeVisible({ timeout: 15_000 });
-
-  const checkContext = await browser.newContext();
-  const checkPage = await checkContext.newPage();
-  await signIn(checkPage, importer);
-  await checkPage.goto(`/characters/${hero!.id}`);
-  await checkPage.getByRole("button", { name: "Gear", exact: true }).click();
-  await checkPage.getByPlaceholder("Search the item database").fill("Backpack");
-  const checkRow = checkPage.locator(".pb-item-row").filter({ hasText: "Backpack" }).first();
-  await expect(checkRow).toBeVisible({ timeout: 15_000 });
-  await expect(checkRow.getByRole("button", { name: "Grant" })).toHaveCount(0);
-  await checkContext.close();
 });
 
 test("GM awards gold to the party and an item to one hero", async ({ page }) => {

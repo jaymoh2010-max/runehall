@@ -6,6 +6,7 @@ import {
   currencyToCp,
   customItemToEquipment,
   formatCurrency,
+  itemGrantNotice,
   mergeEquipmentEntries,
   purseChangeNotice,
   remainingKitContents,
@@ -262,6 +263,12 @@ describe("character currency", () => {
     );
     expect(purseChangeNotice("Arin", { gp: 2, sp: 0, cp: 0 }, { gp: 1, sp: 5, cp: 0 })).toBe(
       "Arin's purse: 2 gp → 1 gp 5 sp (-5 sp)."
+    );
+    expect(itemGrantNotice("Arin", "Backpack")).toBe(
+      "Arin granted themselves 1× Backpack without paying."
+    );
+    expect(itemGrantNotice("Arin", "Healing Potion (Lesser)", 3)).toBe(
+      "Arin granted themselves 3× Healing Potion (Lesser) without paying."
     );
   });
 

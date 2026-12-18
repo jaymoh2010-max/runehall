@@ -208,7 +208,6 @@ export function importCampaign(
   const sourcePacks = normalizeCampaignSourcePacks(campaignData.sourcePacks);
   const freeArchetype = campaignData.freeArchetype === true;
   const automaticBonusProgression = campaignData.automaticBonusProgression === true;
-  const playerItemGrant = campaignData.playerItemGrant === true;
   const mapLayersEnabled = campaignData.mapLayersEnabled !== false;
   const mapLayers = normalizeMapLayers(campaignData.mapLayers, SIMPLE_MAP_LAYERS);
 
@@ -249,11 +248,10 @@ export function importCampaign(
         ts
       );
       db.prepare(
-        "UPDATE campaigns SET free_archetype = ?, automatic_bonus_progression = ?, player_item_grant = ?, map_layers_enabled = ?, map_layers = ? WHERE id = ?"
+        "UPDATE campaigns SET free_archetype = ?, automatic_bonus_progression = ?, map_layers_enabled = ?, map_layers = ? WHERE id = ?"
       ).run(
         freeArchetype ? 1 : 0,
         automaticBonusProgression ? 1 : 0,
-        playerItemGrant ? 1 : 0,
         mapLayersEnabled ? 1 : 0,
         JSON.stringify(mapLayers),
         campaignId

@@ -2661,9 +2661,6 @@ export function CharacterSheetView({
     [draft, derived, context]
   );
 
-  const canGrant =
-    Boolean(character?.permissions?.canAdvance) || Boolean(character?.campaignPlayerItemGrant);
-
   const optionsForSpell = useCallback(
     (spell: Spell, group: string) =>
       spellCastOptions(spell, draft as CharacterDraft, context as CharacterContext, {
@@ -4314,12 +4311,12 @@ export function CharacterSheetView({
                           >
                             Buy
                           </button>
-                          {canGrant ? (
+                          {canEdit ? (
                             <button
                               type="button"
                               className="pb-small-button"
-                              disabled={!canEdit || itemBusy === item.id}
-                              title="Add without paying (GM permission)"
+                              disabled={itemBusy === item.id}
+                              title="Add without paying (notifies the GM)"
                               onClick={() => void buyItem(item, "grant")}
                             >
                               Grant
@@ -4351,11 +4348,10 @@ export function CharacterSheetView({
                       Refine the category or search to narrow it down.
                     </p>
                   ) : null}
-                  {!canGrant ? (
-                    <p className="pb-hint">
-                      The GM can enable free gear grants in campaign settings.
-                    </p>
-                  ) : null}
+                  <p className="pb-hint">
+                    Grant adds an item without charging coins; a player&apos;s grant sends the GM a
+                    private chat notice.
+                  </p>
                 </div>
 
                 <div className="pb-inventory">

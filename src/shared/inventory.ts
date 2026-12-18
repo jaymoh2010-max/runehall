@@ -82,6 +82,12 @@ export function purseChangeNotice(
   return `${characterName}'s purse: ${formatCurrency(before)} → ${formatCurrency(after)}${change}.`;
 }
 
+/** GM-facing notice when a player grants themselves gear from their character sheet. */
+export function itemGrantNotice(characterName: string, itemName: string, quantity = 1): string {
+  const count = Math.max(1, Math.floor(Number(quantity) || 1));
+  return `${characterName} granted themselves ${count}× ${itemName} without paying.`;
+}
+
 export function spendCurrency(
   currency: CharacterCurrency,
   amountCp: number

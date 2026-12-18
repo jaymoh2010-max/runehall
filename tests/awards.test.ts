@@ -18,6 +18,7 @@ describe("campaign treasure award targets", () => {
   let db: typeof import("../src/server/db").db;
   let equipment: Equipment[];
   let sessionToken: string;
+  let playerSessionToken: string;
   let campaignId: string;
   let ariaId: string;
   let borinId: string;
@@ -93,6 +94,7 @@ describe("campaign treasure award targets", () => {
     insertCharacter(borinId, "Borin");
 
     sessionToken = createSession("user_gm");
+    playerSessionToken = createSession("user_player");
 
     app = Fastify();
     app.decorateRequest("user", null);
@@ -178,5 +180,77 @@ describe("campaign treasure award targets", () => {
     expect(response.statusCode).toBe(400);
     expect(readItemQuantity(ariaId, illegal.id)).toBe(0);
     expect(readCurrency(ariaId)).toEqual(beforeAria);
+  });
+
+  it("lets a player grant themselves gear and sends the GM a private notice", async () => {
+    const item = equipment.find(
+      (entry) => entry.price.cpTotal > 0 && itemAllowedByContent(entry, "core", false)
+    );
+    expect(item).toBeTruthy();
+    if (!item) return;
+
+    const beforeCurrency = readCurrency(ariaId);
+    const beforeQuantity = readItemQuantity(ariaId, item.id);
+    const beforeNotices = (
+      db
+        .prepare("SELECT COUNT(*) AS count FROM messages WHERE campaign_id = ?")
+        .get(campaignId) as { count: number }
+    ).count;
+    const response = await app.inject({
+      method: "POST",
+      url: `/api/characters/${ariaId}/items`,
+      headers: { cookie: `runehall_session=${playerSessionToken}` },
+      payload: { itemId: item.id, quantity: 2, mode: "grant" },
+    });
+
+    expect(response.statusCode).toBe(201);
+    const body = response.json() as { mode: string; costCp: number };
+    expect(body.mode).toBe("grant");
+    expect(body.costCp).toBe(0);
+    expect(readItemQuantity(ariaId, item.id)).toBe(beforeQuantity + 2);
+    expect(readCurrency(ariaId)).toEqual(beforeCurrency);
+
+    const notices = db
+      .prepare("SELECT * FROM messages WHERE campaign_id = ? ORDER BY created_at ASC, rowid ASC")
+      .all(campaignId) as {
+      user_id: string | null;
+      author_name: string;
+      type: string;
+      content: string;
+      visibility: string;
+    }[];
+    expect(notices).toHaveLength(beforeNotices + 1);
+    expect(notices.at(-1)).toMatchObject({
+      user_id: null,
+      author_name: "Gear",
+      type: "system",
+      visibility: "gm",
+      content: `Aria granted themselves 2× ${item.name} without paying.`,
+    });
+  });
+
+  it("does not send a gear notice when the GM grants an item", async () => {
+    const item = equipment.find(
+      (entry) => entry.price.cpTotal > 0 && itemAllowedByContent(entry, "core", false)
+    );
+    expect(item).toBeTruthy();
+    if (!item) return;
+
+    const countNotices = () =>
+      (
+        db
+          .prepare("SELECT COUNT(*) AS count FROM messages WHERE campaign_id = ?")
+          .get(campaignId) as { count: number }
+      ).count;
+    const beforeNotices = countNotices();
+    const response = await app.inject({
+      method: "POST",
+      url: `/api/characters/${ariaId}/items`,
+      headers: { cookie: `runehall_session=${sessionToken}` },
+      payload: { itemId: item.id, quantity: 1, mode: "grant" },
+    });
+
+    expect(response.statusCode).toBe(201);
+    expect(countNotices()).toBe(beforeNotices);
   });
 });
