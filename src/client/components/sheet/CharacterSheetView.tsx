@@ -11,6 +11,8 @@ import {
   Dices,
   FolderInput,
   Heart,
+  Maximize2,
+  Minimize2,
   Minus,
   Moon,
   Package,
@@ -592,6 +594,7 @@ export function CharacterSheetView({
   const [saving, setSaving] = useState(false);
   const [tab, setTab] = useState<SheetTab>("weapons");
   const [showFullPlan, setShowFullPlan] = useState(false);
+  const [sheetExpanded, setSheetExpanded] = useState(false);
   const [builderOpen, setBuilderOpen] = useState(false);
   const [restOpen, setRestOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
@@ -3558,7 +3561,11 @@ export function CharacterSheetView({
     <div
       ref={sheetRef}
       tabIndex={mode === "overlay" ? -1 : undefined}
-      className={mode === "overlay" ? "pb-sheet-overlay" : "pb-sheet-page"}
+      className={
+        mode === "overlay"
+          ? `pb-sheet-overlay${sheetExpanded ? " is-expanded" : ""}`
+          : "pb-sheet-page"
+      }
       role={mode === "overlay" ? "dialog" : undefined}
       aria-modal={mode === "overlay" ? true : undefined}
       aria-label={mode === "overlay" ? "Character sheet" : undefined}
@@ -3625,15 +3632,27 @@ export function CharacterSheetView({
         </div>
         <div className="pb-topbar-right">
           {mode === "overlay" && onClose ? (
-            <button
-              type="button"
-              className="pb-button pb-close-sheet"
-              aria-label="Close sheet"
-              title="Close sheet to see chat, dice roller, and favorites"
-              onClick={requestClose}
-            >
-              <X size={15} /> Close sheet
-            </button>
+            <>
+              <button
+                type="button"
+                className="pb-button pb-close-sheet"
+                aria-label="Close sheet"
+                title="Close sheet to see chat, dice roller, and favorites"
+                onClick={requestClose}
+              >
+                <X size={15} /> Close sheet
+              </button>
+              <button
+                type="button"
+                className="pb-button pb-compact-button pb-expand-sheet"
+                aria-label={sheetExpanded ? "Exit full screen" : "Full screen"}
+                title={sheetExpanded ? "Return sheet to sidebar" : "Expand sheet to full screen"}
+                onClick={() => setSheetExpanded((current) => !current)}
+              >
+                {sheetExpanded ? <Minimize2 size={14} /> : <Maximize2 size={14} />}{" "}
+                {sheetExpanded ? "Exit full screen" : "Full screen"}
+              </button>
+            </>
           ) : null}
           {canEdit ? (
             <button
@@ -3813,7 +3832,13 @@ export function CharacterSheetView({
         </aside>
 
         <section className="pb-center">
-          <div className={mode === "overlay" ? "pb-character-line sr-only" : "pb-character-line"}>
+          <div
+            className={
+              mode === "overlay" && !sheetExpanded
+                ? "pb-character-line sr-only"
+                : "pb-character-line"
+            }
+          >
             <div>
               <span className="pb-label">Character</span>
               <h1>{draft.name}</h1>
