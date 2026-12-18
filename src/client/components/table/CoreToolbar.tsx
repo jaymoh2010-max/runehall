@@ -26,6 +26,9 @@ import { FOG_BRUSH_SIZES, fogBrushLabel, type FogBrushShape, type FogTool } from
 
 export function CoreToolbar({
   isGm,
+  prepMode,
+  showFogTools,
+  onPrepMode,
   activeSceneName,
   onPreviousScene,
   onNextScene,
@@ -61,6 +64,9 @@ export function CoreToolbar({
   onOpenMySheet,
 }: {
   isGm: boolean;
+  prepMode: boolean;
+  showFogTools: boolean;
+  onPrepMode: (next: boolean) => void;
   activeSceneName: string;
   onPreviousScene?: () => void;
   onNextScene?: () => void;
@@ -100,6 +106,14 @@ export function CoreToolbar({
       <div className="vtt-toolbar-left">
         {isGm ? (
           <>
+            <div className="gm-table-mode" role="group" aria-label="GM table mode">
+              <Button size="sm" aria-pressed={!prepMode} onClick={() => onPrepMode(false)}>
+                Play
+              </Button>
+              <Button size="sm" aria-pressed={prepMode} onClick={() => onPrepMode(true)}>
+                Prep
+              </Button>
+            </div>
             <IconButton
               label="Previous scene"
               onClick={onPreviousScene}
@@ -154,7 +168,7 @@ export function CoreToolbar({
             </Button>
             <Button
               size="sm"
-              variant="ghost"
+              variant={prepMode ? "ghost" : "secondary"}
               className={combatSetup ? "is-active" : ""}
               icon={<Swords size={14} />}
               onClick={onStartCombat}
@@ -167,13 +181,14 @@ export function CoreToolbar({
       </div>
 
       <div className="vtt-toolbar-center">
-        {isGm ? (
+        {isGm && showFogTools ? (
           <>
             <div className="toolbar-sep" />
             <Button
               size="sm"
               variant="ghost"
               className={fogTool === "reveal" ? "is-active" : ""}
+              aria-pressed={fogTool === "reveal"}
               icon={<Eye size={14} />}
               onClick={() => onFogTool(fogTool === "reveal" ? null : "reveal")}
               title="Reveal fog (R)"
@@ -184,6 +199,7 @@ export function CoreToolbar({
               size="sm"
               variant="ghost"
               className={fogTool === "hide" ? "is-active" : ""}
+              aria-pressed={fogTool === "hide"}
               icon={<EyeOff size={14} />}
               onClick={() => onFogTool(fogTool === "hide" ? null : "hide")}
               title="Hide fog (H)"
@@ -194,6 +210,7 @@ export function CoreToolbar({
               size="sm"
               variant="ghost"
               className={fogTool === "drag" ? "is-active" : ""}
+              aria-pressed={fogTool === "drag"}
               icon={<RectangleHorizontal size={14} />}
               onClick={() => onFogTool(fogTool === "drag" ? null : "drag")}
               title="Drag to reveal an area (G)"

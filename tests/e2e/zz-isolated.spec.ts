@@ -2426,13 +2426,14 @@ test("GM authors walls, doors, props, token light, bulk actions, and player prev
   await page.goto(`/campaigns/${campaignId}`);
   await expect(page.locator(".scene-viewport")).toBeVisible({ timeout: 15_000 });
   await expect(page.locator(".core-connection")).toHaveClass(/is-online/, { timeout: 15_000 });
-  await expect(page.locator(".scene-edit-tools")).toBeVisible();
+  await expect(page.locator(".scene-edit-tools")).toBeHidden();
+  await page.getByRole("button", { name: "Prep", exact: true }).click();
+  await page.getByRole("button", { name: "Props", exact: true }).click();
 
   const viewport = page.locator(".scene-viewport");
   let box = await viewport.boundingBox();
   expect(box).toBeTruthy();
 
-  await page.getByText("Edit map", { exact: true }).click();
   await page.getByRole("button", { name: "Prop palette" }).click();
   await expect(page.getByRole("dialog", { name: "Prop palette" })).toBeVisible();
   await page.getByRole("button", { name: "Place Crate" }).click();
@@ -2451,9 +2452,10 @@ test("GM authors walls, doors, props, token light, bulk actions, and player prev
   await page.getByRole("button", { name: "Exit preview" }).click();
   await expect(page.locator(".scene-edit-tools")).toBeVisible();
 
+  await page.getByRole("button", { name: "Walls", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Prop palette" })).toBeHidden();
   box = await viewport.boundingBox();
   expect(box).toBeTruthy();
-  await page.getByText("Edit map", { exact: true }).click();
   await page.getByRole("button", { name: "Draw walls" }).click();
   await page.mouse.move(box!.x + box!.width * 0.2, box!.y + box!.height * 0.2);
   await page.mouse.down();
@@ -2471,7 +2473,10 @@ test("GM authors walls, doors, props, token light, bulk actions, and player prev
   page.once("dialog", (dialog) => void dialog.accept());
   await page.getByRole("button", { name: "Clear all walls" }).click();
   await expect(page.locator(".wall-layer .wall-line")).toHaveCount(0);
-  await page.getByText("Edit map", { exact: true }).click();
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await expect(page.locator(".scene-edit-tools")).toBeHidden();
+  box = await viewport.boundingBox();
+  expect(box).toBeTruthy();
 
   const firstAvatar = page.locator(".vtt-party-rail").getByRole("button", { name: /Author One/ });
   const secondAvatar = page.locator(".vtt-party-rail").getByRole("button", { name: /Author Two/ });

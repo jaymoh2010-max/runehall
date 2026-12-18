@@ -2,6 +2,29 @@
   display: contents;
 }
 
+.gm-table-mode,
+.scene-edit-tools,
+.scene-edit-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.scene-edit-tools {
+  flex: 0 0 auto;
+  gap: 6px 12px;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--line);
+  background: var(--ink-2);
+}
+
+.gm-table-mode button[aria-pressed="true"],
+.scene-edit-group button[aria-pressed="true"] {
+  border-color: var(--gold-deep);
+  color: var(--gold-bright);
+}
+
 @media (min-width: 1161px) {
   .is-player-table .campaign-table-header:not(:has(> .campaign-callout)) {
     display: flex;

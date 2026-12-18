@@ -799,6 +799,7 @@ test("player sees the core table without GM tools", async ({ page, browser }) =>
   await expect(page.getByRole("button", { name: "Add token", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Bestiary", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Scenes", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Prep", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Place token", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "My sheet", exact: true })).toBeVisible();
 
@@ -1560,6 +1561,8 @@ test("GM places a token, chats, rolls, and opens the scenes manager", async ({ p
 
   const fogSize = page.getByLabel("Fog brush size");
   await expect(fogSize).toBeHidden();
+  await expect(page.getByRole("button", { name: "Reveal", exact: true })).toBeHidden();
+  await page.getByRole("button", { name: "Prep", exact: true }).click();
   await page.getByRole("button", { name: "Reveal", exact: true }).click();
   await expect(fogSize).toHaveValue("3");
   await page.getByRole("button", { name: "Circular fog brush" }).click();

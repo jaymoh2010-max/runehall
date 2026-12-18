@@ -15405,40 +15405,6 @@ body.table-fullscreen-active {
 .vtt-preview-hidden-scene span {
   font-size: 0.82rem;
 }
-.scene-edit-tools {
-  position: absolute;
-  left: 52px;
-  top: 50%;
-  z-index: 13;
-  transform: translateY(-50%);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 5px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: rgba(10, 14, 21, 0.94);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
-}
-.scene-authoring-menu .action-disclosure-panel {
-  left: 0;
-  right: auto;
-  width: 205px;
-}
-.scene-edit-group {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding-bottom: 5px;
-  border-bottom: 1px solid var(--line);
-}
-.scene-authoring-menu .scene-edit-group {
-  flex-flow: row wrap;
-}
-.scene-edit-group:last-child {
-  padding-bottom: 0;
-  border-bottom: 0;
-}
 .scene-edit-tools .icon-btn {
   width: 30px;
   height: 30px;

@@ -51,7 +51,7 @@ import { SustainReminder } from "./SustainReminder";
 import { PartyRail } from "./PartyRail";
 import { AddTokenModal, SceneEditModal, SceneManagerModal } from "./TableModals";
 import { BestiaryPalette } from "./BestiaryPalette";
-import { MapAuthoringToolbar } from "./MapAuthoringToolbar";
+import { MapAuthoringToolbar, type PrepTool } from "./MapAuthoringToolbar";
 import { PropPalette } from "./PropPalette";
 import { BulkTokenPanel } from "./BulkTokenPanel";
 import { CombatStartModal, type CombatPromptGroup } from "./CombatStartModal";
@@ -163,6 +163,7 @@ export function VttTable({
   const [propPaletteOpen, setPropPaletteOpen] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [previewAsPlayer, setPreviewAsPlayer] = useState(false);
+  const [prepTool, setPrepTool] = useState<PrepTool | null>(null);
   const [sceneManagerOpen, setSceneManagerOpen] = useState(false);
   const [editingScene, setEditingScene] = useState<Scene | null>(null);
   const [addTokenOpen, setAddTokenOpen] = useState(false);
@@ -1437,23 +1438,13 @@ export function VttTable({
         return;
       }
       if (!isGm || previewAsPlayer) return;
-      if (key === "r" && activeScene?.fogEnabled) {
+      if ((key === "r" || key === "h" || key === "g") && activeScene?.fogEnabled) {
         event.preventDefault();
-        setFogTool((current) => (current === "reveal" ? null : "reveal"));
-        setMeasureMode(false);
-        setPointerMode(false);
-        return;
-      }
-      if (key === "h" && activeScene?.fogEnabled) {
-        event.preventDefault();
-        setFogTool((current) => (current === "hide" ? null : "hide"));
-        setMeasureMode(false);
-        setPointerMode(false);
-        return;
-      }
-      if (key === "g" && activeScene?.fogEnabled) {
-        event.preventDefault();
-        setFogTool((current) => (current === "drag" ? null : "drag"));
+        const tool = key === "r" ? "reveal" : key === "h" ? "hide" : "drag";
+        setPrepTool("fog");
+        setFogTool((current) => (current === tool ? null : tool));
+        setWallMode(false);
+        setPropMode(false);
         setMeasureMode(false);
         setPointerMode(false);
         setDrawingTool(null);
@@ -1583,6 +1574,13 @@ export function VttTable({
       />
       <CoreToolbar
         isGm={isGm && !previewAsPlayer}
+        prepMode={prepTool !== null}
+        showFogTools={prepTool === "fog"}
+        onPrepMode={(next) => {
+          if (next === (prepTool !== null)) return;
+          clearMapTools();
+          setPrepTool(next ? "fog" : null);
+        }}
         activeSceneName={activeScene.name}
         onPreviousScene={previousScene ? () => activateScene(previousScene.id) : undefined}
         onNextScene={nextScene ? () => activateScene(nextScene.id) : undefined}
@@ -1654,6 +1652,65 @@ export function VttTable({
         }}
       />
 
+      {isGm && !previewAsPlayer && prepTool ? (
+        <MapAuthoringToolbar
+          wallsEnabled={wallsEnabled}
+          propsEnabled={propsEnabled}
+          wallMode={wallMode}
+          wallKind={wallKind}
+          wallHidden={wallHidden}
+          wallCount={wallCount}
+          propMode={propMode}
+          pendingPropName={pendingProp?.name ?? ""}
+          selectedProp={selectedProp}
+          tool={prepTool}
+          onTool={(next) => {
+            if (prepTool === next) return;
+            clearMapTools();
+            setPrepTool(next);
+          }}
+          onSceneSettings={() => {
+            clearMapTools();
+            setEditingScene(activeScene);
+          }}
+          onWallTool={chooseWallTool}
+          onWallHidden={setWallHidden}
+          onClearWalls={() => {
+            if (window.confirm("Clear every wall and door on this scene?")) saveWalls([]);
+          }}
+          onOpenPropPalette={() => setPropPaletteOpen(true)}
+          onPropMode={choosePropTool}
+          onRotateProp={() =>
+            updateSelectedProp({ rotation: ((selectedProp?.rotation ?? 0) + 45) % 360 })
+          }
+          onScaleProp={(factor) => {
+            if (!selectedProp) return;
+            updateSelectedProp({
+              width: Math.max(8, Math.round(selectedProp.width * factor)),
+              height: Math.max(8, Math.round(selectedProp.height * factor)),
+            });
+          }}
+          onTogglePropLock={() => updateSelectedProp({ locked: !selectedProp?.locked })}
+          onTogglePropVisible={() => updateSelectedProp({ visible: !selectedProp?.visible })}
+          onTogglePropLayer={() =>
+            updateSelectedProp({
+              layer: selectedProp?.layer === "overhead" ? "ground" : "overhead",
+            })
+          }
+          onDeleteProp={() => {
+            if (!selectedProp) return;
+            saveProps(activeScene.props.filter((prop) => prop.id !== selectedProp.id));
+            setSelectedPropId(null);
+          }}
+          onPreview={() => {
+            clearMapTools();
+            setSelectedPropId(null);
+            setSelectedTokenId(null);
+            setPreviewAsPlayer(true);
+          }}
+        />
+      ) : null}
+
       <div className="vtt-body">
         {partyOpen ? (
           <PartyRail
@@ -1709,61 +1766,6 @@ export function VttTable({
             readOnly={previewAsPlayer}
           />
 
-          {isGm && !previewAsPlayer ? (
-            <MapAuthoringToolbar
-              wallsEnabled={wallsEnabled}
-              propsEnabled={propsEnabled}
-              wallMode={wallMode}
-              wallKind={wallKind}
-              wallHidden={wallHidden}
-              wallCount={wallCount}
-              propMode={propMode}
-              pendingPropName={pendingProp?.name ?? ""}
-              selectedProp={selectedProp}
-              previewMode={previewAsPlayer}
-              onWallTool={chooseWallTool}
-              onWallHidden={setWallHidden}
-              onClearWalls={() => {
-                if (window.confirm("Clear every wall and door on this scene?")) {
-                  saveWalls([]);
-                }
-              }}
-              onOpenPropPalette={() => setPropPaletteOpen(true)}
-              onPropMode={choosePropTool}
-              onRotateProp={() =>
-                updateSelectedProp({ rotation: ((selectedProp?.rotation ?? 0) + 45) % 360 })
-              }
-              onScaleProp={(factor) => {
-                if (!selectedProp) return;
-                updateSelectedProp({
-                  width: Math.max(8, Math.round(selectedProp.width * factor)),
-                  height: Math.max(8, Math.round(selectedProp.height * factor)),
-                });
-              }}
-              onTogglePropLock={() =>
-                updateSelectedProp({ locked: !Boolean(selectedProp?.locked) })
-              }
-              onTogglePropVisible={() =>
-                updateSelectedProp({ visible: !Boolean(selectedProp?.visible) })
-              }
-              onTogglePropLayer={() =>
-                updateSelectedProp({
-                  layer: selectedProp?.layer === "overhead" ? "ground" : "overhead",
-                })
-              }
-              onDeleteProp={() => {
-                if (!activeScene || !selectedProp) return;
-                saveProps(activeScene.props.filter((prop) => prop.id !== selectedProp.id));
-                setSelectedPropId(null);
-              }}
-              onPreview={() => {
-                clearMapTools();
-                setSelectedPropId(null);
-                setSelectedTokenId(null);
-                setPreviewAsPlayer(true);
-              }}
-            />
-          ) : null}
           {activeCharacter ? (
             <SustainReminder
               key={`${activeCharacter.id}:${round}:${turnIndex}`}

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import "../styles.player-table.css";
+import "../styles.campaign-table.css";
 import {
   Copy,
   Crown,
