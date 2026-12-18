@@ -10457,6 +10457,16 @@ body.table-fullscreen-active {
     gap: 5px;
     padding: 8px;
   }
+  .campaign-phone-view .phone-view-label {
+    display: none;
+  }
+  .campaign-top-actions .campaign-phone-view.btn,
+  .campaign-page.is-table .campaign-top-actions .campaign-phone-view.btn {
+    min-width: 44px;
+    justify-content: center;
+    padding-right: 0;
+    padding-left: 0;
+  }
   .campaign-content .page-inner {
     padding: 20px 14px 50px;
   }
@@ -14747,7 +14757,7 @@ body.table-fullscreen-active {
   }
 }
 
-/* Player shell */
+/* Phone view */
 .play-shell {
   height: 100vh;
   height: 100dvh;
@@ -16038,7 +16048,7 @@ body.table-fullscreen-active {
   padding-left: 16px;
 }
 
-/* Next-session schedule card and local-only safety panel. */
+/* Next-session schedule card. */
 .session-schedule-card {
   margin-top: 18px;
   display: flex;
@@ -16080,28 +16090,6 @@ body.table-fullscreen-active {
 }
 .session-rsvp-summary {
   margin: 0;
-}
-.safety-panel {
-  gap: 12px;
-}
-.safety-pause-toggle {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.02);
-  cursor: pointer;
-}
-.safety-pause-toggle input {
-  margin-top: 3px;
-  accent-color: var(--gold);
-}
-.safety-pause-toggle > span {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
 }
 
 /* Companion workspace. */

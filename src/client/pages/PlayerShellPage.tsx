@@ -36,7 +36,6 @@ import { PlayerMap } from "../components/play/PlayerMap";
 import { PlayerSheetPanel } from "../components/play/PlayerSheetPanel";
 import { JournalBody } from "../components/JournalBody";
 import { SessionScheduleCard } from "../components/campaign/SessionScheduleCard";
-import { SafetyPanel } from "../components/campaign/SafetyPanel";
 import { HighContrastToggle } from "../components/HighContrastToggle";
 import { MapScreenReaderSummary } from "../components/table/MapScreenReaderSummary";
 import { ThrallSheet, type ThrallRollHandler } from "../components/table/ThrallSheet";
@@ -164,7 +163,7 @@ function CampaignPicker({
       </header>
       <main className="play-picker-main">
         <PageEyebrow>
-          <Smartphone size={12} /> Player shell
+          <Smartphone size={12} /> Phone view
         </PageEyebrow>
         <h1>Pick a table.</h1>
         <p className="sub">
@@ -449,11 +448,6 @@ function PlayerShell({
           ))}
         </select>
         <HighContrastToggle className="play-header-button" />
-        <SafetyPanel
-          campaignId={initial.campaign.id}
-          campaignName={initial.campaign.name}
-          buttonClassName="btn btn-ghost btn-sm"
-        />
         <button
           type="button"
           className={`play-header-button ${soundOpen ? "is-active" : ""}`}
@@ -646,7 +640,7 @@ function PlayerShell({
         ) : null}
       </main>
 
-      <nav className="play-tabs" aria-label="Player shell sections">
+      <nav className="play-tabs" aria-label="Phone view sections">
         {TABS.map((entry) => (
           <button
             key={entry.id}

@@ -170,21 +170,18 @@ lighting keeps the stored geometry inert, and collision stays off until the GM
 enables it. Hidden-scene and player-vision filtering still applies on the
 server.
 
-### Safety notes and scheduling are table-facing, not enforcement
+### Scheduling is table-facing, not enforcement
 
 Next-session schedule and RSVP data are shared with campaign members and included
 in campaign export/import so a table can coordinate sessions. They are simple
-planning fields, not reminders or attendance enforcement. The safety panel is
-deliberately local-only: its pause reminder and private note live in the
-player's browser storage, never reach the server or other players, and are not
-included in exports. Tables that need formal safety tooling should still agree
-on their own out-of-band process.
+planning fields, not reminders or attendance enforcement. Tables that need formal
+safety tooling should agree on their own out-of-band process.
 
 ### Character exports are snapshots; moves unlink old-map tokens
 
 Character export routes use the saved server draft and the same `canView`
-permission as the sheet; they do not export browser-local safety notes or
-accept a client-supplied draft. The Runehall JSON is the complete supported
+permission as the sheet; they do not export browser-local data or accept a
+client-supplied draft. The Runehall JSON is the complete supported
 Runehall character format. Pathbuilder and Foundry exports are convenience
 snapshots: Runehall maps the fields those formats can carry (Pathbuilder import
 still reports anything it cannot resolve rather than guessing, and Foundry

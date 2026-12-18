@@ -2274,6 +2274,10 @@ test("player shell exposes map, sheet, chat, and handouts on phone and tablet", 
   await page.goto(`/campaigns/${campaignId}`);
   await expect(page.locator(".scene-viewport")).toBeVisible({ timeout: 15_000 });
   await expect(page.locator(".core-connection")).toHaveClass(/is-online/, { timeout: 15_000 });
+  const phoneViewLink = page.getByRole("link", { name: "Phone view" });
+  await expect(phoneViewLink).toBeVisible();
+  await expect(phoneViewLink).toHaveAttribute("href", `/play/${campaignId}`);
+  await expect(page.getByRole("button", { name: "Safety" })).toHaveCount(0);
   const avatar = page.locator(".vtt-party-rail").getByRole("button", { name: /Shell Hero/ });
   const viewport = page.locator(".scene-viewport");
   const box = await viewport.boundingBox();
@@ -3003,10 +3007,7 @@ test("UVTT import previews and creates a calibrated scene with walls, doors, and
     .toBe(0);
 });
 
-test("next-session schedule, RSVP, ICS, recap export, and local safety panel", async ({
-  page,
-  browser,
-}) => {
+test("next-session schedule, RSVP, ICS, and recap export", async ({ page, browser }) => {
   test.setTimeout(60_000);
   const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   const registered = await page.request.post("/api/auth/register", {
@@ -3108,29 +3109,10 @@ test("next-session schedule, RSVP, ICS, recap export, and local safety panel", a
   expect(recapText).toContain("Bring dice and snacks");
   expect(recapText).toContain("## Session log");
 
-  await page.getByRole("button", { name: "Safety", exact: true }).click();
-  const safetyDialog = page.getByRole("dialog", { name: "Safety tools (local only)" });
-  await expect(safetyDialog).toBeVisible();
-  await safetyDialog.getByLabel("Private local note").fill("Pause at torture scenes");
-  await safetyDialog.getByRole("button", { name: "Save locally" }).click();
-  await expect(safetyDialog.getByText("Saved on this device.")).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(safetyDialog).toBeHidden();
-  await page.reload();
-  await page.getByRole("button", { name: "Safety", exact: true }).click();
-  await expect(
-    page.getByRole("dialog", { name: "Safety tools (local only)" }).getByLabel("Private local note")
-  ).toHaveValue("Pause at torture scenes");
-  const localSafety = await page.evaluate(
-    (campaignId) => localStorage.getItem(`runehall:safety:v1:${campaignId}`),
-    campaign.id
-  );
-  expect(localSafety).toContain("Pause at torture scenes");
-
   await playerPage.goto(`/play/${campaign.id}`);
   await playerPage.getByRole("button", { name: "Sheet", exact: true }).click();
   await expect(playerPage.locator(".session-schedule-card")).toContainText("Bring dice and snacks");
-  await expect(playerPage.getByRole("button", { name: "Safety", exact: true })).toBeVisible();
+  await expect(playerPage.getByRole("button", { name: "Safety", exact: true })).toHaveCount(0);
   await playerContext.close();
 });
 

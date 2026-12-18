@@ -71,7 +71,6 @@ import { InviteModal } from "../components/campaign/InviteModal";
 import { AwardTreasureModal } from "../components/campaign/AwardTreasureModal";
 import { CampaignSourcePackChoices } from "../components/campaign/CampaignSourcePackChoices";
 import { CorePartyPanel } from "../components/campaign/CorePartyPanel";
-import { SafetyPanel } from "../components/campaign/SafetyPanel";
 import { FirstRunChecklist } from "../components/campaign/FirstRunChecklist";
 import { UndoBar } from "../components/campaign/UndoBar";
 import { JournalBody } from "../components/JournalBody";
@@ -1060,13 +1059,14 @@ export function CampaignPage() {
           </div>
         </div>
         <div className="campaign-top-actions">
-          <SafetyPanel
-            campaignId={campaign.id}
-            campaignName={campaign.name}
-            buttonClassName="btn btn-ghost btn-md"
-          />
-          <Link className="btn btn-secondary btn-md" to={`/play/${campaign.id}`}>
-            <Smartphone size={15} /> Player shell
+          <Link
+            className="btn btn-ghost btn-md campaign-phone-view"
+            to={`/play/${campaign.id}`}
+            title="Open the phone-first player view"
+            aria-label="Phone view"
+          >
+            <Smartphone size={15} />
+            <span className="phone-view-label">Phone view</span>
           </Link>
           {isGm && campaign.inviteCode ? (
             <button type="button" className="invite-chip large" onClick={() => setInviteOpen(true)}>

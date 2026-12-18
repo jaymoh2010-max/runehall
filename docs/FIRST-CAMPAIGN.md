@@ -90,7 +90,7 @@ This is the short checklist for the friend hosting Runehall and for the GM runni
    - **Create a new character**, or
    - **Import from Pathbuilder** and submit a JSON file or pasted JSON for GM approval, or
    - **Bring an existing character** if one is already in the library.
-2. On a phone or tablet, open the **Player shell** button from the campaign header (or `/play/:id`).
+2. On a phone or tablet, open the **Phone view** button from the campaign header (or `/play/:id`).
    It gives you Map, read-only Sheet, Chat, and Handouts with pinch zoom and touch-sized controls.
    Use the full desktop sheet for editing.
 3. Review the character in the builder. The Review step lists missing choices and warnings.

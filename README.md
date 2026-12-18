@@ -55,8 +55,7 @@ Four campaign sections:
 
 - **Advancement is manual.** The GM grants one level to the whole party or to one character from the Party tab. Linked-token HP/AC sync automatically, and the player finishes the new choices in the builder.
 - **Session log.** The GM starts a session when the table sits down and ends it with a title and recap. Starting a session restores each character to 1 Hero Point. Past sessions keep their date, duration, and summary, and can be downloaded as a Markdown campaign recap.
-- **Next session.** The Party tab shows a next-session card where the GM sets the date, duration, and note; members RSVP yes/maybe/no, see the table's responses, and download a `.ics` calendar file. The player shell shows the same card in its Sheet tab.
-- **Local safety panel.** A **Safety** dialog in the campaign header and player shell stores a pause reminder and private note only in this browser's local storage; nothing is sent to the server, broadcast, exported, or shown to the table.
+- **Next session.** The Party tab shows a next-session card where the GM sets the date, duration, and note; members RSVP yes/maybe/no, see the table's responses, and download a `.ics` calendar file. The phone view shows the same card in its Sheet tab.
 - **Planning stays open.** The builder still supports levels 1-20, and the sheet's character plan expands to all 20 levels so players can see the full build path.
 
 ### Character builder and sheet

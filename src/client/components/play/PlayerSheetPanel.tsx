@@ -81,7 +81,7 @@ export function PlayerSheetPanel({
       <EmptyState
         icon={<Sparkles size={28} />}
         title="No character in this campaign"
-        description="Create or import a character from the campaign page, then come back to the player shell."
+        description="Create or import a character from the campaign page, then come back to the phone view."
       />
     );
   }

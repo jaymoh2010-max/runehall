@@ -80,7 +80,7 @@ interface SceneCanvasProps {
   selectedTokenId: string | null;
   selectedTokenIds: string[];
   onSelectToken: (id: string | null, additive?: boolean) => void;
-  /** Optional keyboard-only token selection handler (e.g. player shell map). */
+  /** Optional keyboard-only token selection handler (e.g. phone view map). */
   onKeyboardSelectToken?: (id: string) => void;
   onSelectTokens: (ids: string[], additive?: boolean) => void;
   onOpenCharacter?: (id: string) => void;
