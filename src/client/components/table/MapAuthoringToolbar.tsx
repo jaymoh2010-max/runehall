@@ -72,6 +72,16 @@ export function MapAuthoringToolbar({
       onPointerDown={(event) => event.stopPropagation()}
       onContextMenu={(event) => event.stopPropagation()}
     >
+      <div className="scene-edit-group">
+        <IconButton
+          label="Preview as player"
+          className={previewMode ? "is-active" : ""}
+          aria-pressed={previewMode}
+          onClick={onPreview}
+        >
+          <ScanEye size={15} />
+        </IconButton>
+      </div>
       {wallsEnabled || propsEnabled ? (
         <details className="action-disclosure scene-authoring-menu">
           <summary
@@ -184,17 +194,6 @@ export function MapAuthoringToolbar({
           </div>
         </details>
       ) : null}
-
-      <div className="scene-edit-group">
-        <IconButton
-          label="Preview as player"
-          className={previewMode ? "is-active" : ""}
-          aria-pressed={previewMode}
-          onClick={onPreview}
-        >
-          <ScanEye size={15} />
-        </IconButton>
-      </div>
     </div>
   );
 }
