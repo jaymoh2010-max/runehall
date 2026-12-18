@@ -1665,7 +1665,7 @@ test("GM places a token, chats, rolls, and opens the scenes manager", async ({ p
   await initiativeControls.getByRole("button", { name: "GM", exact: true }).click();
   await page.getByRole("menuitem", { name: "End combat" }).click();
   await expect(page.locator(".initiative-chip")).toHaveCount(0);
-  await expect(page.locator(".initiative-round strong")).toHaveText("1");
+  await expect(page.locator(".initiative-round")).toHaveCount(0);
 
   await page.getByRole("button", { name: /E2E Hero, character token/ }).click();
   const quickPanel = page.locator(".core-token-panel");
