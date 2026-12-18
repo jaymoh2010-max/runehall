@@ -836,8 +836,12 @@ test("player sees the core table without GM tools", async ({ page, browser }) =>
   expect(dockedBox).toBeTruthy();
   expect(viewportSize).toBeTruthy();
   expect(dockedBox!.x).toBeGreaterThan(0);
+  expect(dockedBox!.width).toBeLessThan(viewportSize!.width / 2);
   expect(dockedBox!.x + dockedBox!.width).toBeLessThanOrEqual(viewportSize!.width + 1);
   await expect(page.locator(".scene-viewport")).toBeVisible();
+  const mapBox = await page.locator(".scene-viewport").boundingBox();
+  expect(mapBox).toBeTruthy();
+  expect(mapBox!.x + mapBox!.width).toBeLessThanOrEqual(dockedBox!.x + 1);
   await page.getByRole("button", { name: "Feats", exact: true }).click();
   const overlayFeat = page.locator(".pb-feat-row").filter({ hasText: "Toughness" });
   await expect(overlayFeat).toBeVisible();
@@ -848,8 +852,12 @@ test("player sees the core table without GM tools", async ({ page, browser }) =>
   await overlayPreview.locator(".modal-foot").getByRole("button", { name: "Close" }).click();
   await expect(overlayPreview).toBeHidden();
   await expect(page.getByRole("button", { name: "Minimize sheet" })).toBeVisible();
-  await page.getByRole("button", { name: "Minimize sheet" }).click();
+  const closeSheet = page.getByRole("button", { name: "Close sheet" });
+  await expect(closeSheet).toBeVisible();
+  await closeSheet.click();
   await expect(page.getByRole("heading", { name: "The First Step" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Dice tray", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Favorites", exact: true })).toBeVisible();
 
   await page.goto(campaignPath + "?tab=party");
   await expect(page.getByRole("heading", { name: "Who's at the table?" })).toBeVisible();
