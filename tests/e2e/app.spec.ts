@@ -2419,6 +2419,54 @@ test("builder completes a level-1 Fighter and reaches the sheet", async ({ page 
   await page.getByTitle("Choose portrait").click();
   const portraitDialog = page.getByRole("dialog", { name: "Choose a portrait" });
   await expect(portraitDialog).toBeVisible();
+
+  // Upload a wide image and crop a small square from its corner, then zoom out past its edges.
+  const wideImage = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 800;
+    canvas.height = 400;
+    const context = canvas.getContext("2d")!;
+    context.fillStyle = "#2a6";
+    context.fillRect(0, 0, 800, 400);
+    context.fillStyle = "#c33";
+    context.fillRect(600, 0, 200, 200);
+    return canvas.toDataURL("image/png").split(",")[1];
+  });
+  const [chooser] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    portraitDialog.getByRole("button", { name: "Upload & crop" }).first().click(),
+  ]);
+  await chooser.setFiles({
+    name: "wide.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(wideImage, "base64"),
+  });
+  const cropBox = portraitDialog.getByRole("group", { name: /Crop area/ });
+  await expect(cropBox).toBeVisible();
+  await expect(portraitDialog.getByText("crop 400px")).toBeVisible();
+  const stage = portraitDialog.locator(".portrait-crop-stage");
+  const handle = portraitDialog.locator(".portrait-crop-handle.is-se");
+  const handleBox = (await handle.boundingBox())!;
+  const stageBox = (await stage.boundingBox())!;
+  // Shrink from the bottom-right corner, then drag the square into the top-right corner.
+  await page.mouse.move(handleBox.x + handleBox.width / 2, handleBox.y + handleBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(handleBox.x - stageBox.width * 0.2, handleBox.y - stageBox.height * 0.4, {
+    steps: 5,
+  });
+  await page.mouse.up();
+  const smallBox = (await cropBox.boundingBox())!;
+  expect(smallBox.width).toBeLessThan(stageBox.width * 0.4);
+  await page.mouse.move(smallBox.x + smallBox.width / 2, smallBox.y + smallBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(stageBox.x + stageBox.width + 50, stageBox.y - 50, { steps: 5 });
+  await page.mouse.up();
+  const cornerBox = (await cropBox.boundingBox())!;
+  expect(cornerBox.x + cornerBox.width).toBeCloseTo(stageBox.x + stageBox.width, -1);
+  await portraitDialog.getByRole("button", { name: "Fit whole image" }).click();
+  await expect(portraitDialog.getByText("crop 800px")).toBeVisible();
+  await portraitDialog.getByRole("button", { name: "Back to library" }).click();
+
   await portraitDialog.getByLabel("Filter portraits by ancestry").selectOption("Orc");
   await portraitDialog.getByLabel("Filter portraits by role").selectOption("divine");
   const orcPortrait = portraitDialog

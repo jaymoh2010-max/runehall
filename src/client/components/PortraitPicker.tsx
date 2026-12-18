@@ -1,19 +1,13 @@
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type PointerEvent as ReactPointerEvent,
-} from "react";
-import { Crop, ImagePlus, RotateCcw, Trash2, Upload, UserRound } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Crop, ImagePlus, Trash2, Upload, UserRound } from "lucide-react";
 import { Link } from "react-router-dom";
 import { uploadImage } from "../api";
 import { errorMessage } from "../stores";
 import { BUILTIN_PORTRAITS, type BuiltinPortrait, type PortraitRole } from "../../shared/portraits";
 import { Button, Modal, Select } from "./ui";
-import { clampPortraitOffset, portraitDrawRect, type PortraitOffset } from "../portraitCrop";
+import { defaultPortraitCrop, drawPortraitCrop, type PortraitCrop } from "../portraitCrop";
+import { PortraitCropper } from "./PortraitCropper";
 
-const CROP_SIZE = 320;
 const EXPORT_SIZE = 512;
 
 const ROLE_LABELS: Record<PortraitRole, string> = {
@@ -49,20 +43,11 @@ export function PortraitPicker({
   const [image, setImage] = useState<HTMLImageElement | null>(null);
   const [sourceUrl, setSourceUrl] = useState<string | null>(null);
   const [sourceName, setSourceName] = useState("");
-  const [zoom, setZoom] = useState(1);
-  const [offset, setOffset] = useState<PortraitOffset>({ x: 0, y: 0 });
+  const [crop, setCrop] = useState<PortraitCrop>({ x: 0, y: 0, size: 1 });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const canvasRef = useRef<HTMLCanvasElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const objectUrlRef = useRef<string | null>(null);
-  const dragRef = useRef<{
-    pointerId: number;
-    startX: number;
-    startY: number;
-    offsetX: number;
-    offsetY: number;
-  } | null>(null);
 
   const clearUpload = useCallback(() => {
     if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
@@ -77,11 +62,8 @@ export function PortraitPicker({
     setTab("library");
     setAncestry("all");
     setRole("all");
-    setZoom(1);
-    setOffset({ x: 0, y: 0 });
     setError("");
     setBusy(false);
-    dragRef.current = null;
     clearUpload();
   }, [open, clearUpload]);
 
@@ -98,9 +80,8 @@ export function PortraitPicker({
     const img = new Image();
     img.onload = () => {
       if (cancelled) return;
+      setCrop(defaultPortraitCrop(img.naturalWidth, img.naturalHeight));
       setImage(img);
-      setZoom(1);
-      setOffset({ x: 0, y: 0 });
     };
     img.onerror = () => {
       if (!cancelled) setError("That image could not be read. Try another file.");
@@ -112,21 +93,6 @@ export function PortraitPicker({
       img.onerror = null;
     };
   }, [sourceUrl]);
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const context = canvas.getContext("2d");
-    if (!context) return;
-    context.clearRect(0, 0, CROP_SIZE, CROP_SIZE);
-    context.fillStyle = "#0b1017";
-    context.fillRect(0, 0, CROP_SIZE, CROP_SIZE);
-    if (!image) return;
-    const rect = portraitDrawRect(image.naturalWidth, image.naturalHeight, CROP_SIZE, zoom, offset);
-    context.imageSmoothingEnabled = true;
-    context.imageSmoothingQuality = "high";
-    context.drawImage(image, rect.x, rect.y, rect.width, rect.height);
-  }, [image, zoom, offset]);
 
   const pickFile = (file: File | null) => {
     if (!file) return;
@@ -173,56 +139,6 @@ export function PortraitPicker({
     }
   };
 
-  const updateOffset = (next: PortraitOffset) => {
-    if (!image) return;
-    setOffset(clampPortraitOffset(image.naturalWidth, image.naturalHeight, CROP_SIZE, zoom, next));
-  };
-
-  const onPointerDown = (event: ReactPointerEvent<HTMLCanvasElement>) => {
-    if (!image) return;
-    event.preventDefault();
-    event.currentTarget.setPointerCapture(event.pointerId);
-    dragRef.current = {
-      pointerId: event.pointerId,
-      startX: event.clientX,
-      startY: event.clientY,
-      offsetX: offset.x,
-      offsetY: offset.y,
-    };
-  };
-
-  const onPointerMove = (event: ReactPointerEvent<HTMLCanvasElement>) => {
-    const drag = dragRef.current;
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    updateOffset({
-      x: drag.offsetX + event.clientX - drag.startX,
-      y: drag.offsetY + event.clientY - drag.startY,
-    });
-  };
-
-  const endDrag = (event: ReactPointerEvent<HTMLCanvasElement>) => {
-    if (dragRef.current?.pointerId === event.pointerId) dragRef.current = null;
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    }
-  };
-
-  const changeZoom = (next: number) => {
-    if (!image) {
-      setZoom(next);
-      return;
-    }
-    const clamped = clampPortraitOffset(
-      image.naturalWidth,
-      image.naturalHeight,
-      CROP_SIZE,
-      next,
-      offset
-    );
-    setZoom(next);
-    setOffset(clamped);
-  };
-
   const exportCrop = async () => {
     if (!image) return;
     setBusy(true);
@@ -233,23 +149,7 @@ export function PortraitPicker({
       canvas.height = EXPORT_SIZE;
       const context = canvas.getContext("2d");
       if (!context) throw new Error("Could not crop that portrait.");
-      const scale = EXPORT_SIZE / CROP_SIZE;
-      const rect = portraitDrawRect(
-        image.naturalWidth,
-        image.naturalHeight,
-        CROP_SIZE,
-        zoom,
-        offset
-      );
-      context.imageSmoothingEnabled = true;
-      context.imageSmoothingQuality = "high";
-      context.drawImage(
-        image,
-        rect.x * scale,
-        rect.y * scale,
-        rect.width * scale,
-        rect.height * scale
-      );
+      drawPortraitCrop(context, image, crop, EXPORT_SIZE);
       const blob = await new Promise<Blob | null>((resolve) =>
         canvas.toBlob(resolve, "image/webp", 0.9)
       );
@@ -279,16 +179,29 @@ export function PortraitPicker({
         <Button type="button" variant="ghost" onClick={() => setTab("library")}>
           Back to library
         </Button>
-        <Button
-          type="button"
-          variant="primary"
-          icon={<Crop size={15} />}
-          loading={busy}
-          disabled={!image}
-          onClick={() => void exportCrop()}
-        >
-          Use this crop
-        </Button>
+        <div className="row" style={{ gap: 8 }}>
+          {image ? (
+            <Button
+              type="button"
+              variant="ghost"
+              icon={<Upload size={14} />}
+              disabled={busy}
+              onClick={() => fileRef.current?.click()}
+            >
+              Choose another image
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            variant="primary"
+            icon={<Crop size={15} />}
+            loading={busy}
+            disabled={!image}
+            onClick={() => void exportCrop()}
+          >
+            Use this crop
+          </Button>
+        </div>
       </>
     ) : (
       <>
@@ -325,7 +238,7 @@ export function PortraitPicker({
       onClose={onClose}
       title={title}
       elevated={elevated}
-      subtitle={`Choose a portrait for ${name || "this character"}, or upload an image and crop it to a square.`}
+      subtitle={`Choose a portrait for ${name || "this character"}, or upload an image and crop any part of it.`}
       wide
       footer={footer}
     >
@@ -413,69 +326,30 @@ export function PortraitPicker({
             </p>
           </>
         ) : (
-          <div className="portrait-crop-layout">
-            <div className="portrait-crop-stage">
-              <canvas
-                ref={canvasRef}
-                width={CROP_SIZE}
-                height={CROP_SIZE}
-                aria-label="Portrait crop preview. Drag to reposition."
-                onPointerDown={onPointerDown}
-                onPointerMove={onPointerMove}
-                onPointerUp={endDrag}
-                onPointerCancel={endDrag}
-              />
-              {!image ? (
-                <div className="portrait-crop-empty">
-                  <ImagePlus size={28} />
-                  <strong>Choose an image to crop</strong>
-                  <span className="tiny muted">PNG, JPG, WebP, GIF, or AVIF · up to 15 MB</span>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => fileRef.current?.click()}
-                  >
-                    Choose file
-                  </Button>
-                </div>
-              ) : null}
-            </div>
-            <div className="portrait-crop-controls">
-              <label className="portrait-zoom">
-                <span>
-                  Zoom <strong>{zoom.toFixed(1)}×</strong>
-                </span>
-                <input
-                  type="range"
-                  min={1}
-                  max={3}
-                  step={0.01}
-                  value={zoom}
-                  disabled={!image}
-                  onChange={(event) => changeZoom(Number(event.target.value))}
-                />
-              </label>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                icon={<RotateCcw size={13} />}
-                disabled={!image}
-                onClick={() => {
-                  setZoom(1);
-                  setOffset({ x: 0, y: 0 });
-                }}
-              >
-                Reset crop
-              </Button>
-              <p className="tiny muted">
-                Drag the image to position it. The square preview is exactly what your table sees,
-                and it is exported at 512 × 512.
-              </p>
-              {sourceName ? <p className="tiny muted">Selected: {sourceName}</p> : null}
-            </div>
-          </div>
+          <>
+            {image && sourceUrl ? (
+              <>
+                {sourceName ? (
+                  <p className="tiny muted portrait-crop-source-name">Selected: {sourceName}</p>
+                ) : null}
+                <PortraitCropper image={image} src={sourceUrl} crop={crop} onChange={setCrop} />
+              </>
+            ) : (
+              <div className="portrait-crop-empty">
+                <ImagePlus size={28} />
+                <strong>Choose an image to crop</strong>
+                <span className="tiny muted">PNG, JPG, WebP, GIF, or AVIF · up to 15 MB</span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => fileRef.current?.click()}
+                >
+                  Choose file
+                </Button>
+              </div>
+            )}
+          </>
         )}
       </div>
       <input
