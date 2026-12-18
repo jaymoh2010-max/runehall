@@ -72,6 +72,21 @@ describe("automation labels", () => {
     expect(AUTOMATION_LABELS.unknown).toBe("No structured automation known");
   });
 
+  it("labels Refocus feats according to the applied refocus rules", () => {
+    expect(
+      automationForFeat(feat({ id: "feat:vVhgYkOU9mPTGTxF", name: "Domain Focus" })).level
+    ).toBe("full");
+    expect(
+      automationForFeat(feat({ id: "feat:QC2ecMZ57MRJlxco", name: "Bonded Focus" })).level
+    ).toBe("partial");
+    expect(
+      automationForFeat(feat({ id: "feat:Bi4rdz48MgkSY7su", name: "Crimson Oath Devotion" })).level
+    ).toBe("partial");
+    expect(
+      automationForFeat(feat({ id: "feat:o1Vo4PvU09UY8sj7", name: "Conflux Wellspring" })).level
+    ).toBe("full");
+  });
+
   it("marks base gear as full, magic gear as partial, and other items as manual", () => {
     expect(
       automationForEquipment(

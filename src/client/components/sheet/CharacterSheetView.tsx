@@ -107,6 +107,13 @@ import {
   type RecoveryActivity,
 } from "../../../shared/recovery";
 import { conditionBaseName } from "../../../shared/tokens";
+import {
+  applyRefocus,
+  hasGraveSpells,
+  REFOCUS_MINUTES,
+  setFocusPoints,
+  type RefocusResult,
+} from "../../../shared/refocus";
 import { applyAttackPenalty, rollFormula, upgradeDegreeOfSuccess } from "../../../shared/dice";
 import type { LongRestResult } from "../../../shared/rest";
 import {
@@ -473,6 +480,19 @@ interface RecoveryResult {
   notes: string[];
 }
 
+interface RefocusOutcome {
+  focusBefore: number;
+  focusAfter: number;
+  focusMax: number;
+  restored: number;
+  fullRefill: string | null;
+  bonusSource: RefocusResult["bonusSource"];
+  curseboundBefore: number;
+  curseboundAfter: number;
+  curseboundReduced: boolean;
+  notes: string[];
+}
+
 export function CharacterSheetView({
   characterId,
   mode = "page",
@@ -483,6 +503,7 @@ export function CharacterSheetView({
   sceneTokens,
   rollTargetId: controlledRollTargetId,
   onRollTargetChange,
+  combatActive: controlledCombatActive,
 }: {
   characterId: string;
   mode?: "page" | "overlay";
@@ -504,6 +525,8 @@ export function CharacterSheetView({
   /** Optional controlled roll target so the table can remember it between sheet openings. */
   rollTargetId?: string | null;
   onRollTargetChange?: (tokenId: string | null) => void;
+  /** Encounter state when hosted by the table; otherwise fetched from the campaign. */
+  combatActive?: boolean;
 }) {
   const toast = useToasts((state) => state.push);
   const currentUser = useSession((state) => state.user);
@@ -554,6 +577,11 @@ export function CharacterSheetView({
   const [recoveryTargets, setRecoveryTargets] = useState<CharacterRecord[]>([]);
   const [recoveryBusy, setRecoveryBusy] = useState(false);
   const [recoveryResult, setRecoveryResult] = useState<RecoveryResult | null>(null);
+  const [internalCombatActive, setInternalCombatActive] = useState(false);
+  const [refocusBusy, setRefocusBusy] = useState(false);
+  const [refocusResult, setRefocusResult] = useState<RefocusOutcome | null>(null);
+  const [destroyThrall, setDestroyThrall] = useState(false);
+  const combatActive = controlledCombatActive ?? internalCombatActive;
   const [trayOpen, setTrayOpen] = useState(false);
   const [trayFormula, setTrayFormula] = useState("1d20");
   const [conditionName, setConditionName] = useState("");
@@ -904,6 +932,9 @@ export function CharacterSheetView({
     setRecoveryResult(null);
     setRecoveryDc("");
     setRecoveryActivity("treat-wounds");
+    setRefocusResult(null);
+    setRefocusBusy(false);
+    setDestroyThrall(false);
   }, [characterId, character?.campaignId]);
 
   useEffect(() => {
@@ -916,12 +947,15 @@ export function CharacterSheetView({
     const campaignId = character.campaignId;
     const selfId = character.id;
     let cancelled = false;
-    api<{ characters: CharacterRecord[] }>(`/api/campaigns/${campaignId}`)
+    api<{ characters: CharacterRecord[]; combatActive?: boolean }>(`/api/campaigns/${campaignId}`)
       .then((result) => {
         if (cancelled) return;
         const others = result.characters.filter((entry) => entry.id !== selfId);
         setRecoveryTargets(others);
         setRecoveryTargetId((current) => current || selfId);
+        if (typeof result.combatActive === "boolean") {
+          setInternalCombatActive(result.combatActive);
+        }
       })
       .catch(() => {
         // Keep self-treatment available even if the campaign roster cannot load.
@@ -1009,13 +1043,18 @@ export function CharacterSheetView({
     const onErrorToast = (payload: { message?: string }) => {
       if (mode === "page" && payload?.message) toast(payload.message, "error");
     };
+    const onInitiativeUpdated = (payload: { entries?: unknown[] }) => {
+      setInternalCombatActive(Array.isArray(payload?.entries) && payload.entries.length > 0);
+    };
     socket.on("error:toast", onErrorToast);
     socket.on("character:updated", onCharacterUpdated);
     socket.on("character:removed", onCharacterRemoved);
+    socket.on("initiative:updated", onInitiativeUpdated);
     return () => {
       socket.off("error:toast", onErrorToast);
       socket.off("character:updated", onCharacterUpdated);
       socket.off("character:removed", onCharacterRemoved);
+      socket.off("initiative:updated", onInitiativeUpdated);
       leave();
     };
   }, [character?.campaignId, characterId, conflict, hasOnRoll, load, mode, prepOpen]);
@@ -1437,6 +1476,54 @@ export function CharacterSheetView({
       toast(errorMessage(err), "error");
     } finally {
       setRecoveryBusy(false);
+    }
+  };
+
+  const runRefocus = async () => {
+    if (!canEdit || !character || !derived || refocusBusy || saving) return;
+    if (combatActive) {
+      toast(
+        "Refocus is a 10-minute exploration activity and can't be used during combat.",
+        "error"
+      );
+      return;
+    }
+    setRefocusBusy(true);
+    try {
+      const result = await api<RefocusOutcome & { character: CharacterRecord; minutes: number }>(
+        `/api/characters/${character.id}/refocus`,
+        {
+          method: "POST",
+          body: {
+            ...(destroyThrall && hasGraveSpells(derived) ? { destroyThrall: true } : {}),
+          },
+        }
+      );
+      setRefocusResult(result);
+      setDestroyThrall(false);
+      await load({ silent: true });
+      const campaignId = characterRef.current?.campaignId ?? character.campaignId;
+      if (campaignId) {
+        const pieces = [
+          `${character.name} Refocused for ${REFOCUS_MINUTES} minutes.`,
+          ...result.notes,
+        ];
+        getSocket().emit("chat:send", {
+          campaignId,
+          content: pieces.join(" ").slice(0, 1_900),
+          visibility: sheetSecret ? "gm" : "all",
+        });
+      }
+      toast(
+        result.restored > 0
+          ? `Refocus complete: restored ${result.restored} Focus Point${result.restored === 1 ? "" : "s"} (${result.focusAfter}/${result.focusMax}).`
+          : "Refocus complete: Cursebound reduced.",
+        "success"
+      );
+    } catch (err) {
+      toast(errorMessage(err), "error");
+    } finally {
+      setRefocusBusy(false);
     }
   };
 
@@ -3171,6 +3258,54 @@ export function CharacterSheetView({
   const recoveryMedicineRank = medicineRank(derived);
   const recoveryDcs = recoveryDcsForRank(recoveryMedicineRank, recoveryActivity);
   const recoveryHasBattleMedicine = hasRecoveryFeat(derived, "Battle Medicine");
+  const hasGraveSpellsFeature = hasGraveSpells(derived);
+  const refocusPreview = applyRefocus(draft, derived, {
+    destroyThrall: destroyThrall && hasGraveSpellsFeature,
+  });
+  const canRunRefocus = Boolean(
+    canEdit && !saving && !refocusBusy && !combatActive && refocusPreview.ok
+  );
+  const refocusHint = (() => {
+    if (combatActive) {
+      return "Refocus is a 10-minute exploration activity. It can't be used during an active encounter; end combat first.";
+    }
+    if (!refocusPreview.ok) {
+      if (refocusPreview.reason === "dead") return "A dead character can't Refocus.";
+      if (refocusPreview.reason === "incapacitated") {
+        return "A dying or unconscious character can't Refocus.";
+      }
+      if (refocusPreview.reason === "thrall-unavailable") {
+        return "Only a character with Grave Spells can destroy a thrall while Refocusing.";
+      }
+      if (refocusPreview.reason === "full") return "Focus pool is full.";
+      return "This character has no focus pool to Refocus.";
+    }
+    let hint: string;
+    if (refocusPreview.fullRefill) {
+      hint =
+        refocusPreview.fullRefill === "Bonded Focus"
+          ? "Bonded Focus refills your focus pool completely when you Refocus while you have your bonded item in your possession."
+          : `${refocusPreview.fullRefill} refills your focus pool completely when you Refocus.`;
+    } else if (refocusPreview.bonusSource === "crimson-oath-devotion") {
+      hint =
+        "Crimson Oath Devotion: you've spent at least 2 Focus Points since your last Refocus, so this restores 2.";
+    } else if (refocusPreview.bonusSource === "conflux-wellspring") {
+      hint =
+        "Conflux Wellspring: you've spent at least 3 Focus Points since your last Refocus, so this restores 3.";
+    } else if (refocusPreview.bonusSource === "grave-spells") {
+      hint = "Grave Spells: destroying a thrall when you begin Refocusing restores 2 Focus Points.";
+    } else if (refocusPreview.restored > 0) {
+      hint = "Spend 10 minutes to restore 1 Focus Point, up to your focus pool maximum.";
+    } else if (refocusPreview.curseboundReduced) {
+      hint = "Focus pool is full, but Refocus still reduces Cursebound by 1.";
+    } else {
+      hint = "Focus pool is full.";
+    }
+    if (refocusPreview.curseboundBefore > 0 && !/cursebound/i.test(hint)) {
+      hint += " Oracular Curse: Refocus also reduces Cursebound by 1.";
+    }
+    return hint;
+  })();
   const selectedFeatIds = new Set(derived.selectedFeats.map((feat) => feat.id));
   const prerequisiteOverrideByFeat = new Map(
     (derived.prerequisiteOverrides ?? []).map((entry) => [entry.featId, entry])
@@ -5059,14 +5194,12 @@ export function CharacterSheetView({
                             aria-label={`Set focus points to ${pip + 1}`}
                             disabled={!canEdit}
                             onClick={() =>
-                              void persist((currentDraft) => ({
-                                ...currentDraft,
-                                play: {
-                                  ...currentDraft.play,
-                                  focusPoints:
-                                    currentDraft.play.focusPoints === pip + 1 ? pip : pip + 1,
-                                },
-                              }))
+                              void persist((currentDraft) =>
+                                setFocusPoints(
+                                  currentDraft,
+                                  currentDraft.play.focusPoints === pip + 1 ? pip : pip + 1
+                                )
+                              )
                             }
                           />
                         ))}
@@ -6126,6 +6259,65 @@ export function CharacterSheetView({
                   end of the turn; hour- and day-long durations remain manual. A dying character
                   with Hero Points is prompted before the recovery roll.
                 </p>
+                <div className="pb-subsection" data-testid="refocus-panel">
+                  <div className="pb-status-head">
+                    <h3>Refocus</h3>
+                    <span>10-minute exploration activity · out of combat</span>
+                  </div>
+                  {derived.focusPointsMax <= 0 ? (
+                    <p className="pb-hint">
+                      This character has no focus pool, so there is nothing to Refocus.
+                    </p>
+                  ) : (
+                    <>
+                      <div className="pb-refocus-row">
+                        <span className="pb-refocus-focus">
+                          Focus{" "}
+                          <strong>
+                            {draft.play.focusPoints} / {derived.focusPointsMax}
+                          </strong>
+                        </span>
+                        <span className="pb-refocus-actions">
+                          <span className="tiny muted">{REFOCUS_MINUTES} minutes</span>
+                          <button
+                            type="button"
+                            className="pb-small-button is-primary"
+                            disabled={!canRunRefocus}
+                            onClick={() => void runRefocus()}
+                          >
+                            {refocusBusy ? "Refocusing…" : "Refocus"}
+                          </button>
+                        </span>
+                      </div>
+                      {hasGraveSpellsFeature && !refocusPreview.fullRefill ? (
+                        <label className="pb-refocus-check">
+                          <input
+                            type="checkbox"
+                            checked={destroyThrall}
+                            disabled={!canEdit || saving || refocusBusy}
+                            onChange={(event) => setDestroyThrall(event.target.checked)}
+                          />
+                          <span>
+                            Destroy a thrall when you begin (Grave Spells: regain 2 Focus Points)
+                          </span>
+                        </label>
+                      ) : null}
+                      <p className="pb-hint">{refocusHint}</p>
+                      {refocusResult ? (
+                        <div className="pb-recovery-result pb-refocus-result" role="status">
+                          <strong>Refocus complete</strong>
+                          <span>
+                            Focus {refocusResult.focusBefore} → {refocusResult.focusAfter} /{" "}
+                            {refocusResult.focusMax}
+                          </span>
+                          {refocusResult.notes.map((note) => (
+                            <span key={note}>{note}</span>
+                          ))}
+                        </div>
+                      ) : null}
+                    </>
+                  )}
+                </div>
                 <div className="pb-subsection">
                   <div className="pb-status-head">
                     <h3>Recovery</h3>

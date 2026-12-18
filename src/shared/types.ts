@@ -1000,6 +1000,8 @@ export interface CharacterPlay {
   tempHp: number;
   heroPoints: number;
   focusPoints: number;
+  /** Focus Points spent since the last Refocus (for Crimson Oath Devotion / Conflux Wellspring). */
+  focusSpentSinceRefocus: number;
   conditions: CharacterCondition[];
   afflictions: CharacterAffliction[];
   persistentDamage: PersistentDamageInstance[];

@@ -13,6 +13,12 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 - **Retired / archive-only** — removed from the live UI. Some data still round-trips through campaign export/import or remains inert in old databases.
 - **Planned** — approved product scope. The sprint plan is in [SPRINT-PLAN.md](SPRINT-PLAN.md).
 
+## Out-of-combat Refocus delivered (18 December 2026)
+
+- **Refocus action:** the sheet Status tab now exposes **Refocus**, a 10-minute exploration activity that requires a focus pool, restores 1 Focus Point up to the pool maximum, and is disabled and server-refused during an active encounter. The route is `POST /api/characters/:id/refocus`, audited as `character.refocus`, increments the character revision, syncs linked tokens/summary, and posts a table chat summary.
+- **Rules details:** Refocus refill feats (Domain Focus, Meditative Focus, Bloodline Focus, and the other "Whenever you Refocus, completely refill your focus pool" feats) refill the whole pool; Bonded Focus notes its bonded-item condition; Crimson Oath Devotion and Conflux Wellspring restore 2 or 3 after spending 2 or 3 since the last Refocus (`focusSpentSinceRefocus` is tracked through casting, manual pips, reset, and long rest); Grave Spells can destroy a thrall for 2 points; and an oracle's Cursebound value drops by 1 (even at full focus).
+- **Coverage:** `tests/refocus.test.ts` covers the PF2e action, feat variants, Cursebound, thrall option, and spending tracker; smoke verifies the API, combat refusal, and 1-point restoration; the isolated browser test clicks Refocus in the sheet Status tab. No schema migration is needed.
+
 ## Sprint 1 delivered (accepted and merged)
 
 - Migration 66 adds campaign master/default map-layer settings and per-scene overrides. Migration 67 backfills explicit overrides for pre-66 scenes that used walls, props, lighting, collision, or non-default ambient light/vision, so upgrading does not silently disable them. Migration 68 expands the bundled soundtrack library to ten moods (including intense, ambush, peaceful travel, town, and dark caverns) and adds 41 open-licensed tracks while preserving existing library rows.

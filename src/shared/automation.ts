@@ -57,6 +57,74 @@ const FEAT_OVERRIDES: Record<string, AutomationInfo> = {
     reason:
       "The chosen Assurance skill is recorded; the take-10 result still has to be used at the table.",
   },
+  // The Refocus action refills the whole pool for these Focus feats.
+  "feat:ikjPRBeBUWV6hYFF": {
+    level: "full",
+    reason: "Runehall completely refills your focus pool when you use Refocus.",
+  },
+  "feat:zSTPB1FFWMfA1JPi": {
+    level: "full",
+    reason: "Runehall completely refills your focus pool when you use Refocus.",
+  },
+  "feat:YTHsakqXumdMU0dn": {
+    level: "full",
+    reason: "Runehall completely refills your focus pool when you use Refocus.",
+  },
+  "feat:FIsMdgvGji5Nci8l": {
+    level: "full",
+    reason: "Runehall completely refills your focus pool when you use Refocus.",
+  },
+  "feat:vVhgYkOU9mPTGTxF": {
+    level: "full",
+    reason: "Runehall completely refills your focus pool when you use Refocus.",
+  },
+  "feat:SxRlPreuyiksnfrM": {
+    level: "full",
+    reason: "Runehall completely refills your focus pool when you use Refocus.",
+  },
+  "feat:p2tFR4yBauu8t3mC": {
+    level: "full",
+    reason: "Runehall completely refills your focus pool when you use Refocus.",
+  },
+  "feat:UIRcjHxuSedoDOj4": {
+    level: "full",
+    reason: "Runehall completely refills your focus pool when you use Refocus.",
+  },
+  "feat:4l0ewDg4gMfkU2pi": {
+    level: "full",
+    reason: "Runehall completely refills your focus pool when you use Refocus.",
+  },
+  "feat:fcFrxvqbIX6k71os": {
+    level: "full",
+    reason: "Runehall completely refills your focus pool when you use Refocus.",
+  },
+  "feat:RSUmrIiFBEchdM8B": {
+    level: "full",
+    reason: "Runehall completely refills your focus pool when you use Refocus.",
+  },
+  "feat:47Vapyhg9icGV6ce": {
+    level: "full",
+    reason: "Runehall completely refills your focus pool when you use Refocus.",
+  },
+  "feat:2aFtxqRPnC4OXUGC": {
+    level: "full",
+    reason: "Runehall completely refills your focus pool when you use Refocus.",
+  },
+  "feat:QC2ecMZ57MRJlxco": {
+    level: "partial",
+    reason:
+      "Runehall refills your whole focus pool on Refocus; the bonded-item possession requirement remains table-tracked.",
+  },
+  "feat:Bi4rdz48MgkSY7su": {
+    level: "partial",
+    reason:
+      "Runehall restores 2 Focus Points on Refocus after you spend 2 since your last Refocus; the spell proficiency upgrade remains manual.",
+  },
+  "feat:o1Vo4PvU09UY8sj7": {
+    level: "full",
+    reason:
+      "Runehall restores 3 Focus Points on Refocus after you spend 3 since your last Refocus.",
+  },
 };
 
 function plainText(html: string): string {

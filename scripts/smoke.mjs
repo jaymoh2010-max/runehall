@@ -3213,6 +3213,70 @@ async function main() {
   });
   log("Treat Wounds and Battle Medicine roll on the server and track timed immunity");
 
+  const refocusDraft = JSON.parse(JSON.stringify(recoveryDraft));
+  refocusDraft.spells.focus = ["spell:zNN9212H2FGfM7VS", "spell:jFmWSIpJGGebim6y"];
+  refocusDraft.play.focusPoints = 0;
+  refocusDraft.play.focusSpentSinceRefocus = 0;
+  await api(`/api/characters/${character.id}`, {
+    method: "PUT",
+    cookie: playerCookie,
+    body: { data: refocusDraft, force: true },
+  });
+  const combatStart = await emitAck(gmSocket, "initiative:start", {
+    campaignId: campaign.id,
+    sceneId: scene.id,
+  });
+  if (!combatStart?.ok) throw new Error("Could not start combat for the Refocus test");
+  const refocusDuringCombat = await fetch(`${base}/api/characters/${character.id}/refocus`, {
+    method: "POST",
+    headers: { "content-type": "application/json", cookie: playerCookie },
+    body: JSON.stringify({}),
+  });
+  if (refocusDuringCombat.status !== 400) {
+    throw new Error(
+      `Refocus was allowed during an active encounter (${refocusDuringCombat.status})`
+    );
+  }
+  const combatEnd = await emitAck(gmSocket, "initiative:end", { campaignId: campaign.id });
+  if (!combatEnd?.ok) throw new Error("Could not end combat after the Refocus test");
+
+  const refocusOne = await api(`/api/characters/${character.id}/refocus`, {
+    method: "POST",
+    cookie: playerCookie,
+    body: {},
+  });
+  if (
+    refocusOne.payload.focusBefore !== 0 ||
+    refocusOne.payload.focusAfter !== 1 ||
+    refocusOne.payload.focusMax !== 2 ||
+    refocusOne.payload.restored !== 1 ||
+    refocusOne.payload.character.data.play.focusPoints !== 1
+  ) {
+    throw new Error("Refocus did not restore exactly 1 Focus Point from a 2-point pool");
+  }
+  const refocusTwo = await api(`/api/characters/${character.id}/refocus`, {
+    method: "POST",
+    cookie: playerCookie,
+    body: {},
+  });
+  if (refocusTwo.payload.focusAfter !== 2) {
+    throw new Error("A second Refocus did not fill the remaining focus point");
+  }
+  const refocusFull = await fetch(`${base}/api/characters/${character.id}/refocus`, {
+    method: "POST",
+    headers: { "content-type": "application/json", cookie: playerCookie },
+    body: JSON.stringify({}),
+  });
+  if (refocusFull.status !== 400) {
+    throw new Error(`Refocus at a full pool was not refused (${refocusFull.status})`);
+  }
+  await api(`/api/characters/${character.id}`, {
+    method: "PUT",
+    cookie: playerCookie,
+    body: { data: recoveryDraft, force: true },
+  });
+  log("Refocus is a 10-minute out-of-combat activity that restores 1 Focus Point");
+
   const libraryResponse = await fetch(`${base}/api/campaigns/${campaign.id}/audio/library`, {
     headers: { cookie: gmCookie },
   });

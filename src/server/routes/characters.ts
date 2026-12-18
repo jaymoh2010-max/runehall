@@ -57,6 +57,8 @@ import {
 import { conditionNumericValue, conditionsFromSheet } from "../../shared/tokens";
 import { characterTokenTurnEffects } from "../../shared/characterTurnEffects";
 import { applyHeroicRecovery, recoveryDcForDraft } from "../../shared/damage";
+import { applyRefocus, REFOCUS_MINUTES } from "../../shared/refocus";
+import { campaignHasActiveEncounter } from "../campaignState";
 import { rollFormula, signed } from "../../shared/dice";
 import {
   RECOVERY_ACTIVITIES,
@@ -785,6 +787,86 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
         canAdvance: canAdvanceCharacter(updated, request.user.id),
       }),
       spent: result.spent,
+      notes: result.notes,
+    });
+  });
+
+  app.post("/api/characters/:id/refocus", async (request, reply) => {
+    if (!request.user) return reply.code(401).send({ error: "Sign in to continue." });
+    const { id } = request.params as { id: string };
+    const character = getCharacter(id);
+    if (!character) return reply.code(404).send({ error: "Character not found." });
+    if (!canEditCharacter(character, request.user.id)) {
+      return reply.code(403).send({ error: "You can't Refocus for that character." });
+    }
+    let draft: CharacterDraft;
+    try {
+      draft = normalizeCharacterDraft(JSON.parse(character.data), character.name);
+    } catch {
+      return reply.code(400).send({ error: "That character's draft could not be read." });
+    }
+    if (character.campaign_id && campaignHasActiveEncounter(character.campaign_id)) {
+      return reply.code(400).send({
+        error:
+          "Refocus is a 10-minute exploration activity and can't be used during an active encounter. End combat first.",
+      });
+    }
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    const derived = computeCharacter(draft, contextForCharacter(character, draft));
+    const result = applyRefocus(draft, derived, {
+      destroyThrall: body.destroyThrall === true,
+    });
+    if (!result.ok) {
+      const message =
+        result.reason === "dead"
+          ? "That character is dead and can't Refocus."
+          : result.reason === "incapacitated"
+            ? "That character can't Refocus while dying or unconscious."
+            : result.reason === "no-focus-pool"
+              ? "That character has no focus pool to Refocus."
+              : result.reason === "thrall-unavailable"
+                ? "Only a character with Grave Spells can destroy a thrall while Refocusing."
+                : result.reason === "full"
+                  ? "Focus points are already full."
+                  : "That character can't Refocus right now.";
+      return reply.code(400).send({ error: message });
+    }
+    const summary = characterSummary(result.draft, contextForCharacter(character, result.draft));
+    db.prepare(
+      "UPDATE characters SET data = ?, summary = ?, updated_at = ?, revision = revision + 1 WHERE id = ?"
+    ).run(JSON.stringify(result.draft), JSON.stringify(summary), now(), character.id);
+    syncCharacterDraft(app, character, result.draft, summary);
+    if (character.campaign_id) {
+      touchCampaign(character.campaign_id);
+      const campaign = getCampaign(character.campaign_id);
+      if (campaign) broadcastCampaignSummary(app, campaign);
+    }
+    logAudit({
+      action: "character.refocus",
+      actor: request.user,
+      targetType: "character",
+      targetId: character.id,
+      detail: `${result.draft.name} Refocused (${REFOCUS_MINUTES} minutes): focus ${result.focusBefore} -> ${result.focusAfter}${result.curseboundReduced ? `, Cursebound ${result.curseboundBefore} -> ${result.curseboundAfter}` : ""}`,
+      request,
+    });
+    const updated = getCharacter(character.id)!;
+    const owner = getUser(updated.user_id);
+    return reply.send({
+      character: serializeCharacter(updated, owner?.display_name ?? "", {
+        canEdit: canEditCharacter(updated, request.user.id),
+        canView: true,
+        canAdvance: canAdvanceCharacter(updated, request.user.id),
+      }),
+      minutes: REFOCUS_MINUTES,
+      focusBefore: result.focusBefore,
+      focusAfter: result.focusAfter,
+      focusMax: result.focusMax,
+      restored: result.restored,
+      fullRefill: result.fullRefill,
+      bonusSource: result.bonusSource,
+      curseboundBefore: result.curseboundBefore,
+      curseboundAfter: result.curseboundAfter,
+      curseboundReduced: result.curseboundReduced,
       notes: result.notes,
     });
   });
