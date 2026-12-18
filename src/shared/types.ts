@@ -1033,6 +1033,8 @@ export interface CharacterFavorite {
   amped?: boolean;
   /** Selected weapon Strike for a strike-mode spell favorite. */
   strikeId?: string;
+  /** Readable action cost, such as "2 actions" or "Reaction", when it costs actions. */
+  actionCost?: string;
 }
 
 export interface CharacterPlay {

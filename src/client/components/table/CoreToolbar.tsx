@@ -64,6 +64,7 @@ export function CoreToolbar({
   onMyCharacterChange,
   onOpenMySheet,
   tokenViewSwitch,
+  chatUnread = 0,
 }: {
   isGm: boolean;
   prepMode: boolean;
@@ -103,7 +104,16 @@ export function CoreToolbar({
   onMyCharacterChange: (characterId: string) => void;
   onOpenMySheet: () => void;
   tokenViewSwitch?: ReactNode;
+  /** Messages that arrived while chat was hidden. */
+  chatUnread?: number;
 }) {
+  const chatBadge =
+    !rightOpen && chatUnread > 0 ? (
+      <span className="core-chat-unread">
+        <span aria-hidden="true">{chatUnread > 99 ? "99+" : chatUnread}</span>
+        <span className="sr-only">, {chatUnread} new</span>
+      </span>
+    ) : null;
   return (
     <div className="vtt-toolbar core-toolbar">
       <div className="vtt-toolbar-left">
@@ -339,11 +349,15 @@ export function CoreToolbar({
         </IconButton>
         {isGm ? (
           <IconButton
-            label={rightOpen ? "Hide chat" : "Show chat"}
+            label={
+              rightOpen ? "Hide chat" : chatBadge ? `Show chat, ${chatUnread} new` : "Show chat"
+            }
             aria-expanded={rightOpen}
             onClick={() => onRightOpen(!rightOpen)}
+            className="core-chat-toggle"
           >
             <MessageSquare size={14} />
+            {chatBadge}
           </IconButton>
         ) : (
           <Button
@@ -352,8 +366,10 @@ export function CoreToolbar({
             icon={<MessageSquare size={14} />}
             aria-expanded={rightOpen}
             onClick={() => onRightOpen(!rightOpen)}
+            className="core-chat-toggle"
           >
             {rightOpen ? "Hide chat" : "Show chat"}
+            {chatBadge}
           </Button>
         )}
         <Button

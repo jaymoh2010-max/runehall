@@ -1204,6 +1204,11 @@ test("monster statblocks are visible to the GM only", async ({ page, browser }) 
     await selected.getByRole("button", { name: hpStep === 1 ? "+1" : "-1", exact: true }).click();
     await expect(heroHp).toHaveValue(String(startingHp + hpStep));
     await expect(pinned.getByLabel("Current hit points")).toHaveValue(monsterHp);
+    // With a sheet pinned beside the map, the selected token starts as vitals only.
+    await expect(selected.getByText("Token settings", { exact: true })).toBeHidden();
+    await selected.getByRole("button", { name: "Show all controls" }).click();
+    await expect(selected.getByText("Token settings", { exact: true })).toBeVisible();
+    await expect(pinned.getByRole("button", { name: "Show all controls" })).toBeHidden();
 
     await pinned.getByRole("button", { name: "Locate on map" }).click();
     await expect(selected).toBeVisible();

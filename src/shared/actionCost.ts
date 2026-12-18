@@ -18,6 +18,51 @@ function formatGlyphCost(raw: string): string | null {
   );
 }
 
+/** One piece of an action-cost icon: a run of action diamonds, a reaction, a free action, or a joiner. */
+export type ActionGlyphPart =
+  | { kind: "actions"; count: number }
+  | { kind: "reaction" }
+  | { kind: "free" }
+  | { kind: "joiner"; text: string };
+
+/**
+ * Break a formatted action cost (see `formatActionCost`) into icon parts.
+ * Returns an empty list for costs that are not measured in actions, such as
+ * durations ("1 minute") or passive abilities.
+ */
+export function actionCostGlyphs(text: string): ActionGlyphPart[] {
+  const parts = parseActionCostGlyphs(text);
+  // PF2e activities use one to three actions; longer counts read better as text.
+  return parts.every((part) => part.kind !== "actions" || (part.count >= 1 && part.count <= 3))
+    ? parts
+    : [];
+}
+
+function parseActionCostGlyphs(text: string): ActionGlyphPart[] {
+  const clean = text.trim().toLowerCase();
+  const actionsOnly = clean.match(/^(\d+) actions?$/);
+  if (actionsOnly) return [{ kind: "actions", count: Number(actionsOnly[1]) }];
+  const range = clean.match(/^(\d+) (to|or) (\d+) actions$/);
+  if (range) {
+    return [
+      { kind: "actions", count: Number(range[1]) },
+      { kind: "joiner", text: range[2] === "to" ? "–" : "/" },
+      { kind: "actions", count: Number(range[3]) },
+    ];
+  }
+  if (clean === "reaction") return [{ kind: "reaction" }];
+  if (clean === "free action") return [{ kind: "free" }];
+  const reactionOr = clean.match(/^reaction or (\d+) actions?$/);
+  if (reactionOr) {
+    return [
+      { kind: "reaction" },
+      { kind: "joiner", text: "/" },
+      { kind: "actions", count: Number(reactionOr[1]) },
+    ];
+  }
+  return [];
+}
+
 export function formatActionCost(
   actions: string | number | null | undefined,
   actionType?: string | null

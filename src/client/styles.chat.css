@@ -1,0 +1,28 @@
+.chat-log {
+  position: relative;
+}
+
+.chat-new-activity {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border: 1px solid rgba(232, 93, 22, 0.55);
+  border-radius: 999px;
+  background: var(--ink-2);
+  color: var(--gold-bright);
+  font-size: 0.74rem;
+  font-weight: 600;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+}
+
+.chat-new-activity:hover,
+.chat-new-activity:focus-visible {
+  background: rgba(232, 93, 22, 0.14);
+  border-color: var(--gold-bright);
+}

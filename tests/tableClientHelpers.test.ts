@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { actionCostGlyphs } from "../src/shared/actionCost";
 import {
   tokenFootprintCells,
   tokenVisibleInFog,
@@ -124,6 +125,32 @@ describe("fog token interaction", () => {
     expect(tokenFootprintCells(offset, snapped)).toEqual(["0,0"]);
     expect(tokenVisibleInFog(offset, snapped)).toBe(false);
     expect(tokenVisibleInFog(scene({ gridOffsetX: 30, revealed: ["0,0"] }), snapped)).toBe(true);
+  });
+});
+
+describe("action cost icons", () => {
+  it("turns action counts, ranges, reactions, and free actions into icon parts", () => {
+    expect(actionCostGlyphs("2 actions")).toEqual([{ kind: "actions", count: 2 }]);
+    expect(actionCostGlyphs("1 to 3 actions")).toEqual([
+      { kind: "actions", count: 1 },
+      { kind: "joiner", text: "–" },
+      { kind: "actions", count: 3 },
+    ]);
+    expect(actionCostGlyphs("1 or 2 actions")[1]).toEqual({ kind: "joiner", text: "/" });
+    expect(actionCostGlyphs("Reaction")).toEqual([{ kind: "reaction" }]);
+    expect(actionCostGlyphs("Free action")).toEqual([{ kind: "free" }]);
+    expect(actionCostGlyphs("Reaction or 1 action")).toEqual([
+      { kind: "reaction" },
+      { kind: "joiner", text: "/" },
+      { kind: "actions", count: 1 },
+    ]);
+  });
+
+  it("leaves durations, passives, and unusual counts as text only", () => {
+    expect(actionCostGlyphs("1 minute")).toEqual([]);
+    expect(actionCostGlyphs("Passive")).toEqual([]);
+    expect(actionCostGlyphs("Ability")).toEqual([]);
+    expect(actionCostGlyphs("4 actions")).toEqual([]);
   });
 });
 

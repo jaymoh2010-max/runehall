@@ -1,5 +1,6 @@
 import { applyAttackPenalty, signed } from "../../../shared/dice";
 import { actionSkillChecks } from "../../../shared/actionChecks";
+import { formatActionCost } from "../../../shared/actionCost";
 import type { ClassAction } from "../../../shared/classActions";
 import { titleCase } from "../../../shared/rules";
 import { spellAttackMode, spellRollParts, type SpellRollPart } from "../../../shared/spellcasting";
@@ -25,6 +26,15 @@ const SAVE_LABELS: Record<SaveKey, string> = {
 };
 
 const SAVE_KEYS: SaveKey[] = ["fortitude", "reflex", "will"];
+
+/** Readable action cost for a favorite, omitted when the source has no action cost. */
+function favoriteActionCost(
+  actions: string | number | null | undefined,
+  actionType?: string | null
+): { actionCost?: string } {
+  const text = formatActionCost(actions, actionType);
+  return text === "Ability" || text === "Passive" ? {} : { actionCost: text };
+}
 
 export function damageRollMeta(
   damageType: string | undefined,
@@ -144,6 +154,7 @@ export function buildWeaponFavorite(attack: DerivedAttack): CharacterFavorite {
     name: attack.name,
     detail: `${signed(attack.attackBonus)} to hit · ${attack.damageFormula} ${attack.damageType}`,
     rolls,
+    ...favoriteActionCost(1),
   };
 }
 
@@ -357,6 +368,7 @@ export function buildSpellFavorite({
     castRank: rank,
     ...(amped ? { amped: true } : {}),
     ...(strike ? { strikeId: strike.id } : {}),
+    ...favoriteActionCost(spell.actions, spell.actionType),
   };
 }
 
@@ -393,6 +405,7 @@ export function buildClassActionFavorite(ability: ClassAction): CharacterFavorit
     name: ability.name,
     detail: ability.summary,
     rolls,
+    ...favoriteActionCost(ability.actionCost),
   };
 }
 
@@ -461,6 +474,7 @@ export function buildActionFavorite(
         { rollKind: "check" }
       )
     ),
+    ...favoriteActionCost(action.actions, action.actionType),
   };
 }
 
