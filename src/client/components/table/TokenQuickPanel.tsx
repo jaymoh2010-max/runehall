@@ -342,7 +342,7 @@ export function TokenQuickPanel({
   const showVitals = canSeeCreatureStats(token, isGm);
   // Bestiary statblocks are GM reference, except on a companion or summon
   // token, where the owning player needs the attacks and abilities to play it.
-  const canUseStatblock = isGm || (Boolean(token.companionId) && canManage);
+  const canUseStatblock = isGm || (Boolean(token.companionId || token.summoned) && canManage);
   const avatarSrc =
     token.imageUrl ??
     character?.summary?.portraitUrl ??

@@ -340,9 +340,9 @@ async function main() {
   log("optional recovery email is private, validated, and removable");
 
   const healthDetail = await api("/api/admin/health", { cookie: gmCookie });
-  if (healthDetail.payload.schemaVersion !== 74) {
+  if (healthDetail.payload.schemaVersion !== 75) {
     throw new Error(
-      `Admin health schema version was ${healthDetail.payload.schemaVersion}, expected 74`
+      `Admin health schema version was ${healthDetail.payload.schemaVersion}, expected 75`
     );
   }
   if (healthDetail.payload.uploads?.status !== "ok") {
@@ -4806,6 +4806,79 @@ async function main() {
   ) {
     throw new Error("Undo did not restore both the companion roster and its token");
   }
+  const summonSpellId = "spell:4YnON9JHYqtLzccu";
+  const summonCastId = "summon:smoke-animal";
+  const summonSheet = (
+    await api(`/api/characters/${ranger.id}`, {
+      method: "PUT",
+      cookie: playerCookie,
+      body: {
+        expectedRevision: summonerAfterUndo.revision,
+        data: {
+          ...summonerAfterUndo.data,
+          play: {
+            ...summonerAfterUndo.data.play,
+            sustainedSpells: [
+              { id: summonCastId, spellId: summonSpellId, name: "Summon Animal", rank: 1 },
+            ],
+          },
+          spells: {
+            ...summonerAfterUndo.data.spells,
+            castLog: [{ spellId: summonSpellId, resource: "slot", rank: 1, castRank: 1 }],
+          },
+        },
+      },
+    })
+  ).payload.character;
+  const summonRequest = {
+    campaignId: campaign.id,
+    characterId: ranger.id,
+    spellId: summonSpellId,
+    castId: summonCastId,
+    rank: 1,
+    monsterId: blackBearId,
+  };
+  const overRank = await emitAck(companionPlayerSocket, "summon:create", summonRequest);
+  if (overRank?.ok || !overRank?.error?.includes("traits or rank")) {
+    throw new Error(
+      `Summon Animal accepted a creature above its level cap: ${JSON.stringify(overRank)}`
+    );
+  }
+  const eagleRequest = { ...summonRequest, monsterId: "mon:WBPEvEqIGvxeQKlp" };
+  const placed = await emitAck(companionPlayerSocket, "summon:create", eagleRequest);
+  if (!placed?.ok)
+    throw new Error(`Summon Animal failed to place an eagle: ${JSON.stringify(placed)}`);
+  const retry = await emitAck(companionPlayerSocket, "summon:create", eagleRequest);
+  const summonedTokens = (
+    await api(`/api/campaigns/${campaign.id}/table`, { cookie: playerCookie })
+  ).payload.tokens.filter((token) => token.summoned);
+  const eagle = summonedTokens[0];
+  if (
+    !retry?.ok ||
+    summonedTokens.length !== 1 ||
+    eagle.name !== "Eagle" ||
+    eagle.ownerId !== player.id ||
+    !eagle.hpMax ||
+    !eagle.ac ||
+    Math.hypot(eagle.x - summonerToken.x, eagle.y - summonerToken.y) > thrallScene.gridSize * 6
+  ) {
+    throw new Error(`Unexpected spell summon snapshot: ${JSON.stringify(summonedTokens)}`);
+  }
+  const summonRemoved = waitForEvent(
+    companionPlayerSocket,
+    "token:deleted",
+    ({ tokenId }) => tokenId === eagle.id
+  );
+  await api(`/api/characters/${ranger.id}`, {
+    method: "PUT",
+    cookie: playerCookie,
+    body: {
+      expectedRevision: summonSheet.revision,
+      data: { ...summonSheet.data, play: { ...summonSheet.data.play, sustainedSpells: [] } },
+    },
+  });
+  await summonRemoved;
+  log("spell summons enforce rank, place an owned creature once, and disappear when sustain ends");
   companionPlayerSocket.close();
   log("companion summons use statblock size and stats, stay visible, and keep table damage");
 

@@ -238,6 +238,8 @@ import { getSocket, joinCampaign } from "../../socket";
 import { CompendiumPreviewModal, parseCompendiumPreviewHref } from "../CompendiumPreview";
 import { KitContentsModal } from "./KitContentsModal";
 import { MathModal } from "./MathModal";
+import { SummonPlacement, type PendingSummon } from "./SummonPlacement";
+import { summonLevelCap } from "../../../shared/summons";
 import { RememberRail } from "./RememberRail";
 import { LegalityLedger } from "./LegalityLedger";
 import {
@@ -837,6 +839,7 @@ export function CharacterSheetView({
   const staffEffectDetails = staffEffect ? staffEffectInfo(staffEffect) : null;
   const [ritualView, setRitualView] = useState<Spell | null>(null);
   const [pendingArea, setPendingArea] = useState<CastAreaRequest | null>(null);
+  const [pendingSummon, setPendingSummon] = useState<PendingSummon | null>(null);
   const [pendingThrall, setPendingThrall] = useState<{
     max: number;
     count: number;
@@ -3057,10 +3060,14 @@ export function CharacterSheetView({
       }
       const sustains = spellNeedsSustain(spell);
       const effectiveRank = result.option.castRank ?? result.option.rank;
+      const summonCastId =
+        summonLevelCap(spell.id, effectiveRank) !== undefined
+          ? `summon:${globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`}`
+          : undefined;
       const downcast = effectiveRank !== result.option.rank;
       let nextDraft: CharacterDraft = result.draft;
       if (sustains) {
-        nextDraft = beginSustainedSpell(nextDraft, spell, effectiveRank).draft;
+        nextDraft = beginSustainedSpell(nextDraft, spell, effectiveRank, summonCastId).draft;
       }
       const saved = await persist(nextDraft);
       if (!saved) return;
@@ -3099,6 +3106,19 @@ export function CharacterSheetView({
           count: Math.min(2, profile.maxPerCast),
           size: "medium",
         });
+        return;
+      }
+      if (character?.campaignId && summonCastId) {
+        if (nextDraft.play.sustainedSpells.some((entry) => entry.id === summonCastId)) {
+          setPendingSummon({
+            id: summonCastId,
+            spellId: spell.id,
+            name: spell.name,
+            rank: effectiveRank,
+          });
+        } else {
+          toast("End another sustained spell before tracking this summon.", "error");
+        }
         return;
       }
       openAreaPlacement(spell, effectiveRank, group, amped);
@@ -5581,6 +5601,17 @@ export function CharacterSheetView({
                         <span className="pb-sustain-chip" key={entry.id}>
                           <strong>{entry.name}</strong>
                           <em>rank {entry.rank}</em>
+                          {canEdit &&
+                          character?.campaignId &&
+                          summonLevelCap(entry.spellId, entry.rank) !== undefined ? (
+                            <button
+                              type="button"
+                              className="pb-small-button"
+                              onClick={() => setPendingSummon(entry)}
+                            >
+                              Place summon
+                            </button>
+                          ) : null}
                           {canEdit ? (
                             <button
                               type="button"
@@ -7954,6 +7985,15 @@ export function CharacterSheetView({
             </p>
           </div>
         </Modal>
+      ) : null}
+      {pendingSummon && character?.campaignId ? (
+        <SummonPlacement
+          key={`${character.id}:${pendingSummon.id}`}
+          summon={pendingSummon}
+          campaignId={character.campaignId}
+          characterId={character.id}
+          onClose={() => setPendingSummon(null)}
+        />
       ) : null}
       {pendingThrall && pendingThrallProfile && character?.campaignId ? (
         <Modal

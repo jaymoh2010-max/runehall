@@ -350,7 +350,7 @@ export async function registerTableRoutes(app: FastifyInstance): Promise<void> {
       ts
     );
     const sourceTokens = db
-      .prepare("SELECT * FROM tokens WHERE scene_id = ?")
+      .prepare("SELECT * FROM tokens WHERE scene_id = ? AND summon IS NULL")
       .all(id) as TokenRow[];
     const tokenIds = new Map(
       sourceTokens.map((token) => [
