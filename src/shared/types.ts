@@ -419,6 +419,7 @@ export type ContentMode = "core" | "expanded";
  * both the content scope and the legacy-content allowance.
  */
 export type CampaignRuleset = "core" | "expanded" | "legacy";
+export type CampaignSourcePack = "age-of-ashes" | "firebrands" | "book-of-the-dead";
 
 /** A GM-started session record. Levels are granted manually. */
 export type CampaignSessionStatus = "active" | "ended";
@@ -1281,6 +1282,7 @@ export interface CharacterRecord {
   summary: CharacterSummary | null;
   /** Set when the character belongs to a campaign; the GM's ruleset wins. */
   campaignRuleset?: CampaignRuleset | null;
+  campaignSourcePacks?: CampaignSourcePack[];
   /** Set when the campaign uses the Free Archetype variant. */
   campaignFreeArchetype?: boolean | null;
   /** Set when the campaign uses Automatic Bonus Progression. */
@@ -1359,6 +1361,7 @@ export interface DerivedAttack {
 }
 
 export interface CharacterContext {
+  sourcePacks?: CampaignSourcePack[];
   ancestry?: Ancestry | null;
   heritage?: Heritage | null;
   background?: Background | null;
@@ -1605,6 +1608,7 @@ export interface CampaignSummary {
   inviteCode: string;
   role: "gm" | "player";
   ruleset: CampaignRuleset;
+  sourcePacks: CampaignSourcePack[];
   /** Campaign variant: grant an extra archetype feat at every even level. */
   freeArchetype: boolean;
   /** Campaign variant: grant automatic attack/defense/save/Perception/skill potency. */

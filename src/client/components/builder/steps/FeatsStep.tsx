@@ -221,8 +221,10 @@ export function FeatsStep({
   setStep,
   openPicker,
   campaignRuleset,
+  sourcePacks,
   canOverridePrerequisites,
 }: BuilderProps) {
+  const sourcePackQuery = sourcePacks?.join(",") ?? "";
   const classData = context.classData;
   const ancestry = context.ancestry;
   const slots = featSlotsFor(classData, draft.level, Boolean(context.freeArchetype));
@@ -331,6 +333,7 @@ export function FeatsStep({
     }
     if (!draft.includeLegacy) params.set("legacy", "0");
     if (draft.contentMode === "core") params.set("core", "1");
+    if (sourcePackQuery) params.set("sourcePacks", sourcePackQuery);
     api<{ items: Feat[] }>(`/api/compendium/feats?${params.toString()}`)
       .then((result) => {
         if (cancelled) return;
@@ -352,6 +355,7 @@ export function FeatsStep({
     context.classData?.name,
     draft.includeLegacy,
     draft.contentMode,
+    sourcePackQuery,
   ]);
 
   useEffect(() => {
@@ -373,6 +377,7 @@ export function FeatsStep({
       if (grant.category === "class" && classTrait) params.set("trait", classTrait);
       if (!draft.includeLegacy) params.set("legacy", "0");
       if (draft.contentMode === "core") params.set("core", "1");
+      if (sourcePackQuery) params.set("sourcePacks", sourcePackQuery);
       try {
         const result = await api<{ items: Feat[] }>(`/api/compendium/feats?${params.toString()}`);
         return [grantFeatId, result.items];
@@ -386,7 +391,14 @@ export function FeatsStep({
     return () => {
       cancelled = true;
     };
-  }, [grantFeatKey, ancestryTrait, classTrait, draft.includeLegacy, draft.contentMode]);
+  }, [
+    grantFeatKey,
+    ancestryTrait,
+    classTrait,
+    draft.includeLegacy,
+    draft.contentMode,
+    sourcePackQuery,
+  ]);
 
   return (
     <div className="step">

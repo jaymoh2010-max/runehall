@@ -1,6 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { Check, Coins, Search, Sparkles, X } from "lucide-react";
-import type { CharacterEquipment, ContentMode, Equipment } from "../../../shared/types";
+import type {
+  CampaignSourcePack,
+  CharacterEquipment,
+  ContentMode,
+  Equipment,
+} from "../../../shared/types";
 import {
   attachRuneIds,
   propertyRuneCount,
@@ -25,6 +30,7 @@ interface RunePickerProps {
   contentModeLocked?: boolean;
   legacyDefault?: boolean;
   legacyLocked?: boolean;
+  sourcePacks?: readonly CampaignSourcePack[];
   onLegacyChange?: (value: boolean) => void;
   onChange: (runes: string[]) => void;
 }
@@ -50,6 +56,7 @@ export function RunePicker({
   contentModeLocked,
   legacyDefault,
   legacyLocked,
+  sourcePacks,
   onLegacyChange,
   onChange,
 }: RunePickerProps) {
@@ -62,6 +69,7 @@ export function RunePicker({
   const [notice, setNotice] = useState("");
 
   const usage = runeUsageForTarget(item);
+  const sourcePackQuery = sourcePacks?.join(",") ?? "";
 
   useEffect(() => {
     if (!open) return;
@@ -91,6 +99,7 @@ export function RunePicker({
         params.set("levelMax", String(level + 2));
         params.set("legacy", legacy ? "1" : "0");
         if (!expanded) params.set("core", "1");
+        if (sourcePackQuery) params.set("sourcePacks", sourcePackQuery);
         if (query.trim()) params.set("q", query.trim());
         const result = await api<{ items: Equipment[] }>(
           `/api/compendium/equipment?${params.toString()}`
@@ -106,7 +115,7 @@ export function RunePicker({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [open, usage, query, level, expanded, legacy]);
+  }, [open, usage, query, level, expanded, legacy, sourcePackQuery]);
 
   const runeById = useMemo(() => {
     const map = new Map<string, Equipment>();

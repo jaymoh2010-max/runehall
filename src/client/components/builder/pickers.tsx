@@ -20,7 +20,8 @@ import type {
   Feat,
   Spell,
 } from "../../../shared/types";
-import { isCoreSource } from "../../../shared/content";
+import { sourceAllowedByContent } from "../../../shared/content";
+import type { CampaignSourcePack } from "../../../shared/types";
 import { spellTraditionLabel, stripHtml } from "../../../shared/compendium";
 import { automationForEquipment, automationForFeat } from "../../../shared/automation";
 import { ContentSourceToggle, ContentTierTag } from "./ContentSourceToggle";
@@ -50,6 +51,7 @@ import { HoverCard } from "../HoverCard";
 interface PickerBase {
   open: boolean;
   onClose: () => void;
+  sourcePacks?: readonly CampaignSourcePack[];
 }
 
 function useSearch<T>(open: boolean, url: string, deps: unknown[], limit = 100) {
@@ -185,6 +187,7 @@ export function FeatPicker({
   contentModeLocked,
   legacyDefault,
   legacyLocked,
+  sourcePacks,
   onLegacyChange,
   onSelect,
   canOverride = false,
@@ -247,6 +250,7 @@ export function FeatPicker({
   }
   if (!legacy) params.set("legacy", "0");
   if (!expanded) params.set("core", "1");
+  if (sourcePacks?.length) params.set("sourcePacks", sourcePacks.join(","));
   if (recommended) params.set("recommended", "1");
   if (query.trim()) params.set("q", query.trim());
 
@@ -589,6 +593,7 @@ export function SpellPicker({
   contentModeLocked,
   legacyDefault,
   legacyLocked,
+  sourcePacks,
   onLegacyChange,
   excludeIds,
   requiredTrait,
@@ -645,6 +650,7 @@ export function SpellPicker({
   if (tradition && !psychicCantrips && !ritual) params.set("tradition", tradition);
   if (!legacy) params.set("legacy", "0");
   if (!expanded) params.set("core", "1");
+  if (sourcePacks?.length) params.set("sourcePacks", sourcePacks.join(","));
   if (recommended) params.set("recommended", "1");
   if (ritual !== undefined) params.set("ritual", ritual ? "1" : "0");
   if (query.trim()) params.set("q", query.trim());
@@ -913,6 +919,7 @@ export function EquipmentPicker({
   contentModeLocked,
   legacyDefault,
   legacyLocked,
+  sourcePacks,
   onLegacyChange,
   onSelect,
 }: PickerBase & {
@@ -950,6 +957,7 @@ export function EquipmentPicker({
   if (type) params.set("type", type);
   if (!legacy) params.set("legacy", "0");
   if (!expanded) params.set("core", "1");
+  if (sourcePacks?.length) params.set("sourcePacks", sourcePacks.join(","));
   if (recommended) params.set("recommended", "1");
   if (query.trim()) params.set("q", query.trim());
   params.set("levelMax", String(level + 2));
@@ -1182,6 +1190,7 @@ export function DeityPicker({
   contentModeLocked,
   legacyDefault,
   legacyLocked,
+  sourcePacks,
   onLegacyChange,
   classData,
   onSelect,
@@ -1227,14 +1236,16 @@ export function DeityPicker({
     const q = query.trim().toLowerCase();
     return items.filter((deity) => {
       if (!deitySupportsClass(deity, classData)) return false;
-      if (!expanded && !isCoreSource(deity.source, "deity")) return false;
-      if (!legacy && !deity.remaster) return false;
+      if (
+        !sourceAllowedByContent(deity, expanded ? "expanded" : "core", legacy, "deity", sourcePacks)
+      )
+        return false;
       if (!q) return true;
       return `${deity.name} ${deity.domains.join(" ")} ${(deity.alternateDomains ?? []).join(" ")} ${deity.traits.join(" ")} ${deity.source}`
         .toLowerCase()
         .includes(q);
     });
-  }, [items, query, expanded, legacy, classData]);
+  }, [items, query, expanded, legacy, classData, sourcePacks]);
 
   return (
     <PickerShell

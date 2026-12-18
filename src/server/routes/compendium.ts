@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify";
+import { normalizeCampaignSourcePacks } from "../../shared/content";
 import {
   classes,
   compendiumCounts,
@@ -155,6 +156,7 @@ function parseSearch(query: Record<string, unknown>): SearchOptions {
     rarity: csv(query.rarity),
     includeLegacy: bool(query.legacy, true),
     coreOnly: bool(query.core, false),
+    sourcePacks: normalizeCampaignSourcePacks(csv(query.sourcePacks)),
     recommended: bool(query.recommended, false),
     type: csv(query.type),
     subcategory: csv(query.subcategory),

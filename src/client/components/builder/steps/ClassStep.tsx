@@ -111,7 +111,7 @@ import { ContentSourceToggle } from "../ContentSourceToggle";
 import { RunePicker } from "../RunePicker";
 import { RunesmithRunesCard } from "../RunesmithRunesCard";
 import {
-  isCoreSource,
+  sourceAllowedByContent,
   rulesetContentMode,
   rulesetIncludesLegacy,
   rulesetLabel,
@@ -163,16 +163,19 @@ export function ClassStep({
   contentModeLocked,
   legacyDefault,
   legacyLocked,
+  sourcePacks,
 }: BuilderProps) {
   const [query, setQuery] = useState("");
   const [legacy, setLegacy] = useState(legacyDefault);
   useEffect(() => {
     setLegacy(legacyDefault);
   }, [legacyDefault]);
-  const expanded = contentMode === "expanded";
   const classes = staticData.classes.filter((cls) => {
-    if (!legacy && !cls.remaster) return false;
-    if (!expanded && cls.id !== draft.classId && !isCoreSource(cls.source)) return false;
+    if (
+      cls.id !== draft.classId &&
+      !sourceAllowedByContent(cls, contentMode, legacy, "character", sourcePacks)
+    )
+      return false;
     const q = query.trim().toLowerCase();
     return !q || `${cls.name} ${cls.source}`.toLowerCase().includes(q);
   });
@@ -453,9 +456,10 @@ export function ClassStep({
                     : `Choose ${bounds.min}–${bounds.max}`;
               const optionList = group.options.filter((option) => {
                 if (option.level > draft.level) return false;
-                if (expanded || picks.includes(option.id)) return true;
-                if (!legacy && !option.remaster) return false;
-                return isCoreSource(option.source);
+                return (
+                  picks.includes(option.id) ||
+                  sourceAllowedByContent(option, contentMode, legacy, "character", sourcePacks)
+                );
               });
               return (
                 <Card key={group.key} className="choice-group">
