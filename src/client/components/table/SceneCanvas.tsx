@@ -654,7 +654,9 @@ export function SceneCanvas({
       };
     };
     if (isGm || !scene.losEnabled) {
-      context.fillStyle = isGm ? "rgba(5, 7, 11, 0.78)" : "rgba(5, 7, 11, 0.985)";
+      // The GM sees the map dimmed under fog to keep authoring possible.
+      // Players must never see unexplored map detail ghosting through.
+      context.fillStyle = isGm ? "rgba(5, 7, 11, 0.78)" : "#05070b";
       context.fillRect(0, 0, width, height);
       for (const cell of fogPreview) {
         const rect = cellRect(cell);
@@ -662,7 +664,7 @@ export function SceneCanvas({
       }
       return;
     }
-    context.fillStyle = "rgba(5, 7, 11, 0.985)";
+    context.fillStyle = "#05070b";
     context.fillRect(0, 0, width, height);
     context.fillStyle = "rgba(5, 7, 11, 0.7)";
     for (const cell of exploredCells) {
@@ -2199,7 +2201,6 @@ export function SceneCanvas({
                     {initialsForName(token.name)}
                   </span>
                 )}
-                <span className="scene-token-name">{token.name}</span>
                 {showCreatureStats && token.hpMax !== null && token.hpCurrent !== null ? (
                   <span className="token-hp">
                     <span

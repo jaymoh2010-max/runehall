@@ -232,7 +232,6 @@
 :root[data-contrast="high"] .scene-token {
   border-width: 3px;
 }
-:root[data-contrast="high"] .scene-token-name,
 :root[data-contrast="high"] .measure-label {
   border-color: #ffffff;
   background: #000000;

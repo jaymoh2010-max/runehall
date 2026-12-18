@@ -61,7 +61,7 @@ test("keyboard map, screen-reader summary, and tiled large map work", async ({ p
     .filter({ has: page.locator("strong", { hasText: /^Keyboard Hero$/ }) })
     .getByRole("button", { name: "Place" })
     .click();
-  const token = page.locator(".scene-token").filter({ hasText: "Keyboard Hero" });
+  const token = page.locator('.scene-token[aria-label*="Keyboard Hero"]');
   await expect(token).toBeVisible({ timeout: 15_000 });
 
   const summary = page.getByTestId("map-summary");
