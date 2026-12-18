@@ -711,6 +711,7 @@ export function CharacterBuilderPage({
   if (!draft || !derived || !staticData) return null;
 
   const campaignRuleset = character?.campaignRuleset ?? null;
+  const sourcePacks = character?.campaignSourcePacks;
   const contentMode = campaignRuleset ? rulesetContentMode(campaignRuleset) : draft.contentMode;
   const contentModeLocked = Boolean(campaignRuleset);
   const legacyDefault = campaignRuleset
@@ -928,6 +929,7 @@ export function CharacterBuilderPage({
       contentMode,
       contentModeLocked,
       legacyDefault,
+      sourcePacks,
       legacyLocked,
       canOverridePrerequisites: canAdvance,
       openPicker: setPicker,
@@ -1312,6 +1314,7 @@ export function CharacterBuilderPage({
           onExpandedChange={(mode) => update((current) => ({ ...current, contentMode: mode }))}
           contentModeLocked={contentModeLocked}
           legacyDefault={legacyDefault}
+          sourcePacks={sourcePacks}
           legacyLocked={legacyLocked}
           onLegacyChange={(value) => update((current) => ({ ...current, includeLegacy: value }))}
           canOverride={canAdvance}
@@ -1339,6 +1342,7 @@ export function CharacterBuilderPage({
           onExpandedChange={(mode) => update((current) => ({ ...current, contentMode: mode }))}
           contentModeLocked={contentModeLocked}
           legacyDefault={legacyDefault}
+          sourcePacks={sourcePacks}
           legacyLocked={legacyLocked}
           onLegacyChange={(value) => update((current) => ({ ...current, includeLegacy: value }))}
           excludeIds={Array.from(
@@ -1408,6 +1412,7 @@ export function CharacterBuilderPage({
           onExpandedChange={(mode) => update((current) => ({ ...current, contentMode: mode }))}
           contentModeLocked={contentModeLocked}
           legacyDefault={legacyDefault}
+          sourcePacks={sourcePacks}
           legacyLocked={legacyLocked}
           onLegacyChange={(value) => update((current) => ({ ...current, includeLegacy: value }))}
           onSelect={(item) => {
@@ -1456,6 +1461,7 @@ export function CharacterBuilderPage({
           onExpandedChange={(mode) => update((current) => ({ ...current, contentMode: mode }))}
           contentModeLocked={contentModeLocked}
           legacyDefault={legacyDefault}
+          sourcePacks={sourcePacks}
           legacyLocked={legacyLocked}
           onLegacyChange={(value) => update((current) => ({ ...current, includeLegacy: value }))}
           classData={context.classData}

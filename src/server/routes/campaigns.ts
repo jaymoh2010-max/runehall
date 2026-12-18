@@ -81,7 +81,9 @@ import {
   characterContentViolationMessage,
   characterContentViolations,
   isCampaignRuleset,
+  isCampaignSourcePack,
   normalizeCampaignRuleset,
+  normalizeCampaignSourcePacks,
   rulesetContentMode,
   rulesetIncludesLegacy,
 } from "../../shared/content";
@@ -267,11 +269,11 @@ function broadcastJournalDeleted(
   app.broadcastCampaign(campaignId, "journal:deleted", { entryId }, wasVisible ? "all" : "gm");
 }
 
-function joinRequestValidation(character: CharacterRow | null) {
+function joinRequestValidation(campaignId: string, character: CharacterRow | null) {
   if (!character) return [];
   try {
     const draft = normalizeCharacterDraft(JSON.parse(character.data), character.name);
-    return computeCharacter(draft, contextForDraft(draft)).validation;
+    return computeCharacter(draft, contextForCampaign(campaignId, draft)).validation;
   } catch {
     return [];
   }
@@ -280,7 +282,7 @@ function joinRequestValidation(character: CharacterRow | null) {
 function joinRequestViews(campaignId: string) {
   return campaignJoinRequests(campaignId).map((request) => {
     const character = request.character_id ? getCharacter(request.character_id) : null;
-    return serializeJoinRequest(request, joinRequestValidation(character));
+    return serializeJoinRequest(request, joinRequestValidation(campaignId, character));
   });
 }
 
@@ -297,32 +299,14 @@ function advanceCharacterLevel(
     return null;
   }
   if (draft.level >= 20) return null;
-  const context = contextForDraft(
-    draft,
-    Boolean(campaign.free_archetype),
-    Boolean(campaign.automatic_bonus_progression)
-  );
+  const context = contextForCampaign(campaign.id, draft);
   const before = characterSummary(draft, context);
   draft.level += 1;
-  const after = characterSummary(
-    draft,
-    contextForDraft(
-      draft,
-      Boolean(campaign.free_archetype),
-      Boolean(campaign.automatic_bonus_progression)
-    )
-  );
+  const after = characterSummary(draft, contextForCampaign(campaign.id, draft));
   // A wounded character gains the new maximum's HP increase, not just a
   // higher cap that leaves them further below full.
   draft.play.hp = levelUpCurrentHp(draft.play.hp, before.hp, after.hp);
-  const summary = characterSummary(
-    draft,
-    contextForDraft(
-      draft,
-      Boolean(campaign.free_archetype),
-      Boolean(campaign.automatic_bonus_progression)
-    )
-  );
+  const summary = characterSummary(draft, contextForCampaign(campaign.id, draft));
   db.prepare(
     "UPDATE characters SET data = ?, summary = ?, updated_at = ?, revision = revision + 1 WHERE id = ?"
   ).run(JSON.stringify(draft), JSON.stringify(summary), now(), character.id);
@@ -386,14 +370,7 @@ function refreshVariantSummaries(app: FastifyInstance, campaign: CampaignRow): v
     } catch {
       continue;
     }
-    const summary = characterSummary(
-      draft,
-      contextForDraft(
-        draft,
-        Boolean(campaign.free_archetype),
-        Boolean(campaign.automatic_bonus_progression)
-      )
-    );
+    const summary = characterSummary(draft, contextForCampaign(campaign.id, draft));
     db.prepare(
       "UPDATE characters SET summary = ?, updated_at = ?, revision = revision + 1 WHERE id = ?"
     ).run(JSON.stringify(summary), now(), character.id);
@@ -460,6 +437,13 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
       return reply.code(400).send({ error: "Choose a valid campaign ruleset." });
     }
     const ruleset = isCampaignRuleset(body.ruleset) ? body.ruleset : "core";
+    if (
+      body.sourcePacks !== undefined &&
+      (!Array.isArray(body.sourcePacks) || !body.sourcePacks.every(isCampaignSourcePack))
+    ) {
+      return reply.code(400).send({ error: "Choose valid campaign source packs." });
+    }
+    const sourcePacks = normalizeCampaignSourcePacks(body.sourcePacks);
     let code = inviteCode();
     for (let attempt = 0; attempt < 10; attempt++) {
       const exists = db.prepare("SELECT id FROM campaigns WHERE invite_code = ?").get(code);
@@ -471,8 +455,8 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
     const ownerId = request.user.id;
     transaction(() => {
       db.prepare(
-        "INSERT INTO campaigns (id, name, description, gm_id, invite_code, ruleset, created_at, updated_at, last_played_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
-      ).run(id, name, description, ownerId, code, ruleset, ts, ts, ts);
+        "INSERT INTO campaigns (id, name, description, gm_id, invite_code, ruleset, source_packs, created_at, updated_at, last_played_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+      ).run(id, name, description, ownerId, code, ruleset, JSON.stringify(sourcePacks), ts, ts, ts);
       db.prepare(
         "UPDATE campaigns SET free_archetype = ?, automatic_bonus_progression = ? WHERE id = ?"
       ).run(
@@ -1154,6 +1138,17 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
     }
     const ruleset =
       body.ruleset === undefined ? normalizeCampaignRuleset(row.ruleset) : body.ruleset;
+    if (
+      body.sourcePacks !== undefined &&
+      (!Array.isArray(body.sourcePacks) || !body.sourcePacks.every(isCampaignSourcePack))
+    ) {
+      return reply.code(400).send({ error: "Choose valid campaign source packs." });
+    }
+    const previousSourcePacks = normalizeCampaignSourcePacks(parseJson(row.source_packs, []));
+    const sourcePacks = normalizeCampaignSourcePacks(body.sourcePacks ?? previousSourcePacks);
+    const contentChanged =
+      ruleset !== normalizeCampaignRuleset(row.ruleset) ||
+      JSON.stringify(sourcePacks) !== JSON.stringify(previousSourcePacks);
     const freeArchetype =
       body.freeArchetype === undefined ? Boolean(row.free_archetype) : body.freeArchetype === true;
     const automaticBonusProgression =
@@ -1188,11 +1183,12 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
       JSON.stringify(mapLayers) !== JSON.stringify(previousMapLayers);
     const beforeMapStates = mapLayersChanged ? loadCampaignSceneStates(id) : [];
     db.prepare(
-      "UPDATE campaigns SET name = ?, description = ?, ruleset = ?, free_archetype = ?, automatic_bonus_progression = ?, player_item_grant = ?, map_layers_enabled = ?, map_layers = ?, updated_at = ? WHERE id = ?"
+      "UPDATE campaigns SET name = ?, description = ?, ruleset = ?, source_packs = ?, free_archetype = ?, automatic_bonus_progression = ?, player_item_grant = ?, map_layers_enabled = ?, map_layers = ?, updated_at = ? WHERE id = ?"
     ).run(
       name,
       description,
       ruleset,
+      JSON.stringify(sourcePacks),
       freeArchetype ? 1 : 0,
       automaticBonusProgression ? 1 : 0,
       playerItemGrant ? 1 : 0,
@@ -1201,7 +1197,7 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
       now(),
       id
     );
-    if (ruleset !== normalizeCampaignRuleset(row.ruleset)) {
+    if (contentChanged) {
       const contentMode = rulesetContentMode(ruleset);
       const legacyAllowed = rulesetIncludesLegacy(ruleset);
       const characterRows = db
@@ -1273,7 +1269,7 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
       broadcastCampaignInitiative(app.io as unknown as TypedServer, id);
     }
     const updated = getCampaign(id)!;
-    if (variantsChanged) refreshVariantSummaries(app, updated);
+    if (variantsChanged && !contentChanged) refreshVariantSummaries(app, updated);
     broadcastCampaignSummary(app, updated);
     logAudit({
       action: "campaign.update",

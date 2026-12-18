@@ -129,6 +129,7 @@ export function GearStep({
   contentModeLocked,
   legacyDefault,
   legacyLocked,
+  sourcePacks,
 }: BuilderProps) {
   const [runeEntryId, setRuneEntryId] = useState<string | null>(null);
   const { budget, spent, currencyCp, committed, remaining } = derived.wealth;
@@ -447,6 +448,7 @@ export function GearStep({
         onExpandedChange={(mode) => update((current) => ({ ...current, contentMode: mode }))}
         contentModeLocked={contentModeLocked}
         legacyDefault={legacyDefault}
+        sourcePacks={sourcePacks}
         legacyLocked={legacyLocked}
         onLegacyChange={(value) => update((current) => ({ ...current, includeLegacy: value }))}
         onChange={(runes) =>

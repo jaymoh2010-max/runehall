@@ -3,6 +3,114 @@ import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { io, type Socket } from "socket.io-client";
 
+test("campaign source packs can be combined and changed independently", async ({ page }) => {
+  const runId = Date.now().toString(36);
+  const registration = await page.request.post("/api/auth/register", {
+    data: {
+      username: `packs_gm_${runId}`,
+      displayName: "Source Packs GM",
+      password: "e2e-password-123",
+      bootstrapToken: "e2e-bootstrap-token",
+    },
+  });
+  expect(registration.ok(), await registration.text()).toBe(true);
+  await page.goto("/campaigns");
+  await page.getByRole("button", { name: "Create campaign", exact: true }).click();
+  await page.getByLabel("Campaign name").fill(`Source Packs ${runId}`);
+  const packs = page.getByRole("group", { name: "Additional source packs" });
+  await packs.getByRole("checkbox", { name: "Age of Ashes" }).check();
+  await packs.getByRole("checkbox", { name: "Lost Omens Firebrands" }).check();
+  await packs.getByRole("checkbox", { name: "Book of the Dead" }).check();
+  await page.getByRole("button", { name: "Open the hall" }).click();
+  await expect(page).toHaveURL(/\/campaigns\/[^/?]+\?tab=party/);
+  const campaignId = new URL(page.url()).pathname.split("/").pop();
+  const campaignUrl = `/api/campaigns/${campaignId}`;
+  const allPacks = ["age-of-ashes", "firebrands", "book-of-the-dead"];
+
+  const archiveResponse = await page.request.get(`${campaignUrl}/export`);
+  expect(archiveResponse.ok()).toBe(true);
+  const archive = await archiveResponse.json();
+  expect(archive.campaign.sourcePacks).toEqual(allPacks);
+  const imported = await page.request.post("/api/campaigns/import", { data: archive });
+  expect(imported.ok(), await imported.text()).toBe(true);
+  expect((await imported.json()).campaign.sourcePacks).toEqual(allPacks);
+
+  const created = await page.request.post("/api/characters", {
+    data: { name: "Source Pack Hero", campaignId },
+  });
+  expect(created.ok(), await created.text()).toBe(true);
+  const { character } = await created.json();
+  expect(character.campaignSourcePacks).toEqual(allPacks);
+  const characterUrl = `/api/characters/${character.id}`;
+  const builderUrl = `/characters/${character.id}/edit`;
+  await page.goto(builderUrl);
+  await page
+    .locator(".builder-steps")
+    .getByRole("button", { name: /^Ancestry/ })
+    .click();
+  await expect(page.locator(".ancestry-grid").getByText("Skeleton", { exact: true })).toBeVisible();
+  await page
+    .locator(".builder-steps")
+    .getByRole("button", { name: /^Background/ })
+    .click();
+  await expect(page.getByText("Dragon Scholar", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("Firebrand Follower", { exact: true }).first()).toBeVisible();
+
+  const draft = {
+    ...character.data,
+    ancestryId: "anc:58rL5sg2y4arW1i5", // Skeleton, Book of the Dead
+    backgroundId: "bg:GPI5kNu0xfom9kKa", // Dragon Scholar, Age of Ashes
+  };
+  const saved = await page.request.put(characterUrl, { data: { data: draft, force: true } });
+  expect(saved.ok(), await saved.text()).toBe(true);
+  const grantCloak = () =>
+    page.request.post(`${characterUrl}/items`, {
+      data: { itemId: "item:GvAGrcl14Ywcgm2I", mode: "grant" }, // Armored Cloak, Firebrands
+    });
+  const granted = await grantCloak();
+  expect(granted.ok(), await granted.text()).toBe(true);
+
+  const search = await page.request.get(
+    "/api/compendium/spells?core=1&legacy=0&sourcePacks=firebrands&q=Fashionista"
+  );
+  expect((await search.json()).items).toEqual(
+    expect.arrayContaining([expect.objectContaining({ id: "spell:W0YqtSVwfFImGgdK" })])
+  );
+  const withoutPack = await page.request.get(
+    "/api/compendium/spells?core=1&legacy=0&sourcePacks=age-of-ashes&q=Fashionista"
+  );
+  expect((await withoutPack.json()).items).toEqual([]);
+
+  await page.goto(`/campaigns/${campaignId}?tab=settings`);
+  await expect(packs.getByRole("checkbox", { name: "Lost Omens Firebrands" })).toBeChecked();
+  await packs.getByRole("checkbox", { name: "Lost Omens Firebrands" }).uncheck();
+  await page.getByRole("button", { name: "Save changes", exact: true }).click();
+  await expect(page.getByText("Campaign settings saved.", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(packs.getByRole("checkbox", { name: "Lost Omens Firebrands" })).not.toBeChecked();
+  await expect(packs.getByRole("checkbox", { name: "Age of Ashes" })).toBeChecked();
+  await expect(packs.getByRole("checkbox", { name: "Book of the Dead" })).toBeChecked();
+
+  expect((await grantCloak()).status()).toBe(400);
+  const afterRemoval = (await (await page.request.get(characterUrl)).json()).character;
+  expect(afterRemoval.data.equipment).toEqual(
+    expect.arrayContaining([expect.objectContaining({ itemId: "item:GvAGrcl14Ywcgm2I" })])
+  );
+  expect(afterRemoval.campaignSourcePacks).toEqual(["age-of-ashes", "book-of-the-dead"]);
+  await page.goto(builderUrl);
+  await page
+    .locator(".builder-steps")
+    .getByRole("button", { name: /^Ancestry/ })
+    .click();
+  await expect(page.locator(".ancestry-grid").getByText("Skeleton", { exact: true })).toBeVisible();
+  await page
+    .locator(".builder-steps")
+    .getByRole("button", { name: /^Background/ })
+    .click();
+  await expect(page.getByText("Dragon Scholar", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("Firebrand Follower", { exact: true })).toHaveCount(0);
+});
+
 // This file is intentionally self-contained. It registers its own GM and
 // creates its own campaign/characters through the API, so it can be run alone:
 //

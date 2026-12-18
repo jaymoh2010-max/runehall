@@ -106,6 +106,7 @@ export interface CampaignRow {
   gm_id: string;
   invite_code: string;
   ruleset: string;
+  source_packs: string;
   free_archetype: number;
   automatic_bonus_progression: number;
   player_item_grant: number;

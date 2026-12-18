@@ -1,4 +1,53 @@
-import type { CampaignRuleset, CharacterContext, CharacterDraft, ContentMode } from "./types";
+import type {
+  CampaignRuleset,
+  CampaignSourcePack,
+  CharacterContext,
+  CharacterDraft,
+  ContentMode,
+} from "./types";
+
+export const CAMPAIGN_SOURCE_PACKS: ReadonlyArray<{
+  id: CampaignSourcePack;
+  label: string;
+  sources: readonly string[];
+}> = [
+  {
+    id: "age-of-ashes",
+    label: "Age of Ashes",
+    sources: [
+      "Pathfinder Age of Ashes Player's Guide",
+      "Pathfinder #145: Hellknight Hill",
+      "Pathfinder #146: Cult of Cinders",
+      "Pathfinder #147: Tomorrow Must Burn",
+      "Pathfinder #148: Fires of the Haunted City",
+      "Pathfinder #149: Against the Scarlet Triad",
+      "Pathfinder #150: Broken Promises",
+    ],
+  },
+  {
+    id: "firebrands",
+    label: "Lost Omens Firebrands",
+    sources: ["Pathfinder Lost Omens Firebrands"],
+  },
+  {
+    id: "book-of-the-dead",
+    label: "Book of the Dead",
+    sources: ["Pathfinder Book of the Dead", "Book of the Dead"],
+  },
+];
+
+const sourcePackBySource = new Map(
+  CAMPAIGN_SOURCE_PACKS.flatMap(({ id, sources }) => sources.map((source) => [source, id] as const))
+);
+
+export function isCampaignSourcePack(value: unknown): value is CampaignSourcePack {
+  return CAMPAIGN_SOURCE_PACKS.some((pack) => pack.id === value);
+}
+
+export function normalizeCampaignSourcePacks(value: unknown): CampaignSourcePack[] {
+  if (!Array.isArray(value)) return [];
+  return CAMPAIGN_SOURCE_PACKS.map(({ id }) => id).filter((id) => value.includes(id));
+}
 
 /**
  * Tier 1 character options. These are the remastered core books most tables
@@ -32,9 +81,10 @@ export function allowsExpanded(mode: ContentMode | undefined): boolean {
 export function itemAllowedByContent(
   item: { source: string; remaster: boolean },
   mode: ContentMode,
-  includeLegacy: boolean
+  includeLegacy: boolean,
+  sourcePacks?: readonly CampaignSourcePack[]
 ): boolean {
-  return sourceAllowedByContent(item, mode, includeLegacy);
+  return sourceAllowedByContent(item, mode, includeLegacy, "character", sourcePacks);
 }
 
 /** Shared source gate for character options and deity references. */
@@ -42,8 +92,11 @@ export function sourceAllowedByContent(
   item: { source: string; remaster: boolean },
   mode: ContentMode,
   includeLegacy: boolean,
-  kind: "character" | "deity" = "character"
+  kind: "character" | "deity" = "character",
+  sourcePacks?: readonly CampaignSourcePack[]
 ): boolean {
+  const pack = sourcePackBySource.get(item.source.trim());
+  if (pack && sourcePacks?.includes(pack)) return true;
   if (!item.remaster && !includeLegacy) return false;
   return mode === "expanded" || isCoreSource(item.source, kind);
 }
@@ -68,7 +121,16 @@ export function characterContentViolations(
   const add = (kind: string, item: ContentEntry | null | undefined) => {
     if (!item || !item.name || !item.source || item.source === "Custom") return;
     const deity = kind === "Deity";
-    if (sourceAllowedByContent(item, mode, includeLegacy, deity ? "deity" : "character")) return;
+    if (
+      sourceAllowedByContent(
+        item,
+        mode,
+        includeLegacy,
+        deity ? "deity" : "character",
+        context.sourcePacks
+      )
+    )
+      return;
     const key = `${kind}|${item.name}|${item.source}`;
     if (seen.has(key)) return;
     seen.add(key);
