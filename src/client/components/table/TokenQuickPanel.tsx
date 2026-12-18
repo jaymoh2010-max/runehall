@@ -337,6 +337,9 @@ export function TokenQuickPanel({
   const maxHp = token.hpMax;
   const currentHp = token.hpCurrent ?? maxHp ?? 0;
   const showVitals = canSeeCreatureStats(token, isGm);
+  // Bestiary statblocks are GM reference, except on a companion or summon
+  // token, where the owning player needs the attacks and abilities to play it.
+  const canUseStatblock = isGm || (Boolean(token.companionId) && canManage);
   const avatarSrc =
     token.imageUrl ??
     character?.summary?.portraitUrl ??
@@ -356,8 +359,9 @@ export function TokenQuickPanel({
   );
 
   useEffect(() => {
-    // The statblock and its derived token subtitle are GM-only rules reference.
-    if (!isGm || !token.monsterId) {
+    // The statblock and its derived token subtitle are GM-only rules reference,
+    // apart from companion tokens their owner controls.
+    if (!canUseStatblock || !token.monsterId) {
       setMonster(null);
       setMonsterError("");
       return;
@@ -382,7 +386,7 @@ export function TokenQuickPanel({
     return () => {
       cancelled = true;
     };
-  }, [isGm, token.monsterId, token.name]);
+  }, [canUseStatblock, token.monsterId, token.name]);
 
   const setHp = (value: number) => {
     const next =
@@ -680,7 +684,7 @@ export function TokenQuickPanel({
         ) : null}
       </div>
 
-      {monster && isGm ? (
+      {monster && canUseStatblock ? (
         <MonsterActions
           monster={monster}
           tokenName={token.name}
@@ -804,14 +808,14 @@ export function TokenQuickPanel({
         </form>
       ) : null}
 
-      {isGm && monster ? (
+      {canUseStatblock && monster ? (
         <details className="core-token-statblock">
           <summary>
-            <BookOpen size={12} /> Monster statblock
+            <BookOpen size={12} /> {token.companionId ? "Companion statblock" : "Monster statblock"}
           </summary>
           <CompendiumDetail kind="monster" entry={monster} />
         </details>
-      ) : isGm && monsterError ? (
+      ) : canUseStatblock && monsterError ? (
         <p className="core-token-error">{monsterError}</p>
       ) : null}
 

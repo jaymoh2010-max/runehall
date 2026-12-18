@@ -116,6 +116,7 @@ import type {
   Token,
 } from "../shared/types";
 import { applyRollCardEffect } from "./rollApply";
+import { companionTokenStats, writeCompanionHpFromToken } from "./companionSync";
 import {
   serializeAudioState,
   serializeInitiative,
@@ -883,21 +884,32 @@ function createToken(
   const name = isGm
     ? safeString(incoming.name, companionName || character?.name || "Token", 80)
     : companionName || character?.name || "Token";
-  const size = isGm ? clamp(safeInt(incoming.size, character ? 1 : 1, 1, 6), 1, 6) : 1;
+  const companionStats = companion
+    ? companionTokenStats({
+        hpMax: typeof companion.companion.hpMax === "number" ? companion.companion.hpMax : null,
+        hpCurrent:
+          typeof companion.companion.hpCurrent === "number" ? companion.companion.hpCurrent : null,
+        ac: typeof companion.companion.ac === "number" ? companion.companion.ac : null,
+        monsterId:
+          typeof companion.companion.monsterId === "string" ? companion.companion.monsterId : null,
+      })
+    : null;
+  // Companions take their footprint from the linked statblock so a Large
+  // summon or mount is placed at its real size; a GM can still override it.
+  const defaultSize = companionStats?.size ?? 1;
+  const size =
+    isGm && incoming.size !== undefined && incoming.size !== null
+      ? clamp(safeInt(incoming.size, defaultSize, 1, 6), 1, 6)
+      : defaultSize;
   const x = clamp(Number(incoming.x) || scene.grid_size / 2, 0, scene.width);
   const y = clamp(Number(incoming.y) || scene.grid_size / 2, 0, scene.height);
   let hpMax: number | null = isGm ? (incoming.hpMax ?? null) : null;
   let hpCurrent: number | null = isGm ? (incoming.hpCurrent ?? hpMax) : null;
   let ac: number | null = isGm ? (incoming.ac ?? null) : null;
-  if (companion) {
-    const companionHpMax =
-      typeof companion.companion.hpMax === "number" ? companion.companion.hpMax : null;
-    const companionHpCurrent =
-      typeof companion.companion.hpCurrent === "number" ? companion.companion.hpCurrent : null;
-    const companionAc = typeof companion.companion.ac === "number" ? companion.companion.ac : null;
-    if (hpMax === null) hpMax = companionHpMax;
-    if (ac === null) ac = companionAc;
-    if (hpCurrent === null) hpCurrent = companionHpCurrent ?? hpMax;
+  if (companionStats) {
+    if (hpMax === null) hpMax = companionStats.hpMax;
+    if (ac === null) ac = companionStats.ac;
+    if (hpCurrent === null) hpCurrent = companionStats.hpCurrent ?? hpMax;
   }
   let ownerId = companion
     ? companion.ownerCharacter.user_id
@@ -1457,6 +1469,37 @@ function syncCharacterTokens(
   return updatedRows;
 }
 
+/**
+ * Write a companion token's HP back to its owner's roster entry and keep any
+ * duplicate-scene tokens of that companion in step. Never blocks the caller.
+ */
+function mirrorCompanionToken(io: TypedServer, campaignId: string, tokenId: string): void {
+  const row = tokenRow(tokenId);
+  if (!row?.companion_id) return;
+  try {
+    const result = writeCompanionHpFromToken(campaignId, row);
+    if (!result) return;
+    for (const sibling of result.siblings) {
+      socketTokenEvents(io, campaignId).updated(tokenWithOwner(sibling), Boolean(sibling.hidden));
+    }
+    // The owner always needs the new sheet revision, even when the companion
+    // token is hidden or fogged from them, or their next save would conflict.
+    const audience = tokenAudience(campaignId, row);
+    const ownerId = result.character.user_id;
+    emitToTokenAudience(
+      io,
+      campaignId,
+      "character:updated",
+      characterUpdatedPayload(result.character.id, result.draft, result.summary),
+      audience === "all"
+        ? "all"
+        : { users: [...(audience === "gm" ? [] : audience.users), ownerId] }
+    );
+  } catch {
+    // The token update already landed; a sheet mirror failure must not undo it.
+  }
+}
+
 function applyCharacterTurnDraft(
   io: TypedServer,
   campaignId: string,
@@ -1687,6 +1730,7 @@ function resolveUnlinkedTokenEndOfTurn(io: TypedServer, campaignId: string, toke
         Boolean(refreshed.hidden)
       );
     }
+    mirrorCompanionToken(io, campaignId, token.id);
   }
   if (result.changed || lines.length > 1) {
     postCombatAutomation(io, campaignId, lines, tokenAudience(campaignId, token));
@@ -1758,6 +1802,7 @@ function resolveUnlinkedTokenStartOfTurn(
         Boolean(refreshed.hidden)
       );
     }
+    mirrorCompanionToken(io, campaignId, token.id);
   }
   const lines = [
     `${token.name} - start of turn`,
@@ -2143,6 +2188,11 @@ function restoreTurnUndo(io: TypedServer, campaignId: string): { ok: boolean; er
     const token = update.tokenId ? tokenRow(update.tokenId) : null;
     const character = getCharacter(update.characterId);
     emitCharacterUpdated(io, campaignId, update.characterId, update.draft, update.summary, token);
+  }
+  // Restored companion HP has to land on the roster too, after any owner
+  // sheet restore above so the older sheet data cannot overwrite it.
+  for (const token of updatedTokens) {
+    if (token.companion_id) mirrorCompanionToken(io, campaignId, token.id);
   }
   for (const sceneId of restoredSceneIds) {
     const scene = sceneBelongs(sceneId, campaignId);
@@ -3059,6 +3109,7 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
             );
           }
         }
+        mirrorCompanionToken(io, campaignId, token.id);
       }
       touchCampaign(campaignId);
     });
@@ -3285,6 +3336,7 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
             Boolean(updated.hidden)
           );
         }
+        mirrorCompanionToken(io, campaignId, row.id);
         ack?.({ applied, notes });
         touchCampaign(campaignId);
       }

@@ -34,4 +34,10 @@ describe("creature token visibility", () => {
   it("keeps linked character stats for players", () => {
     expect(redactTokenForPlayers(character)).toBe(character);
   });
+
+  it("keeps companion and summon stats for players", () => {
+    const companion = { ...creature, id: "token-3", companionId: "comp_wolf" } as Token;
+    expect(canSeeCreatureStats(companion, false)).toBe(true);
+    expect(redactTokenForPlayers(companion)).toBe(companion);
+  });
 });

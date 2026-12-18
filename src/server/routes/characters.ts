@@ -42,6 +42,7 @@ import { broadcastCampaignInitiative, deleteCampaignTokens, type TypedServer } f
 import { userRoom } from "../rooms";
 import { canUseUploadReference } from "../uploadAccess";
 import { characterUndoSnapshot, offerUndo } from "../undo";
+import { companionTokenStats } from "../companionSync";
 import {
   addCurrency,
   addItemToDraft,
@@ -218,17 +219,22 @@ export function syncCharacterDraft(
     for (const token of companionTokens) {
       const companion = draft.companions.find((entry) => entry.id === token.companion_id);
       if (!companion) continue;
+      const nextName = companion.name || token.name;
+      const stats = companionTokenStats(companion);
+      // Skip tokens already in step: rewriting them would bump updated_at and
+      // invalidate undo guards for table effects that just touched them.
+      if (
+        token.name === nextName &&
+        token.hp_max === stats.hpMax &&
+        token.hp_current === stats.hpCurrent &&
+        token.ac === stats.ac &&
+        (token.monster_id ?? null) === (companion.monsterId ?? null)
+      ) {
+        continue;
+      }
       db.prepare(
         "UPDATE tokens SET name = ?, hp_max = ?, hp_current = ?, ac = ?, monster_id = ?, updated_at = ? WHERE id = ?"
-      ).run(
-        companion.name || token.name,
-        companion.hpMax,
-        companion.hpCurrent ?? companion.hpMax,
-        companion.ac,
-        companion.monsterId,
-        now(),
-        token.id
-      );
+      ).run(nextName, stats.hpMax, stats.hpCurrent, stats.ac, companion.monsterId, now(), token.id);
       const updatedToken = db
         .prepare("SELECT * FROM tokens WHERE id = ?")
         .get(token.id) as TokenRow;

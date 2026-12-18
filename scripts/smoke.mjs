@@ -4659,6 +4659,156 @@ async function main() {
   );
   thrallPlayerSocket.close();
 
+  // Companion and summon tokens: a player's own Large summon lands at its real
+  // size with statblock stats they can see, and table damage survives the next
+  // sheet save instead of being reset from the stale roster.
+  const companionPlayerSocket = await connectSocket(playerCookie);
+  await emitAck(companionPlayerSocket, "campaign:join", { campaignId: campaign.id });
+  const rangerInitial = (
+    await api("/api/characters", {
+      method: "POST",
+      cookie: playerCookie,
+      body: { name: "Smoke Summoner", campaignId: campaign.id },
+    })
+  ).payload.character;
+  const blackBearId = "mon:xxP5FJotshmUQNtY";
+  const ranger = (
+    await api(`/api/characters/${rangerInitial.id}`, {
+      method: "PUT",
+      cookie: playerCookie,
+      body: {
+        expectedRevision: rangerInitial.revision,
+        data: {
+          ...rangerInitial.data,
+          companions: [
+            {
+              id: "comp_smoke_bear",
+              name: "Summoned Bear",
+              kind: "summon",
+              level: 2,
+              hpCurrent: null,
+              hpMax: null,
+              ac: null,
+              monsterId: blackBearId,
+              commands: "",
+              notes: "",
+            },
+          ],
+        },
+      },
+    })
+  ).payload.character;
+  const bearToken = await emitAck(companionPlayerSocket, "token:create", {
+    campaignId: campaign.id,
+    sceneId: thrallScene.id,
+    token: { companionId: "comp_smoke_bear", x: 600, y: 320 },
+  });
+  if (
+    !bearToken ||
+    bearToken.size !== 2 ||
+    bearToken.hpMax !== 32 ||
+    bearToken.hpCurrent !== 32 ||
+    bearToken.ac !== 18 ||
+    bearToken.monsterId !== blackBearId
+  ) {
+    throw new Error(`Companion token did not use its statblock: ${JSON.stringify(bearToken)}`);
+  }
+  const playerBearTable = await api(`/api/campaigns/${campaign.id}/table`, {
+    cookie: playerCookie,
+  });
+  const playerBear = playerBearTable.payload.tokens.find((token) => token.id === bearToken.id);
+  if (playerBear?.hpCurrent !== 32 || playerBear.hpMax !== 32 || playerBear.ac !== 18) {
+    throw new Error("Players could not see their own companion token's HP and AC");
+  }
+  const bearDamage = await emitAck(companionPlayerSocket, "token:damage", {
+    campaignId: campaign.id,
+    tokenId: bearToken.id,
+    amount: 10,
+    damageType: "slashing",
+  });
+  if (bearDamage?.applied !== 10) {
+    throw new Error(`Companion damage was not applied: ${JSON.stringify(bearDamage)}`);
+  }
+  const rangerAfterDamage = (await api(`/api/characters/${ranger.id}`, { cookie: playerCookie }))
+    .payload.character;
+  if (rangerAfterDamage.data.companions[0]?.hpCurrent !== 22) {
+    throw new Error("Companion token damage was not written back to the owner's roster");
+  }
+  await api(`/api/characters/${ranger.id}`, {
+    method: "PUT",
+    cookie: playerCookie,
+    body: {
+      expectedRevision: rangerAfterDamage.revision,
+      data: {
+        ...rangerAfterDamage.data,
+        details: { ...rangerAfterDamage.data.details, notes: "x" },
+      },
+    },
+  });
+  const bearAfterSave = (
+    await api(`/api/campaigns/${campaign.id}/table`, { cookie: gmCookie })
+  ).payload.tokens.find((token) => token.id === bearToken.id);
+  if (bearAfterSave?.hpCurrent !== 22) {
+    throw new Error(
+      `An unrelated sheet save reset companion token HP to ${bearAfterSave?.hpCurrent}`
+    );
+  }
+  // A roll-card effect that hits the owner and the companion together must
+  // keep both, and a single undo must restore the roster and the token.
+  const summonerToken = await emitAck(gmSocket, "token:create", {
+    campaignId: campaign.id,
+    sceneId: thrallScene.id,
+    token: { name: "Smoke Summoner", characterId: ranger.id, x: 700, y: 320, size: 1 },
+  });
+  const blastRoll = await emitAck(gmSocket, "dice:roll", {
+    campaignId: campaign.id,
+    formula: "1d4",
+    label: "Smoke companion blast",
+    rollKind: "damage",
+    targetTokenIds: [bearToken.id, summonerToken.id],
+  });
+  const summonerBefore = (await api(`/api/characters/${ranger.id}`, { cookie: gmCookie })).payload
+    .character;
+  const blast = await emitAck(gmSocket, "roll:apply", {
+    campaignId: campaign.id,
+    messageId: blastRoll.id,
+    tokenIds: [bearToken.id, summonerToken.id],
+    effect: { kind: "damage", amount: 1 },
+  });
+  if (!blast?.ok || !blast.undoLabel) {
+    throw new Error(`Roll-card damage on a companion failed: ${JSON.stringify(blast)}`);
+  }
+  const summonerAfterBlast = (await api(`/api/characters/${ranger.id}`, { cookie: gmCookie }))
+    .payload.character;
+  const bearAfterBlast = (
+    await api(`/api/campaigns/${campaign.id}/table`, { cookie: gmCookie })
+  ).payload.tokens.find((token) => token.id === bearToken.id);
+  if (
+    summonerAfterBlast.data.companions[0]?.hpCurrent !== 21 ||
+    bearAfterBlast?.hpCurrent !== 21 ||
+    summonerAfterBlast.data.play.hp === summonerBefore.data.play.hp
+  ) {
+    throw new Error("Roll-card damage on owner and companion lost one of the HP changes");
+  }
+  const blastUndo = await emitAck(gmSocket, "campaign:undo", { campaignId: campaign.id });
+  if (!blastUndo?.ok) {
+    throw new Error(`Could not undo roll-card damage on a companion: ${JSON.stringify(blastUndo)}`);
+  }
+  const summonerAfterUndo = (await api(`/api/characters/${ranger.id}`, { cookie: gmCookie }))
+    .payload.character;
+  const bearAfterUndo = (
+    await api(`/api/campaigns/${campaign.id}/table`, { cookie: gmCookie })
+  ).payload.tokens.find((token) => token.id === bearToken.id);
+  if (
+    summonerAfterUndo.data.companions[0]?.hpCurrent !== 22 ||
+    bearAfterUndo?.hpCurrent !== 22 ||
+    summonerAfterUndo.data.play.hp !== summonerBefore.data.play.hp
+  ) {
+    throw new Error("Undo did not restore both the companion roster and its token");
+  }
+  companionPlayerSocket.close();
+  log("companion summons use statblock size and stats, stay visible, and keep table damage");
+
   // Movement, speed limits, and wall/prop collision are table judgement calls now.
 
   gmSocket.close();

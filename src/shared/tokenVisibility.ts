@@ -2,13 +2,15 @@ import type { Token } from "./types";
 
 /**
  * Creature defenses belong to the GM. Linked character tokens keep their
- * stats because party HP/AC is part of the shared character sheet.
+ * stats because party HP/AC is part of the shared character sheet; the same
+ * applies to companions, familiars, eidolons, and summons linked to a sheet,
+ * and to temporary necromancer thralls.
  */
 export function canSeeCreatureStats(
-  token: Pick<Token, "characterId" | "thrall">,
+  token: Pick<Token, "characterId" | "thrall" | "companionId">,
   isGm: boolean
 ): boolean {
-  return isGm || Boolean(token.characterId) || Boolean(token.thrall);
+  return isGm || Boolean(token.characterId) || Boolean(token.companionId) || Boolean(token.thrall);
 }
 
 /** Strip creature defenses before a token payload reaches a player socket. */
