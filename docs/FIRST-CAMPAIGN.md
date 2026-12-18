@@ -59,11 +59,18 @@ This is the short checklist for the friend hosting Runehall and for the GM runni
    - **Core Remastered** for a new group using Player Core / Player Core 2.
    - **Expanded Remastered** to include the wider local compendium.
    - **Legacy + Remastered** only if the table intentionally wants older content.
-   - Under **Additional source packs**, enable any combination of **Age of Ashes**,
-     **Lost Omens Firebrands**, and **Book of the Dead**. These add the shipped character options
-     from those sources, including their legacy entries, to your base ruleset. The GM can change
-     them later under **Campaign → Settings**. Disabling a pack preserves existing character
-     choices so players can review or replace them.
+   - Under **Additional source packs**, opt into individual rulebooks, Lost Omens books, Adventure
+     Paths, and adventures without expanding the whole ruleset. The catalog is grouped into
+     **Rulebooks** (for example Impossible Magic, Guns & Gears, Dark Archive, Rage of Elements,
+     Battlecry!, and Advanced Player's Guide), **Lost Omens** (for example Divine Mysteries,
+     Tian Xia, Grand Bazaar, Cheliax, and Firebrands), **Adventure Paths** (for example Age of
+     Ashes, Abomination Vaults, Strength of Thousands, Kingmaker, and Season of Ghosts), and
+     **Adventures** (Standalone Adventures and Pathfinder Society). These add the shipped character
+     options from those sources, including options published before the remaster, to your base
+     ruleset. The GM can change them later under **Campaign → Settings**. Disabling a pack
+     preserves existing character choices so players can review or replace them, and play
+     continues: character saves still go through, with a private notice to the GM when a saved
+     sheet uses options outside the current ruleset.
 3. Advancement is manual. The GM grants levels from **Party** when the story calls for it. There is
    no XP tracking mode, XP ledger, or automatic level-up.
 4. Open the invite dialog and copy the **campaign invite link**, QR code, or seven-character code.
@@ -83,7 +90,7 @@ This is the short checklist for the friend hosting Runehall and for the GM runni
    - **Create a new character**, or
    - **Import from Pathbuilder** and submit a JSON file or pasted JSON for GM approval, or
    - **Bring an existing character** if one is already in the library.
-2. On a phone or tablet, open the **Player shell** button from the campaign header (or `/play/:id`).
+2. On a phone or tablet, open the **Phone view** button from the campaign header (or `/play/:id`).
    It gives you Map, read-only Sheet, Chat, and Handouts with pinch zoom and touch-sized controls.
    Use the full desktop sheet for editing.
 3. Review the character in the builder. The Review step lists missing choices and warnings.

@@ -1,12 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { CheckCircle2, Circle, X } from "lucide-react";
-import {
-  firstRunComplete,
-  firstRunSteps,
-  type FirstRunAction,
-  type FirstRunInput,
-} from "../../firstRun";
-import { Button, IconButton, ProgressBar } from "../ui";
+import { X } from "lucide-react";
+import { firstRunSteps, type FirstRunAction, type FirstRunInput } from "../../firstRun";
+import { Button, IconButton } from "../ui";
 
 interface FirstRunChecklistProps {
   campaignId: string;
@@ -34,7 +29,7 @@ export function FirstRunChecklist({
 }: FirstRunChecklistProps) {
   const steps = useMemo(() => firstRunSteps(data), [data]);
   const done = steps.filter((step) => step.done).length;
-  const complete = firstRunComplete(steps);
+  const next = steps.find((step) => !step.done);
   const storageKey = `runehall.firstRun.${campaignId}`;
   const [dismissed, setDismissed] = useState(false);
 
@@ -46,7 +41,7 @@ export function FirstRunChecklist({
     }
   }, [storageKey]);
 
-  if (dismissed || complete) return null;
+  if (dismissed || !next) return null;
 
   const handlers = { onInvite, onCreateCharacter, onOpenTable, onOpenJournal };
   const dismiss = () => {
@@ -63,36 +58,24 @@ export function FirstRunChecklist({
       className="dashboard-first-run card campaign-first-run"
       aria-labelledby="first-run-title"
     >
-      <div className="row-between">
+      <div className="row-between wrap">
         <div>
           <span className="field-label">Getting started</span>
           <h3 id="first-run-title">
             {done} of {steps.length} steps ready
           </h3>
-          <p className="tiny muted">Set the table up once, then invite everyone in.</p>
+          <p className="tiny muted">
+            {next.label} · {next.description}
+          </p>
         </div>
-        <IconButton label="Dismiss setup checklist" onClick={dismiss}>
-          <X size={15} />
-        </IconButton>
-      </div>
-      <ProgressBar value={done} max={steps.length} />
-      <div className="dashboard-setup-list">
-        {steps.map((step) => (
-          <div key={step.id} className={`dashboard-setup-step ${step.done ? "is-done" : ""}`}>
-            <span className="dashboard-setup-check">
-              {step.done ? <CheckCircle2 size={16} /> : <Circle size={16} />}
-            </span>
-            <span className="grow">
-              <strong>{step.label}</strong>
-              <small>{step.description}</small>
-            </span>
-            {!step.done ? (
-              <Button size="sm" variant="secondary" onClick={handlers[ACTIONS[step.id]]}>
-                {step.actionLabel}
-              </Button>
-            ) : null}
-          </div>
-        ))}
+        <div className="row">
+          <Button size="sm" variant="secondary" onClick={handlers[ACTIONS[next.id]]}>
+            {next.actionLabel}
+          </Button>
+          <IconButton label="Dismiss setup checklist" onClick={dismiss}>
+            <X size={15} />
+          </IconButton>
+        </div>
       </div>
     </section>
   );

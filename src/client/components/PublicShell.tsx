@@ -12,7 +12,7 @@ export function PublicShell() {
         Skip to main content
       </a>
       <header className="topbar">
-        <Link to="/" className="brand">
+        <Link to="/" className="brand" aria-label="Runehall home">
           <img src="/rune.svg" alt="" />
           <span className="brand-word">
             Rune<span>hall</span>

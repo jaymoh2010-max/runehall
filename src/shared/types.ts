@@ -419,7 +419,77 @@ export type ContentMode = "core" | "expanded";
  * both the content scope and the legacy-content allowance.
  */
 export type CampaignRuleset = "core" | "expanded" | "legacy";
-export type CampaignSourcePack = "age-of-ashes" | "firebrands" | "book-of-the-dead";
+export type CampaignSourcePack =
+  | "age-of-ashes"
+  | "firebrands"
+  | "book-of-the-dead"
+  | "advanced-players-guide"
+  | "secrets-of-magic"
+  | "guns-and-gears"
+  | "dark-archive"
+  | "treasure-vault"
+  | "rage-of-elements"
+  | "howl-of-the-wild"
+  | "war-of-immortals"
+  | "impossible-magic"
+  | "battlecry"
+  | "feybound"
+  | "gamemastery-guide"
+  | "bestiary"
+  | "bestiary-2"
+  | "bestiary-3"
+  | "monster-core-2"
+  | "npc-core"
+  | "beginner-box"
+  | "divine-mysteries"
+  | "tian-xia"
+  | "grand-bazaar"
+  | "ancestry-guide"
+  | "impossible-lands"
+  | "cheliax"
+  | "character-guide"
+  | "rival-academies"
+  | "hellfire-dispatches"
+  | "pathfinder-society-guide"
+  | "shining-kingdoms"
+  | "knights-of-lastwall"
+  | "world-guide"
+  | "draconic-codex"
+  | "high-seas"
+  | "mwangi-expanse"
+  | "highhelm"
+  | "legends"
+  | "monsters-of-myth"
+  | "travel-guide"
+  | "gods-and-magic"
+  | "absalom"
+  | "extinction-curse"
+  | "agents-of-edgewatch"
+  | "abomination-vaults"
+  | "fists-of-the-ruby-phoenix"
+  | "strength-of-thousands"
+  | "quest-for-the-frozen-flame"
+  | "outlaws-of-alkenstar"
+  | "blood-lords"
+  | "gatewalkers"
+  | "stolen-fate"
+  | "sky-kings-tomb"
+  | "season-of-ghosts"
+  | "seven-dooms-for-sandpoint"
+  | "wardens-of-wildwood"
+  | "curtain-call"
+  | "triumph-of-the-tusk"
+  | "spore-war"
+  | "shades-of-blood"
+  | "revenge-of-the-runelords"
+  | "hellbreakers"
+  | "hells-destiny"
+  | "bastion-of-blasphemies"
+  | "vaultlines"
+  | "kingmaker"
+  | "myth-speaker"
+  | "standalone-adventures"
+  | "pathfinder-society";
 
 /** A GM-started session record. Levels are granted manually. */
 export type CampaignSessionStatus = "active" | "ended";
@@ -931,14 +1001,52 @@ export interface BattleMedicineImmunity {
   expiresAt: number;
 }
 
+export type FavoriteKind = "weapon" | "spell" | "check" | "save" | "ability" | "action";
+
+/** One roll button inside a character's favorite shortcut card. */
+export interface FavoriteRoll {
+  /** Compact button text, such as "Attack +9" or "Damage 1d8+4". */
+  shortLabel: string;
+  /** Full label announced in chat and on roll cards. */
+  label: string;
+  formula: string;
+  /** Upgrade a success to a critical success, such as Evasion on saves. */
+  upgradeSuccess?: boolean;
+  /** Optional roll category used by the GM roll-card apply flow. */
+  rollKind?: RollKind;
+  /** Optional damage metadata captured from the sheet. */
+  damage?: RollDamageInfo;
+}
+
+/** A starred weapon, spell, check, or action shown in the table's Favorites tab. */
+export interface CharacterFavorite {
+  /** Stable source id, such as "weapon:weapon:<itemId>" or "spell:<spellId>". */
+  id: string;
+  kind: FavoriteKind;
+  name: string;
+  /** Short summary shown under the favorite's name. */
+  detail: string;
+  rolls: FavoriteRoll[];
+  /** Spell favorites keep the chosen casting setup so refreshes stay consistent. */
+  spellGroup?: string;
+  castRank?: number;
+  amped?: boolean;
+  /** Selected weapon Strike for a strike-mode spell favorite. */
+  strikeId?: string;
+}
+
 export interface CharacterPlay {
   hp: number | null;
   tempHp: number;
   heroPoints: number;
   focusPoints: number;
+  /** Focus Points spent since the last Refocus (for Crimson Oath Devotion / Conflux Wellspring). */
+  focusSpentSinceRefocus: number;
   conditions: CharacterCondition[];
   afflictions: CharacterAffliction[];
   persistentDamage: PersistentDamageInstance[];
+  /** Player-curated shortcuts for the table's Favorites tab. */
+  favorites: CharacterFavorite[];
   /** Fixed HP regained at the start of the character's turn. */
   fastHealing: number;
   fastHealingActive: boolean;
@@ -1287,8 +1395,6 @@ export interface CharacterRecord {
   campaignFreeArchetype?: boolean | null;
   /** Set when the campaign uses Automatic Bonus Progression. */
   campaignAutomaticBonusProgression?: boolean | null;
-  /** Set when the GM allows players to add gear without paying. */
-  campaignPlayerItemGrant?: boolean | null;
   createdAt: number;
   updatedAt: number;
   /** Optimistic-lock version, incremented on every save. */
@@ -1613,8 +1719,6 @@ export interface CampaignSummary {
   freeArchetype: boolean;
   /** Campaign variant: grant automatic attack/defense/save/Perception/skill potency. */
   automaticBonusProgression: boolean;
-  /** Players may add compendium gear without paying, when the GM allows it. */
-  playerItemGrant: boolean;
   /** Campaign master switch for walls/doors, props, token lighting/vision, and collision. */
   mapLayersEnabled: boolean;
   /** Defaults for scenes that do not override the campaign's advanced map layers. */
@@ -1913,6 +2017,31 @@ export interface SceneProp {
   z: number;
 }
 
+export interface ThrallTokenData {
+  /** Necromancer whose spell attack modifier and level created this thrall. */
+  ownerCharacterId: string;
+  ownerName: string;
+  ownerUserId: string;
+  level: number;
+  spellAttack: number;
+  damageDice: number;
+  damageFormula: string;
+  /** Strike damage types the thrall can choose, e.g. physical or spirit/void. */
+  damageTypes: string[];
+  bonusSpiritDamage: number;
+  holyTrait: "holy" | "unholy" | null;
+  speed: number;
+  movementModes: ("climb" | "swim" | "fly")[];
+  grimFascination: "blood" | "bone" | "flesh" | "spirit" | null;
+  fatalMethod: "puppeteer" | "reaper" | null;
+  puppeteer: boolean;
+  maxPerCast: number;
+  size: "small" | "medium";
+  createdAt: number;
+  expiresAt: number;
+  sourceSpellId: string;
+}
+
 export interface Token {
   id: string;
   sceneId: string;
@@ -1925,6 +2054,8 @@ export interface Token {
   monsterId?: string | null;
   /** Companion workspace entry this table token is linked to. */
   companionId?: string | null;
+  /** Temporary Necromancer thrall sheet data, when this is a thrall token. */
+  thrall?: ThrallTokenData | null;
   ownerId: string | null;
   ownerName?: string;
   x: number;
@@ -2300,6 +2431,15 @@ export interface ClientToServerEvents {
   "token:create": (
     payload: { campaignId: string; sceneId: string; token: Partial<Token> },
     ack?: (token: Token | null) => void
+  ) => void;
+  "thrall:create": (
+    payload: {
+      campaignId: string;
+      characterId: string;
+      count?: number;
+      size?: "small" | "medium";
+    },
+    ack?: (result: { ok: boolean; tokens?: Token[]; error?: string }) => void
   ) => void;
   "token:update": (payload: { campaignId: string; token: Partial<Token> & { id: string } }) => void;
   "token:mount": (

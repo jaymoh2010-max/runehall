@@ -82,7 +82,7 @@ const FEATURES: {
   },
   {
     icon: <Smartphone size={16} />,
-    title: "Player shell",
+    title: "Phone view",
     body: "A phone/tablet seat at /play with Map, read-only Sheet, Chat, and Handouts, pinch zoom, and touch-sized controls.",
     to: "/play",
   },
@@ -197,7 +197,7 @@ function HowItWorks() {
         </div>
         <p className="tiny muted">
           The sheet also supports target-DC rolls, secret rolls, and attack MAP buttons. Chat,
-          Handouts, and the player shell keep their own touch controls.
+          Handouts, and the phone view keep their own touch controls.
         </p>
       </Card>
 

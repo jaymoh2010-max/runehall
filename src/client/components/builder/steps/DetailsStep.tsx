@@ -85,6 +85,7 @@ import { api, formatCp } from "../../../api";
 import { errorMessage } from "../../../stores";
 import { useToasts } from "../../../stores";
 import {
+  ActionCost,
   Avatar,
   Badge,
   Button,
@@ -498,10 +499,8 @@ export function DetailsStep({ draft, update, context, setStep, onChoosePortrait 
                       </summary>
                       {linkedMonster.abilities.map((ability, abilityIndex) => (
                         <div key={`${ability.name}-${abilityIndex}`} className="companion-ability">
-                          <strong>{ability.name}</strong>
-                          {ability.actions ? (
-                            <span className="tiny muted"> · {ability.actions}</span>
-                          ) : null}
+                          <strong>{ability.name}</strong>{" "}
+                          <ActionCost actions={ability.actions} actionType={ability.actionType} />
                           {ability.description ? (
                             <RichText html={ability.description} />
                           ) : (

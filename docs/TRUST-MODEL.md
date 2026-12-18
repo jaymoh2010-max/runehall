@@ -33,16 +33,19 @@ enforcement mechanism, and so a table can see what it is choosing to trust.
 
 - Edit the character sheet, including HP, conditions, currency, inventory
   quantities, equipped/invested flags, and other play state. A save replaces
-  the stored draft; the server recalculates the summary and derived state but
-  does not audit or reject ordinary stat changes.
+  the stored draft even when the campaign's ruleset or source packs no longer
+  cover a selected option (a player save posts a private notice to the GM); the
+  server recalculates the summary and derived state but does not audit or
+  reject ordinary stat changes.
 - Use the inventory **+/-** controls as manual adjustments. They do not charge
   or refund coins. Buying through the gear browser does enforce the listed
   price, and selling applies the usual half-price value in the sheet.
 - Duplicate a character they own, or any campaign character if they are that
   campaign's GM. A duplicate is a full copy into the same campaign, including
   gear, coins, custom items, and play state.
-- Award treasure and grant gear as the GM. These are table decisions, not a
-  server-side economy.
+- Award treasure as the GM, and grant gear from a character sheet. Player
+  grants and purse edits post a private chat notice to the GM. These are table
+  decisions, not a server-side economy.
 
 ## Decisions
 
@@ -75,7 +78,20 @@ infer a purchase would be an anti-cheat feature the product does not promise.
 The purchase route remains the priced path: it checks coins and rejects items
 that are not available under the campaign ruleset. The sheet labels the manual
 controls and explains that they do not charge coins, so the behavior is
-visible rather than surprising.
+visible rather than surprising. The gear browser's **Grant** button is the
+explicit free-item path for items the GM says the character found; when a
+player uses it, the server posts a GM-only chat notice so the GM can review it.
+
+### Campaign content scope does not block character saves
+
+Disabling a source pack or narrowing a campaign ruleset preserves existing
+character choices and play state. A character save from the sheet or Status tab
+still succeeds when selected options fall outside the current scope, so
+gameplay is not interrupted mid-session. The saved summary counts those
+out-of-scope options as validation errors for the Party **Needs choices**
+indicator, and a player save posts one GM-only chat notice per distinct
+conflict (the GM's own saves do not). Direct joins, Pathbuilder imports,
+move-campaign, purchases, and gear grants still check campaign content scope.
 
 ## Accountability
 
@@ -154,21 +170,18 @@ lighting keeps the stored geometry inert, and collision stays off until the GM
 enables it. Hidden-scene and player-vision filtering still applies on the
 server.
 
-### Safety notes and scheduling are table-facing, not enforcement
+### Scheduling is table-facing, not enforcement
 
 Next-session schedule and RSVP data are shared with campaign members and included
 in campaign export/import so a table can coordinate sessions. They are simple
-planning fields, not reminders or attendance enforcement. The safety panel is
-deliberately local-only: its pause reminder and private note live in the
-player's browser storage, never reach the server or other players, and are not
-included in exports. Tables that need formal safety tooling should still agree
-on their own out-of-band process.
+planning fields, not reminders or attendance enforcement. Tables that need formal
+safety tooling should agree on their own out-of-band process.
 
 ### Character exports are snapshots; moves unlink old-map tokens
 
 Character export routes use the saved server draft and the same `canView`
-permission as the sheet; they do not export browser-local safety notes or
-accept a client-supplied draft. The Runehall JSON is the complete supported
+permission as the sheet; they do not export browser-local data or accept a
+client-supplied draft. The Runehall JSON is the complete supported
 Runehall character format. Pathbuilder and Foundry exports are convenience
 snapshots: Runehall maps the fields those formats can carry (Pathbuilder import
 still reports anything it cannot resolve rather than guessing, and Foundry

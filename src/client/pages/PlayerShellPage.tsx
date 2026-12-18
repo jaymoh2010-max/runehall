@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import "../styles.play-header.css";
 import {
   ArrowLeft,
   BookOpen,
   Dices,
+  Ellipsis,
   ExternalLink,
   LayoutGrid,
   MessageSquare,
@@ -17,11 +19,14 @@ import type {
   CampaignSchedule,
   CampaignSummary,
   CampaignTable,
+  DiceRollMeta,
   JournalEntry,
   PublicUser,
+  RollResult,
   Token,
 } from "../../shared/types";
 import { emptySchedule } from "../../shared/sessionSchedule";
+import { favoriteRollMeta, favoritesFromPlay } from "../../shared/favorites";
 import { PLAYER_POINTER_COLORS, pointerInitials } from "../../shared/pointer";
 import { api } from "../api";
 import { errorMessage, useSession, useToasts } from "../stores";
@@ -33,9 +38,9 @@ import { PlayerMap } from "../components/play/PlayerMap";
 import { PlayerSheetPanel } from "../components/play/PlayerSheetPanel";
 import { JournalBody } from "../components/JournalBody";
 import { SessionScheduleCard } from "../components/campaign/SessionScheduleCard";
-import { SafetyPanel } from "../components/campaign/SafetyPanel";
 import { HighContrastToggle } from "../components/HighContrastToggle";
 import { MapScreenReaderSummary } from "../components/table/MapScreenReaderSummary";
+import { ThrallSheet, type ThrallRollHandler } from "../components/table/ThrallSheet";
 import {
   Badge,
   Button,
@@ -160,7 +165,7 @@ function CampaignPicker({
       </header>
       <main className="play-picker-main">
         <PageEyebrow>
-          <Smartphone size={12} /> Player shell
+          <Smartphone size={12} /> Phone view
         </PageEyebrow>
         <h1>Pick a table.</h1>
         <p className="sub">
@@ -234,6 +239,7 @@ function PlayerShell({
   } = useCampaignTable({ initial, campaignId: initial.campaign.id, toast });
   const [tab, setTab] = useState<ShellTab>("map");
   const [soundOpen, setSoundOpen] = useState(false);
+  const viewOptions = useRef<HTMLDetailsElement>(null);
   const [schedule, setSchedule] = useState<CampaignSchedule>(initial.schedule ?? emptySchedule());
   const [journal, setJournal] = useState<JournalEntry[]>(initial.journal);
   const [selectedCharacterId, setSelectedCharacterId] = useState<string | null>(null);
@@ -246,6 +252,7 @@ function PlayerShell({
   );
   const activeCharacter =
     characters.find((character) => character.id === selectedCharacterId) ?? myCharacters[0] ?? null;
+  const favorites = favoritesFromPlay(activeCharacter?.data.play);
   const activeScene = scenes.find((scene) => scene.id === activeSceneId) ?? scenes[0] ?? null;
   const sceneTokens = activeScene ? tokens.filter((token) => token.sceneId === activeScene.id) : [];
   const selectedToken = sceneTokens.find((token) => token.id === selectedTokenId) ?? null;
@@ -332,7 +339,10 @@ function PlayerShell({
     label: string,
     dc: number | null,
     gmOnly: boolean,
-    requestId?: string | null
+    requestId?: string | null,
+    upgradeSuccess?: boolean,
+    onResult?: (result: RollResult) => void,
+    meta?: DiceRollMeta
   ) => {
     if (!online) {
       toast("Reconnect before rolling.", "error");
@@ -347,7 +357,10 @@ function PlayerShell({
         dc,
         visibility: gmOnly ? "gm" : "all",
         requestId: requestId ?? null,
-        upgradeSuccess: false,
+        upgradeSuccess: upgradeSuccess === true,
+        ...(meta?.targetTokenIds?.length ? { targetTokenIds: meta.targetTokenIds } : {}),
+        ...(meta?.rollKind ? { rollKind: meta.rollKind } : {}),
+        ...(meta?.damage ? { damage: meta.damage } : {}),
       },
       (message) => {
         if (!message) {
@@ -359,6 +372,7 @@ function PlayerShell({
             `${label}: ${message.data.total}${message.data.degree ? ` · ${message.data.degree.replace("-", " ")}` : ""}`,
             "success"
           );
+          onResult?.(message.data);
         }
       }
     );
@@ -404,6 +418,21 @@ function PlayerShell({
           <img src="/rune.svg" alt="" />
         </Link>
         <div className="play-header-copy">
+          <h1 className={campaigns.length > 1 ? "sr-only" : undefined}>{initial.campaign.name}</h1>
+          {campaigns.length > 1 ? (
+            <select
+              className="play-campaign-select"
+              value={initial.campaign.id}
+              aria-label="Switch campaign"
+              onChange={(event) => switchCampaign(event.target.value)}
+            >
+              {campaigns.map((campaign) => (
+                <option key={campaign.id} value={campaign.id}>
+                  {campaign.name}
+                </option>
+              ))}
+            </select>
+          ) : null}
           <span className="play-eyebrow">
             {initiative.length
               ? turnIndex >= 0
@@ -411,55 +440,42 @@ function PlayerShell({
                 : `Round ${round} · Waiting for the GM`
               : "Player table"}
           </span>
-          <strong>{initial.campaign.name}</strong>
         </div>
-        <select
-          className="play-campaign-select"
-          value={initial.campaign.id}
-          aria-label="Switch campaign"
-          onChange={(event) => switchCampaign(event.target.value)}
-        >
-          {campaigns.map((campaign) => (
-            <option key={campaign.id} value={campaign.id}>
-              {campaign.name}
-            </option>
-          ))}
-        </select>
         <HighContrastToggle className="play-header-button" />
-        <SafetyPanel
-          campaignId={initial.campaign.id}
-          campaignName={initial.campaign.name}
-          buttonClassName="btn btn-ghost btn-sm"
-        />
-        <button
-          type="button"
-          className={`play-header-button ${soundOpen ? "is-active" : ""}`}
-          aria-label="Soundtrack"
-          title="Soundtrack"
-          aria-expanded={soundOpen}
-          onClick={() => setSoundOpen((open) => !open)}
-        >
-          <Music size={18} />
-        </button>
-        <Link
-          className="play-desktop-link"
-          to={`/campaigns/${initial.campaign.id}`}
-          aria-label="Open the desktop campaign view"
-        >
-          <ExternalLink size={16} />
-        </Link>
+        <details className="action-disclosure" ref={viewOptions}>
+          <summary className="play-header-button" aria-label="View options" title="View options">
+            <Ellipsis size={18} />
+          </summary>
+          <div className="action-disclosure-panel">
+            <Button
+              size="sm"
+              icon={<Music size={15} />}
+              onClick={() => {
+                if (viewOptions.current) {
+                  viewOptions.current.open = false;
+                  viewOptions.current.querySelector("summary")?.focus();
+                }
+                setSoundOpen((open) => !open);
+              }}
+            >
+              {soundOpen ? "Hide soundtrack" : "Soundtrack"}
+            </Button>
+            <Link className="btn btn-secondary btn-sm" to={`/campaigns/${initial.campaign.id}`}>
+              <ExternalLink size={15} /> Desktop view
+            </Link>
+          </div>
+        </details>
+        <div className="play-soundtrack" hidden={!soundOpen}>
+          <SoundPanel
+            campaignId={initial.campaign.id}
+            isGm={false}
+            tracks={audioTracks}
+            state={audioState}
+            onTracksChange={setAudioTracks}
+            defaultOpen
+          />
+        </div>
       </header>
-
-      <div className={`play-soundtrack ${soundOpen ? "is-open" : ""}`} aria-hidden={!soundOpen}>
-        <SoundPanel
-          campaignId={initial.campaign.id}
-          isGm={false}
-          tracks={audioTracks}
-          state={audioState}
-          onTracksChange={setAudioTracks}
-          defaultOpen
-        />
-      </div>
 
       <main className="play-main">
         {tab === "map" ? (
@@ -516,14 +532,16 @@ function PlayerShell({
 
         {tab === "sheet" ? (
           <div className="play-panel-scroll">
-            <SessionScheduleCard
-              campaignId={initial.campaign.id}
-              schedule={schedule}
-              isGm={initial.campaign.role === "gm"}
-              userId={user.id}
-              onScheduleChange={setSchedule}
-              compact
-            />
+            {schedule.nextSessionAt || initial.campaign.role === "gm" ? (
+              <SessionScheduleCard
+                campaignId={initial.campaign.id}
+                schedule={schedule}
+                isGm={initial.campaign.role === "gm"}
+                userId={user.id}
+                onScheduleChange={setSchedule}
+                compact
+              />
+            ) : null}
             {myCharacters.length > 1 ? (
               <label className="play-character-picker">
                 <span>Character</span>
@@ -539,7 +557,25 @@ function PlayerShell({
                 </select>
               </label>
             ) : null}
-            <PlayerSheetPanel character={activeCharacter} onRoll={rollFromSheet} />
+            <PlayerSheetPanel
+              character={activeCharacter}
+              onRoll={rollFromSheet}
+              favorites={favorites}
+              campaignUrl={`/campaigns/${initial.campaign.id}?tab=party`}
+              online={online}
+              onFavoriteRoll={(roll) =>
+                rollDice(
+                  roll.formula,
+                  roll.label,
+                  null,
+                  false,
+                  null,
+                  roll.upgradeSuccess,
+                  undefined,
+                  favoriteRollMeta(roll)
+                )
+              }
+            />
           </div>
         ) : null}
 
@@ -551,9 +587,21 @@ function PlayerShell({
               user={user}
               isGm={false}
               onSend={sendChat}
-              onRoll={rollDice}
+              onRoll={(formula, label, dc, gmOnly, requestId, options) =>
+                rollDice(
+                  formula,
+                  label,
+                  dc,
+                  gmOnly,
+                  requestId,
+                  options?.upgradeSuccess,
+                  undefined,
+                  options?.meta
+                )
+              }
               onRequest={() => undefined}
               disabled={!online}
+              showFavorites={false}
             />
           </div>
         ) : null}
@@ -563,7 +611,7 @@ function PlayerShell({
             <div className="play-panel-head">
               <div>
                 <PageEyebrow>Shared at the table</PageEyebrow>
-                <h1>Handouts</h1>
+                <h2>Handouts</h2>
               </div>
               <Badge tone="gold">{journal.length}</Badge>
             </div>
@@ -611,7 +659,7 @@ function PlayerShell({
         ) : null}
       </main>
 
-      <nav className="play-tabs" aria-label="Player shell sections">
+      <nav className="play-tabs" aria-label="Phone view sections">
         {TABS.map((entry) => (
           <button
             key={entry.id}
@@ -633,6 +681,8 @@ function PlayerShell({
       {selectedToken && tokenSheetOpen && tab === "map" ? (
         <TokenSheet
           token={selectedToken}
+          canRoll={selectedToken.ownerId === user.id || initial.campaign.role === "gm"}
+          onRoll={rollDice}
           onClose={() => {
             setTokenSheetOpen(false);
             setSelectedTokenId(null);
@@ -651,10 +701,14 @@ function PlayerShell({
 
 function TokenSheet({
   token,
+  canRoll,
+  onRoll,
   onClose,
   onOpenCharacter,
 }: {
   token: Token;
+  canRoll: boolean;
+  onRoll: ThrallRollHandler;
   onClose: () => void;
   onOpenCharacter?: () => void;
 }) {
@@ -716,7 +770,9 @@ function TokenSheet({
       <div className="play-token-grab" />
       <div className="play-token-head">
         <div>
-          <span className="play-eyebrow">{token.characterId ? "Character" : "Token"}</span>
+          <span className="play-eyebrow">
+            {token.thrall ? "Temporary thrall" : token.characterId ? "Character" : "Token"}
+          </span>
           <h2>{token.name}</h2>
         </div>
         <button
@@ -728,43 +784,49 @@ function TokenSheet({
           <X size={18} />
         </button>
       </div>
-      <div className="play-token-hp">
-        <span>
-          HP {token.hpCurrent ?? "—"} / {token.hpMax ?? "—"}
-        </span>
-        <div className="play-hp-bar">
-          <span style={{ width: `${percent}%` }} />
-        </div>
-      </div>
-      <div className="play-token-facts">
-        <div>
-          <span>AC</span>
-          <strong>{token.ac ?? "—"}</strong>
-        </div>
-        <div>
-          <span>Size</span>
-          <strong>{token.size}</strong>
-        </div>
-        <div>
-          <span>Conditions</span>
-          <strong>{token.conditions.length ? token.conditions.length : "None"}</strong>
-        </div>
-      </div>
-      {token.conditions.length ? (
-        <div className="chip-row">
-          {token.conditions.map((condition, index) => (
-            <Badge tone="gold" key={`${condition.name}-${index}`}>
-              {condition.name}
-              {condition.value ? ` ${condition.value}` : ""}
-            </Badge>
-          ))}
-        </div>
-      ) : null}
-      {onOpenCharacter ? (
-        <Button variant="primary" size="lg" block onClick={onOpenCharacter}>
-          Open sheet
-        </Button>
-      ) : null}
+      {token.thrall ? (
+        <ThrallSheet token={token} canRoll={canRoll} onRoll={onRoll} />
+      ) : (
+        <>
+          <div className="play-token-hp">
+            <span>
+              HP {token.hpCurrent ?? "-"} / {token.hpMax ?? "-"}
+            </span>
+            <div className="play-hp-bar">
+              <span style={{ width: `${percent}%` }} />
+            </div>
+          </div>
+          <div className="play-token-facts">
+            <div>
+              <span>AC</span>
+              <strong>{token.ac ?? "-"}</strong>
+            </div>
+            <div>
+              <span>Size</span>
+              <strong>{token.size}</strong>
+            </div>
+            <div>
+              <span>Conditions</span>
+              <strong>{token.conditions.length ? token.conditions.length : "None"}</strong>
+            </div>
+          </div>
+          {token.conditions.length ? (
+            <div className="chip-row">
+              {token.conditions.map((condition, index) => (
+                <Badge tone="gold" key={`${condition.name}-${index}`}>
+                  {condition.name}
+                  {condition.value ? ` ${condition.value}` : ""}
+                </Badge>
+              ))}
+            </div>
+          ) : null}
+          {onOpenCharacter ? (
+            <Button variant="primary" size="lg" block onClick={onOpenCharacter}>
+              Open sheet
+            </Button>
+          ) : null}
+        </>
+      )}
     </div>
   );
 }

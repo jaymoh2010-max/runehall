@@ -10,6 +10,7 @@ import { api } from "../../api";
 import { errorMessage } from "../../stores";
 import { stripHtml } from "../../../shared/compendium";
 import { creatureAvatarUrl } from "../../../shared/creatureAvatar";
+import { formatActionCost } from "../../../shared/actionCost";
 import { traitLabel } from "../../../shared/rules";
 import { CompendiumDetail } from "../CompendiumDetail";
 import { Button, Field, IconButton, Input, Modal, Select, Spinner, Tag } from "../ui";
@@ -188,7 +189,10 @@ export function BestiaryPalette({
                           ),
                         ]
                           .slice(0, 8)
-                          .map((ability) => ability.name)
+                          .map(
+                            (ability) =>
+                              `${ability.name} (${formatActionCost(ability.actions, ability.actionType)})`
+                          )
                           .join(", ")}
                         {adjusted.abilities.length > 8 ? ", …" : ""}
                       </div>

@@ -68,6 +68,7 @@ import { sceneFogCells } from "../../../shared/fog";
 import { clampFogBrushSize, type FogBrushShape, type FogMode, type FogTool } from "./fogBrush";
 import { tokenVisibleInFog } from "../../../shared/fogVisibility";
 import { enqueueRollReveal } from "./rollHelpers";
+import { favoritesFromPlay, type FavoriteCharacterGroup } from "../../../shared/favorites";
 
 interface VttTableProps {
   initial: CampaignTable;
@@ -262,6 +263,19 @@ export function VttTable({
         .map((token) => token.characterId!),
     [tokens, activeSceneId]
   );
+  const favoriteCharacters = useMemo<FavoriteCharacterGroup[]>(() => {
+    const own = characters.filter((character) => character.userId === user.id);
+    const others =
+      isGm && !previewAsPlayer
+        ? characters.filter((character) => character.userId !== user.id)
+        : [];
+    return [...own, ...others].flatMap((character) => {
+      const favorites = favoritesFromPlay(character.data.play);
+      return favorites.length
+        ? [{ characterId: character.id, characterName: character.name, favorites }]
+        : [];
+    });
+  }, [characters, isGm, previewAsPlayer, user.id]);
   const combatPromptGroups = useMemo<CombatPromptGroup[]>(() => {
     const groups = new globalThis.Map<string, CombatPromptGroup>();
     for (const token of sceneTokens) {
@@ -1119,7 +1133,7 @@ export function VttTable({
       return;
     }
     if (
-      (initiative.length || round > 0) &&
+      initiative.length > 0 &&
       !window.confirm("Start a new combat? This replaces the current initiative order.")
     ) {
       return;
@@ -1532,7 +1546,7 @@ export function VttTable({
 
   return (
     <div
-      className={`vtt core-table-vtt ${partyOpen ? "" : "party-collapsed"} ${rightOpen ? "" : "right-collapsed"} ${fullscreenMode ? "is-fullscreen" : ""} ${previewAsPlayer ? "is-preview" : ""} ${connectionStatus === "online" ? "" : "is-offline"}`}
+      className={`vtt core-table-vtt ${partyOpen ? "" : "party-collapsed"} ${rightOpen ? "" : "right-collapsed"} ${sheetCharacterId && !previewAsPlayer ? "sheet-open" : ""} ${fullscreenMode ? "is-fullscreen" : ""} ${previewAsPlayer ? "is-preview" : ""} ${connectionStatus === "online" ? "" : "is-offline"}`}
     >
       {connectionStatus !== "online" ? (
         <div className="vtt-offline-banner" role="status" aria-live="polite">
@@ -2074,8 +2088,20 @@ export function VttTable({
             campaignId={campaignId}
             tokens={sceneTokens}
             onSend={sendChat}
-            onRoll={roll}
+            onRoll={(formula, label, dc, gmOnly, requestId, options) =>
+              roll(
+                formula,
+                label,
+                dc,
+                gmOnly,
+                requestId,
+                options?.upgradeSuccess,
+                undefined,
+                options?.meta
+              )
+            }
             onRequest={requestRoll}
+            favoriteCharacters={favoriteCharacters}
           />
         </aside>
       </div>
@@ -2368,6 +2394,7 @@ export function VttTable({
           sceneTokens={sceneTokens}
           rollTargetId={sheetRollTargetId}
           onRollTargetChange={setSheetRollTargetId}
+          combatActive={initiative.length > 0}
           onClose={() => setSheetCharacterId(null)}
           onRoll={(formula, label, dc, gmOnly, requestId, upgradeSuccess, meta) =>
             roll(formula, label, dc, gmOnly, requestId, upgradeSuccess, undefined, meta)

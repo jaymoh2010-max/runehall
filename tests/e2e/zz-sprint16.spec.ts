@@ -291,7 +291,7 @@ test("PWA manifest and service worker cache the app shell for offline use", asyn
   await context.setOffline(false);
 });
 
-test("phone layouts keep public headers, journal, table header, and account in the viewport", async ({
+test("phone layouts keep public headers, journal, table, builder, Library, and account in the viewport", async ({
   page,
 }) => {
   test.setTimeout(90_000);
@@ -357,6 +357,25 @@ test("phone layouts keep public headers, journal, table header, and account in t
   await expect(page.locator(".scene-viewport")).toBeVisible({ timeout: 15_000 });
   await expect(page.locator(".campaign-top-actions")).toBeVisible();
   await assertNoOverflow("campaign table at 320px");
+
+  const characterResponse = await page.request.post("/api/characters", {
+    data: { name: "Responsive Character", campaignId: campaign.id },
+  });
+  expect(characterResponse.ok(), await characterResponse.text()).toBe(true);
+  const { character } = (await characterResponse.json()) as { character: { id: string } };
+  await page.goto(`/characters/${character.id}/edit`);
+  const ancestrySearch = page.getByRole("textbox", { name: "Search ancestries" });
+  await expect(ancestrySearch).toBeVisible();
+  expect((await ancestrySearch.boundingBox())?.width).toBeGreaterThan(240);
+  await assertNoOverflow("builder at 320px");
+
+  await page.goto("/library");
+  await expect(page.getByRole("tablist", { name: "Library categories" })).toBeHidden();
+  await page.getByLabel("Library category").selectOption("spells");
+  await expect(page.getByRole("textbox", { name: "Search spells" })).toBeVisible();
+  await page.getByText("Filters", { exact: true }).click();
+  await expect(page.getByRole("switch", { name: "Include legacy" })).toBeVisible();
+  await assertNoOverflow("Library at 320px");
 
   await page.goto("/account");
   await expect(page.getByRole("heading", { name: "Account and security" })).toBeVisible({

@@ -71,7 +71,6 @@ import { InviteModal } from "../components/campaign/InviteModal";
 import { AwardTreasureModal } from "../components/campaign/AwardTreasureModal";
 import { CampaignSourcePackChoices } from "../components/campaign/CampaignSourcePackChoices";
 import { CorePartyPanel } from "../components/campaign/CorePartyPanel";
-import { SafetyPanel } from "../components/campaign/SafetyPanel";
 import { FirstRunChecklist } from "../components/campaign/FirstRunChecklist";
 import { UndoBar } from "../components/campaign/UndoBar";
 import { JournalBody } from "../components/JournalBody";
@@ -157,7 +156,6 @@ export function CampaignPage() {
   const [settingsSourcePacks, setSettingsSourcePacks] = useState<CampaignSourcePack[]>([]);
   const [settingsFreeArchetype, setSettingsFreeArchetype] = useState(false);
   const [settingsAutomaticBonusProgression, setSettingsAutomaticBonusProgression] = useState(false);
-  const [settingsPlayerItemGrant, setSettingsPlayerItemGrant] = useState(false);
   const [settingsMapLayersEnabled, setSettingsMapLayersEnabled] = useState(true);
   const [settingsMapLayers, setSettingsMapLayers] = useState<MapLayerSettings>(SIMPLE_MAP_LAYERS);
   const settingsDirtyRef = useRef<Set<string>>(new Set());
@@ -178,7 +176,6 @@ export function CampaignPage() {
       setSettingsAutomaticBonusProgression,
       next.automaticBonusProgression
     );
-    set("playerItemGrant", setSettingsPlayerItemGrant, next.playerItemGrant);
     set("mapLayersEnabled", setSettingsMapLayersEnabled, next.mapLayersEnabled ?? true);
     set("mapLayers", setSettingsMapLayers, next.mapLayers ?? SIMPLE_MAP_LAYERS);
     if (!preserveDirty) settingsDirtyRef.current.clear();
@@ -683,7 +680,6 @@ export function CampaignPage() {
           sourcePacks: settingsSourcePacks,
           freeArchetype: settingsFreeArchetype,
           automaticBonusProgression: settingsAutomaticBonusProgression,
-          playerItemGrant: settingsPlayerItemGrant,
           mapLayersEnabled: settingsMapLayersEnabled,
           mapLayers: settingsMapLayers,
         },
@@ -703,7 +699,6 @@ export function CampaignPage() {
                 sourcePacks: result.campaign.sourcePacks,
                 freeArchetype: result.campaign.freeArchetype,
                 automaticBonusProgression: result.campaign.automaticBonusProgression,
-                playerItemGrant: result.campaign.playerItemGrant,
                 mapLayersEnabled: result.campaign.mapLayersEnabled,
                 mapLayers: result.campaign.mapLayers,
               },
@@ -1064,13 +1059,14 @@ export function CampaignPage() {
           </div>
         </div>
         <div className="campaign-top-actions">
-          <SafetyPanel
-            campaignId={campaign.id}
-            campaignName={campaign.name}
-            buttonClassName="btn btn-ghost btn-md"
-          />
-          <Link className="btn btn-secondary btn-md" to={`/play/${campaign.id}`}>
-            <Smartphone size={15} /> Player shell
+          <Link
+            className="btn btn-ghost btn-md campaign-phone-view"
+            to={`/play/${campaign.id}`}
+            title="Open the phone-first player view"
+            aria-label="Phone view"
+          >
+            <Smartphone size={15} />
+            <span className="phone-view-label">Phone view</span>
           </Link>
           {isGm && campaign.inviteCode ? (
             <button type="button" className="invite-chip large" onClick={() => setInviteOpen(true)}>
@@ -1162,7 +1158,7 @@ export function CampaignPage() {
       </div>
 
       <div className="campaign-content" style={{ display: tab === "table" ? "none" : undefined }}>
-        {isGm ? (
+        {isGm && tab === "party" ? (
           <div className="page-inner">
             <FirstRunChecklist
               campaignId={campaign.id}
@@ -1465,21 +1461,6 @@ export function CampaignPage() {
                   <p className="tiny muted">
                     Replaces fundamental weapon and armor rune math with level-based attack, damage,
                     AC, save, Perception, and skill potency. Property runes still work.
-                  </p>
-                </div>
-                <div>
-                  <Checkbox
-                    label="Players may add gear without paying"
-                    checked={settingsPlayerItemGrant}
-                    onChange={(value) => {
-                      markSettingDirty("playerItemGrant");
-                      setSettingsPlayerItemGrant(value);
-                    }}
-                    disabled={!isGm}
-                  />
-                  <p className="tiny muted">
-                    Adds a free “Grant” action beside Buy in every character&apos;s gear browser.
-                    The GM can always grant gear.
                   </p>
                 </div>
                 <div>

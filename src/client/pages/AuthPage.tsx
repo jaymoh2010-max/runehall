@@ -149,11 +149,11 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
           <div className="page-eyebrow">
             <Sparkles size={12} /> Gather your table
           </div>
-          <h1>
+          <p className="auth-side-title">
             {isRegister
               ? "Every legend starts with a name."
               : "The hall is warm. Your seat is waiting."}
-          </h1>
+          </p>
           <p>
             Build a character that actually adds up, put it on a shared map, and let the dice fall
             where they may. Runehall keeps the whole table in one place.
@@ -174,7 +174,7 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
             </span>
           </Link>
           <div className="page-eyebrow">{isRegister ? "Create your account" : "Welcome back"}</div>
-          <h2 style={{ marginTop: 8 }}>{isRegister ? "Join the hall" : "Sign in to Runehall"}</h2>
+          <h1 style={{ marginTop: 8 }}>{isRegister ? "Join the hall" : "Sign in to Runehall"}</h1>
           <p className="auth-sub">
             {isRegister
               ? bootstrapBlocked

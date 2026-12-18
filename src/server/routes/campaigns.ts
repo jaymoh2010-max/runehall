@@ -67,6 +67,7 @@ import {
   userRoom,
 } from "../socket";
 import { syncCharacterDraft } from "./characters";
+import { campaignHasActiveEncounter } from "../campaignState";
 import { characterUndoSnapshot, clearUndoOffer, offerUndo } from "../undo";
 import { globalAssetReferences } from "../assets";
 import { broadcastCampaignSummary } from "../campaignEvents";
@@ -913,6 +914,7 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
       joinRequests: role === "gm" ? joinRequestViews(id) : [],
       sessions: campaignSessions(id),
       schedule: serializeCampaignSchedule(id),
+      combatActive: campaignHasActiveEncounter(id),
     });
   });
 
@@ -1155,10 +1157,6 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
       body.automaticBonusProgression === undefined
         ? Boolean(row.automatic_bonus_progression)
         : body.automaticBonusProgression === true;
-    const playerItemGrant =
-      body.playerItemGrant === undefined
-        ? Boolean(row.player_item_grant)
-        : body.playerItemGrant === true;
     const mapLayersEnabled =
       body.mapLayersEnabled === undefined
         ? row.map_layers_enabled === undefined
@@ -1183,7 +1181,7 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
       JSON.stringify(mapLayers) !== JSON.stringify(previousMapLayers);
     const beforeMapStates = mapLayersChanged ? loadCampaignSceneStates(id) : [];
     db.prepare(
-      "UPDATE campaigns SET name = ?, description = ?, ruleset = ?, source_packs = ?, free_archetype = ?, automatic_bonus_progression = ?, player_item_grant = ?, map_layers_enabled = ?, map_layers = ?, updated_at = ? WHERE id = ?"
+      "UPDATE campaigns SET name = ?, description = ?, ruleset = ?, source_packs = ?, free_archetype = ?, automatic_bonus_progression = ?, map_layers_enabled = ?, map_layers = ?, updated_at = ? WHERE id = ?"
     ).run(
       name,
       description,
@@ -1191,7 +1189,6 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
       JSON.stringify(sourcePacks),
       freeArchetype ? 1 : 0,
       automaticBonusProgression ? 1 : 0,
-      playerItemGrant ? 1 : 0,
       mapLayersEnabled ? 1 : 0,
       JSON.stringify(mapLayers),
       now(),
@@ -1278,8 +1275,8 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
       targetId: id,
       detail: `${name} (${ruleset}; free archetype ${
         freeArchetype ? "on" : "off"
-      }; automatic bonus progression ${automaticBonusProgression ? "on" : "off"}; player gear grant ${
-        playerItemGrant ? "on" : "off"
+      }; automatic bonus progression ${
+        automaticBonusProgression ? "on" : "off"
       }; advanced map layers ${mapLayersEnabled ? "on" : "off"})`,
       request,
     });

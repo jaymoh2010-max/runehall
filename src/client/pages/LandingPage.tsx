@@ -90,6 +90,11 @@ export function LandingPage() {
               {user ? "Browse the library" : "I already have an account"}
             </Link>
           </div>
+          {!user ? (
+            <Link className="landing-mobile-demo btn btn-ghost btn-sm" to="/demo">
+              See the demo <ChevronRight size={15} />
+            </Link>
+          ) : null}
           <div className="hero-notes">
             <span>
               <LockKeyhole size={14} /> Private and account-gated

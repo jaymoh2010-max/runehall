@@ -1,3 +1,4 @@
+import "../../styles.sheet-overlay.css";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
@@ -10,6 +11,8 @@ import {
   Dices,
   FolderInput,
   Heart,
+  Maximize2,
+  Minimize2,
   Minus,
   Moon,
   Package,
@@ -20,6 +23,7 @@ import {
   Search,
   Shield,
   Sparkles,
+  Star,
   Swords,
   TreePine,
   X,
@@ -35,6 +39,7 @@ import type {
   CharacterCustomItem,
   CharacterDraft,
   CharacterEquipment,
+  CharacterFavorite,
   CharacterRecord,
   DegreeOfSuccess,
   DerivedAttack,
@@ -49,7 +54,6 @@ import type {
 } from "../../../shared/types";
 import { PROFICIENCY_NAMES } from "../../../shared/types";
 import { filterAvailableActions } from "../../../shared/actionAvailability";
-import { actionSkillChecks } from "../../../shared/actionChecks";
 import {
   applyDailyPreparations,
   computeCharacter,
@@ -107,6 +111,13 @@ import {
   type RecoveryActivity,
 } from "../../../shared/recovery";
 import { conditionBaseName } from "../../../shared/tokens";
+import {
+  applyRefocus,
+  hasGraveSpells,
+  REFOCUS_MINUTES,
+  setFocusPoints,
+  type RefocusResult,
+} from "../../../shared/refocus";
 import { applyAttackPenalty, rollFormula, upgradeDegreeOfSuccess } from "../../../shared/dice";
 import type { LongRestResult } from "../../../shared/rest";
 import {
@@ -124,7 +135,6 @@ import {
   spellRequiresAttackRoll,
   spellRollParts,
   type SpellCastChoice,
-  type SpellRollPart,
 } from "../../../shared/spellcasting";
 import {
   parseSpellArea,
@@ -160,6 +170,30 @@ import { ritualPrimaryCheckInfo, ritualPrimarySkillNames } from "../../../shared
 import { classActionsFor } from "../../../shared/classActions";
 import { rememberItems } from "../../../shared/remember";
 import {
+  FAVORITE_LIMIT,
+  addFavorite,
+  favoritesEqual,
+  normalizeFavorites,
+  removeFavorite,
+} from "../../../shared/favorites";
+import {
+  buildActionFavorite,
+  buildClassActionFavorite,
+  buildInitiativeFavorite,
+  buildLoreFavorite,
+  buildPerceptionFavorite,
+  buildSaveFavorite,
+  buildSkillFavorite,
+  buildSpellFavorite,
+  buildWeaponFavorite,
+  damageRollMeta,
+  refreshFavorite,
+  sheetActionChecks,
+  spellFavoriteProfile,
+  spellPartRollMeta,
+} from "./sheetFavorites";
+import { CREATE_THRALL_SPELL_ID, thrallProfileForCharacter } from "../../../shared/thralls";
+import {
   beginSustainedSpell,
   endSustainedSpell,
   spellNeedsSustain,
@@ -190,6 +224,7 @@ import { MathModal } from "./MathModal";
 import { RememberRail } from "./RememberRail";
 import { LegalityLedger } from "./LegalityLedger";
 import {
+  ActionCost,
   Avatar,
   Badge,
   Button,
@@ -207,18 +242,36 @@ import {
 type SheetTab =
   "weapons" | "defense" | "gear" | "spells" | "feats" | "actions" | "details" | "status";
 
-function damageRollMeta(
-  damageType: string | undefined,
-  extra: NonNullable<DiceRollMeta["damage"]> = {}
-): DiceRollMeta {
-  const damage: NonNullable<DiceRollMeta["damage"]> = { ...extra };
-  if (damageType) damage.damageType = damageType;
-  return Object.keys(damage).length ? { rollKind: "damage", damage } : { rollKind: "damage" };
-}
-
-function spellPartRollMeta(part: SpellRollPart): DiceRollMeta {
-  if (part.healing) return { rollKind: "heal" };
-  return damageRollMeta(part.type, part.splash ? { splash: true } : {});
+function FavoriteStarButton({
+  favorite,
+  active,
+  disabled,
+  onToggle,
+}: {
+  favorite: CharacterFavorite;
+  active: boolean;
+  disabled?: boolean;
+  onToggle: (favorite: CharacterFavorite) => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={`pb-favorite-star${active ? " is-on" : ""}`}
+      aria-label={
+        active ? `Remove ${favorite.name} from favorites` : `Add ${favorite.name} to favorites`
+      }
+      aria-pressed={active}
+      title={active ? "Remove from favorites" : "Add to favorites"}
+      disabled={disabled}
+      onClick={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        onToggle(favorite);
+      }}
+    >
+      <Star size={14} fill={active ? "currentColor" : "none"} aria-hidden="true" />
+    </button>
+  );
 }
 
 const TABS: { id: SheetTab; label: string }[] = [
@@ -473,6 +526,19 @@ interface RecoveryResult {
   notes: string[];
 }
 
+interface RefocusOutcome {
+  focusBefore: number;
+  focusAfter: number;
+  focusMax: number;
+  restored: number;
+  fullRefill: string | null;
+  bonusSource: RefocusResult["bonusSource"];
+  curseboundBefore: number;
+  curseboundAfter: number;
+  curseboundReduced: boolean;
+  notes: string[];
+}
+
 export function CharacterSheetView({
   characterId,
   mode = "page",
@@ -483,6 +549,7 @@ export function CharacterSheetView({
   sceneTokens,
   rollTargetId: controlledRollTargetId,
   onRollTargetChange,
+  combatActive: controlledCombatActive,
 }: {
   characterId: string;
   mode?: "page" | "overlay";
@@ -504,6 +571,8 @@ export function CharacterSheetView({
   /** Optional controlled roll target so the table can remember it between sheet openings. */
   rollTargetId?: string | null;
   onRollTargetChange?: (tokenId: string | null) => void;
+  /** Encounter state when hosted by the table; otherwise fetched from the campaign. */
+  combatActive?: boolean;
 }) {
   const toast = useToasts((state) => state.push);
   const currentUser = useSession((state) => state.user);
@@ -525,6 +594,7 @@ export function CharacterSheetView({
   const [saving, setSaving] = useState(false);
   const [tab, setTab] = useState<SheetTab>("weapons");
   const [showFullPlan, setShowFullPlan] = useState(false);
+  const [sheetExpanded, setSheetExpanded] = useState(false);
   const [builderOpen, setBuilderOpen] = useState(false);
   const [restOpen, setRestOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
@@ -554,6 +624,11 @@ export function CharacterSheetView({
   const [recoveryTargets, setRecoveryTargets] = useState<CharacterRecord[]>([]);
   const [recoveryBusy, setRecoveryBusy] = useState(false);
   const [recoveryResult, setRecoveryResult] = useState<RecoveryResult | null>(null);
+  const [internalCombatActive, setInternalCombatActive] = useState(false);
+  const [refocusBusy, setRefocusBusy] = useState(false);
+  const [refocusResult, setRefocusResult] = useState<RefocusOutcome | null>(null);
+  const [destroyThrall, setDestroyThrall] = useState(false);
+  const combatActive = controlledCombatActive ?? internalCombatActive;
   const [trayOpen, setTrayOpen] = useState(false);
   const [trayFormula, setTrayFormula] = useState("1d20");
   const [conditionName, setConditionName] = useState("");
@@ -705,6 +780,12 @@ export function CharacterSheetView({
   const staffEffectDetails = staffEffect ? staffEffectInfo(staffEffect) : null;
   const [ritualView, setRitualView] = useState<Spell | null>(null);
   const [pendingArea, setPendingArea] = useState<CastAreaRequest | null>(null);
+  const [pendingThrall, setPendingThrall] = useState<{
+    max: number;
+    count: number;
+    size: "small" | "medium";
+  } | null>(null);
+  const [thrallBusy, setThrallBusy] = useState(false);
   const [learnOpen, setLearnOpen] = useState(false);
   const characterRef = useRef<CharacterRecord | null>(null);
   const loadedCharacterIdRef = useRef<string | null>(null);
@@ -904,6 +985,9 @@ export function CharacterSheetView({
     setRecoveryResult(null);
     setRecoveryDc("");
     setRecoveryActivity("treat-wounds");
+    setRefocusResult(null);
+    setRefocusBusy(false);
+    setDestroyThrall(false);
   }, [characterId, character?.campaignId]);
 
   useEffect(() => {
@@ -916,12 +1000,15 @@ export function CharacterSheetView({
     const campaignId = character.campaignId;
     const selfId = character.id;
     let cancelled = false;
-    api<{ characters: CharacterRecord[] }>(`/api/campaigns/${campaignId}`)
+    api<{ characters: CharacterRecord[]; combatActive?: boolean }>(`/api/campaigns/${campaignId}`)
       .then((result) => {
         if (cancelled) return;
         const others = result.characters.filter((entry) => entry.id !== selfId);
         setRecoveryTargets(others);
         setRecoveryTargetId((current) => current || selfId);
+        if (typeof result.combatActive === "boolean") {
+          setInternalCombatActive(result.combatActive);
+        }
       })
       .catch(() => {
         // Keep self-treatment available even if the campaign roster cannot load.
@@ -1009,13 +1096,18 @@ export function CharacterSheetView({
     const onErrorToast = (payload: { message?: string }) => {
       if (mode === "page" && payload?.message) toast(payload.message, "error");
     };
+    const onInitiativeUpdated = (payload: { entries?: unknown[] }) => {
+      setInternalCombatActive(Array.isArray(payload?.entries) && payload.entries.length > 0);
+    };
     socket.on("error:toast", onErrorToast);
     socket.on("character:updated", onCharacterUpdated);
     socket.on("character:removed", onCharacterRemoved);
+    socket.on("initiative:updated", onInitiativeUpdated);
     return () => {
       socket.off("error:toast", onErrorToast);
       socket.off("character:updated", onCharacterUpdated);
       socket.off("character:removed", onCharacterRemoved);
+      socket.off("initiative:updated", onInitiativeUpdated);
       leave();
     };
   }, [character?.campaignId, characterId, conflict, hasOnRoll, load, mode, prepOpen]);
@@ -1256,7 +1348,8 @@ export function CharacterSheetView({
   );
 
   const persist = async (
-    next: CharacterDraft | ((current: CharacterDraft) => CharacterDraft)
+    next: CharacterDraft | ((current: CharacterDraft) => CharacterDraft),
+    options: { silent?: boolean } = {}
   ): Promise<boolean> => {
     if (!canEdit) {
       toast("This sheet is read-only.", "error");
@@ -1310,7 +1403,7 @@ export function CharacterSheetView({
       }
       if (savingCharacterId === characterIdRef.current) {
         setSaveError("");
-        toast("Saved.", "success");
+        if (!options.silent) toast("Saved.", "success");
       }
     } catch (err) {
       succeeded = false;
@@ -1437,6 +1530,54 @@ export function CharacterSheetView({
       toast(errorMessage(err), "error");
     } finally {
       setRecoveryBusy(false);
+    }
+  };
+
+  const runRefocus = async () => {
+    if (!canEdit || !character || !derived || refocusBusy || saving) return;
+    if (combatActive) {
+      toast(
+        "Refocus is a 10-minute exploration activity and can't be used during combat.",
+        "error"
+      );
+      return;
+    }
+    setRefocusBusy(true);
+    try {
+      const result = await api<RefocusOutcome & { character: CharacterRecord; minutes: number }>(
+        `/api/characters/${character.id}/refocus`,
+        {
+          method: "POST",
+          body: {
+            ...(destroyThrall && hasGraveSpells(derived) ? { destroyThrall: true } : {}),
+          },
+        }
+      );
+      setRefocusResult(result);
+      setDestroyThrall(false);
+      await load({ silent: true });
+      const campaignId = characterRef.current?.campaignId ?? character.campaignId;
+      if (campaignId) {
+        const pieces = [
+          `${character.name} Refocused for ${REFOCUS_MINUTES} minutes.`,
+          ...result.notes,
+        ];
+        getSocket().emit("chat:send", {
+          campaignId,
+          content: pieces.join(" ").slice(0, 1_900),
+          visibility: sheetSecret ? "gm" : "all",
+        });
+      }
+      toast(
+        result.restored > 0
+          ? `Refocus complete: restored ${result.restored} Focus Point${result.restored === 1 ? "" : "s"} (${result.focusAfter}/${result.focusMax}).`
+          : "Refocus complete: Cursebound reduced.",
+        "success"
+      );
+    } catch (err) {
+      toast(errorMessage(err), "error");
+    } finally {
+      setRefocusBusy(false);
     }
   };
 
@@ -2565,6 +2706,59 @@ export function CharacterSheetView({
     );
   }, [context, derived?.animistApparitions?.repertoire, derived?.grantedSpells, draft, classData]);
 
+  const pendingThrallProfile = useMemo(() => {
+    if (!pendingThrall || !draft || !context || !derived || !character) return null;
+    return thrallProfileForCharacter({
+      draft,
+      context,
+      derived,
+      characterId: character.id,
+      characterName: character.name,
+      userId: character.userId,
+    });
+  }, [pendingThrall, character, context, derived, draft]);
+
+  const placeThralls = () => {
+    if (!pendingThrall || thrallBusy) return;
+    const current = characterRef.current ?? character;
+    if (!current?.campaignId) {
+      toast("Open a campaign table scene to place thralls.", "info");
+      return;
+    }
+    const socket = getSocket();
+    if (!socket.connected) {
+      toast("Reconnect before placing thralls.", "error");
+      return;
+    }
+    setThrallBusy(true);
+    let settled = false;
+    let timer = 0;
+    const finish = (result: { ok: boolean; tokens?: Token[]; error?: string } | null) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      setThrallBusy(false);
+      if (!result?.ok) {
+        toast(result?.error ?? "Could not place thralls on the map.", "error");
+        return;
+      }
+      const count = result.tokens?.length ?? pendingThrall.count;
+      setPendingThrall(null);
+      toast(`${count} thrall${count === 1 ? "" : "s"} placed on the map.`, "success");
+    };
+    timer = window.setTimeout(() => finish(null), 8_000);
+    socket.emit(
+      "thrall:create",
+      {
+        campaignId: current.campaignId,
+        characterId: current.id,
+        count: pendingThrall.count,
+        size: pendingThrall.size,
+      },
+      finish
+    );
+  };
+
   const featName = useCallback(
     (id: string | null | undefined) => (id ? (context?.feats[id]?.name ?? id) : ""),
     [context]
@@ -2661,8 +2855,86 @@ export function CharacterSheetView({
     [draft, derived, context]
   );
 
-  const canGrant =
-    Boolean(character?.permissions?.canAdvance) || Boolean(character?.campaignPlayerItemGrant);
+  const favorites = useMemo(() => draft?.play.favorites ?? [], [draft?.play.favorites]);
+  const favoriteIds = useMemo(() => new Set(favorites.map((entry) => entry.id)), [favorites]);
+
+  const toggleFavorite = (favorite: CharacterFavorite) => {
+    if (!canEdit || !favorite.rolls.length) return;
+    const exists = favoriteIds.has(favorite.id);
+    if (!exists && favorites.length >= FAVORITE_LIMIT) {
+      toast(`You can keep up to ${FAVORITE_LIMIT} favorites.`, "error");
+      return;
+    }
+    void persist((currentDraft) => {
+      const current = currentDraft.play.favorites ?? [];
+      return {
+        ...currentDraft,
+        play: {
+          ...currentDraft.play,
+          favorites: current.some((entry) => entry.id === favorite.id)
+            ? removeFavorite(current, favorite.id)
+            : addFavorite(current, favorite),
+        },
+      };
+    });
+  };
+
+  const updateActiveFavorite = (nextFavorite: CharacterFavorite | null) => {
+    if (!canEdit || !nextFavorite) return;
+    const stored = favorites.find((entry) => entry.id === nextFavorite.id);
+    if (!stored || favoritesEqual(stored, nextFavorite)) return;
+    void persist(
+      (currentDraft) => ({
+        ...currentDraft,
+        play: {
+          ...currentDraft.play,
+          favorites: (currentDraft.play.favorites ?? []).map((entry) =>
+            entry.id === nextFavorite.id ? nextFavorite : entry
+          ),
+        },
+      }),
+      { silent: true }
+    );
+  };
+
+  // Keep stored favorite snapshots in sync when level, abilities, gear, or
+  // conditions change the underlying modifiers. Unknown/unloaded sources keep
+  // their previous rolls so a temporary data gap never drops a favorite.
+  useEffect(() => {
+    if (!canEdit || conflict || !draft || !derived || !context) return;
+    const stored = draft.play.favorites ?? [];
+    if (!stored.length) return;
+    const updates = new Map<string, CharacterFavorite>();
+    for (const favorite of stored) {
+      const refreshed = refreshFavorite(favorite, {
+        derived,
+        context,
+        actions,
+        classActions: sheetClassActions,
+      });
+      if (!refreshed) continue;
+      const normalized = normalizeFavorites([refreshed])[0];
+      if (normalized && !favoritesEqual(favorite, normalized)) {
+        updates.set(favorite.id, normalized);
+      }
+    }
+    if (!updates.size) return;
+    void persist(
+      (currentDraft) => ({
+        ...currentDraft,
+        play: {
+          ...currentDraft.play,
+          favorites: (currentDraft.play.favorites ?? []).map(
+            (favorite) => updates.get(favorite.id) ?? favorite
+          ),
+        },
+      }),
+      { silent: true }
+    );
+    // `persist` is recreated every render; the tracked inputs are everything
+    // that can change a favorite's resolved formula.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canEdit, conflict, draft, derived, context, actions, sheetClassActions]);
 
   const optionsForSpell = useCallback(
     (spell: Spell, group: string) =>
@@ -2728,6 +3000,31 @@ export function CharacterSheetView({
           content: `${currentDraft.name} casts ${spell.name} at rank ${effectiveRank}${downcast ? ` using a rank ${result.option.rank} slot` : ""}${amped ? " (amped)" : ""} (${result.option.label}).`,
           visibility: "all",
         });
+      }
+      if (spell.id === CREATE_THRALL_SPELL_ID) {
+        const currentCharacter = characterRef.current ?? character;
+        if (!currentCharacter?.campaignId) {
+          toast("Create Thrall cast. Open a campaign scene to place the thrall.", "info");
+          return;
+        }
+        const profile = thrallProfileForCharacter({
+          draft: result.draft,
+          context,
+          derived: computeCharacter(result.draft, context),
+          characterId: currentCharacter.id,
+          characterName: currentCharacter.name,
+          userId: currentCharacter.userId,
+        });
+        if (!profile) {
+          toast("Create Thrall is not available for this character.", "error");
+          return;
+        }
+        setPendingThrall({
+          max: profile.maxPerCast,
+          count: Math.min(2, profile.maxPerCast),
+          size: "medium",
+        });
+        return;
       }
       openAreaPlacement(spell, effectiveRank, group, amped);
     } finally {
@@ -3152,28 +3449,58 @@ export function CharacterSheetView({
     .filter((rune) => !draft.runesmith.etched.some((entry) => entry.runeId === rune.id));
   const canLearnSpells = ["spellbook", "familiar", "dirge"].includes(spellSourceLabel(classData));
   const preparationsPending = preparedCaster && draft.spells.preparationsPending;
-  const spellProfileFor = (group: string): { attack: number | null; dc: number | null } => {
-    if (group === "Focus") {
-      return {
-        attack: derived.focusSpellAttack ?? derived.spellAttack,
-        dc: derived.focusSpellDc ?? derived.spellDc,
-      };
-    }
-    if (group === "Innate") {
-      return { attack: derived.innateSpellAttack, dc: derived.innateSpellDc };
-    }
-    if (group === "Multiclass") {
-      return {
-        attack: derived.multiclassCaster?.spellAttack ?? derived.spellAttack,
-        dc: derived.multiclassCaster?.spellDc ?? derived.spellDc,
-      };
-    }
-    return { attack: derived.spellAttack, dc: derived.spellDc };
-  };
   const hpPercent = derived.maxHp > 0 ? (derived.currentHp / derived.maxHp) * 100 : 0;
   const recoveryMedicineRank = medicineRank(derived);
   const recoveryDcs = recoveryDcsForRank(recoveryMedicineRank, recoveryActivity);
   const recoveryHasBattleMedicine = hasRecoveryFeat(derived, "Battle Medicine");
+  const hasGraveSpellsFeature = hasGraveSpells(derived);
+  const refocusPreview = applyRefocus(draft, derived, {
+    destroyThrall: destroyThrall && hasGraveSpellsFeature,
+  });
+  const canRunRefocus = Boolean(
+    canEdit && !saving && !refocusBusy && !combatActive && refocusPreview.ok
+  );
+  const refocusHint = (() => {
+    if (combatActive) {
+      return "Refocus is a 10-minute exploration activity. It can't be used during an active encounter; end combat first.";
+    }
+    if (!refocusPreview.ok) {
+      if (refocusPreview.reason === "dead") return "A dead character can't Refocus.";
+      if (refocusPreview.reason === "incapacitated") {
+        return "A dying or unconscious character can't Refocus.";
+      }
+      if (refocusPreview.reason === "thrall-unavailable") {
+        return "Only a character with Grave Spells can destroy a thrall while Refocusing.";
+      }
+      if (refocusPreview.reason === "full") return "Focus pool is full.";
+      return "This character has no focus pool to Refocus.";
+    }
+    let hint: string;
+    if (refocusPreview.fullRefill) {
+      hint =
+        refocusPreview.fullRefill === "Bonded Focus"
+          ? "Bonded Focus refills your focus pool completely when you Refocus while you have your bonded item in your possession."
+          : `${refocusPreview.fullRefill} refills your focus pool completely when you Refocus.`;
+    } else if (refocusPreview.bonusSource === "crimson-oath-devotion") {
+      hint =
+        "Crimson Oath Devotion: you've spent at least 2 Focus Points since your last Refocus, so this restores 2.";
+    } else if (refocusPreview.bonusSource === "conflux-wellspring") {
+      hint =
+        "Conflux Wellspring: you've spent at least 3 Focus Points since your last Refocus, so this restores 3.";
+    } else if (refocusPreview.bonusSource === "grave-spells") {
+      hint = "Grave Spells: destroying a thrall when you begin Refocusing restores 2 Focus Points.";
+    } else if (refocusPreview.restored > 0) {
+      hint = "Spend 10 minutes to restore 1 Focus Point, up to your focus pool maximum.";
+    } else if (refocusPreview.curseboundReduced) {
+      hint = "Focus pool is full, but Refocus still reduces Cursebound by 1.";
+    } else {
+      hint = "Focus pool is full.";
+    }
+    if (refocusPreview.curseboundBefore > 0 && !/cursebound/i.test(hint)) {
+      hint += " Oracular Curse: Refocus also reduces Cursebound by 1.";
+    }
+    return hint;
+  })();
   const selectedFeatIds = new Set(derived.selectedFeats.map((feat) => feat.id));
   const prerequisiteOverrideByFeat = new Map(
     (derived.prerequisiteOverrides ?? []).map((entry) => [entry.featId, entry])
@@ -3234,7 +3561,11 @@ export function CharacterSheetView({
     <div
       ref={sheetRef}
       tabIndex={mode === "overlay" ? -1 : undefined}
-      className={mode === "overlay" ? "pb-sheet-overlay" : "pb-sheet-page"}
+      className={
+        mode === "overlay"
+          ? `pb-sheet-overlay${sheetExpanded ? " is-expanded" : ""}`
+          : "pb-sheet-page"
+      }
       role={mode === "overlay" ? "dialog" : undefined}
       aria-modal={mode === "overlay" ? true : undefined}
       aria-label={mode === "overlay" ? "Character sheet" : undefined}
@@ -3300,6 +3631,29 @@ export function CharacterSheetView({
           ) : null}
         </div>
         <div className="pb-topbar-right">
+          {mode === "overlay" && onClose ? (
+            <>
+              <button
+                type="button"
+                className="pb-button pb-close-sheet"
+                aria-label="Close sheet"
+                title="Close sheet to see chat, dice roller, and favorites"
+                onClick={requestClose}
+              >
+                <X size={15} /> Close sheet
+              </button>
+              <button
+                type="button"
+                className="pb-button pb-compact-button pb-expand-sheet"
+                aria-label={sheetExpanded ? "Exit full screen" : "Full screen"}
+                title={sheetExpanded ? "Return sheet to sidebar" : "Expand sheet to full screen"}
+                onClick={() => setSheetExpanded((current) => !current)}
+              >
+                {sheetExpanded ? <Minimize2 size={14} /> : <Maximize2 size={14} />}{" "}
+                {sheetExpanded ? "Exit full screen" : "Full screen"}
+              </button>
+            </>
+          ) : null}
           {canEdit ? (
             <button
               type="button"
@@ -3322,7 +3676,7 @@ export function CharacterSheetView({
               <input
                 type="number"
                 value={sheetDc}
-                placeholder="—"
+                placeholder="-"
                 aria-label="Target DC for sheet rolls"
                 onChange={(event) => setSheetDc(event.target.value)}
               />
@@ -3337,34 +3691,44 @@ export function CharacterSheetView({
               Secret
             </button>
           </div>
-          <button type="button" className="pb-button" onClick={() => window.print()}>
+          <button
+            type="button"
+            className="pb-button pb-compact-button"
+            aria-label="Print"
+            title="Print sheet"
+            onClick={() => window.print()}
+          >
             <Printer size={14} /> Print
           </button>
-          <button type="button" className="pb-button" onClick={() => setMathOpen(true)}>
+          <button
+            type="button"
+            className="pb-button pb-compact-button"
+            aria-label="Show the math"
+            title="Show the math"
+            onClick={() => setMathOpen(true)}
+          >
             <Calculator size={14} /> Show the math
           </button>
           {canEdit ? (
-            <button type="button" className="pb-button" onClick={() => setRestOpen(true)}>
+            <button
+              type="button"
+              className="pb-button pb-compact-button"
+              aria-label="Long rest"
+              title="Take a long rest"
+              onClick={() => setRestOpen(true)}
+            >
               <Moon size={14} /> Long rest
             </button>
           ) : null}
           {canEdit ? (
             <button
               type="button"
-              className="pb-button is-primary"
+              className="pb-button is-primary pb-compact-button"
+              aria-label="Edit build"
+              title="Edit build"
               onClick={() => setBuilderOpen(true)}
             >
               <Pencil size={14} /> Edit build
-            </button>
-          ) : null}
-          {mode === "overlay" && onClose ? (
-            <button
-              type="button"
-              className="pb-icon-button"
-              aria-label="Close sheet"
-              onClick={requestClose}
-            >
-              <X size={18} />
             </button>
           ) : null}
         </div>
@@ -3468,7 +3832,13 @@ export function CharacterSheetView({
         </aside>
 
         <section className="pb-center">
-          <div className="pb-character-line">
+          <div
+            className={
+              mode === "overlay" && !sheetExpanded
+                ? "pb-character-line sr-only"
+                : "pb-character-line"
+            }
+          >
             <div>
               <span className="pb-label">Character</span>
               <h1>{draft.name}</h1>
@@ -3610,32 +3980,41 @@ export function CharacterSheetView({
               </div>
             </div>
             <div className="pb-saves">
-              {(["fortitude", "reflex", "will"] as SaveKey[]).map((save) => (
-                <div className="pb-save-row" key={save}>
-                  <Link to={`/rules?tab=basics&q=${SAVE_LABELS[save]}`}>
-                    <span className={`pb-rank rank-${derived.prof[save]}`}>
-                      {RANK_LABELS[derived.prof[save]]}
-                    </span>
-                    <strong>{signed(derived.saves[save])}</strong>
-                    <span>{SAVE_LABELS[save]}</span>
-                  </Link>
-                  <button
-                    type="button"
-                    aria-label={`Roll ${SAVE_LABELS[save]} save`}
-                    onClick={() =>
-                      postRoll(
-                        `1d20${signed(derived.saves[save])}`,
-                        `${SAVE_LABELS[save]} save`,
-                        targetDc,
-                        sheetSecret,
-                        derived.saveUpgrades[save]
-                      )
-                    }
-                  >
-                    <Dices size={13} />
-                  </button>
-                </div>
-              ))}
+              {(["fortitude", "reflex", "will"] as SaveKey[]).map((save) => {
+                const favorite = buildSaveFavorite(save, derived);
+                return (
+                  <div className="pb-save-row" key={save}>
+                    <Link to={`/rules?tab=basics&q=${SAVE_LABELS[save]}`}>
+                      <span className={`pb-rank rank-${derived.prof[save]}`}>
+                        {RANK_LABELS[derived.prof[save]]}
+                      </span>
+                      <strong>{signed(derived.saves[save])}</strong>
+                      <span>{SAVE_LABELS[save]}</span>
+                    </Link>
+                    <FavoriteStarButton
+                      favorite={favorite}
+                      active={favoriteIds.has(favorite.id)}
+                      disabled={!canEdit}
+                      onToggle={toggleFavorite}
+                    />
+                    <button
+                      type="button"
+                      aria-label={`Roll ${SAVE_LABELS[save]} save`}
+                      onClick={() =>
+                        postRoll(
+                          `1d20${signed(derived.saves[save])}`,
+                          `${SAVE_LABELS[save]} save`,
+                          targetDc,
+                          sheetSecret,
+                          derived.saveUpgrades[save]
+                        )
+                      }
+                    >
+                      <Dices size={13} />
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           </div>
 
@@ -3681,6 +4060,17 @@ export function CharacterSheetView({
             <div className="pb-point-stat">
               <span>Perception</span>
               <strong>{signed(derived.perception)}</strong>
+              {(() => {
+                const favorite = buildPerceptionFavorite(derived);
+                return (
+                  <FavoriteStarButton
+                    favorite={favorite}
+                    active={favoriteIds.has(favorite.id)}
+                    disabled={!canEdit}
+                    onToggle={toggleFavorite}
+                  />
+                );
+              })()}
               <button
                 type="button"
                 aria-label="Roll Perception"
@@ -3692,6 +4082,17 @@ export function CharacterSheetView({
             <div className="pb-point-stat">
               <span>Initiative</span>
               <strong>{signed(derived.initiative)}</strong>
+              {(() => {
+                const favorite = buildInitiativeFavorite(derived);
+                return (
+                  <FavoriteStarButton
+                    favorite={favorite}
+                    active={favoriteIds.has(favorite.id)}
+                    disabled={!canEdit}
+                    onToggle={toggleFavorite}
+                  />
+                );
+              })()}
               <button
                 type="button"
                 aria-label="Roll Initiative"
@@ -3715,40 +4116,58 @@ export function CharacterSheetView({
               <h2>Skills</h2>
               <span>Click a name for rules · click the die to roll</span>
             </div>
-            {derived.skills.map((skill) => (
-              <div className="pb-skill-row" key={skill.id}>
-                <Link to={`/rules?tab=basics&q=${encodeURIComponent(skill.name)}`}>
-                  <span className={`pb-rank rank-${skill.rank}`}>{RANK_LABELS[skill.rank]}</span>
-                  <strong>{signed(skill.mod)}</strong>
-                  <span>{skill.name}</span>
-                  <em>{ABILITY_LABELS[skill.ability]}</em>
-                </Link>
-                <button
-                  type="button"
-                  aria-label={`Roll ${skill.name}`}
-                  onClick={() => postRoll(`1d20${signed(skill.mod)}`, skill.name)}
-                >
-                  <Dices size={13} />
-                </button>
-              </div>
-            ))}
-            {derived.lore.map((lore) => (
-              <div className="pb-skill-row" key={lore.name}>
-                <Link to={`/rules?tab=basics&q=${encodeURIComponent(lore.name)}`}>
-                  <span className={`pb-rank rank-${lore.rank}`}>{RANK_LABELS[lore.rank]}</span>
-                  <strong>{signed(lore.mod)}</strong>
-                  <span>{lore.name}</span>
-                  <em>Lore</em>
-                </Link>
-                <button
-                  type="button"
-                  aria-label={`Roll ${lore.name}`}
-                  onClick={() => postRoll(`1d20${signed(lore.mod)}`, lore.name)}
-                >
-                  <Dices size={13} />
-                </button>
-              </div>
-            ))}
+            {derived.skills.map((skill) => {
+              const favorite = buildSkillFavorite(skill);
+              return (
+                <div className="pb-skill-row" key={skill.id}>
+                  <Link to={`/rules?tab=basics&q=${encodeURIComponent(skill.name)}`}>
+                    <span className={`pb-rank rank-${skill.rank}`}>{RANK_LABELS[skill.rank]}</span>
+                    <strong>{signed(skill.mod)}</strong>
+                    <span>{skill.name}</span>
+                    <em>{ABILITY_LABELS[skill.ability]}</em>
+                  </Link>
+                  <FavoriteStarButton
+                    favorite={favorite}
+                    active={favoriteIds.has(favorite.id)}
+                    disabled={!canEdit}
+                    onToggle={toggleFavorite}
+                  />
+                  <button
+                    type="button"
+                    aria-label={`Roll ${skill.name}`}
+                    onClick={() => postRoll(`1d20${signed(skill.mod)}`, skill.name)}
+                  >
+                    <Dices size={13} />
+                  </button>
+                </div>
+              );
+            })}
+            {derived.lore.map((lore) => {
+              const favorite = buildLoreFavorite(lore);
+              return (
+                <div className="pb-skill-row" key={lore.name}>
+                  <Link to={`/rules?tab=basics&q=${encodeURIComponent(lore.name)}`}>
+                    <span className={`pb-rank rank-${lore.rank}`}>{RANK_LABELS[lore.rank]}</span>
+                    <strong>{signed(lore.mod)}</strong>
+                    <span>{lore.name}</span>
+                    <em>Lore</em>
+                  </Link>
+                  <FavoriteStarButton
+                    favorite={favorite}
+                    active={favoriteIds.has(favorite.id)}
+                    disabled={!canEdit}
+                    onToggle={toggleFavorite}
+                  />
+                  <button
+                    type="button"
+                    aria-label={`Roll ${lore.name}`}
+                    onClick={() => postRoll(`1d20${signed(lore.mod)}`, lore.name)}
+                  >
+                    <Dices size={13} />
+                  </button>
+                </div>
+              );
+            })}
           </div>
         </section>
 
@@ -3770,148 +4189,138 @@ export function CharacterSheetView({
             {tab === "weapons" ? (
               <div className="pb-list">
                 {derived.attacks.length ? (
-                  derived.attacks.map((attack) => (
-                    <div className="pb-weapon-row" key={attack.id}>
-                      <div className="pb-weapon-name">
-                        <Link to={weaponNameHref(attack.sourceItemId, attack.name)}>
-                          <strong>{attack.name}</strong>
-                        </Link>
-                        <span>
-                          {signed(attack.attackBonus)} to hit · {attack.damageFormula}{" "}
-                          {attack.damageType}
-                          {attack.twoHandDamageFormula
-                            ? ` · Two-handed ${attack.twoHandDamageFormula}`
-                            : ""}
-                        </span>
-                        <span className="pb-tags">
-                          {attack.traits.slice(0, 4).map((trait) => (
-                            <Tag key={trait}>{titleCase(trait)}</Tag>
-                          ))}
-                          {attack.extraDamage?.map((extra, index) => (
-                            <Tag key={`${extra.label}:${index}`}>
-                              {extra.formula} {extra.type}
-                            </Tag>
-                          ))}
-                        </span>
-                      </div>
-                      <div className="pb-row-actions">
-                        {attack.ranged &&
-                        attack.ammoKind &&
-                        !attack.consumesSource &&
-                        ammoEntries.length ? (
-                          <select
-                            className="pb-cast-select"
-                            aria-label={`Ammunition for ${attack.name}`}
-                            title="Each attack consumes 1 ammunition. Bundle pricing is manual."
-                            value={ammoIdFor(attack)}
-                            onChange={(event) =>
-                              setAmmoChoices((current) => ({
-                                ...current,
-                                [attack.id]: event.target.value,
-                              }))
+                  derived.attacks.map((attack) => {
+                    const favorite = buildWeaponFavorite(attack);
+                    return (
+                      <div className="pb-weapon-row" key={attack.id}>
+                        <div className="pb-weapon-name">
+                          <div className="pb-item-title">
+                            <Link to={weaponNameHref(attack.sourceItemId, attack.name)}>
+                              <strong>{attack.name}</strong>
+                            </Link>
+                            <ActionCost actions={1} />
+                          </div>
+                          <span>
+                            {signed(attack.attackBonus)} to hit · {attack.damageFormula}{" "}
+                            {attack.damageType}
+                            {attack.twoHandDamageFormula
+                              ? ` · Two-handed ${attack.twoHandDamageFormula}`
+                              : ""}
+                          </span>
+                          <span className="pb-tags">
+                            {attack.traits.slice(0, 4).map((trait) => (
+                              <Tag key={trait}>{titleCase(trait)}</Tag>
+                            ))}
+                            {attack.extraDamage?.map((extra, index) => (
+                              <Tag key={`${extra.label}:${index}`}>
+                                {extra.formula} {extra.type}
+                              </Tag>
+                            ))}
+                          </span>
+                        </div>
+                        <div className="pb-row-actions">
+                          <FavoriteStarButton
+                            favorite={favorite}
+                            active={favoriteIds.has(favorite.id)}
+                            disabled={!canEdit}
+                            onToggle={toggleFavorite}
+                          />
+                          {attack.ranged &&
+                          attack.ammoKind &&
+                          !attack.consumesSource &&
+                          ammoEntries.length ? (
+                            <select
+                              className="pb-cast-select"
+                              aria-label={`Ammunition for ${attack.name}`}
+                              title="Each attack consumes 1 ammunition. Bundle pricing is manual."
+                              value={ammoIdFor(attack)}
+                              onChange={(event) =>
+                                setAmmoChoices((current) => ({
+                                  ...current,
+                                  [attack.id]: event.target.value,
+                                }))
+                              }
+                            >
+                              <option value="">Manual / no ammo</option>
+                              {ammoEntries.map(({ entry, item, kind }) => (
+                                <option key={entry.itemId} value={entry.itemId}>
+                                  {item.name} ({entry.quantity}){kind ? ` · ${kind}` : ""}
+                                </option>
+                              ))}
+                            </select>
+                          ) : null}
+                          <button
+                            type="button"
+                            className="pb-die-button"
+                            aria-label={
+                              attack.consumesSource
+                                ? `Throw ${attack.name}`
+                                : `Roll ${attack.name} attack`
+                            }
+                            title={
+                              attack.consumesSource
+                                ? "Throw one bomb; its quantity is consumed."
+                                : attack.ranged && !ammoEntries.length
+                                  ? "No ammunition is tracked; resolve ammo manually."
+                                  : undefined
+                            }
+                            onClick={() =>
+                              void rollWeaponAttack(
+                                attack,
+                                attack.attackFormula,
+                                attack.consumesSource
+                                  ? `${attack.name} throw`
+                                  : `${attack.name} attack`,
+                                ammoIdFor(attack) || null
+                              )
                             }
                           >
-                            <option value="">Manual / no ammo</option>
-                            {ammoEntries.map(({ entry, item, kind }) => (
-                              <option key={entry.itemId} value={entry.itemId}>
-                                {item.name} ({entry.quantity}){kind ? ` · ${kind}` : ""}
-                              </option>
-                            ))}
-                          </select>
-                        ) : null}
-                        <button
-                          type="button"
-                          className="pb-die-button"
-                          aria-label={
-                            attack.consumesSource
-                              ? `Throw ${attack.name}`
-                              : `Roll ${attack.name} attack`
-                          }
-                          title={
-                            attack.consumesSource
-                              ? "Throw one bomb; its quantity is consumed."
-                              : attack.ranged && !ammoEntries.length
-                                ? "No ammunition is tracked; resolve ammo manually."
-                                : undefined
-                          }
-                          onClick={() =>
-                            void rollWeaponAttack(
-                              attack,
-                              attack.attackFormula,
-                              attack.consumesSource
-                                ? `${attack.name} throw`
-                                : `${attack.name} attack`,
-                              ammoIdFor(attack) || null
-                            )
-                          }
-                        >
-                          <Dices size={14} />{" "}
-                          {attack.consumesSource ? "Throw" : signed(attack.attackBonus)}
-                        </button>
-                        <button
-                          type="button"
-                          className="pb-small-button"
-                          title="Second attack with the multiple attack penalty"
-                          onClick={() =>
-                            void rollWeaponAttack(
-                              attack,
-                              applyAttackPenalty(
-                                attack.attackFormula,
-                                attack.traits.includes("agile") ? 4 : 5
-                              ),
-                              `${attack.name} attack (2nd)`,
-                              ammoIdFor(attack) || null
-                            )
-                          }
-                        >
-                          2nd
-                        </button>
-                        <button
-                          type="button"
-                          className="pb-small-button"
-                          title="Third attack with the multiple attack penalty"
-                          onClick={() =>
-                            void rollWeaponAttack(
-                              attack,
-                              applyAttackPenalty(
-                                attack.attackFormula,
-                                attack.traits.includes("agile") ? 8 : 10
-                              ),
-                              `${attack.name} attack (3rd)`,
-                              ammoIdFor(attack) || null
-                            )
-                          }
-                        >
-                          3rd
-                        </button>
-                        <button
-                          type="button"
-                          className="pb-small-button"
-                          onClick={() =>
-                            postRoll(
-                              attack.damageFormula,
-                              `${attack.name} damage`,
-                              null,
-                              undefined,
-                              false,
-                              damageRollMeta(
-                                attack.damageType,
-                                attack.traits.includes("nonlethal") ? { nonlethal: true } : {}
-                              )
-                            )
-                          }
-                        >
-                          {attack.damageFormula} {attack.damageType}
-                        </button>
-                        {attack.twoHandDamageFormula ? (
+                            <Dices size={14} />{" "}
+                            {attack.consumesSource ? "Throw" : signed(attack.attackBonus)}
+                          </button>
                           <button
                             type="button"
                             className="pb-small-button"
-                            title="Two-handed damage (requires wielding the weapon with two hands)"
+                            title="Second attack with the multiple attack penalty"
+                            onClick={() =>
+                              void rollWeaponAttack(
+                                attack,
+                                applyAttackPenalty(
+                                  attack.attackFormula,
+                                  attack.traits.includes("agile") ? 4 : 5
+                                ),
+                                `${attack.name} attack (2nd)`,
+                                ammoIdFor(attack) || null
+                              )
+                            }
+                          >
+                            2nd
+                          </button>
+                          <button
+                            type="button"
+                            className="pb-small-button"
+                            title="Third attack with the multiple attack penalty"
+                            onClick={() =>
+                              void rollWeaponAttack(
+                                attack,
+                                applyAttackPenalty(
+                                  attack.attackFormula,
+                                  attack.traits.includes("agile") ? 8 : 10
+                                ),
+                                `${attack.name} attack (3rd)`,
+                                ammoIdFor(attack) || null
+                              )
+                            }
+                          >
+                            3rd
+                          </button>
+                          <button
+                            type="button"
+                            className="pb-small-button"
                             onClick={() =>
                               postRoll(
-                                attack.twoHandDamageFormula!,
-                                `${attack.name} two-handed damage`,
+                                attack.damageFormula,
+                                `${attack.name} damage`,
                                 null,
                                 undefined,
                                 false,
@@ -3922,58 +4331,80 @@ export function CharacterSheetView({
                               )
                             }
                           >
-                            2H {attack.twoHandDamageFormula} {attack.damageType}
+                            {attack.damageFormula} {attack.damageType}
                           </button>
-                        ) : null}
-                        {attack.criticalFormula ? (
-                          <button
-                            type="button"
-                            className="pb-small-button"
-                            aria-label={`Roll ${attack.name} critical damage`}
-                            title="Critical damage (deadly/fatal included; roll extra damage separately)"
-                            onClick={() =>
-                              postRoll(
-                                attack.criticalFormula!,
-                                `${attack.name} critical damage`,
-                                null,
-                                undefined,
-                                false,
-                                damageRollMeta(attack.damageType, {
-                                  critical: true,
-                                  ...(attack.traits.includes("nonlethal")
-                                    ? { nonlethal: true }
-                                    : {}),
-                                })
-                              )
-                            }
-                          >
-                            Crit {attack.criticalFormula} {attack.damageType}
-                          </button>
-                        ) : null}
-                        {attack.extraDamage?.map((extra, index) => (
-                          <button
-                            key={`${extra.label}:${index}`}
-                            type="button"
-                            className="pb-small-button"
-                            aria-label={`Roll ${attack.name} ${extra.label}`}
-                            title={`${extra.label} (${extra.type})`}
-                            onClick={() =>
-                              postRoll(
-                                extra.formula,
-                                `${attack.name} ${extra.label} (${extra.type})`,
-                                null,
-                                undefined,
-                                false,
-                                damageRollMeta(extra.type)
-                              )
-                            }
-                          >
-                            +{extra.formula} {extra.type}
-                          </button>
-                        ))}
+                          {attack.twoHandDamageFormula ? (
+                            <button
+                              type="button"
+                              className="pb-small-button"
+                              title="Two-handed damage (requires wielding the weapon with two hands)"
+                              onClick={() =>
+                                postRoll(
+                                  attack.twoHandDamageFormula!,
+                                  `${attack.name} two-handed damage`,
+                                  null,
+                                  undefined,
+                                  false,
+                                  damageRollMeta(
+                                    attack.damageType,
+                                    attack.traits.includes("nonlethal") ? { nonlethal: true } : {}
+                                  )
+                                )
+                              }
+                            >
+                              2H {attack.twoHandDamageFormula} {attack.damageType}
+                            </button>
+                          ) : null}
+                          {attack.criticalFormula ? (
+                            <button
+                              type="button"
+                              className="pb-small-button"
+                              aria-label={`Roll ${attack.name} critical damage`}
+                              title="Critical damage (deadly/fatal included; roll extra damage separately)"
+                              onClick={() =>
+                                postRoll(
+                                  attack.criticalFormula!,
+                                  `${attack.name} critical damage`,
+                                  null,
+                                  undefined,
+                                  false,
+                                  damageRollMeta(attack.damageType, {
+                                    critical: true,
+                                    ...(attack.traits.includes("nonlethal")
+                                      ? { nonlethal: true }
+                                      : {}),
+                                  })
+                                )
+                              }
+                            >
+                              Crit {attack.criticalFormula} {attack.damageType}
+                            </button>
+                          ) : null}
+                          {attack.extraDamage?.map((extra, index) => (
+                            <button
+                              key={`${extra.label}:${index}`}
+                              type="button"
+                              className="pb-small-button"
+                              aria-label={`Roll ${attack.name} ${extra.label}`}
+                              title={`${extra.label} (${extra.type})`}
+                              onClick={() =>
+                                postRoll(
+                                  extra.formula,
+                                  `${attack.name} ${extra.label} (${extra.type})`,
+                                  null,
+                                  undefined,
+                                  false,
+                                  damageRollMeta(extra.type)
+                                )
+                              }
+                            >
+                              +{extra.formula} {extra.type}
+                            </button>
+                          ))}
+                        </div>
                       </div>
-                    </div>
-                  ))
+                    );
+                  })
                 ) : (
                   <p className="pb-empty">No weapons or unarmed attacks are recorded yet.</p>
                 )}
@@ -4022,32 +4453,41 @@ export function CharacterSheetView({
                     </span>
                   </label>
                 ) : null}
-                {(["fortitude", "reflex", "will"] as SaveKey[]).map((save) => (
-                  <div className="pb-defense-row" key={save}>
-                    <Link to={`/rules?tab=basics&q=${SAVE_LABELS[save]}`}>
-                      <span className={`pb-rank rank-${derived.prof[save]}`}>
-                        {RANK_LABELS[derived.prof[save]]}
-                      </span>
-                      <strong>{SAVE_LABELS[save]}</strong>
-                      <em>{signed(derived.saves[save])}</em>
-                    </Link>
-                    <button
-                      type="button"
-                      aria-label={`Roll ${SAVE_LABELS[save]} save`}
-                      onClick={() =>
-                        postRoll(
-                          `1d20${signed(derived.saves[save])}`,
-                          `${SAVE_LABELS[save]} save`,
-                          targetDc,
-                          sheetSecret,
-                          derived.saveUpgrades[save]
-                        )
-                      }
-                    >
-                      <Dices size={13} />
-                    </button>
-                  </div>
-                ))}
+                {(["fortitude", "reflex", "will"] as SaveKey[]).map((save) => {
+                  const favorite = buildSaveFavorite(save, derived);
+                  return (
+                    <div className="pb-defense-row" key={save}>
+                      <Link to={`/rules?tab=basics&q=${SAVE_LABELS[save]}`}>
+                        <span className={`pb-rank rank-${derived.prof[save]}`}>
+                          {RANK_LABELS[derived.prof[save]]}
+                        </span>
+                        <strong>{SAVE_LABELS[save]}</strong>
+                        <em>{signed(derived.saves[save])}</em>
+                      </Link>
+                      <FavoriteStarButton
+                        favorite={favorite}
+                        active={favoriteIds.has(favorite.id)}
+                        disabled={!canEdit}
+                        onToggle={toggleFavorite}
+                      />
+                      <button
+                        type="button"
+                        aria-label={`Roll ${SAVE_LABELS[save]} save`}
+                        onClick={() =>
+                          postRoll(
+                            `1d20${signed(derived.saves[save])}`,
+                            `${SAVE_LABELS[save]} save`,
+                            targetDc,
+                            sheetSecret,
+                            derived.saveUpgrades[save]
+                          )
+                        }
+                      >
+                        <Dices size={13} />
+                      </button>
+                    </div>
+                  );
+                })}
                 <p className="pb-hint">
                   Reflex alternatives: {signed(derived.reflexAlternates.vsDamagingEffect)} vs
                   damaging effects (Bulwark); {signed(derived.reflexAlternates.vsAreaEffect)} vs
@@ -4314,12 +4754,12 @@ export function CharacterSheetView({
                           >
                             Buy
                           </button>
-                          {canGrant ? (
+                          {canEdit ? (
                             <button
                               type="button"
                               className="pb-small-button"
-                              disabled={!canEdit || itemBusy === item.id}
-                              title="Add without paying (GM permission)"
+                              disabled={itemBusy === item.id}
+                              title="Add without paying (notifies the GM)"
                               onClick={() => void buyItem(item, "grant")}
                             >
                               Grant
@@ -4351,11 +4791,10 @@ export function CharacterSheetView({
                       Refine the category or search to narrow it down.
                     </p>
                   ) : null}
-                  {!canGrant ? (
-                    <p className="pb-hint">
-                      The GM can enable free gear grants in campaign settings.
-                    </p>
-                  ) : null}
+                  <p className="pb-hint">
+                    Grant adds an item without charging coins; a player&apos;s grant sends the GM a
+                    private chat notice.
+                  </p>
                 </div>
 
                 <div className="pb-inventory">
@@ -5063,14 +5502,12 @@ export function CharacterSheetView({
                             aria-label={`Set focus points to ${pip + 1}`}
                             disabled={!canEdit}
                             onClick={() =>
-                              void persist((currentDraft) => ({
-                                ...currentDraft,
-                                play: {
-                                  ...currentDraft.play,
-                                  focusPoints:
-                                    currentDraft.play.focusPoints === pip + 1 ? pip : pip + 1,
-                                },
-                              }))
+                              void persist((currentDraft) =>
+                                setFocusPoints(
+                                  currentDraft,
+                                  currentDraft.play.focusPoints === pip + 1 ? pip : pip + 1
+                                )
+                              )
                             }
                           />
                         ))}
@@ -5140,10 +5577,14 @@ export function CharacterSheetView({
                         focusPointsMax: derived.focusPointsMax,
                       })
                     );
-                    const profile = spellProfileFor(group);
+                    const profile = spellFavoriteProfile(group, derived);
                     const castRank = selectedChoice
                       ? (selectedChoice.castRank ?? selectedChoice.rank)
-                      : (spell?.rank ?? 0);
+                      : spell
+                        ? spell.rank === 0
+                          ? cantripCastRank(draft.level)
+                          : spell.rank
+                        : 1;
                     const rollParts = spell
                       ? spellRollParts(spell, castRank, {
                           amped: selectedChoice?.resource === "amp",
@@ -5171,10 +5612,25 @@ export function CharacterSheetView({
                       spell && options.some((option) => option.resource === "amp")
                         ? psiAmpFor(spell.id)
                         : null;
+                    const favorite = spell
+                      ? buildSpellFavorite({
+                          spell,
+                          group,
+                          attack: profile.attack,
+                          castRank,
+                          amped: selectedChoice?.resource === "amp",
+                          strike,
+                        })
+                      : null;
                     return (
                       <div className="pb-spell-row" key={`${group}-${id}-${index}`}>
                         <Link to={`/library/spell/${id}`}>
-                          <strong>{spell?.name ?? id}</strong>
+                          <div className="pb-spell-title">
+                            <strong>{spell?.name ?? id}</strong>
+                            {spell ? (
+                              <ActionCost actions={spell.actions} actionType={spell.actionType} />
+                            ) : null}
+                          </div>
                           <span>
                             {group} ·{" "}
                             {spell
@@ -5202,6 +5658,14 @@ export function CharacterSheetView({
                           ) : null}
                         </Link>
                         <div className="pb-row-actions">
+                          {favorite ? (
+                            <FavoriteStarButton
+                              favorite={favorite}
+                              active={favoriteIds.has(favorite.id)}
+                              disabled={!canEdit}
+                              onToggle={toggleFavorite}
+                            />
+                          ) : null}
                           {requiresAttack && profile.attack !== null ? (
                             <>
                               <button
@@ -5267,12 +5731,29 @@ export function CharacterSheetView({
                                     aria-label={`Strike weapon for ${spell?.name ?? id}`}
                                     value={strike.id}
                                     disabled={!canEdit}
-                                    onChange={(event) =>
+                                    onChange={(event) => {
+                                      const nextStrikeId = event.target.value;
                                       setStrikeChoices((current) => ({
                                         ...current,
-                                        [strikeChoiceKey]: event.target.value,
-                                      }))
-                                    }
+                                        [strikeChoiceKey]: nextStrikeId,
+                                      }));
+                                      if (spell) {
+                                        const nextStrike =
+                                          strikeOptions.find(
+                                            (option) => option.id === nextStrikeId
+                                          ) ?? null;
+                                        updateActiveFavorite(
+                                          buildSpellFavorite({
+                                            spell,
+                                            group,
+                                            attack: profile.attack,
+                                            castRank,
+                                            amped: selectedChoice?.resource === "amp",
+                                            strike: nextStrike,
+                                          })
+                                        );
+                                      }
+                                    }}
                                   >
                                     {strikeOptions.map((option) => (
                                       <option key={option.id} value={option.id}>
@@ -5363,12 +5844,31 @@ export function CharacterSheetView({
                               aria-label={`Cast rank for ${spell?.name ?? id}`}
                               value={selected}
                               disabled={!canEdit}
-                              onChange={(event) =>
+                              onChange={(event) => {
+                                const nextValue = event.target.value;
                                 setCastChoices((current) => ({
                                   ...current,
-                                  [key]: event.target.value,
-                                }))
-                              }
+                                  [key]: nextValue,
+                                }));
+                                if (spell) {
+                                  const nextChoice = castChoiceFromValue(nextValue);
+                                  const nextRank = nextChoice
+                                    ? (nextChoice.castRank ?? nextChoice.rank)
+                                    : spell.rank === 0
+                                      ? cantripCastRank(draft.level)
+                                      : spell.rank;
+                                  updateActiveFavorite(
+                                    buildSpellFavorite({
+                                      spell,
+                                      group,
+                                      attack: profile.attack,
+                                      castRank: nextRank,
+                                      amped: nextChoice?.resource === "amp",
+                                      strike,
+                                    })
+                                  );
+                                }
+                              }}
                             >
                               {options.map((option) => {
                                 const effectiveRank = option.castRank ?? option.rank;
@@ -5627,65 +6127,76 @@ export function CharacterSheetView({
                       <span>{sheetClassActions.length}</span>
                     </div>
                     <div className="pb-action-list">
-                      {sheetClassActions.map((ability) => (
-                        <div className="pb-action-row pb-class-action" key={ability.id}>
-                          <span className="pb-action-cost">{ability.actionCost}</span>
-                          <div className="pb-class-action-body">
-                            <div className="pb-action-copy">
-                              <strong>{ability.name}</strong>
-                              <em>{ability.summary}</em>
-                            </div>
-                            <div className="pb-row-actions pb-class-action-rolls">
-                              {ability.attack ? (
-                                <button
-                                  type="button"
-                                  className="pb-small-button"
-                                  aria-label={`Roll ${ability.name} attack`}
-                                  onClick={() =>
-                                    postRoll(
-                                      ability.attack!.formula,
-                                      `${ability.name} attack`,
-                                      undefined,
-                                      undefined,
-                                      false,
-                                      { rollKind: "attack" }
-                                    )
-                                  }
-                                >
-                                  <Dices size={13} /> Attack {signed(ability.attack.bonus)}
-                                </button>
-                              ) : null}
-                              {ability.damage.map((damage) => (
-                                <button
-                                  key={damage.label}
-                                  type="button"
-                                  className="pb-small-button"
-                                  aria-label={`Roll ${ability.name} ${damage.label}`}
-                                  onClick={() =>
-                                    postRoll(
-                                      damage.formula,
-                                      `${ability.name} ${damage.label}`,
-                                      null,
-                                      undefined,
-                                      false,
-                                      damageRollMeta(damage.type)
-                                    )
-                                  }
-                                >
-                                  {damage.label}
-                                </button>
-                              ))}
-                            </div>
-                            {ability.notes.length ? (
-                              <ul className="pb-class-action-notes">
-                                {ability.notes.map((note) => (
-                                  <li key={note}>{note}</li>
+                      {sheetClassActions.map((ability) => {
+                        const favorite = buildClassActionFavorite(ability);
+                        return (
+                          <div className="pb-action-row pb-class-action" key={ability.id}>
+                            <ActionCost label={ability.actionCost} />
+                            <div className="pb-class-action-body">
+                              <div className="pb-action-copy">
+                                <strong>{ability.name}</strong>
+                                <em>{ability.summary}</em>
+                              </div>
+                              <div className="pb-row-actions pb-class-action-rolls">
+                                {favorite ? (
+                                  <FavoriteStarButton
+                                    favorite={favorite}
+                                    active={favoriteIds.has(favorite.id)}
+                                    disabled={!canEdit}
+                                    onToggle={toggleFavorite}
+                                  />
+                                ) : null}
+                                {ability.attack ? (
+                                  <button
+                                    type="button"
+                                    className="pb-small-button"
+                                    aria-label={`Roll ${ability.name} attack`}
+                                    onClick={() =>
+                                      postRoll(
+                                        ability.attack!.formula,
+                                        `${ability.name} attack`,
+                                        undefined,
+                                        undefined,
+                                        false,
+                                        { rollKind: "attack" }
+                                      )
+                                    }
+                                  >
+                                    <Dices size={13} /> Attack {signed(ability.attack.bonus)}
+                                  </button>
+                                ) : null}
+                                {ability.damage.map((damage) => (
+                                  <button
+                                    key={damage.label}
+                                    type="button"
+                                    className="pb-small-button"
+                                    aria-label={`Roll ${ability.name} ${damage.label}`}
+                                    onClick={() =>
+                                      postRoll(
+                                        damage.formula,
+                                        `${ability.name} ${damage.label}`,
+                                        null,
+                                        undefined,
+                                        false,
+                                        damageRollMeta(damage.type)
+                                      )
+                                    }
+                                  >
+                                    {damage.label}
+                                  </button>
                                 ))}
-                              </ul>
-                            ) : null}
+                              </div>
+                              {ability.notes.length ? (
+                                <ul className="pb-class-action-notes">
+                                  {ability.notes.map((note) => (
+                                    <li key={note}>{note}</li>
+                                  ))}
+                                </ul>
+                              ) : null}
+                            </div>
                           </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </div>
                 ) : null}
@@ -5754,30 +6265,12 @@ export function CharacterSheetView({
                 ) : visibleActions.length ? (
                   <div className="pb-action-list">
                     {visibleActions.slice(0, actionLimit).map((action) => {
-                      const checks = actionSkillChecks(action).flatMap((check) => {
-                        if (check.skill === "perception") {
-                          return [{ ...check, mod: derived.perception }];
-                        }
-                        const skill = derived.skills.find((entry) => entry.id === check.skill);
-                        if (!skill) return [];
-                        // Armor check penalties do not apply to checks with the
-                        // attack trait (Grapple, Shove, Trip, Disarm, Escape...).
-                        const armorPenalty = action.traits.some(
-                          (trait) => trait.toLowerCase() === "attack"
-                        )
-                          ? (skill.math?.parts.find((part) => part.label === "Armor check penalty")
-                              ?.value ?? 0)
-                          : 0;
-                        return [{ ...check, mod: skill.mod - armorPenalty }];
-                      });
+                      const checks = sheetActionChecks(action, derived);
+                      const favorite = buildActionFavorite(action, checks);
                       return (
                         <div className="pb-action-row" key={action.id}>
                           <Link className="pb-action-main" to={`/library/action/${action.id}`}>
-                            <span className="pb-action-cost">
-                              {action.actions !== null
-                                ? "◆".repeat(Math.max(0, Math.min(3, action.actions)))
-                                : (action.actionType ?? "—")}
-                            </span>
+                            <ActionCost actions={action.actions} actionType={action.actionType} />
                             <span className="pb-action-copy">
                               <strong>{action.name}</strong>
                               <em>
@@ -5789,6 +6282,14 @@ export function CharacterSheetView({
                           </Link>
                           {checks.length ? (
                             <div className="pb-action-rolls">
+                              {favorite ? (
+                                <FavoriteStarButton
+                                  favorite={favorite}
+                                  active={favoriteIds.has(favorite.id)}
+                                  disabled={!canEdit}
+                                  onToggle={toggleFavorite}
+                                />
+                              ) : null}
                               {checks.map((check) => (
                                 <button
                                   key={check.skill}
@@ -5798,12 +6299,7 @@ export function CharacterSheetView({
                                   title={`Roll ${check.name} for ${action.name}${
                                     check.modifier ? ` (${signed(check.modifier)})` : ""
                                   }`}
-                                  onClick={() =>
-                                    postRoll(
-                                      `1d20${signed(check.mod + (check.modifier ?? 0))}`,
-                                      `${action.name} (${check.name})`
-                                    )
-                                  }
+                                  onClick={() => postRoll(check.formula, check.label)}
                                 >
                                   <Dices size={12} /> {check.name}
                                 </button>
@@ -6130,6 +6626,65 @@ export function CharacterSheetView({
                   end of the turn; hour- and day-long durations remain manual. A dying character
                   with Hero Points is prompted before the recovery roll.
                 </p>
+                <div className="pb-subsection" data-testid="refocus-panel">
+                  <div className="pb-status-head">
+                    <h3>Refocus</h3>
+                    <span>10-minute exploration activity · out of combat</span>
+                  </div>
+                  {derived.focusPointsMax <= 0 ? (
+                    <p className="pb-hint">
+                      This character has no focus pool, so there is nothing to Refocus.
+                    </p>
+                  ) : (
+                    <>
+                      <div className="pb-refocus-row">
+                        <span className="pb-refocus-focus">
+                          Focus{" "}
+                          <strong>
+                            {draft.play.focusPoints} / {derived.focusPointsMax}
+                          </strong>
+                        </span>
+                        <span className="pb-refocus-actions">
+                          <span className="tiny muted">{REFOCUS_MINUTES} minutes</span>
+                          <button
+                            type="button"
+                            className="pb-small-button is-primary"
+                            disabled={!canRunRefocus}
+                            onClick={() => void runRefocus()}
+                          >
+                            {refocusBusy ? "Refocusing…" : "Refocus"}
+                          </button>
+                        </span>
+                      </div>
+                      {hasGraveSpellsFeature && !refocusPreview.fullRefill ? (
+                        <label className="pb-refocus-check">
+                          <input
+                            type="checkbox"
+                            checked={destroyThrall}
+                            disabled={!canEdit || saving || refocusBusy}
+                            onChange={(event) => setDestroyThrall(event.target.checked)}
+                          />
+                          <span>
+                            Destroy a thrall when you begin (Grave Spells: regain 2 Focus Points)
+                          </span>
+                        </label>
+                      ) : null}
+                      <p className="pb-hint">{refocusHint}</p>
+                      {refocusResult ? (
+                        <div className="pb-recovery-result pb-refocus-result" role="status">
+                          <strong>Refocus complete</strong>
+                          <span>
+                            Focus {refocusResult.focusBefore} → {refocusResult.focusAfter} /{" "}
+                            {refocusResult.focusMax}
+                          </span>
+                          {refocusResult.notes.map((note) => (
+                            <span key={note}>{note}</span>
+                          ))}
+                        </div>
+                      ) : null}
+                    </>
+                  )}
+                </div>
                 <div className="pb-subsection">
                   <div className="pb-status-head">
                     <h3>Recovery</h3>
@@ -7196,6 +7751,89 @@ export function CharacterSheetView({
           </div>
         </Modal>
       ) : null}
+      {pendingThrall && pendingThrallProfile && character?.campaignId ? (
+        <Modal
+          open
+          onClose={() => {
+            if (!thrallBusy) setPendingThrall(null);
+          }}
+          title="Place thralls on the map?"
+          subtitle={`Create Thrall · ${character.name}`}
+          elevated={mode === "overlay"}
+          footer={
+            <>
+              <Button variant="ghost" disabled={thrallBusy} onClick={() => setPendingThrall(null)}>
+                Skip
+              </Button>
+              <Button variant="primary" loading={thrallBusy} onClick={placeThralls}>
+                Place {pendingThrall.count} thrall{pendingThrall.count === 1 ? "" : "s"}
+              </Button>
+            </>
+          }
+        >
+          <div className="stack">
+            <p>
+              Create Thrall conjures two thralls in unoccupied squares within 30 feet, or one thrall
+              that you immediately Command.
+            </p>
+            <Field label="Thralls to create">
+              <Select
+                value={String(pendingThrall.count)}
+                disabled={thrallBusy}
+                onChange={(event) =>
+                  setPendingThrall((current) =>
+                    current
+                      ? {
+                          ...current,
+                          count: Math.max(
+                            1,
+                            Math.min(current.max, Math.round(Number(event.target.value) || 1))
+                          ),
+                        }
+                      : current
+                  )
+                }
+              >
+                <option value="1">1 thrall (and immediately Command it)</option>
+                <option value="2">2 thralls</option>
+                {pendingThrall.max >= 3 ? (
+                  <option value="3">3 thralls (Thrall Proliferation)</option>
+                ) : null}
+              </Select>
+            </Field>
+            <Field label="Thrall size">
+              <Select
+                value={pendingThrall.size}
+                disabled={thrallBusy}
+                onChange={(event) =>
+                  setPendingThrall((current) =>
+                    current
+                      ? {
+                          ...current,
+                          size: event.target.value === "small" ? "small" : "medium",
+                        }
+                      : current
+                  )
+                }
+              >
+                <option value="medium">Medium</option>
+                <option value="small">Small</option>
+              </Select>
+            </Field>
+            <p className="small">
+              Each thrall is a level -1 mindless undead with 1 HP, Speed{" "}
+              {pendingThrallProfile.speed} ft., and a temporary character sheet. Its Strike uses
+              your spell attack modifier ({signed(pendingThrallProfile.spellAttack)}) and deals{" "}
+              {pendingThrallProfile.damageFormula} damage.
+            </p>
+            <p className="tiny muted">
+              Thralls appear in unoccupied squares within 30 feet of {character.name}&apos;s token
+              on the active scene (or near the scene center if that token is not on the scene).
+              Select a thrall token to open its temporary sheet and roll from it.
+            </p>
+          </div>
+        </Modal>
+      ) : null}
       {staffEffect ? (
         <Modal
           open
@@ -7410,7 +8048,7 @@ export function CharacterSheetView({
               <div className="stack">
                 <div className="chip-row">
                   <Tag>Rank {ritualView.rank}</Tag>
-                  {ritualView.actions ? <Tag>{ritualView.actions}</Tag> : null}
+                  {ritualView.actions ? <ActionCost actions={ritualView.actions} /> : null}
                 </div>
                 {ritualView.cost ? (
                   <p>

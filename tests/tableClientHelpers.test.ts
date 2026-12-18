@@ -128,18 +128,25 @@ describe("fog token interaction", () => {
 });
 
 describe("monster action cost text", () => {
-  it("formats numeric and ranged action counts", () => {
+  it("formats numeric, ranged, and glyph action counts", () => {
     expect(formatActionCost(1)).toBe("1 action");
     expect(formatActionCost(2)).toBe("2 actions");
     expect(formatActionCost("3")).toBe("3 actions");
     expect(formatActionCost("1 to 3")).toBe("1 to 3 actions");
     expect(formatActionCost("1 or 2")).toBe("1 or 2 actions");
+    expect(formatActionCost("1-3")).toBe("1 to 3 actions");
+    expect(formatActionCost("◆")).toBe("1 action");
+    expect(formatActionCost("◆◆")).toBe("2 actions");
+    expect(formatActionCost("◆ or ◆◆")).toBe("1 or 2 actions");
+    expect(formatActionCost("2 actions")).toBe("2 actions");
+    expect(formatActionCost("1 or 2 actions")).toBe("1 or 2 actions");
   });
 
   it("keeps durations readable and handles action types", () => {
     expect(formatActionCost("1 minute")).toBe("1 minute");
     expect(formatActionCost("10 minutes")).toBe("10 minutes");
     expect(formatActionCost("reaction")).toBe("Reaction");
+    expect(formatActionCost("Reaction or 1")).toBe("Reaction or 1 action");
     expect(formatActionCost("passive")).toBe("Passive");
     expect(formatActionCost(null, "reaction")).toBe("Reaction");
     expect(formatActionCost(null, "free")).toBe("Free action");

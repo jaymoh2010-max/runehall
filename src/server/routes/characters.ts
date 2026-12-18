@@ -18,6 +18,7 @@ import {
   pendingJoinRequest,
 } from "../access";
 import {
+  characterContentConflictNotice,
   characterContentViolationMessage,
   characterContentViolations,
   itemAllowedByContent,
@@ -37,7 +38,7 @@ import { broadcastCampaignSummary } from "../campaignEvents";
 import { sendGmChatNotice } from "../chatNotices";
 import { tokenEventsFor } from "../tokenEvents";
 import { emitTokenUpdatedFromApp } from "../tokenBroadcasts";
-import { broadcastCampaignInitiative, type TypedServer } from "../socket";
+import { broadcastCampaignInitiative, deleteCampaignTokens, type TypedServer } from "../socket";
 import { userRoom } from "../rooms";
 import { canUseUploadReference } from "../uploadAccess";
 import { characterUndoSnapshot, offerUndo } from "../undo";
@@ -48,6 +49,7 @@ import {
   remainingStackSpace,
   currencyToCp,
   formatCopper,
+  itemGrantNotice,
   purseChangeNotice,
   removeItemQuantity,
   spendCurrency,
@@ -56,6 +58,9 @@ import {
 import { conditionNumericValue, conditionsFromSheet } from "../../shared/tokens";
 import { characterTokenTurnEffects } from "../../shared/characterTurnEffects";
 import { applyHeroicRecovery, recoveryDcForDraft } from "../../shared/damage";
+import { applyRefocus, REFOCUS_MINUTES } from "../../shared/refocus";
+import { normalizeThrallTokenData } from "../../shared/thralls";
+import { campaignHasActiveEncounter } from "../campaignState";
 import { rollFormula, signed } from "../../shared/dice";
 import {
   RECOVERY_ACTIVITIES,
@@ -593,6 +598,8 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
         error: "Only the GM can override feat prerequisites for a campaign character.",
       });
     }
+    let contentViolationCount = 0;
+    let contentConflictNotice = "";
     if (row.campaign_id) {
       const campaign = getCampaign(row.campaign_id);
       if (campaign) {
@@ -605,14 +612,20 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
           draft.contentMode,
           draft.includeLegacy
         );
+        contentViolationCount = violations.length;
         if (violations.length) {
-          return reply.code(400).send({
-            error: characterContentViolationMessage(violations, ruleset),
-          });
+          contentConflictNotice = characterContentConflictNotice(draft.name, violations, ruleset);
         }
       }
     }
-    const summary = characterSummary(draft, contextForCharacter(row, draft));
+    const computedSummary = characterSummary(draft, contextForCharacter(row, draft));
+    const summary =
+      contentViolationCount > 0
+        ? {
+            ...computedSummary,
+            validationErrors: (computedSummary.validationErrors ?? 0) + contentViolationCount,
+          }
+        : computedSummary;
     const updatedAt = now();
     const campaignId = row.campaign_id;
     const remainingCompanions = new Set(draft.companions.map((companion) => companion.id));
@@ -724,6 +737,27 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
           // The character save is authoritative; a chat notice must not undo it.
         }
       }
+      if (actorRole === "player" && contentConflictNotice) {
+        try {
+          const notice = safeString(contentConflictNotice, "", 2000);
+          // One private notice per distinct rules conflict keeps play-state saves
+          // from flooding the GM while the player is still adjusting the sheet.
+          const alreadyNoticed = db
+            .prepare(
+              "SELECT id FROM messages WHERE campaign_id = ? AND author_name = ? AND type = 'system' AND visibility = 'gm' AND content = ? LIMIT 1"
+            )
+            .get(row.campaign_id, "Rules", notice);
+          if (!alreadyNoticed) {
+            sendGmChatNotice(app, {
+              campaignId: row.campaign_id,
+              authorName: "Rules",
+              content: notice,
+            });
+          }
+        } catch {
+          // The character save is authoritative; a chat notice must not undo it.
+        }
+      }
       touchCampaign(row.campaign_id);
     }
     return reply.send({
@@ -784,6 +818,114 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
         canAdvance: canAdvanceCharacter(updated, request.user.id),
       }),
       spent: result.spent,
+      notes: result.notes,
+    });
+  });
+
+  app.post("/api/characters/:id/refocus", async (request, reply) => {
+    if (!request.user) return reply.code(401).send({ error: "Sign in to continue." });
+    const { id } = request.params as { id: string };
+    const character = getCharacter(id);
+    if (!character) return reply.code(404).send({ error: "Character not found." });
+    if (!canEditCharacter(character, request.user.id)) {
+      return reply.code(403).send({ error: "You can't Refocus for that character." });
+    }
+    let draft: CharacterDraft;
+    try {
+      draft = normalizeCharacterDraft(JSON.parse(character.data), character.name);
+    } catch {
+      return reply.code(400).send({ error: "That character's draft could not be read." });
+    }
+    if (character.campaign_id && campaignHasActiveEncounter(character.campaign_id)) {
+      return reply.code(400).send({
+        error:
+          "Refocus is a 10-minute exploration activity and can't be used during an active encounter. End combat first.",
+      });
+    }
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    const derived = computeCharacter(draft, contextForCharacter(character, draft));
+    const result = applyRefocus(draft, derived, {
+      destroyThrall: body.destroyThrall === true,
+    });
+    if (!result.ok) {
+      const message =
+        result.reason === "dead"
+          ? "That character is dead and can't Refocus."
+          : result.reason === "incapacitated"
+            ? "That character can't Refocus while dying or unconscious."
+            : result.reason === "no-focus-pool"
+              ? "That character has no focus pool to Refocus."
+              : result.reason === "thrall-unavailable"
+                ? "Only a character with Grave Spells can destroy a thrall while Refocusing."
+                : result.reason === "full"
+                  ? "Focus points are already full."
+                  : "That character can't Refocus right now.";
+      return reply.code(400).send({ error: message });
+    }
+    const summary = characterSummary(result.draft, contextForCharacter(character, result.draft));
+    const persist = () => {
+      db.prepare(
+        "UPDATE characters SET data = ?, summary = ?, updated_at = ?, revision = revision + 1 WHERE id = ?"
+      ).run(JSON.stringify(result.draft), JSON.stringify(summary), now(), character.id);
+    };
+    if (result.thrallDestroyed) {
+      const campaignId = character.campaign_id;
+      const timestamp = now();
+      const rows = db
+        .prepare(
+          `SELECT t.id, t.thrall FROM tokens t JOIN scenes s ON s.id = t.scene_id
+           WHERE s.campaign_id = ? AND t.thrall IS NOT NULL AND t.hp_current > 0
+           ORDER BY t.created_at, t.id`
+        )
+        .all(campaignId) as { id: string; thrall: string }[];
+      const thrall = rows.find((row) => {
+        const data = normalizeThrallTokenData(parseJson(row.thrall, null));
+        return data?.ownerCharacterId === character.id && data.expiresAt > timestamp;
+      });
+      if (!thrall || !campaignId) {
+        return reply
+          .code(400)
+          .send({ error: "Grave Spells requires one of this character's living thralls." });
+      }
+      deleteCampaignTokens(app.io as unknown as TypedServer, app, campaignId, [thrall.id], {
+        automatic: true,
+        persist,
+      });
+    } else {
+      persist();
+    }
+    syncCharacterDraft(app, character, result.draft, summary);
+    if (character.campaign_id) {
+      touchCampaign(character.campaign_id);
+      const campaign = getCampaign(character.campaign_id);
+      if (campaign) broadcastCampaignSummary(app, campaign);
+    }
+    logAudit({
+      action: "character.refocus",
+      actor: request.user,
+      targetType: "character",
+      targetId: character.id,
+      detail: `${result.draft.name} Refocused (${REFOCUS_MINUTES} minutes): focus ${result.focusBefore} -> ${result.focusAfter}${result.curseboundReduced ? `, Cursebound ${result.curseboundBefore} -> ${result.curseboundAfter}` : ""}`,
+      request,
+    });
+    const updated = getCharacter(character.id)!;
+    const owner = getUser(updated.user_id);
+    return reply.send({
+      character: serializeCharacter(updated, owner?.display_name ?? "", {
+        canEdit: canEditCharacter(updated, request.user.id),
+        canView: true,
+        canAdvance: canAdvanceCharacter(updated, request.user.id),
+      }),
+      minutes: REFOCUS_MINUTES,
+      focusBefore: result.focusBefore,
+      focusAfter: result.focusAfter,
+      focusMax: result.focusMax,
+      restored: result.restored,
+      fullRefill: result.fullRefill,
+      bonusSource: result.bonusSource,
+      curseboundBefore: result.curseboundBefore,
+      curseboundAfter: result.curseboundAfter,
+      curseboundReduced: result.curseboundReduced,
       notes: result.notes,
     });
   });
@@ -1400,15 +1542,6 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
     const quantity = Math.max(1, Math.min(999, Math.round(Number(body.quantity) || 1)));
     const mode = body.mode === "grant" ? "grant" : "buy";
     const campaign = row.campaign_id ? getCampaign(row.campaign_id) : null;
-    const role = row.campaign_id ? getCampaignRole(row.campaign_id, request.user.id) : null;
-    if (mode === "grant") {
-      const canGrant = role === "gm" || !campaign || Boolean(campaign.player_item_grant);
-      if (!canGrant) {
-        return reply
-          .code(403)
-          .send({ error: "The GM has not allowed players to add gear without paying." });
-      }
-    }
 
     const draft = parseDraft(parseJson(row.data, {}), row.name);
     const ruleset = campaign ? normalizeCampaignRuleset(campaign.ruleset) : null;
@@ -1459,7 +1592,20 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
       "UPDATE characters SET data = ?, summary = ?, updated_at = ?, revision = revision + 1 WHERE id = ?"
     ).run(JSON.stringify(nextDraft), JSON.stringify(summary), now(), id);
     syncCharacterDraft(app, row, nextDraft, summary);
-    if (row.campaign_id) touchCampaign(row.campaign_id);
+    if (row.campaign_id) {
+      if (mode === "grant" && getCampaignRole(row.campaign_id, request.user.id) === "player") {
+        try {
+          sendGmChatNotice(app, {
+            campaignId: row.campaign_id,
+            authorName: "Gear",
+            content: itemGrantNotice(nextDraft.name, item.name, quantity),
+          });
+        } catch {
+          // The inventory update is authoritative; a chat notice must not undo it.
+        }
+      }
+      touchCampaign(row.campaign_id);
+    }
     const updated = getCharacter(id)!;
     if (row.campaign_id) {
       app.broadcastCampaign(row.campaign_id, "character:updated", {

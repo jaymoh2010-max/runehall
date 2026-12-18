@@ -11,6 +11,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { io } from "socket.io-client";
 
 const projectRoot = path.resolve(import.meta.dirname, "..");
@@ -21,6 +22,7 @@ const tsxCli = path.join(projectRoot, "node_modules", "tsx", "dist", "cli.mjs");
 
 let child;
 let base;
+let serverOutput = "";
 let exitCode = 1;
 
 function log(step) {
@@ -151,7 +153,6 @@ async function main() {
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
-  let serverOutput = "";
   child.stdout.on("data", (chunk) => (serverOutput += chunk.toString()));
   child.stderr.on("data", (chunk) => (serverOutput += chunk.toString()));
   child.once("exit", (code) => {
@@ -339,9 +340,9 @@ async function main() {
   log("optional recovery email is private, validated, and removable");
 
   const healthDetail = await api("/api/admin/health", { cookie: gmCookie });
-  if (healthDetail.payload.schemaVersion !== 73) {
+  if (healthDetail.payload.schemaVersion !== 74) {
     throw new Error(
-      `Admin health schema version was ${healthDetail.payload.schemaVersion}, expected 73`
+      `Admin health schema version was ${healthDetail.payload.schemaVersion}, expected 74`
     );
   }
   if (healthDetail.payload.uploads?.status !== "ok") {
@@ -3213,6 +3214,70 @@ async function main() {
   });
   log("Treat Wounds and Battle Medicine roll on the server and track timed immunity");
 
+  const refocusDraft = JSON.parse(JSON.stringify(recoveryDraft));
+  refocusDraft.spells.focus = ["spell:zNN9212H2FGfM7VS", "spell:jFmWSIpJGGebim6y"];
+  refocusDraft.play.focusPoints = 0;
+  refocusDraft.play.focusSpentSinceRefocus = 0;
+  await api(`/api/characters/${character.id}`, {
+    method: "PUT",
+    cookie: playerCookie,
+    body: { data: refocusDraft, force: true },
+  });
+  const combatStart = await emitAck(gmSocket, "initiative:start", {
+    campaignId: campaign.id,
+    sceneId: scene.id,
+  });
+  if (!combatStart?.ok) throw new Error("Could not start combat for the Refocus test");
+  const refocusDuringCombat = await fetch(`${base}/api/characters/${character.id}/refocus`, {
+    method: "POST",
+    headers: { "content-type": "application/json", cookie: playerCookie },
+    body: JSON.stringify({}),
+  });
+  if (refocusDuringCombat.status !== 400) {
+    throw new Error(
+      `Refocus was allowed during an active encounter (${refocusDuringCombat.status})`
+    );
+  }
+  const combatEnd = await emitAck(gmSocket, "initiative:end", { campaignId: campaign.id });
+  if (!combatEnd?.ok) throw new Error("Could not end combat after the Refocus test");
+
+  const refocusOne = await api(`/api/characters/${character.id}/refocus`, {
+    method: "POST",
+    cookie: playerCookie,
+    body: {},
+  });
+  if (
+    refocusOne.payload.focusBefore !== 0 ||
+    refocusOne.payload.focusAfter !== 1 ||
+    refocusOne.payload.focusMax !== 2 ||
+    refocusOne.payload.restored !== 1 ||
+    refocusOne.payload.character.data.play.focusPoints !== 1
+  ) {
+    throw new Error("Refocus did not restore exactly 1 Focus Point from a 2-point pool");
+  }
+  const refocusTwo = await api(`/api/characters/${character.id}/refocus`, {
+    method: "POST",
+    cookie: playerCookie,
+    body: {},
+  });
+  if (refocusTwo.payload.focusAfter !== 2) {
+    throw new Error("A second Refocus did not fill the remaining focus point");
+  }
+  const refocusFull = await fetch(`${base}/api/characters/${character.id}/refocus`, {
+    method: "POST",
+    headers: { "content-type": "application/json", cookie: playerCookie },
+    body: JSON.stringify({}),
+  });
+  if (refocusFull.status !== 400) {
+    throw new Error(`Refocus at a full pool was not refused (${refocusFull.status})`);
+  }
+  await api(`/api/characters/${character.id}`, {
+    method: "PUT",
+    cookie: playerCookie,
+    body: { data: recoveryDraft, force: true },
+  });
+  log("Refocus is a 10-minute out-of-combat activity that restores 1 Focus Point");
+
   const libraryResponse = await fetch(`${base}/api/campaigns/${campaign.id}/audio/library`, {
     headers: { cookie: gmCookie },
   });
@@ -4428,6 +4493,172 @@ async function main() {
   }
   log("GM undo restores a party long rest");
 
+  const necroInitial = (
+    await api("/api/characters", {
+      method: "POST",
+      cookie: playerCookie,
+      body: { name: "Smoke Necromancer", campaignId: campaign.id },
+    })
+  ).payload.character;
+  const necromancer = (
+    await api(`/api/characters/${necroInitial.id}`, {
+      method: "PUT",
+      cookie: playerCookie,
+      body: {
+        expectedRevision: necroInitial.revision,
+        data: {
+          ...necroInitial.data,
+          classId: "cls:x0vpqoK830wozKMH",
+          keyAbility: "int",
+          spells: {
+            ...necroInitial.data.spells,
+            focus: ["spell:zNN9212H2FGfM7VS", "spell:jFmWSIpJGGebim6y"],
+          },
+          play: { ...necroInitial.data.play, focusPoints: 0 },
+          classChoices: {
+            ...necroInitial.data.classChoices,
+            "cf:lM2qUPIKrxDGp5HQ:necromancer-fatal-method": ["cf:vt0idZAV9EDD1UN1"],
+            "cf:PGUiN4995rreH3aU:necromancer-grim-fascination": ["cf:qle7hjEReQK0nByC"],
+          },
+        },
+      },
+    })
+  ).payload.character;
+  if (!necroInitial || !necromancer) throw new Error("Could not create the smoke necromancer");
+  const thrallTable = await api(`/api/campaigns/${campaign.id}/table`, { cookie: gmCookie });
+  const thrallScene =
+    thrallTable.payload.scenes.find((entry) => entry.id === thrallTable.payload.activeSceneId) ??
+    thrallTable.payload.scenes[0];
+  if (!thrallScene) throw new Error("No active scene for the thrall smoke test");
+  const necroToken = await emitAck(gmSocket, "token:create", {
+    campaignId: campaign.id,
+    sceneId: thrallScene.id,
+    token: { name: "Smoke Necromancer", characterId: necromancer.id, x: 420, y: 320, size: 1 },
+  });
+  if (!necroToken) throw new Error("Could not place the necromancer's caster token");
+  const thrallPlayerSocket = await connectSocket(playerCookie);
+  await emitAck(thrallPlayerSocket, "campaign:join", { campaignId: campaign.id });
+  const refocusPath = `/api/characters/${necromancer.id}/refocus`;
+  await emitAck(gmSocket, "initiative:end", { campaignId: campaign.id });
+  const withoutThrall = await fetch(`${base}${refocusPath}`, {
+    method: "POST",
+    headers: { Cookie: playerCookie, "Content-Type": "application/json" },
+    body: JSON.stringify({ destroyThrall: true }),
+  });
+  const withoutThrallBody = await withoutThrall.json();
+  if (withoutThrall.status !== 400 || !withoutThrallBody.error?.includes("living thralls")) {
+    throw new Error(
+      `Expected Grave Spells to require a living thrall: ${JSON.stringify(withoutThrallBody)}`
+    );
+  }
+  const notNecromancerThralls = await emitAck(thrallPlayerSocket, "thrall:create", {
+    campaignId: campaign.id,
+    characterId: character.id,
+    count: 2,
+  });
+  if (notNecromancerThralls?.ok) {
+    throw new Error("A non-necromancer was allowed to create thralls");
+  }
+  const foreignThralls = await emitAck(thrallPlayerSocket, "thrall:create", {
+    campaignId: campaign.id,
+    characterId: foreignCompanionOwner.id,
+    count: 1,
+  });
+  if (foreignThralls?.ok) {
+    throw new Error("A player created thralls for another player's character");
+  }
+  const thrallResult = await emitAck(thrallPlayerSocket, "thrall:create", {
+    campaignId: campaign.id,
+    characterId: necromancer.id,
+    count: 3,
+    size: "small",
+  });
+  if (!thrallResult?.ok || thrallResult.tokens?.length !== 3) {
+    throw new Error(`Creating thralls failed: ${JSON.stringify(thrallResult)}`);
+  }
+  for (const token of thrallResult.tokens) {
+    if (
+      token.name !== "Thrall" ||
+      token.hpCurrent !== 1 ||
+      token.hpMax !== 1 ||
+      token.ownerId !== player.id ||
+      token.thrall?.ownerCharacterId !== necromancer.id ||
+      token.thrall?.damageDice !== 1 ||
+      token.thrall?.damageFormula !== "1d6" ||
+      token.thrall?.maxPerCast !== 3 ||
+      token.thrall?.speed !== 15 ||
+      token.thrall?.grimFascination !== "spirit" ||
+      !token.thrall?.damageTypes.includes("spirit") ||
+      Math.hypot(token.x - necroToken.x, token.y - necroToken.y) > thrallScene.gridSize * 6 + 1
+    ) {
+      throw new Error(`Unexpected thrall token payload: ${JSON.stringify(token)}`);
+    }
+  }
+  const thrallPositions = new Set(thrallResult.tokens.map((token) => `${token.x},${token.y}`));
+  if (thrallPositions.size !== 3) {
+    throw new Error("Thralls were created on duplicate squares");
+  }
+  const playerThrallTable = await api(`/api/campaigns/${campaign.id}/table`, {
+    cookie: playerCookie,
+  });
+  const visibleThralls = playerThrallTable.payload.tokens.filter(
+    (token) => token.thrall?.ownerCharacterId === necromancer.id
+  );
+  if (
+    visibleThralls.length !== 3 ||
+    visibleThralls.some((token) => token.hpCurrent !== 1 || token.hpMax !== 1)
+  ) {
+    throw new Error("Player table snapshot did not preserve thrall token sheets");
+  }
+  log("necromancer Create Thrall placement, ownership, stats, and player visibility verified");
+  const createdThrallIds = new Set(thrallResult.tokens.map((token) => token.id));
+  const consumed = waitForEvent(thrallPlayerSocket, "token:deleted", ({ tokenId }) =>
+    createdThrallIds.has(tokenId)
+  );
+  const graveRefocus = await api(refocusPath, {
+    method: "POST",
+    cookie: playerCookie,
+    body: { destroyThrall: true },
+  });
+  const { tokenId: consumedId } = await consumed;
+  if (graveRefocus.payload.focusBefore !== 0 || graveRefocus.payload.restored !== 2) {
+    throw new Error("Consuming a thrall did not restore two Focus Points");
+  }
+  const expiredIds = [...createdThrallIds].filter((id) => id !== consumedId);
+  const afterRefocus = await api(`/api/campaigns/${campaign.id}/table`, { cookie: gmCookie });
+  const remainingThralls = afterRefocus.payload.tokens.filter((token) =>
+    createdThrallIds.has(token.id)
+  );
+  if (
+    remainingThralls.length !== expiredIds.length ||
+    remainingThralls.some((token) => token.id === consumedId)
+  ) {
+    throw new Error("Grave Spells did not remove exactly one thrall");
+  }
+  const expired = expiredIds.map((id) =>
+    waitForEvent(thrallPlayerSocket, "token:deleted", ({ tokenId }) => tokenId === id)
+  );
+  const smokeDb = new DatabaseSync(databasePath);
+  try {
+    smokeDb.exec("PRAGMA busy_timeout = 5000");
+    for (const id of expiredIds) {
+      smokeDb
+        .prepare("UPDATE tokens SET thrall = json_set(thrall, '$.expiresAt', ?) WHERE id = ?")
+        .run(Date.now() - 1, id);
+    }
+  } finally {
+    smokeDb.close();
+  }
+  await Promise.all(expired);
+  const afterThralls = await api(`/api/campaigns/${campaign.id}/table`, { cookie: gmCookie });
+  if (afterThralls.payload.tokens.some((token) => createdThrallIds.has(token.id))) {
+    throw new Error("Consumed or expired thralls remained in the table snapshot");
+  }
+  log(
+    "Grave Spells consumes one living thrall and expired thralls disappear for connected players"
+  );
+  thrallPlayerSocket.close();
+
   // Movement, speed limits, and wall/prop collision are table judgement calls now.
 
   gmSocket.close();
@@ -4487,6 +4718,7 @@ try {
   await main();
 } catch (error) {
   console.error("\nSmoke test failed.");
+  if (serverOutput.trim()) console.error(serverOutput.slice(-16000));
   console.error(error);
   exitCode = 1;
 } finally {

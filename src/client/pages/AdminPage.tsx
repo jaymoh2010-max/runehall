@@ -401,6 +401,21 @@ export function AdminPage() {
 
       {error ? <ErrorState message={error} onRetry={() => void load()} /> : null}
 
+      <nav className="admin-section-links row wrap" aria-label="Administration sections">
+        <a className="btn btn-ghost btn-sm" href="#admin-registration">
+          Registration
+        </a>
+        <a className="btn btn-ghost btn-sm" href="#admin-invites">
+          Invite codes
+        </a>
+        <a className="btn btn-ghost btn-sm" href="#admin-accounts">
+          Accounts
+        </a>
+        <a className="btn btn-ghost btn-sm" href="#admin-audit">
+          Audit log
+        </a>
+      </nav>
+
       <div className="admin-stats">
         <Stat
           label="Accounts"
@@ -430,7 +445,7 @@ export function AdminPage() {
       <ServerHealthCard />
 
       <div className="admin-grid">
-        <Card className="admin-card">
+        <Card className="admin-card" id="admin-registration">
           <SectionTitle
             title="Registration"
             subtitle="Choose how new accounts may join this hall."
@@ -471,7 +486,7 @@ export function AdminPage() {
           </p>
         </Card>
 
-        <Card className="admin-card">
+        <Card className="admin-card" id="admin-invites">
           <SectionTitle
             title="Invite codes"
             subtitle="Single-use codes for invite-only registration."
@@ -581,7 +596,7 @@ export function AdminPage() {
         </Card>
       </div>
 
-      <Card className="admin-card admin-accounts">
+      <Card className="admin-card admin-accounts" id="admin-accounts">
         <SectionTitle
           title="Accounts"
           subtitle="Suspend an account, revoke its sessions, or grant another administrator."
@@ -692,7 +707,7 @@ export function AdminPage() {
         </p>
       </Card>
 
-      <Card className="admin-card">
+      <Card className="admin-card" id="admin-audit">
         <SectionTitle
           title="Audit log"
           subtitle="Sign-ins, account changes, campaign changes, and administrative actions."

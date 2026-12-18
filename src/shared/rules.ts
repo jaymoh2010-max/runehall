@@ -60,6 +60,7 @@ import {
   mergeEquipmentEntries,
 } from "./inventory";
 import { normalizeSustainedSpells } from "./sustain";
+import { normalizeFavorites } from "./favorites";
 import * as coverRules from "./cover";
 import {
   ARMOR_PROFICIENCY_ID,
@@ -859,7 +860,8 @@ export function knownCantripIds(
   const ids = new Set(draft.spells.cantrips);
   for (const grant of selectedClassGrants(draft as CharacterDraft, context.classData, context.deity)
     .spells) {
-    if (grant.rank === 0 && grant.kind !== "focus") ids.add(grant.id);
+    if (grant.rank === 0 && grant.kind !== "focus" && grant.kind !== "focusCantrip")
+      ids.add(grant.id);
   }
   return [...ids];
 }
@@ -1868,9 +1870,11 @@ export function emptyCharacterDraft(name = "New Hero"): CharacterDraft {
       tempHp: 0,
       heroPoints: 1,
       focusPoints: 1,
+      focusSpentSinceRefocus: 0,
       conditions: [],
       afflictions: [],
       persistentDamage: [],
+      favorites: [],
       fastHealing: 0,
       fastHealingActive: true,
       fastHealingNote: "",
@@ -2388,6 +2392,10 @@ export function normalizeCharacterDraft(input: unknown, fallbackName = "New Hero
       tempHp: Math.max(0, num(play.tempHp, 0)),
       heroPoints: clampHeroPoints(num(play.heroPoints, 1)),
       focusPoints: Math.max(0, Math.min(3, Math.floor(num(play.focusPoints, 1)))),
+      focusSpentSinceRefocus: Math.max(
+        0,
+        Math.min(999, Math.floor(num(play.focusSpentSinceRefocus, 0)))
+      ),
       conditions: arr<Record<string, unknown>>(play.conditions)
         .filter((c) => c && typeof c.name === "string")
         .map((c) => ({
@@ -2397,6 +2405,7 @@ export function normalizeCharacterDraft(input: unknown, fallbackName = "New Hero
         })),
       afflictions: normalizeAfflictions(play.afflictions),
       persistentDamage: normalizePersistentDamageList(play.persistentDamage),
+      favorites: normalizeFavorites(play.favorites),
       ...normalizeCharacterTurnEffects(play),
       sustainedSpells: normalizeSustainedSpells(play.sustainedSpells),
       treatWoundsImmune: play.treatWoundsImmune === true,
