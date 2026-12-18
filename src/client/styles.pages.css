@@ -12193,7 +12193,7 @@ body.table-fullscreen-active {
 }
 .pb-vitals {
   display: grid;
-  grid-template-columns: 46px minmax(0, 1fr) 112px;
+  grid-template-columns: 46px minmax(0, 1fr) 132px;
   gap: 4px;
   margin-top: 5px;
 }
@@ -12290,14 +12290,14 @@ body.table-fullscreen-active {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  padding: 4px;
+  padding: 2px;
 }
 .pb-save-row,
 .pb-defense-row,
 .pb-skill-row {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
 }
 .pb-save-row a,
 .pb-defense-row a,
@@ -12305,11 +12305,11 @@ body.table-fullscreen-active {
   display: flex;
   flex: 1;
   align-items: center;
-  gap: 5px;
+  gap: 3px;
   min-width: 0;
   color: var(--pb-text);
   text-decoration: none;
-  font-size: 0.72rem;
+  font-size: 0.68rem;
 }
 .pb-save-row a:hover,
 .pb-defense-row a:hover,
@@ -12319,7 +12319,7 @@ body.table-fullscreen-active {
 .pb-save-row strong,
 .pb-defense-row strong,
 .pb-skill-row strong {
-  min-width: 24px;
+  min-width: 18px;
   text-align: right;
   font-size: 0.74rem;
 }
@@ -12328,7 +12328,7 @@ body.table-fullscreen-active {
 .pb-skill-row button {
   display: inline-grid;
   place-items: center;
-  width: 24px;
+  width: 20px;
   height: 24px;
   border: 0;
   border-radius: 3px;
@@ -13915,7 +13915,7 @@ body.table-fullscreen-active {
 
 @media (max-width: 1200px) {
   .pb-layout {
-    grid-template-columns: 200px 290px minmax(0, 1fr);
+    grid-template-columns: 200px 314px minmax(0, 1fr);
   }
 }
 @media (max-width: 1000px) {
@@ -13923,7 +13923,7 @@ body.table-fullscreen-active {
     display: none;
   }
   .pb-layout {
-    grid-template-columns: 300px minmax(0, 1fr);
+    grid-template-columns: 314px minmax(0, 1fr);
   }
 }
 /* The table sheet docks over the right side of the map, so it is often

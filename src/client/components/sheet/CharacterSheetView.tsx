@@ -3933,32 +3933,41 @@ export function CharacterSheetView({
               </div>
             </div>
             <div className="pb-saves">
-              {(["fortitude", "reflex", "will"] as SaveKey[]).map((save) => (
-                <div className="pb-save-row" key={save}>
-                  <Link to={`/rules?tab=basics&q=${SAVE_LABELS[save]}`}>
-                    <span className={`pb-rank rank-${derived.prof[save]}`}>
-                      {RANK_LABELS[derived.prof[save]]}
-                    </span>
-                    <strong>{signed(derived.saves[save])}</strong>
-                    <span>{SAVE_LABELS[save]}</span>
-                  </Link>
-                  <button
-                    type="button"
-                    aria-label={`Roll ${SAVE_LABELS[save]} save`}
-                    onClick={() =>
-                      postRoll(
-                        `1d20${signed(derived.saves[save])}`,
-                        `${SAVE_LABELS[save]} save`,
-                        targetDc,
-                        sheetSecret,
-                        derived.saveUpgrades[save]
-                      )
-                    }
-                  >
-                    <Dices size={13} />
-                  </button>
-                </div>
-              ))}
+              {(["fortitude", "reflex", "will"] as SaveKey[]).map((save) => {
+                const favorite = buildSaveFavorite(save, derived);
+                return (
+                  <div className="pb-save-row" key={save}>
+                    <Link to={`/rules?tab=basics&q=${SAVE_LABELS[save]}`}>
+                      <span className={`pb-rank rank-${derived.prof[save]}`}>
+                        {RANK_LABELS[derived.prof[save]]}
+                      </span>
+                      <strong>{signed(derived.saves[save])}</strong>
+                      <span>{SAVE_LABELS[save]}</span>
+                    </Link>
+                    <FavoriteStarButton
+                      favorite={favorite}
+                      active={favoriteIds.has(favorite.id)}
+                      disabled={!canEdit}
+                      onToggle={toggleFavorite}
+                    />
+                    <button
+                      type="button"
+                      aria-label={`Roll ${SAVE_LABELS[save]} save`}
+                      onClick={() =>
+                        postRoll(
+                          `1d20${signed(derived.saves[save])}`,
+                          `${SAVE_LABELS[save]} save`,
+                          targetDc,
+                          sheetSecret,
+                          derived.saveUpgrades[save]
+                        )
+                      }
+                    >
+                      <Dices size={13} />
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           </div>
 

@@ -1749,10 +1749,10 @@ test("starred sheet rolls appear in the Favorites tab and roll from there", asyn
   await expect(
     athleticsRow.getByRole("button", { name: "Remove Athletics from favorites" })
   ).toHaveAttribute("aria-pressed", "true");
-  const perceptionStat = page.locator(".pb-point-stat").filter({ hasText: "Perception" });
-  await perceptionStat.getByRole("button", { name: "Add Perception to favorites" }).click();
+  const fortitudeRow = page.locator(".pb-save-row").filter({ hasText: "Fortitude" });
+  await fortitudeRow.getByRole("button", { name: "Add Fortitude to favorites" }).click();
   await expect(
-    perceptionStat.getByRole("button", { name: "Remove Perception from favorites" })
+    fortitudeRow.getByRole("button", { name: "Remove Fortitude from favorites" })
   ).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByText("Saved.").first()).toBeVisible({ timeout: 15_000 });
 
@@ -1761,7 +1761,7 @@ test("starred sheet rolls appear in the Favorites tab and roll from there", asyn
   await page.getByRole("button", { name: "Favorites" }).click();
   const tray = page.locator(".favorites-tray");
   await expect(tray).toContainText("Athletics");
-  await expect(tray).toContainText("Perception");
+  await expect(tray).toContainText("Fortitude");
   await tray.locator(".favorite-card").filter({ hasText: "Athletics" }).getByRole("button").click();
 
   await page.getByRole("button", { name: "Table talk" }).click();
