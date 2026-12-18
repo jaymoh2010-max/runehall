@@ -1,89 +1,20 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
-import {
-  ArrowLeft,
-  ArrowRight,
-  Backpack,
-  BookOpen,
-  Check,
-  CheckCircle2,
-  ChevronDown,
-  ChevronUp,
-  CircleAlert,
-  Coins,
-  Dice5,
-  Download,
-  Dna,
-  FileUp,
-  FlaskConical,
-  Heart,
-  Loader2,
-  Minus,
-  Plus,
-  ScrollText,
-  Shield,
-  Sparkles,
-  Swords,
-  Trash2,
-  TrendingUp,
-  Upload,
-  UserRound,
-  Users,
-} from "lucide-react";
+import { useEffect, useState } from "react";
+import { ArrowRight, BookOpen, Minus, Trash2 } from "lucide-react";
 import {
   ABILITIES,
-  ABILITY_DESCRIPTIONS,
   ABILITY_LABELS,
-  ABILITY_SHORT,
-  PROFICIENCY_NAMES,
-  SIZES,
   SKILLS,
-  SKILL_BY_ID,
-  VISION_LABELS,
   type AbilityKey,
-  type Ancestry,
-  type Background,
-  type CampaignRuleset,
-  type CharacterContext,
-  type CharacterDraft,
-  type CharacterRecord,
-  type ClassData,
-  type ContentMode,
-  type Deity,
-  type DerivedCharacter,
-  type Equipment,
   type Feat,
-  type Heritage,
   type SkillId,
-  type Spell,
 } from "../../../../shared/types";
 import {
-  abilityMod,
-  applicableChoiceGroups,
   automaticBonusProgression,
-  casterInfo,
-  classKeyOptions,
-  computeCharacter,
-  deitySkillOptions,
-  emptyCharacterDraft,
   featSlotsFor,
-  flexibleBoosts,
-  grantedTrainedSkills,
-  normalizeCharacterDraft,
   clearFeatPrerequisiteOverride,
   featPrerequisiteStatus,
-  requiredExtraSkills,
-  selectedChoiceOptions,
-  selectedDeitySkill,
   setFeatPrerequisiteOverride,
-  signed,
-  skillRankCap,
-  spellRepertoireLimits,
-  spellSlotsFor,
-  startingWealthCp,
-  titleCase,
   traitLabel,
-  weaponDamageLabel,
 } from "../../../../shared/rules";
 import {
   COMMANDER_TACTICS,
@@ -92,32 +23,8 @@ import {
   commanderFolioLimit,
   commanderPreparedLimit,
 } from "../../../../shared/commander";
-import { api, formatCp, uploadImage } from "../../../api";
-import { errorMessage } from "../../../stores";
-import { useToasts } from "../../../stores";
-import {
-  Avatar,
-  Badge,
-  Button,
-  Card,
-  EmptyState,
-  Field,
-  IconButton,
-  Input,
-  Modal,
-  PageEyebrow,
-  ProgressBar,
-  RichText,
-  Select,
-  Spinner,
-  Stat,
-  Tag,
-  Textarea,
-  Toggle,
-} from "../../ui";
-import { DeityPicker, EquipmentPicker, FeatPicker, SpellPicker } from "../pickers";
-import { ContentSourceToggle } from "../ContentSourceToggle";
-import { RunePicker } from "../RunePicker";
+import { api } from "../../../api";
+import { Badge, Button, Card, Field, IconButton, Input, RichText, Select, Tag } from "../../ui";
 import {
   featChoice,
   featChoiceOptions,
@@ -126,13 +33,7 @@ import {
   featGrantChoicePrefix,
   WEAPON_PROFICIENCY_ID,
 } from "../../../../shared/effects";
-import {
-  isCoreSource,
-  rulesetContentMode,
-  rulesetIncludesLegacy,
-  rulesetLabel,
-} from "../../../../shared/content";
-import { summarizeRunes } from "../../../../shared/runes";
+import { rulesetLabel } from "../../../../shared/content";
 import {
   featAllowedByHeritageGrant,
   heritageChosenFeatId,
@@ -141,7 +42,7 @@ import {
   heritageNotes,
 } from "../../../../shared/heritage";
 import type { BuilderProps } from "../shared";
-import { StepHeading, ValidationNote, SearchInput, MiniFeatureList } from "../shared";
+import { StepHeading, ValidationNote } from "../shared";
 
 function FeatOverrideEditor({
   featId,

@@ -433,12 +433,6 @@ export function afflictionOnsetPassed(affliction: CharacterAffliction): Characte
   };
 }
 
-export function hasAfflictionRoundTimers(affliction: CharacterAffliction): boolean {
-  if (affliction.onsetRemaining === null) return false;
-  if (affliction.onsetRemaining > 0) return true;
-  return affliction.intervalRemaining !== null && affliction.intervalRemaining > 0;
-}
-
 export interface AfflictionTurnAutomationResult {
   draft: CharacterDraft;
   changed: boolean;

@@ -3493,7 +3493,7 @@ export function CharacterSheetView({
           }));
         }}
       />
-      Raise Shield
+      Raise Shield <ActionCost actions={1} />
       <span className="tiny muted">
         {draft.play.shieldRaised ? `+${derived.shieldBonus} AC` : "not raised (no AC bonus)"}
       </span>
@@ -6045,6 +6045,9 @@ export function CharacterSheetView({
                               Level {feat.level} · {feat.traits.slice(0, 3).join(", ") || "Feat"}
                             </span>
                           </Link>
+                          {feat.actions || (feat.actionType && feat.actionType !== "passive") ? (
+                            <ActionCost actions={feat.actions} actionType={feat.actionType} />
+                          ) : null}
                           {selectedFeatIds.has(feat.id) ? (
                             <Badge tone="gold">Selected</Badge>
                           ) : null}

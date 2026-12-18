@@ -311,6 +311,9 @@ export function TokenQuickPanel({
 }) {
   const [condition, setCondition] = useState("");
   const [damage, setDamage] = useState("");
+  // When another sheet is pinned beside the map, the selected panel shows vitals
+  // first; this reveals the full controls (see styles.campaign-table.css).
+  const [showAllControls, setShowAllControls] = useState(false);
   const [damageType, setDamageType] = useState(DEFAULT_DAMAGE_TYPE);
   const [material, setMaterial] = useState("");
   const [nonlethal, setNonlethal] = useState(false);
@@ -461,7 +464,10 @@ export function TokenQuickPanel({
   };
 
   return (
-    <aside className="core-token-panel" aria-label={`${token.name} token details`}>
+    <aside
+      className={`core-token-panel${showAllControls ? " is-expanded" : ""}`}
+      aria-label={`${token.name} token details`}
+    >
       <div className="core-token-head">
         <Avatar name={token.name} src={avatarSrc} size={40} />
         <div className="grow">
@@ -683,6 +689,17 @@ export function TokenQuickPanel({
           </form>
         ) : null}
       </div>
+
+      {(monster && canUseStatblock) || canManage ? (
+        <button
+          type="button"
+          className="core-token-more"
+          aria-expanded={showAllControls}
+          onClick={() => setShowAllControls((open) => !open)}
+        >
+          {showAllControls ? "Show vitals only" : "Show all controls"}
+        </button>
+      ) : null}
 
       {monster && canUseStatblock ? (
         <MonsterActions

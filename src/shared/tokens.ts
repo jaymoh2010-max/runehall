@@ -128,10 +128,6 @@ export function tokenConditionLabel(condition: TokenCondition): string {
   return conditionLabel(condition);
 }
 
-export function tokenConditionSummary(conditions: TokenCondition[]): string {
-  return conditions.map(tokenConditionLabel).join(", ");
-}
-
 /**
  * Tick conditions at the end of a turn. Timed conditions lose a round, and
  * Frightened also loses one point of value (PF2e reduces frightened by 1 at

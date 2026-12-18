@@ -1,6 +1,6 @@
 # PF2e campaign readiness
 
-> **Historical snapshot (5 December 2026).** Some claims here overstate what the live client exposes, especially advanced map layers, NPC/assets prep, recovery actions, and turn-effect controls. See [STATUS.md](STATUS.md) for the current matrix and [SPRINT-PLAN.md](SPRINT-PLAN.md) for the active plan.
+> **Historical snapshot (5 December 2026).** Some claims here overstate what the live client exposes, especially advanced map layers, NPC/assets prep, recovery actions, and turn-effect controls. See [STATUS.md](../STATUS.md) for the current matrix and [SPRINT-PLAN.md](../SPRINT-PLAN.md) for the active plan.
 
 **Reviewed:** 5 December 2026
 **Scope:** PF2e Remastered play from campaign setup through level 20, compared with GM Core, Player Core, and the practical needs of a long-running table.  
@@ -96,7 +96,7 @@ The campaign simulation exercises two complete 1-20 campaigns per run with manua
 - Administrator account moderation: suspend/restore, revoke sessions, and promote/demote administrators with last-admin safeguards. Suspension revokes sessions and disconnects live sockets.
 - Registration modes, a production `BOOTSTRAP_TOKEN` gate for the first administrator, single-use invite codes, expiry, revocation, and a pending-invite cap.
 - Audit log with retention controls and CSV export.
-- The boundary between server-enforced structure and table-trusted bookkeeping is documented in [TRUST-MODEL.md](TRUST-MODEL.md), including campaign character duplication and manual inventory counts.
+- The boundary between server-enforced structure and table-trusted bookkeeping is documented in [TRUST-MODEL.md](../TRUST-MODEL.md), including campaign character duplication and manual inventory counts.
 - Production dependencies are audited in CI with `npm run audit:prod`.
 - Upload quotas, a low-disk guard, and backup/restore checks that refuse archives missing database-referenced uploads.
 - Backup staging publishes a completed archive with a single rename, so interrupted backups are not mistaken for valid ones.
@@ -178,7 +178,7 @@ npm run backup -- --dir D:\RunehallBackups --keep 14
 npm run restore -- --from "D:\RunehallBackups\runehall-..." --yes
 ```
 
-See [BACKUP.md](BACKUP.md), [DEPLOY.md](DEPLOY.md), and [FIRST-CAMPAIGN.md](FIRST-CAMPAIGN.md) for operational steps, and [P2-BACKLOG.md](P2-BACKLOG.md) for the remaining polish and rules-completeness work.
+See [BACKUP.md](../BACKUP.md), [DEPLOY.md](../DEPLOY.md), and [FIRST-CAMPAIGN.md](../FIRST-CAMPAIGN.md) for operational steps, and [P2-BACKLOG.md](P2-BACKLOG.md) for the remaining polish and rules-completeness work.
 
 ---
 

@@ -1,0 +1,137 @@
+/* ==========================================================================
+   Dashboard
+   ========================================================================== */
+.campaign-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.campaign-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.campaign-card-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 18px 18px 12px;
+}
+.campaign-emblem {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(232, 93, 22, 0.3);
+  background: linear-gradient(145deg, rgba(232, 93, 22, 0.14), rgba(232, 93, 22, 0.02));
+  color: var(--gold-bright);
+}
+.campaign-meta {
+  min-width: 0;
+}
+.campaign-card-badges {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.campaign-card-copy {
+  display: block;
+  color: inherit;
+}
+.campaign-card-copy:hover {
+  text-decoration: none;
+}
+.campaign-card-copy:hover h2 {
+  color: var(--gold-bright);
+}
+.campaign-meta h2 {
+  font-size: 1.2rem;
+  margin-top: 5px;
+  line-height: 1.2;
+}
+.campaign-meta p {
+  color: var(--muted);
+  font-size: 0.82rem;
+  margin-top: 4px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.campaign-card-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 0 18px 14px;
+  color: var(--muted-2);
+  font-size: 0.73rem;
+}
+.campaign-card-stats span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.campaign-card-foot {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 18px;
+  border-top: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.12);
+  flex-wrap: wrap;
+}
+.dash-lower {
+  margin-top: 36px;
+}
+.character-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+.character-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 13px;
+}
+.character-card-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+  color: inherit;
+}
+.character-card-main:hover {
+  text-decoration: none;
+}
+.character-card-copy h3 {
+  font-size: 0.98rem;
+}
+.character-card-copy p {
+  color: var(--muted);
+  font-size: 0.8rem;
+  margin-top: 1px;
+}
+.character-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+.dash-footer-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 32px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  color: var(--muted-2);
+  font-size: 0.74rem;
+}

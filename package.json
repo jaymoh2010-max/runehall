@@ -45,7 +45,8 @@
     "staging:restore": "node scripts/staging-restore.mjs",
     "deploy": "node scripts/deploy.mjs",
     "gitlab:configure": "node scripts/configure-gitlab.mjs",
-    "ingest:runes": "node scripts/ingest-runesmith-runes.mjs"
+    "ingest:runes": "node scripts/ingest-runesmith-runes.mjs",
+    "gen:class-spells": "node scripts/build-class-spell-data.cjs"
   },
   "keywords": [
     "pathfinder",

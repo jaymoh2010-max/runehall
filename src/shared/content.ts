@@ -701,10 +701,6 @@ export function isCoreSource(source: string, kind: "character" | "deity" = "char
   return (kind === "deity" ? CORE_DEITY_SOURCES : CORE_CHARACTER_SOURCES).has(value);
 }
 
-export function allowsExpanded(mode: ContentMode | undefined): boolean {
-  return mode === "expanded";
-}
-
 /** Whether an item may be bought or granted under a character's content scope. */
 export function itemAllowedByContent(
   item: { source: string; remaster: boolean },
@@ -855,12 +851,5 @@ export function rulesetIncludesLegacy(ruleset: CampaignRuleset | null | undefine
 export function rulesetLabel(ruleset: CampaignRuleset | null | undefined): string {
   return (
     CAMPAIGN_RULESET_OPTIONS.find((option) => option.value === ruleset)?.label ?? "Core Remastered"
-  );
-}
-
-export function rulesetDescription(ruleset: CampaignRuleset | null | undefined): string {
-  return (
-    CAMPAIGN_RULESET_OPTIONS.find((option) => option.value === ruleset)?.description ??
-    CAMPAIGN_RULESET_OPTIONS[0].description
   );
 }

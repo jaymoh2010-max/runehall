@@ -254,9 +254,3 @@ export function applyConditionChanges(
     play: { ...base.play, hp: nextHp },
   };
 }
-
-/** True when the condition list contains a name, ignoring case and value. */
-export function hasCondition(conditions: CharacterCondition[], name: string): boolean {
-  const wanted = normalizeName(name) === "flat-footed" ? "off-guard" : normalizeName(name);
-  return conditions.some((condition) => parseCondition(condition).name === wanted);
-}

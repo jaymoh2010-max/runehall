@@ -1814,6 +1814,10 @@ test("starred sheet rolls appear in the Favorites tab and roll from there", asyn
   const tray = page.locator(".favorites-tray");
   await expect(tray).toContainText("Athletics");
   await expect(tray).toContainText("Fortitude");
+  // Plain checks cost no actions, so their cards carry no action-cost icon.
+  await expect(
+    tray.locator(".favorite-card").filter({ hasText: "Athletics" }).locator(".action-cost")
+  ).toHaveCount(0);
   await tray.locator(".favorite-card").filter({ hasText: "Athletics" }).getByRole("button").click();
 
   await page.getByRole("button", { name: "Table talk" }).click();

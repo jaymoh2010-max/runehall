@@ -3,7 +3,6 @@ import { normalizeCampaignSourcePacks } from "../../shared/content";
 import {
   classes,
   compendiumCounts,
-  deities,
   equipment,
   feats,
   compendiumEntry,

@@ -1,7 +1,7 @@
 # P3 backlog
 
 This is the working list for post-P2 work. The source findings are in
-`docs/AUDIT-4.md`; keep this file current when a batch ships.
+`docs/archive/AUDIT-4.md`; keep this file current when a batch ships.
 
 ## Inventory and consumable lifecycle (Done)
 

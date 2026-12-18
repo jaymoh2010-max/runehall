@@ -270,7 +270,16 @@ describe("favorite builders", () => {
     ]);
     expect(favorite.rolls[1]!.formula).toBe("1d20+4");
     expect(favorite.rolls[4]!.damage).toMatchObject({ critical: true, damageType: "slashing" });
+    expect(favorite.actionCost).toBe("1 action");
     expect(normalizeFavorites([favorite])[0]).toEqual(favorite);
+  });
+
+  it("drops a malformed action cost but keeps readable ones", () => {
+    const favorite = buildWeaponFavorite(longsword);
+    expect(normalizeFavorites([{ ...favorite, actionCost: 3 }])[0]!.actionCost).toBeUndefined();
+    expect(normalizeFavorites([{ ...favorite, actionCost: "Reaction" }])[0]!.actionCost).toBe(
+      "Reaction"
+    );
   });
 
   it("builds spell attack and damage rolls at the selected rank", () => {

@@ -113,6 +113,7 @@ export function normalizeFavorites(value: unknown): CharacterFavorite[] {
         ? Math.max(1, Math.min(10, Math.round(record.castRank)))
         : undefined;
     const strikeId = trimmedText(record.strikeId, 160);
+    const actionCost = trimmedText(record.actionCost, 40);
     seen.add(id);
     out.push({
       id,
@@ -124,6 +125,7 @@ export function normalizeFavorites(value: unknown): CharacterFavorite[] {
       ...(castRank !== undefined ? { castRank } : {}),
       ...(record.amped === true ? { amped: true } : {}),
       ...(strikeId ? { strikeId } : {}),
+      ...(actionCost ? { actionCost } : {}),
     });
     if (out.length >= FAVORITE_LIMIT) break;
   }
@@ -209,6 +211,7 @@ export function favoritesEqual(left: CharacterFavorite, right: CharacterFavorite
     left.castRank === right.castRank &&
     Boolean(left.amped) === Boolean(right.amped) &&
     left.strikeId === right.strikeId &&
+    left.actionCost === right.actionCost &&
     favoriteRollsEqual(left.rolls, right.rolls)
   );
 }

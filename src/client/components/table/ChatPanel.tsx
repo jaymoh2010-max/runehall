@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import "../../styles.chat.css";
+import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import {
+  ArrowDown,
   Dices,
   EyeOff,
   Loader2,
@@ -30,7 +32,7 @@ import { filterChatMessages, rollResponsesForRequest, type ChatFilter } from "..
 import { formatTime } from "../../api";
 import { formatRollLabel } from "./rollHelpers";
 import { RollApplyModal } from "./RollApplyModal";
-import { Avatar, Badge, Button, Input, Tag } from "../ui";
+import { ActionCost, Avatar, Badge, Button, Input, Tag } from "../ui";
 
 interface ChatPanelProps {
   messages: ChatMessage[];
@@ -88,11 +90,43 @@ export function ChatPanel({
   const effectiveFormula = applyRollMode(formula.trim(), rollMode);
   const rollLabel = formatRollLabel(label, formula, rollMode);
 
-  useEffect(() => {
+  // Follow new activity only while the reader is already at the bottom, so
+  // scrolling back through an encounter is not interrupted by incoming rolls.
+  const followRef = useRef(true);
+  const seenCountRef = useRef(filteredMessages.length);
+  const [unseen, setUnseen] = useState(0);
+  const lastMessage = filteredMessages[filteredMessages.length - 1];
+
+  const scrollToLatest = () => {
+    const element = listRef.current;
+    if (element) element.scrollTop = element.scrollHeight;
+    followRef.current = true;
+    setUnseen(0);
+  };
+
+  const onMessagesScroll = () => {
     const element = listRef.current;
     if (!element) return;
-    element.scrollTop = element.scrollHeight;
-  }, [filteredMessages.length, tab, filter]);
+    const nearBottom = element.scrollHeight - element.scrollTop - element.clientHeight < 48;
+    followRef.current = nearBottom;
+    if (nearBottom) setUnseen(0);
+  };
+
+  useLayoutEffect(() => {
+    // Switching views always lands on the newest activity.
+    seenCountRef.current = filteredMessages.length;
+    scrollToLatest();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, filter]);
+
+  useLayoutEffect(() => {
+    const count = filteredMessages.length;
+    const added = count - seenCountRef.current;
+    seenCountRef.current = count;
+    if (added <= 0) return;
+    if (followRef.current || lastMessage?.userId === user.id) scrollToLatest();
+    else setUnseen((current) => current + added);
+  }, [filteredMessages.length, lastMessage?.userId, user.id]);
 
   const send = (event: FormEvent) => {
     event.preventDefault();
@@ -326,7 +360,7 @@ export function ChatPanel({
               </button>
             ))}
           </div>
-          <div className="chat-messages" ref={listRef}>
+          <div className="chat-messages" ref={listRef} onScroll={onMessagesScroll}>
             {filteredMessages.length === 0 ? (
               <div className="chat-empty">
                 <MessageSquare size={24} />
@@ -348,6 +382,11 @@ export function ChatPanel({
               />
             ))}
           </div>
+          {unseen > 0 ? (
+            <button type="button" className="chat-new-activity" onClick={scrollToLatest}>
+              <ArrowDown size={13} /> {unseen === 1 ? "1 new message" : `${unseen} new messages`}
+            </button>
+          ) : null}
         </div>
       )}
 
@@ -459,6 +498,10 @@ export function FavoriteTray({
                 <div className="row">
                   <span className="tag tag-gold">{FAVORITE_KIND_LABELS[favorite.kind]}</span>
                   <strong>{favorite.name}</strong>
+                  {favorite.actionCost || favorite.kind === "weapon" ? (
+                    // Favorites saved before action costs were stored are still Strikes.
+                    <ActionCost label={favorite.actionCost ?? "1 action"} />
+                  ) : null}
                 </div>
                 {favorite.detail ? <p className="tiny muted">{favorite.detail}</p> : null}
                 <div className="chip-row">

@@ -9,7 +9,6 @@ import {
   loadSceneVisibilityState,
   playerUserIds,
   visibleTokenIdsForState,
-  withTokenRows,
   type SceneVisibilityState,
 } from "./tokenEvents";
 
@@ -117,19 +116,6 @@ function ioFromApp(app: FastifyInstance): TypedServer | null {
   return (app.io as unknown as TypedServer | null) ?? null;
 }
 
-export function emitTokenCreatedFromApp(
-  app: FastifyInstance,
-  campaignId: string,
-  row: TokenRow
-): void {
-  const io = ioFromApp(app);
-  if (!io) return;
-  const after = loadSceneVisibilityState(row.scene_id);
-  if (!after) return;
-  const before = withTokenRows(after, [], { remove: [row.id] });
-  emitSceneTokenChanges(io, campaignId, before, after, [{ kind: "created", row }]);
-}
-
 export function emitTokenUpdatedFromApp(
   app: FastifyInstance,
   campaignId: string,
@@ -146,17 +132,4 @@ export function emitTokenUpdatedFromApp(
     : [...after.tokens, beforeRow];
   const before = beforeScene ? { ...after, scene: beforeScene, tokens: beforeTokens } : null;
   emitSceneTokenChanges(io, campaignId, before, after, [{ kind: "updated", row: afterRow }]);
-}
-
-export function emitTokenDeletedFromApp(
-  app: FastifyInstance,
-  campaignId: string,
-  row: TokenRow
-): void {
-  const io = ioFromApp(app);
-  if (!io) return;
-  const after = loadSceneVisibilityState(row.scene_id);
-  if (!after) return;
-  const before = withTokenRows(after, [row]);
-  emitSceneTokenChanges(io, campaignId, before, after, [{ kind: "deleted", row }]);
 }

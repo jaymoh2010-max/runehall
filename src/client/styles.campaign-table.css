@@ -116,6 +116,55 @@
   .vtt-selected-token-panel.is-already-open {
     display: none;
   }
+  /* A pinned sheet already uses the side column, so the selected token starts
+     as a compact vitals card that leaves the map visible. */
+  .has-open-pin .vtt-selected-token-panel .core-token-more {
+    display: block;
+  }
+  .has-open-pin
+    .vtt-selected-token-panel
+    .core-token-panel:not(.is-expanded)
+    > :is(.monster-actions, .core-token-damage, .core-token-statblock, .core-token-settings) {
+    display: none;
+  }
+}
+
+.core-chat-toggle {
+  position: relative;
+}
+
+.core-chat-unread {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--gold-bright);
+  color: #10131a;
+  font-size: 0.62rem;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.core-token-more {
+  display: none;
+  padding: 5px 8px;
+  border: 1px dashed var(--line);
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font-size: 0.74rem;
+  cursor: pointer;
+}
+
+.core-token-more:hover,
+.core-token-more:focus-visible {
+  color: var(--gold-bright);
+  border-color: var(--gold-deep);
 }
 
 @media (max-width: 1199px) {

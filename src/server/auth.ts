@@ -166,10 +166,6 @@ export function attachUser(request: FastifyRequest): void {
   request.user = row ? toPublicUser(row) : null;
 }
 
-export function requireUser(request: FastifyRequest, reply: FastifyReply): void {
-  if (!request.user) reply.code(401).send({ error: "Sign in to continue." });
-}
-
 export function getSessionToken(request: FastifyRequest): string | undefined {
   return parseCookies(request.headers.cookie)[SESSION_COOKIE];
 }

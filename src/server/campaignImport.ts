@@ -56,7 +56,7 @@ import {
   uploadsDir,
 } from "./util";
 import { checkUploadQuota } from "./uploadQuota";
-import { collectUploadUrls, remapMessageRequestId } from "../shared/campaignArchive";
+import { collectUploadUrls } from "../shared/campaignArchive";
 import {
   MAX_EMBEDDED_ASSET_BYTES,
   MAX_EMBEDDED_TOTAL_BYTES,

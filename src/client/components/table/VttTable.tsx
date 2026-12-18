@@ -470,6 +470,22 @@ export function VttTable({
     () => (previewAsPlayer ? messages.filter((message) => message.visibility !== "gm") : messages),
     [messages, previewAsPlayer]
   );
+  // Count activity that arrives while chat is collapsed so the toolbar toggle
+  // can show it. The marker is a message id because the history can be trimmed.
+  const [chatSeenId, setChatSeenId] = useState<string | null>(null);
+  const latestMessageId = displayMessages[displayMessages.length - 1]?.id ?? null;
+  useEffect(() => {
+    if (rightOpen) setChatSeenId(latestMessageId);
+  }, [rightOpen, latestMessageId]);
+  const chatUnread = useMemo(() => {
+    if (rightOpen) return 0;
+    const seenIndex = chatSeenId
+      ? displayMessages.findIndex((message) => message.id === chatSeenId)
+      : -1;
+    if (chatSeenId && seenIndex < 0) return displayMessages.length;
+    return displayMessages.slice(seenIndex + 1).filter((message) => message.userId !== user.id)
+      .length;
+  }, [rightOpen, chatSeenId, displayMessages, user.id]);
   const displayTemplates = useMemo(
     () =>
       previewAsPlayer
@@ -1776,6 +1792,7 @@ export function VttTable({
           if (myCharacterId) setSheetCharacterId(myCharacterId);
           else toast("You do not have a character in this campaign yet.", "info");
         }}
+        chatUnread={chatUnread}
         tokenViewSwitch={
           lastPinnedToken ? (
             <div className="vtt-pins-view-switch" role="group" aria-label="Token details view">

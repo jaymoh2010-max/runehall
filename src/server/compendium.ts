@@ -6,7 +6,6 @@ import type {
   Background,
   CharacterContext,
   CharacterDraft,
-  ClassChoiceGroup,
   ClassData,
   ClassFeature,
   ConditionRef,
@@ -826,20 +825,6 @@ export function contextForDraft(
     freeArchetype,
     automaticBonusProgression,
   };
-}
-
-export function allChoiceOptions(classData: ClassData | null): ClassChoiceGroup["options"] {
-  if (!classData) return [];
-  const seen = new Set<string>();
-  const out: ClassChoiceGroup["options"] = [];
-  for (const group of classData.choiceGroups) {
-    for (const option of group.options) {
-      if (seen.has(option.id)) continue;
-      seen.add(option.id);
-      out.push(option);
-    }
-  }
-  return out;
 }
 
 export const featNames = feats.map((feat) => feat.name.toLowerCase());

@@ -1,6 +1,5 @@
 import type { CampaignSchedule, CampaignSession, RsvpStatus } from "./types";
 
-export const RSVP_STATUSES: RsvpStatus[] = ["yes", "maybe", "no"];
 export const DEFAULT_SESSION_MINUTES = 180;
 export const MAX_SESSION_MINUTES = 720;
 

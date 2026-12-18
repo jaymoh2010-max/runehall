@@ -13,7 +13,7 @@ import {
 import { createPortal } from "react-dom";
 import { Loader2, X } from "lucide-react";
 import { AUTOMATION_HINTS, AUTOMATION_LABELS, type AutomationLevel } from "../../shared/automation";
-import { formatActionCost } from "../../shared/actionCost";
+import { actionCostGlyphs, formatActionCost } from "../../shared/actionCost";
 
 // ---------------------------------------------------------------------------
 // Buttons
@@ -123,10 +123,59 @@ export function ActionCost({
 }) {
   const text =
     label !== undefined ? formatActionCost(label) : formatActionCost(actions, actionType);
+  const glyphs = actionCostGlyphs(text);
   return (
     <span className={`action-cost ${className}`.trim()} title={`Action cost: ${text}`}>
+      {glyphs.length ? (
+        <span
+          className="action-cost-glyphs"
+          aria-hidden="true"
+          style={{ display: "inline-flex", alignItems: "center", gap: 1, marginRight: 4 }}
+        >
+          {glyphs.map((part, index) =>
+            part.kind === "joiner" ? (
+              <span key={index} style={{ margin: "0 1px", opacity: 0.75 }}>
+                {part.text}
+              </span>
+            ) : part.kind === "actions" ? (
+              Array.from({ length: part.count }, (_unused, diamond) => (
+                <ActionDiamond key={`${index}-${diamond}`} />
+              ))
+            ) : part.kind === "free" ? (
+              <ActionDiamond key={index} hollow />
+            ) : (
+              <ReactionGlyph key={index} />
+            )
+          )}
+        </span>
+      ) : null}
       {text}
     </span>
+  );
+}
+
+function ActionDiamond({ hollow = false }: { hollow?: boolean }) {
+  return (
+    <svg width="9" height="9" viewBox="0 0 10 10" focusable="false">
+      <path
+        d="M5 .8 9.2 5 5 9.2.8 5Z"
+        fill={hollow ? "none" : "currentColor"}
+        stroke="currentColor"
+        strokeWidth={hollow ? 1.4 : 0.6}
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function ReactionGlyph() {
+  return (
+    <svg width="11" height="10" viewBox="0 0 12 10" focusable="false">
+      <path
+        d="M10.8 8.6C10.2 4.6 7.6 2.9 4.2 3.1V.9L.9 4.1l3.3 3.2V5.2c2.6-.2 4.9.9 6.6 3.4Z"
+        fill="currentColor"
+      />
+    </svg>
   );
 }
 

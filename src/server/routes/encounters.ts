@@ -6,7 +6,6 @@ import {
   db,
   transaction,
   type CampaignRow,
-  type CharacterRow,
   type EncounterCombatantRow,
   type EncounterRow,
   type SceneRow,

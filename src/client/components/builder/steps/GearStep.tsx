@@ -1,122 +1,37 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useState } from "react";
 import {
-  ArrowLeft,
   ArrowRight,
   Backpack,
-  BookOpen,
-  Check,
-  CheckCircle2,
-  ChevronDown,
-  ChevronUp,
   CircleAlert,
-  Coins,
-  Dice5,
-  Download,
-  Dna,
-  FileUp,
   FlaskConical,
-  Heart,
-  Loader2,
   Minus,
   Plus,
-  ScrollText,
   Shield,
   Sparkles,
   Swords,
   Trash2,
-  TrendingUp,
-  Upload,
-  UserRound,
-  Users,
 } from "lucide-react";
-import {
-  ABILITIES,
-  ABILITY_DESCRIPTIONS,
-  ABILITY_LABELS,
-  ABILITY_SHORT,
-  PROFICIENCY_NAMES,
-  SIZES,
-  SKILLS,
-  SKILL_BY_ID,
-  VISION_LABELS,
-  type AbilityKey,
-  type Ancestry,
-  type Background,
-  type CampaignRuleset,
-  type CharacterContext,
-  type CharacterDraft,
-  type CharacterRecord,
-  type ClassData,
-  type ContentMode,
-  type Deity,
-  type DerivedCharacter,
-  type Equipment,
-  type Feat,
-  type Heritage,
-  type SkillId,
-  type Spell,
-} from "../../../../shared/types";
-import {
-  abilityMod,
-  applicableChoiceGroups,
-  casterInfo,
-  classKeyOptions,
-  computeCharacter,
-  deitySkillOptions,
-  emptyCharacterDraft,
-  featSlotsFor,
-  flexibleBoosts,
-  grantedTrainedSkills,
-  normalizeCharacterDraft,
-  requiredExtraSkills,
-  selectedChoiceOptions,
-  selectedDeitySkill,
-  signed,
-  skillRankCap,
-  spellRepertoireLimits,
-  spellSlotsFor,
-  titleCase,
-  traitLabel,
-  weaponDamageLabel,
-} from "../../../../shared/rules";
+import { type Equipment } from "../../../../shared/types";
+import { signed, traitLabel, weaponDamageLabel } from "../../../../shared/rules";
 import { addCurrency } from "../../../../shared/inventory";
-import { api, formatCp, uploadImage } from "../../../api";
-import { errorMessage } from "../../../stores";
-import { useToasts } from "../../../stores";
+import { formatCp } from "../../../api";
 import {
-  Avatar,
   Badge,
   Button,
   Card,
   EmptyState,
   Field,
-  IconButton,
   Input,
-  Modal,
-  PageEyebrow,
   ProgressBar,
-  RichText,
-  Select,
-  Spinner,
   Stat,
   Tag,
-  Textarea,
   Toggle,
 } from "../../ui";
-import { DeityPicker, EquipmentPicker, FeatPicker, SpellPicker } from "../pickers";
-import { ContentSourceToggle } from "../ContentSourceToggle";
 import { ItemContents } from "../../ItemContents";
 import { RunePicker } from "../RunePicker";
-import {
-  isCoreSource,
-  rulesetContentMode,
-  rulesetIncludesLegacy,
-  rulesetLabel,
-} from "../../../../shared/content";
 import { summarizeRunes, runeUsageForTarget } from "../../../../shared/runes";
 import type { BuilderProps } from "../shared";
-import { StepHeading, ValidationNote, SearchInput, MiniFeatureList } from "../shared";
+import { StepHeading, ValidationNote } from "../shared";
 
 export function GearStep({
   draft,
