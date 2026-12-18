@@ -504,6 +504,20 @@ export function LibraryPage() {
       </div>
 
       <div className="library-toolbar">
+        <label className="library-category-picker">
+          <span className="sr-only">Library category</span>
+          <select
+            className="select"
+            value={tab}
+            onChange={(event) => selectTab(event.target.value as Tab)}
+          >
+            {TABS.map((entry) => (
+              <option key={entry.id} value={entry.id}>
+                {entry.label}
+              </option>
+            ))}
+          </select>
+        </label>
         <div
           className="library-tabs"
           role="tablist"
@@ -547,11 +561,16 @@ export function LibraryPage() {
           ) : null}
         </div>
         {tab !== "deities" && tab !== "domains" ? (
-          <Toggle checked={legacy} onChange={setLegacy} label="Include legacy" />
+          <details className="action-disclosure library-filters">
+            <summary className="btn btn-secondary btn-sm">Filters{legacy ? " (1)" : ""}</summary>
+            <div className="action-disclosure-panel">
+              <Toggle checked={legacy} onChange={setLegacy} label="Include legacy" />
+            </div>
+          </details>
         ) : null}
       </div>
 
-      <div id="library-panel" role="tabpanel" aria-labelledby={`library-tab-${tab}`}>
+      <div id="library-panel" role="tabpanel" aria-label={`${activeTab.label} results`}>
         {error && !items.length ? (
           <ErrorState message={error} onRetry={() => setRetryToken((current) => current + 1)} />
         ) : (

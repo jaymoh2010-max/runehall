@@ -54,6 +54,7 @@ interface ChatPanelProps {
   tokens?: Token[];
   /** Characters whose starred abilities appear in the Favorites tab. */
   favoriteCharacters?: FavoriteCharacterGroup[];
+  showFavorites?: boolean;
 }
 
 export function ChatPanel({
@@ -68,6 +69,7 @@ export function ChatPanel({
   campaignId,
   tokens = [],
   favoriteCharacters = [],
+  showFavorites = true,
 }: ChatPanelProps) {
   const [tab, setTab] = useState<"chat" | "dice" | "favorites">("chat");
   const [filter, setFilter] = useState<ChatFilter>("all");
@@ -149,13 +151,15 @@ export function ChatPanel({
         >
           <Dices size={14} /> Dice tray
         </button>
-        <button
-          type="button"
-          className={tab === "favorites" ? "is-active" : ""}
-          onClick={() => setTab("favorites")}
-        >
-          <Star size={14} /> Favorites
-        </button>
+        {showFavorites ? (
+          <button
+            type="button"
+            className={tab === "favorites" ? "is-active" : ""}
+            onClick={() => setTab("favorites")}
+          >
+            <Star size={14} /> Favorites
+          </button>
+        ) : null}
       </div>
 
       {tab === "dice" ? (
@@ -411,7 +415,7 @@ export function ChatPanel({
   );
 }
 
-function FavoriteTray({
+export function FavoriteTray({
   groups,
   disabled,
   onRoll,

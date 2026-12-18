@@ -2420,6 +2420,7 @@ test("GM authors walls, doors, props, token light, bulk actions, and player prev
   let box = await viewport.boundingBox();
   expect(box).toBeTruthy();
 
+  await page.getByText("Edit map", { exact: true }).click();
   await page.getByRole("button", { name: "Prop palette" }).click();
   await expect(page.getByRole("dialog", { name: "Prop palette" })).toBeVisible();
   await page.getByRole("button", { name: "Place Crate" }).click();
@@ -2440,6 +2441,7 @@ test("GM authors walls, doors, props, token light, bulk actions, and player prev
 
   box = await viewport.boundingBox();
   expect(box).toBeTruthy();
+  await page.getByText("Edit map", { exact: true }).click();
   await page.getByRole("button", { name: "Draw walls" }).click();
   await page.mouse.move(box!.x + box!.width * 0.2, box!.y + box!.height * 0.2);
   await page.mouse.down();
@@ -3434,6 +3436,7 @@ test("move-campaign wizard validates the destination and moves an owned hero", a
   await page.goto("/campaigns");
 
   const exileCard = page.locator(".character-card").filter({ hasText: "Expanded Exile" });
+  await exileCard.getByLabel("Expanded Exile actions").click();
   await exileCard.getByRole("button", { name: "Move Expanded Exile to another campaign" }).click();
   const failedDialog = page.getByRole("dialog", { name: "Move campaign" });
   await expect(failedDialog).toBeVisible();
@@ -3448,6 +3451,7 @@ test("move-campaign wizard validates the destination and moves an owned hero", a
   await expect(failedDialog).toBeHidden();
 
   const heroCard = page.locator(".character-card").filter({ hasText: "Wandering Hero" });
+  await heroCard.getByLabel("Wandering Hero actions").click();
   await heroCard.getByRole("button", { name: "Move Wandering Hero to another campaign" }).click();
   const dialog = page.getByRole("dialog", { name: "Move campaign" });
   await expect(dialog).toBeVisible();

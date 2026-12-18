@@ -3,13 +3,16 @@ import { Link } from "react-router-dom";
 import { ExternalLink, Heart, Shield, Sparkles } from "lucide-react";
 import type {
   CharacterContext,
+  CharacterFavorite,
   CharacterRecord,
   DerivedCharacter,
+  FavoriteRoll,
   SaveKey,
 } from "../../../shared/types";
 import { computeCharacter, signed } from "../../../shared/rules";
 import { api, formatDate } from "../../api";
 import { ActionCost, Badge, EmptyState, Spinner, Tag } from "../ui";
+import { FavoriteTray } from "../table/ChatPanel";
 
 const SAVE_LABELS: Record<SaveKey, string> = {
   fortitude: "Fortitude",
@@ -25,9 +28,17 @@ function hpPercent(derived: DerivedCharacter): number {
 export function PlayerSheetPanel({
   character,
   onRoll,
+  favorites,
+  campaignUrl,
+  online,
+  onFavoriteRoll,
 }: {
   character: CharacterRecord | null;
   onRoll: (formula: string, label: string) => void;
+  favorites: CharacterFavorite[];
+  campaignUrl: string;
+  online: boolean;
+  onFavoriteRoll: (roll: FavoriteRoll) => void;
 }) {
   const [context, setContext] = useState<{
     characterId: string;
@@ -81,7 +92,12 @@ export function PlayerSheetPanel({
       <EmptyState
         icon={<Sparkles size={28} />}
         title="No character in this campaign"
-        description="Create or import a character from the campaign page, then come back to the phone view."
+        description="Create or import a character to use at this table."
+        action={
+          <Link to={campaignUrl} className="btn btn-primary btn-sm">
+            Open campaign party
+          </Link>
+        }
       />
     );
   }
@@ -95,7 +111,7 @@ export function PlayerSheetPanel({
       <header className="play-sheet-head">
         <div>
           <span className="play-eyebrow">Your character</span>
-          <h1>{character.name}</h1>
+          <h2>{character.name}</h2>
           <p>
             {summary
               ? `Level ${summary.level} ${summary.className || ""} · ${summary.ancestry || ""}`
@@ -138,6 +154,14 @@ export function PlayerSheetPanel({
           <strong>{signed(derived?.perception ?? summary?.perception ?? 0)}</strong>
         </div>
       </section>
+
+      {favorites.length ? (
+        <FavoriteTray
+          groups={[{ characterId: character.id, characterName: character.name, favorites }]}
+          disabled={!online}
+          onRoll={onFavoriteRoll}
+        />
+      ) : null}
 
       <section className="play-sheet-section">
         <div className="play-sheet-section-head">

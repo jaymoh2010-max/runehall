@@ -1158,7 +1158,7 @@ export function CampaignPage() {
       </div>
 
       <div className="campaign-content" style={{ display: tab === "table" ? "none" : undefined }}>
-        {isGm ? (
+        {isGm && tab === "party" ? (
           <div className="page-inner">
             <FirstRunChecklist
               campaignId={campaign.id}

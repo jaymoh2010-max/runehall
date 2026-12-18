@@ -1524,8 +1524,9 @@ test("GM places a token, chats, rolls, and opens the scenes manager", async ({ p
   });
 
   const fogSize = page.getByLabel("Fog brush size");
-  await expect(fogSize).toHaveValue("3");
+  await expect(fogSize).toBeHidden();
   await page.getByRole("button", { name: "Reveal", exact: true }).click();
+  await expect(fogSize).toHaveValue("3");
   await page.getByRole("button", { name: "Circular fog brush" }).click();
   await expect(page.getByRole("button", { name: "Circular fog brush" })).toHaveAttribute(
     "aria-pressed",
@@ -1547,9 +1548,12 @@ test("GM places a token, chats, rolls, and opens the scenes manager", async ({ p
   await page.mouse.down();
   await page.mouse.up();
   await page.getByRole("button", { name: "Reveal", exact: true }).click();
+  await expect(fogSize).toBeHidden();
+  await page.getByRole("button", { name: "Reveal", exact: true }).click();
   await page.getByRole("button", { name: "Grid fog brush" }).click();
   await expect(fogSize).toHaveValue("5");
   await expect(fogSize.locator("option")).toHaveText(["1×1", "3×3", "5×5"]);
+  await page.getByRole("button", { name: "Reveal", exact: true }).click();
 
   const readScene = async () => {
     const table = (await (await page.request.get(`/api/campaigns/${campaignId}/table`)).json()) as {

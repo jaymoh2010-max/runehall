@@ -1133,7 +1133,7 @@ export function VttTable({
       return;
     }
     if (
-      (initiative.length || round > 0) &&
+      initiative.length > 0 &&
       !window.confirm("Start a new combat? This replaces the current initiative order.")
     ) {
       return;

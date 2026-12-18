@@ -65,7 +65,6 @@
   .search-box .search-clear,
   .play-home,
   .play-header-button,
-  .play-desktop-link,
   .play-icon-button,
   .scene-zoom button,
   .party-avatar-button {
@@ -74,7 +73,6 @@
   .icon-btn,
   .play-home,
   .play-header-button,
-  .play-desktop-link,
   .play-icon-button,
   .scene-zoom button,
   .party-avatar-button {
@@ -520,7 +518,7 @@
     flex-wrap: wrap;
     min-height: 56px;
   }
-  .play-header-copy strong {
+  .play-header-copy h1 {
     max-width: 100%;
   }
   .landing-nav {

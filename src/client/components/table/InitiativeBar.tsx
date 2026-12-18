@@ -109,6 +109,7 @@ export function InitiativeBar({
   const resolvingStartRef = useRef(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const setup = round === 0;
+  const idle = !setup && entries.length === 0;
   const active = setup ? null : (entries[turnIndex] ?? null);
   const activeIndex = active ? entries.findIndex((entry) => entry.id === active.id) : -1;
   const pendingEntries = entries.filter((entry) => entry.pending);
@@ -187,16 +188,20 @@ export function InitiativeBar({
     setMenuOpen(false);
   };
 
+  if (idle && !isGm) return null;
+
   return (
-    <div className="initiative-bar core-initiative">
+    <div className={`initiative-bar core-initiative${idle ? " is-idle" : ""}`}>
       <div className="initiative-round-block">
-        <div className="initiative-round">
-          <Swords size={15} />
-          <div>
-            <span className="tiny muted">{setup ? "Combat" : "Round"}</span>
-            <strong>{setup ? "Setup" : round}</strong>
+        {!idle ? (
+          <div className="initiative-round">
+            <Swords size={15} />
+            <div>
+              <span className="tiny muted">{setup ? "Combat" : "Round"}</span>
+              <strong>{setup ? "Setup" : round}</strong>
+            </div>
           </div>
-        </div>
+        ) : null}
         <div className="initiative-meta">
           {active ? (
             <span className="core-initiative-current tiny muted" title="Current combatant">
@@ -470,60 +475,62 @@ export function InitiativeBar({
         </div>
       ) : null}
 
-      <div className="initiative-track" aria-label="Initiative order">
-        {entries.length ? (
-          entries.map((entry, index) => (
-            <div
-              key={entry.id}
-              className={`initiative-chip core-initiative-row ${
-                !setup && index === turnIndex ? "is-active" : ""
-              }`}
-            >
-              {isGm ? (
-                <button
-                  type="button"
-                  className="initiative-order"
-                  title={`Set ${entry.name} as the active combatant`}
-                  onClick={() => onSetTurn(index)}
-                >
-                  {index + 1}
-                </button>
-              ) : (
-                <span className="initiative-order">{index + 1}</span>
-              )}
-              <span className="initiative-color" style={{ background: entry.color }} />
-              <span className="initiative-name">{entry.name}</span>
-              {entry.pending ? (
-                <span className="initiative-pending">Pending</span>
-              ) : isGm ? (
-                <InitiativeScore entry={entry} onSetValue={onSetValue} />
-              ) : (
-                <strong>{entry.initiative}</strong>
-              )}
-              {isGm ? (
-                <span className="core-initiative-actions">
-                  <IconButton
-                    label={`Reroll initiative for ${entry.name}`}
-                    onClick={() => onReroll(entry.id)}
+      {!idle ? (
+        <div className="initiative-track" aria-label="Initiative order">
+          {entries.length ? (
+            entries.map((entry, index) => (
+              <div
+                key={entry.id}
+                className={`initiative-chip core-initiative-row ${
+                  !setup && index === turnIndex ? "is-active" : ""
+                }`}
+              >
+                {isGm ? (
+                  <button
+                    type="button"
+                    className="initiative-order"
+                    title={`Set ${entry.name} as the active combatant`}
+                    onClick={() => onSetTurn(index)}
                   >
-                    <RefreshCw size={12} />
-                  </IconButton>
-                  <IconButton
-                    label={`Remove ${entry.name} from initiative`}
-                    onClick={() => onRemove(entry.id)}
-                  >
-                    <X size={12} />
-                  </IconButton>
-                </span>
-              ) : null}
-            </div>
-          ))
-        ) : (
-          <span className="initiative-empty tiny muted">
-            No combatants yet. Place tokens, then start combat.
-          </span>
-        )}
-      </div>
+                    {index + 1}
+                  </button>
+                ) : (
+                  <span className="initiative-order">{index + 1}</span>
+                )}
+                <span className="initiative-color" style={{ background: entry.color }} />
+                <span className="initiative-name">{entry.name}</span>
+                {entry.pending ? (
+                  <span className="initiative-pending">Pending</span>
+                ) : isGm ? (
+                  <InitiativeScore entry={entry} onSetValue={onSetValue} />
+                ) : (
+                  <strong>{entry.initiative}</strong>
+                )}
+                {isGm ? (
+                  <span className="core-initiative-actions">
+                    <IconButton
+                      label={`Reroll initiative for ${entry.name}`}
+                      onClick={() => onReroll(entry.id)}
+                    >
+                      <RefreshCw size={12} />
+                    </IconButton>
+                    <IconButton
+                      label={`Remove ${entry.name} from initiative`}
+                      onClick={() => onRemove(entry.id)}
+                    >
+                      <X size={12} />
+                    </IconButton>
+                  </span>
+                ) : null}
+              </div>
+            ))
+          ) : (
+            <span className="initiative-empty tiny muted">
+              No combatants yet. Place tokens, then start combat.
+            </span>
+          )}
+        </div>
+      ) : null}
     </div>
   );
 }

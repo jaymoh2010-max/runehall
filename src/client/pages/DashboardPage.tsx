@@ -362,36 +362,38 @@ export function DashboardPage() {
             you left off.
           </p>
         </div>
-        <div className="page-head-actions">
-          <Button
-            icon={<UserPlus size={16} />}
-            onClick={() => {
-              setFormError("");
-              setJoinOpen(true);
-            }}
-          >
-            Join campaign
-          </Button>
-          <Button
-            variant="primary"
-            icon={<Plus size={16} />}
-            onClick={() => {
-              setFormError("");
-              setCreateOpen(true);
-            }}
-          >
-            Create campaign
-          </Button>
-          <Button
-            icon={<Upload size={16} />}
-            onClick={() => {
-              setImportError("");
-              setImportOpen(true);
-            }}
-          >
-            Import campaign
-          </Button>
-        </div>
+        {campaigns.length ? (
+          <div className="page-head-actions">
+            <Button
+              icon={<UserPlus size={16} />}
+              onClick={() => {
+                setFormError("");
+                setJoinOpen(true);
+              }}
+            >
+              Join campaign
+            </Button>
+            <Button
+              variant="primary"
+              icon={<Plus size={16} />}
+              onClick={() => {
+                setFormError("");
+                setCreateOpen(true);
+              }}
+            >
+              Create campaign
+            </Button>
+            <Button
+              icon={<Upload size={16} />}
+              onClick={() => {
+                setImportError("");
+                setImportOpen(true);
+              }}
+            >
+              Import campaign
+            </Button>
+          </div>
+        ) : null}
       </div>
 
       {campaigns.length === 0 ? (
@@ -523,17 +525,19 @@ export function DashboardPage() {
             >
               Import Pathbuilder
             </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              icon={<Plus size={15} />}
-              onClick={() => {
-                setFormError("");
-                setCharacterOpen(true);
-              }}
-            >
-              New character
-            </Button>
+            {characters.length ? (
+              <Button
+                variant="primary"
+                size="sm"
+                icon={<Plus size={15} />}
+                onClick={() => {
+                  setFormError("");
+                  setCharacterOpen(true);
+                }}
+              >
+                New character
+              </Button>
+            ) : null}
           </div>
         </div>
 
@@ -551,7 +555,7 @@ export function DashboardPage() {
                   setCharacterOpen(true);
                 }}
               >
-                Forge a character
+                New character
               </Button>
             }
           />
@@ -587,34 +591,55 @@ export function DashboardPage() {
                   <Link to={`/characters/${character.id}/edit`} className="btn btn-ghost btn-sm">
                     Edit
                   </Link>
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    title="Move to another campaign"
-                    aria-label={`Move ${character.name} to another campaign`}
-                    onClick={() => setMovingCharacter(character)}
-                  >
-                    <FolderInput size={14} />
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    title="Duplicate (copies gear and coins)"
-                    aria-label={`Duplicate ${character.name}`}
-                    disabled={duplicatingId === character.id}
-                    onClick={() => void duplicateCharacter(character)}
-                  >
-                    <Copy size={14} />
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    title="Delete"
-                    aria-label={`Delete ${character.name}`}
-                    onClick={() => deleteCharacter(character)}
-                  >
-                    <Trash2 size={14} />
-                  </button>
+                  <details className="action-disclosure">
+                    <summary
+                      className="btn btn-ghost btn-sm"
+                      aria-label={`${character.name} actions`}
+                    >
+                      More
+                    </summary>
+                    <div
+                      className="action-disclosure-panel"
+                      onClick={(event) => {
+                        if (
+                          event.target instanceof Element &&
+                          event.target.closest("button:not(:disabled)")
+                        ) {
+                          const disclosure = event.currentTarget.closest("details");
+                          if (disclosure) disclosure.open = false;
+                        }
+                      }}
+                    >
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        title="Move to another campaign"
+                        aria-label={`Move ${character.name} to another campaign`}
+                        onClick={() => setMovingCharacter(character)}
+                      >
+                        <FolderInput size={14} /> Move
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        title="Duplicate (copies gear and coins)"
+                        aria-label={`Duplicate ${character.name}`}
+                        disabled={duplicatingId === character.id}
+                        onClick={() => void duplicateCharacter(character)}
+                      >
+                        <Copy size={14} /> Duplicate
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        title="Delete"
+                        aria-label={`Delete ${character.name}`}
+                        onClick={() => deleteCharacter(character)}
+                      >
+                        <Trash2 size={14} /> Delete
+                      </button>
+                    </div>
+                  </details>
                 </div>
               </article>
             ))}

@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   BookOpen,
   Dices,
+  Ellipsis,
   ExternalLink,
   LayoutGrid,
   MessageSquare,
@@ -24,7 +25,7 @@ import type {
   Token,
 } from "../../shared/types";
 import { emptySchedule } from "../../shared/sessionSchedule";
-import { favoritesFromPlay, type FavoriteCharacterGroup } from "../../shared/favorites";
+import { favoriteRollMeta, favoritesFromPlay } from "../../shared/favorites";
 import { PLAYER_POINTER_COLORS, pointerInitials } from "../../shared/pointer";
 import { api } from "../api";
 import { errorMessage, useSession, useToasts } from "../stores";
@@ -237,6 +238,7 @@ function PlayerShell({
   } = useCampaignTable({ initial, campaignId: initial.campaign.id, toast });
   const [tab, setTab] = useState<ShellTab>("map");
   const [soundOpen, setSoundOpen] = useState(false);
+  const viewOptions = useRef<HTMLDetailsElement>(null);
   const [schedule, setSchedule] = useState<CampaignSchedule>(initial.schedule ?? emptySchedule());
   const [journal, setJournal] = useState<JournalEntry[]>(initial.journal);
   const [selectedCharacterId, setSelectedCharacterId] = useState<string | null>(null);
@@ -249,18 +251,7 @@ function PlayerShell({
   );
   const activeCharacter =
     characters.find((character) => character.id === selectedCharacterId) ?? myCharacters[0] ?? null;
-  const favoriteCharacters = useMemo<FavoriteCharacterGroup[]>(() => {
-    const favorites = favoritesFromPlay(activeCharacter?.data.play);
-    return activeCharacter && favorites.length
-      ? [
-          {
-            characterId: activeCharacter.id,
-            characterName: activeCharacter.name,
-            favorites,
-          },
-        ]
-      : [];
-  }, [activeCharacter]);
+  const favorites = favoritesFromPlay(activeCharacter?.data.play);
   const activeScene = scenes.find((scene) => scene.id === activeSceneId) ?? scenes[0] ?? null;
   const sceneTokens = activeScene ? tokens.filter((token) => token.sceneId === activeScene.id) : [];
   const selectedToken = sceneTokens.find((token) => token.id === selectedTokenId) ?? null;
@@ -426,6 +417,21 @@ function PlayerShell({
           <img src="/rune.svg" alt="" />
         </Link>
         <div className="play-header-copy">
+          <h1 className={campaigns.length > 1 ? "sr-only" : undefined}>{initial.campaign.name}</h1>
+          {campaigns.length > 1 ? (
+            <select
+              className="play-campaign-select"
+              value={initial.campaign.id}
+              aria-label="Switch campaign"
+              onChange={(event) => switchCampaign(event.target.value)}
+            >
+              {campaigns.map((campaign) => (
+                <option key={campaign.id} value={campaign.id}>
+                  {campaign.name}
+                </option>
+              ))}
+            </select>
+          ) : null}
           <span className="play-eyebrow">
             {initiative.length
               ? turnIndex >= 0
@@ -433,38 +439,28 @@ function PlayerShell({
                 : `Round ${round} · Waiting for the GM`
               : "Player table"}
           </span>
-          <strong>{initial.campaign.name}</strong>
         </div>
-        <select
-          className="play-campaign-select"
-          value={initial.campaign.id}
-          aria-label="Switch campaign"
-          onChange={(event) => switchCampaign(event.target.value)}
-        >
-          {campaigns.map((campaign) => (
-            <option key={campaign.id} value={campaign.id}>
-              {campaign.name}
-            </option>
-          ))}
-        </select>
         <HighContrastToggle className="play-header-button" />
-        <button
-          type="button"
-          className={`play-header-button ${soundOpen ? "is-active" : ""}`}
-          aria-label="Soundtrack"
-          title="Soundtrack"
-          aria-expanded={soundOpen}
-          onClick={() => setSoundOpen((open) => !open)}
-        >
-          <Music size={18} />
-        </button>
-        <Link
-          className="play-desktop-link"
-          to={`/campaigns/${initial.campaign.id}`}
-          aria-label="Open the desktop campaign view"
-        >
-          <ExternalLink size={16} />
-        </Link>
+        <details className="action-disclosure" ref={viewOptions}>
+          <summary className="play-header-button" aria-label="View options" title="View options">
+            <Ellipsis size={18} />
+          </summary>
+          <div className="action-disclosure-panel">
+            <Button
+              size="sm"
+              icon={<Music size={15} />}
+              onClick={() => {
+                if (viewOptions.current) viewOptions.current.open = false;
+                setSoundOpen((open) => !open);
+              }}
+            >
+              {soundOpen ? "Hide soundtrack" : "Soundtrack"}
+            </Button>
+            <Link className="btn btn-secondary btn-sm" to={`/campaigns/${initial.campaign.id}`}>
+              <ExternalLink size={15} /> Desktop view
+            </Link>
+          </div>
+        </details>
       </header>
 
       <div className={`play-soundtrack ${soundOpen ? "is-open" : ""}`} aria-hidden={!soundOpen}>
@@ -533,14 +529,16 @@ function PlayerShell({
 
         {tab === "sheet" ? (
           <div className="play-panel-scroll">
-            <SessionScheduleCard
-              campaignId={initial.campaign.id}
-              schedule={schedule}
-              isGm={initial.campaign.role === "gm"}
-              userId={user.id}
-              onScheduleChange={setSchedule}
-              compact
-            />
+            {schedule.nextSessionAt || initial.campaign.role === "gm" ? (
+              <SessionScheduleCard
+                campaignId={initial.campaign.id}
+                schedule={schedule}
+                isGm={initial.campaign.role === "gm"}
+                userId={user.id}
+                onScheduleChange={setSchedule}
+                compact
+              />
+            ) : null}
             {myCharacters.length > 1 ? (
               <label className="play-character-picker">
                 <span>Character</span>
@@ -556,7 +554,25 @@ function PlayerShell({
                 </select>
               </label>
             ) : null}
-            <PlayerSheetPanel character={activeCharacter} onRoll={rollFromSheet} />
+            <PlayerSheetPanel
+              character={activeCharacter}
+              onRoll={rollFromSheet}
+              favorites={favorites}
+              campaignUrl={`/campaigns/${initial.campaign.id}?tab=party`}
+              online={online}
+              onFavoriteRoll={(roll) =>
+                rollDice(
+                  roll.formula,
+                  roll.label,
+                  null,
+                  false,
+                  null,
+                  roll.upgradeSuccess,
+                  undefined,
+                  favoriteRollMeta(roll)
+                )
+              }
+            />
           </div>
         ) : null}
 
@@ -582,7 +598,7 @@ function PlayerShell({
               }
               onRequest={() => undefined}
               disabled={!online}
-              favoriteCharacters={favoriteCharacters}
+              showFavorites={false}
             />
           </div>
         ) : null}
@@ -592,7 +608,7 @@ function PlayerShell({
             <div className="play-panel-head">
               <div>
                 <PageEyebrow>Shared at the table</PageEyebrow>
-                <h1>Handouts</h1>
+                <h2>Handouts</h2>
               </div>
               <Badge tone="gold">{journal.length}</Badge>
             </div>

@@ -1036,41 +1036,42 @@ export function CharacterBuilderPage({
               <Badge tone="neutral">GM levels up</Badge>
             </span>
           ) : null}
-          <Field label="Level">
-            <Select
-              value={draft.level}
-              onChange={(event) => applyLevel(Number(event.target.value))}
-              className="level-select"
-              disabled={!canAdvance}
-              aria-label="Level"
-            >
-              {Array.from({ length: 20 }, (_, index) => index + 1).map((level) => (
-                <option key={level} value={level}>
-                  Level {level}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<TrendingUp size={15} />}
-            aria-label="Level up"
-            onClick={() => {
-              setLevelUpStep(0);
-              setLevelUpOpen(true);
-            }}
-            disabled={!canAdvance || draft.level >= 20 || levelUpBlocked}
-            title={
-              !canAdvance
-                ? "The campaign GM controls level-ups."
-                : levelUpBlocked
-                  ? "Resolve the remaining required choices before leveling up."
-                  : undefined
-            }
-          >
-            Level up
-          </Button>
+          {canAdvance ? (
+            <>
+              <Field label="Level">
+                <Select
+                  value={draft.level}
+                  onChange={(event) => applyLevel(Number(event.target.value))}
+                  className="level-select"
+                  aria-label="Level"
+                >
+                  {Array.from({ length: 20 }, (_, index) => index + 1).map((level) => (
+                    <option key={level} value={level}>
+                      Level {level}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<TrendingUp size={15} />}
+                aria-label="Level up"
+                onClick={() => {
+                  setLevelUpStep(0);
+                  setLevelUpOpen(true);
+                }}
+                disabled={draft.level >= 20 || levelUpBlocked}
+                title={
+                  levelUpBlocked
+                    ? "Resolve the remaining required choices before leveling up."
+                    : undefined
+                }
+              >
+                Level up
+              </Button>
+            </>
+          ) : null}
           <Link to={`/characters/${id}`} className="btn btn-secondary btn-sm" onClick={openSheet}>
             <ScrollText size={15} /> Sheet
           </Link>

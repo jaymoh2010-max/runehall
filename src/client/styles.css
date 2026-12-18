@@ -1916,11 +1916,15 @@ hr {
   z-index: 1;
   max-width: 550px;
 }
-.auth-side-copy h1 {
+.auth-side-copy .auth-side-title {
+  color: var(--parchment);
+  font-family: var(--font-head);
+  font-weight: 700;
   font-size: clamp(2.1rem, 4vw, 3.4rem);
+  line-height: 1.15;
   margin-top: 26px;
 }
-.auth-side-copy p {
+.auth-side-copy p:not(.auth-side-title) {
   color: var(--muted);
   margin-top: 18px;
   max-width: 470px;
@@ -1960,6 +1964,7 @@ hr {
   display: none;
   margin-bottom: 26px;
 }
+.auth-card h1,
 .auth-card h2 {
   font-size: 1.7rem;
 }

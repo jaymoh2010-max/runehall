@@ -200,7 +200,7 @@ export function CoreToolbar({
             >
               Drag reveal
             </Button>
-            {fogTool !== "drag" ? (
+            {fogTool === "reveal" || fogTool === "hide" ? (
               <>
                 <div className="fog-shape-toggle" role="group" aria-label="Fog brush shape">
                   <IconButton

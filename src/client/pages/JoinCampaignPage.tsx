@@ -436,7 +436,7 @@ export function JoinCampaignPage() {
           <div className="join-campaign-emblem">
             <Crown size={22} />
           </div>
-          <h1>{campaign.name}</h1>
+          <p className="auth-side-title">{campaign.name}</p>
           <p>{campaign.description || "A new story is waiting at the table."}</p>
           <div className="join-invite-meta">
             <span>
@@ -472,7 +472,7 @@ export function JoinCampaignPage() {
           {!user ? (
             <>
               <PageEyebrow>Join the table</PageEyebrow>
-              <h2>Take your seat in {campaign.name}</h2>
+              <h1>Take your seat in {campaign.name}</h1>
               <p className="auth-sub">
                 Sign in or create a Runehall account. After that, choose an existing character or
                 create a new one for this campaign. Your character will use the{" "}
@@ -505,7 +505,7 @@ export function JoinCampaignPage() {
           ) : (
             <>
               <PageEyebrow>Choose your hero</PageEyebrow>
-              <h2>How are you joining?</h2>
+              <h1>How are you joining?</h1>
               <p className="auth-sub">
                 Signed in as <strong>{user.displayName}</strong>. Bring a hero or forge a new one
                 for this table.
