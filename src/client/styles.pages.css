@@ -11834,9 +11834,6 @@ body.table-fullscreen-active {
   gap: 8px;
   min-width: 0;
 }
-.pb-topbar-right {
-  justify-content: flex-end;
-}
 .pb-title {
   display: flex;
   align-items: baseline;
@@ -12458,12 +12455,11 @@ body.table-fullscreen-active {
   display: flex;
   flex-direction: column;
   background: #121820;
-  container-type: inline-size;
 }
 .pb-tabs {
   flex: 0 0 auto;
   display: flex;
-  gap: 20px;
+  gap: 14px;
   padding: 0 12px;
   overflow-x: auto;
   border-bottom: 1px solid var(--pb-line);
@@ -12590,26 +12586,8 @@ body.table-fullscreen-active {
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 4px;
-  flex: none;
-}
-/* The docked table sheet is narrower than the full-page sheet, so stack
-   dense rows and tighten tabs when the tab panel itself gets narrow. */
-@container (max-width: 480px) {
-  .pb-tabs {
-    gap: 12px;
-    padding: 0 10px;
-  }
-  :is(.pb-weapon-row, .pb-spell-row, .pb-feat-row, .pb-inventory-row) {
-    flex-wrap: wrap;
-    align-items: flex-start;
-  }
-  :is(.pb-weapon-row, .pb-spell-row, .pb-feat-row, .pb-inventory-row) > :first-child {
-    flex: 1 1 200px;
-  }
-  .pb-row-actions {
-    flex: 1 1 100%;
-    justify-content: flex-start;
-  }
+  flex: 0 1 auto;
+  min-width: 0;
 }
 .pb-item-quantity {
   display: inline-flex;
