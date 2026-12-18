@@ -6,7 +6,7 @@ import { parseMonsterDamage } from "../../../shared/monsterActions";
 import { api } from "../../api";
 import { getSocket } from "../../socket";
 import { errorMessage, useToasts } from "../../stores";
-import { Button, Field, Input, Modal, RichText, Select, Tag, Textarea } from "../ui";
+import { ActionCost, Button, Field, Input, Modal, RichText, Select, Tag, Textarea } from "../ui";
 
 const KIND_LABELS: Record<CompanionKind, string> = {
   animal: "Animal companion",
@@ -346,8 +346,11 @@ export function CompanionWorkspace({
                     </div>
                     {monster.attacks.map((attack, index) => (
                       <div className="companion-attack-row" key={`${attack.name}-${index}`}>
-                        <span className="tiny muted">
-                          {attack.name} {signed(attack.bonus)}
+                        <span className="companion-attack-label">
+                          <span className="tiny muted">
+                            {attack.name} {signed(attack.bonus)}
+                          </span>
+                          <ActionCost actions={1} />
                         </span>
                         <div className="row wrap" style={{ gap: 4 }}>
                           <Button
@@ -393,10 +396,8 @@ export function CompanionWorkspace({
                             key={`${ability.name}-${abilityIndex}`}
                             className="companion-ability"
                           >
-                            <strong>{ability.name}</strong>
-                            {ability.actions ? (
-                              <span className="tiny muted"> · {ability.actions}</span>
-                            ) : null}
+                            <strong>{ability.name}</strong>{" "}
+                            <ActionCost actions={ability.actions} actionType={ability.actionType} />
                             {ability.description ? (
                               <RichText html={ability.description} />
                             ) : (

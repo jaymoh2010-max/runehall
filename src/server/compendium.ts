@@ -367,8 +367,8 @@ export function searchMonsters(opts: SearchOptions) {
 interface SearchableListEntry {
   name: string;
   traits?: string[];
-  source?: string;
-  remaster?: boolean;
+  source: string;
+  remaster: boolean;
   rarity?: string;
 }
 
@@ -385,13 +385,13 @@ function searchList<T extends SearchableListEntry>(
   levelOf?: (item: T) => number
 ) {
   const filtered = items.filter((item) => {
-    if (!opts.includeLegacy && item.remaster === false) return false;
+    if (!matchesCharacterSources(item, opts)) return false;
     if (opts.levelMin !== undefined && levelOf && levelOf(item) < opts.levelMin) return false;
     if (opts.levelMax !== undefined && levelOf && levelOf(item) > opts.levelMax) return false;
     if (opts.rarity?.length && !opts.rarity.includes(item.rarity ?? "")) return false;
     if (!matchesTraits(item.traits ?? [], opts.traits?.length ? opts.traits : undefined))
       return false;
-    if (!matchesText(`${item.name} ${(item.traits ?? []).join(" ")} ${item.source ?? ""}`, opts.q))
+    if (!matchesText(`${item.name} ${(item.traits ?? []).join(" ")} ${item.source}`, opts.q))
       return false;
     return true;
   });

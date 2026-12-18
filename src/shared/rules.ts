@@ -859,7 +859,8 @@ export function knownCantripIds(
   const ids = new Set(draft.spells.cantrips);
   for (const grant of selectedClassGrants(draft as CharacterDraft, context.classData, context.deity)
     .spells) {
-    if (grant.rank === 0 && grant.kind !== "focus") ids.add(grant.id);
+    if (grant.rank === 0 && grant.kind !== "focus" && grant.kind !== "focusCantrip")
+      ids.add(grant.id);
   }
   return [...ids];
 }

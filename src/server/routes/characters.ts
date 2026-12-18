@@ -18,6 +18,7 @@ import {
   pendingJoinRequest,
 } from "../access";
 import {
+  characterContentConflictNotice,
   characterContentViolationMessage,
   characterContentViolations,
   itemAllowedByContent,
@@ -596,6 +597,8 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
         error: "Only the GM can override feat prerequisites for a campaign character.",
       });
     }
+    let contentViolationCount = 0;
+    let contentConflictNotice = "";
     if (row.campaign_id) {
       const campaign = getCampaign(row.campaign_id);
       if (campaign) {
@@ -608,14 +611,20 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
           draft.contentMode,
           draft.includeLegacy
         );
+        contentViolationCount = violations.length;
         if (violations.length) {
-          return reply.code(400).send({
-            error: characterContentViolationMessage(violations, ruleset),
-          });
+          contentConflictNotice = characterContentConflictNotice(draft.name, violations, ruleset);
         }
       }
     }
-    const summary = characterSummary(draft, contextForCharacter(row, draft));
+    const computedSummary = characterSummary(draft, contextForCharacter(row, draft));
+    const summary =
+      contentViolationCount > 0
+        ? {
+            ...computedSummary,
+            validationErrors: (computedSummary.validationErrors ?? 0) + contentViolationCount,
+          }
+        : computedSummary;
     const updatedAt = now();
     const campaignId = row.campaign_id;
     const remainingCompanions = new Set(draft.companions.map((companion) => companion.id));
@@ -723,6 +732,27 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
             authorName: "Purse",
             content: purseChangeNotice(draft.name, existingDraft.currency, draft.currency),
           });
+        } catch {
+          // The character save is authoritative; a chat notice must not undo it.
+        }
+      }
+      if (actorRole === "player" && contentConflictNotice) {
+        try {
+          const notice = safeString(contentConflictNotice, "", 2000);
+          // One private notice per distinct rules conflict keeps play-state saves
+          // from flooding the GM while the player is still adjusting the sheet.
+          const alreadyNoticed = db
+            .prepare(
+              "SELECT id FROM messages WHERE campaign_id = ? AND author_name = ? AND type = 'system' AND visibility = 'gm' AND content = ? LIMIT 1"
+            )
+            .get(row.campaign_id, "Rules", notice);
+          if (!alreadyNoticed) {
+            sendGmChatNotice(app, {
+              campaignId: row.campaign_id,
+              authorName: "Rules",
+              content: notice,
+            });
+          }
         } catch {
           // The character save is authoritative; a chat notice must not undo it.
         }

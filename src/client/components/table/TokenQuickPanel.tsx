@@ -35,6 +35,7 @@ import { CompendiumDetail } from "../CompendiumDetail";
 import { PortraitPicker } from "../PortraitPicker";
 import { Avatar, Button, IconButton, Select, Tag } from "../ui";
 import { MonsterActions } from "./MonsterActions";
+import { ThrallSheet, type ThrallRollHandler } from "./ThrallSheet";
 import { TOKEN_SIZE_MAX } from "./tokenResize";
 import { defaultSecretRolls } from "./tokenPanelDefaults";
 import { TurnEffectsEditor } from "./TurnEffectsEditor";
@@ -294,7 +295,7 @@ export function TokenQuickPanel({
   onDelete: () => void;
   onOpenCharacter: (characterId: string) => void;
   onAddToInitiative: () => void;
-  onRoll: (formula: string, label: string, dc: number | null, gmOnly: boolean) => void;
+  onRoll: ThrallRollHandler;
   onChat: (content: string, gmOnly: boolean) => void;
 }) {
   const [condition, setCondition] = useState("");
@@ -351,7 +352,8 @@ export function TokenQuickPanel({
   );
 
   useEffect(() => {
-    if (!token.monsterId) {
+    // The statblock and its derived token subtitle are GM-only rules reference.
+    if (!isGm || !token.monsterId) {
       setMonster(null);
       setMonsterError("");
       return;
@@ -376,7 +378,7 @@ export function TokenQuickPanel({
     return () => {
       cancelled = true;
     };
-  }, [token.monsterId, token.name]);
+  }, [isGm, token.monsterId, token.name]);
 
   const setHp = (value: number) => {
     const next =
@@ -459,11 +461,13 @@ export function TokenQuickPanel({
           <span className="tiny muted">
             {character
               ? `Level ${character.summary?.level ?? "?"} ${character.summary?.className ?? ""}`
-              : monster
-                ? `Level ${monster.level} · ${monster.traits.slice(0, 4).join(", ") || monster.size}`
-                : token.groupId
-                  ? "Monster group"
-                  : "Token"}
+              : token.thrall
+                ? `Level -1 · Temporary thrall`
+                : monster
+                  ? `Level ${monster.level} · ${monster.traits.slice(0, 4).join(", ") || monster.size}`
+                  : token.groupId
+                    ? "Monster group"
+                    : "Token"}
           </span>
         </div>
         <IconButton label="Close token details" onClick={onClose}>
@@ -490,6 +494,16 @@ export function TokenQuickPanel({
             </span>
           )}
         </div>
+      ) : null}
+
+      {token.thrall ? (
+        <ThrallSheet
+          token={token}
+          canRoll={canManage}
+          onRoll={onRoll}
+          secret={secretRolls}
+          onSecretChange={setSecretRolls}
+        />
       ) : null}
 
       {showVitals ? (
@@ -821,14 +835,14 @@ export function TokenQuickPanel({
         />
       ) : null}
 
-      {monster ? (
+      {isGm && monster ? (
         <details className="core-token-statblock" open>
           <summary>
             <BookOpen size={12} /> Monster statblock
           </summary>
           <CompendiumDetail kind="monster" entry={monster} />
         </details>
-      ) : monsterError ? (
+      ) : isGm && monsterError ? (
         <p className="core-token-error">{monsterError}</p>
       ) : null}
 

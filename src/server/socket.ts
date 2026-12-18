@@ -72,6 +72,12 @@ import {
   normalizeSceneDrawings,
 } from "../shared/drawings";
 import { normalizeLightColor, normalizeTokenVisionMode } from "../shared/lighting";
+import {
+  CREATE_THRALL_SPELL_ID,
+  THRALL_DURATION_MS,
+  thrallProfileForCharacter,
+} from "../shared/thralls";
+import { tokenFootprintCells } from "../shared/fogVisibility";
 import { mountBlockReason, type MountToken } from "../shared/mounting";
 import {
   normalizeTokenTurnEffects,
@@ -105,6 +111,7 @@ import type {
   RollResult,
   RollTarget,
   ServerToClientEvents,
+  ThrallTokenData,
   Token,
 } from "../shared/types";
 import { applyRollCardEffect } from "./rollApply";
@@ -996,6 +1003,199 @@ function createToken(
   addTokenToSetup(io, campaignId, row);
   touchCampaign(campaignId);
   return token;
+}
+
+function thrallSpawnPositions(
+  scene: SceneRow,
+  tokens: TokenRow[],
+  count: number,
+  caster: TokenRow | null
+): { x: number; y: number }[] | null {
+  const grid = Math.max(1, scene.grid_size);
+  const footprintScene = {
+    fogEnabled: false,
+    revealed: [] as string[],
+    gridSize: grid,
+    gridOffsetX: scene.grid_offset_x,
+    gridOffsetY: scene.grid_offset_y,
+  };
+  const occupied = new Set<string>();
+  for (const token of tokens) {
+    for (const cell of tokenFootprintCells(footprintScene, {
+      x: token.x,
+      y: token.y,
+      size: token.size,
+    })) {
+      occupied.add(cell);
+    }
+  }
+  const originX = caster ? caster.x : scene.width / 2;
+  const originY = caster ? caster.y : scene.height / 2;
+  const originCol = Math.floor((originX - scene.grid_offset_x) / grid);
+  const originRow = Math.floor((originY - scene.grid_offset_y) / grid);
+  // Create Thrall has a 30-foot range; the grid maps five feet per square.
+  const rangeCells = 6;
+  const candidates: { x: number; y: number; key: string; distance: number }[] = [];
+  for (let dc = -rangeCells; dc <= rangeCells; dc += 1) {
+    for (let dr = -rangeCells; dr <= rangeCells; dr += 1) {
+      const col = originCol + dc;
+      const row = originRow + dr;
+      const key = `${col},${row}`;
+      if (occupied.has(key)) continue;
+      const x = scene.grid_offset_x + (col + 0.5) * grid;
+      const y = scene.grid_offset_y + (row + 0.5) * grid;
+      if (x < 0 || x > scene.width || y < 0 || y > scene.height) continue;
+      const distance = Math.hypot(x - originX, y - originY);
+      if (distance > rangeCells * grid + 0.01) continue;
+      candidates.push({ x, y, key, distance });
+    }
+  }
+  candidates.sort(
+    (left, right) => left.distance - right.distance || left.y - right.y || left.x - right.x
+  );
+  const picked: { x: number; y: number }[] = [];
+  for (const candidate of candidates) {
+    if (picked.length >= count) break;
+    if (occupied.has(candidate.key)) continue;
+    occupied.add(candidate.key);
+    picked.push({ x: candidate.x, y: candidate.y });
+  }
+  return picked.length === count ? picked : null;
+}
+
+function createThrallTokens(
+  socket: TypedSocket,
+  io: TypedServer,
+  campaignId: string,
+  rawCharacterId: unknown,
+  rawCount: unknown,
+  rawSize: unknown
+): { ok: boolean; tokens?: Token[]; error?: string } {
+  if (!getMembership(campaignId, socket.data.user.id)) {
+    return { ok: false, error: "You're not a member of that campaign." };
+  }
+  const characterId = safeString(rawCharacterId, "", 120);
+  const character = characterId ? getCharacter(characterId) : null;
+  if (!character || character.campaign_id !== campaignId) {
+    return { ok: false, error: "That character is not part of this campaign." };
+  }
+  if (!canEditCharacter(character, socket.data.user.id)) {
+    return { ok: false, error: "You can't create thralls for that character." };
+  }
+  let draft;
+  try {
+    draft = normalizeCharacterDraft(parseJson(character.data, {}), character.name);
+  } catch {
+    return { ok: false, error: "That character's sheet could not be read." };
+  }
+  const context = contextForCharacter(character, draft);
+  const derived = computeCharacter(draft, context);
+  const profile = thrallProfileForCharacter({
+    draft,
+    context,
+    derived,
+    characterId: character.id,
+    characterName: character.name,
+    userId: character.user_id,
+  });
+  if (!profile) {
+    return { ok: false, error: "Only a necromancer with Create Thrall can create thralls." };
+  }
+  const count = clamp(
+    safeInt(rawCount, Math.min(2, profile.maxPerCast), 1, profile.maxPerCast),
+    1,
+    profile.maxPerCast
+  );
+  const size: ThrallTokenData["size"] = rawSize === "small" ? "small" : "medium";
+  const role = getCampaignRole(campaignId, socket.data.user.id);
+  if (!role) return { ok: false, error: "You're not a member of that campaign." };
+  const state = ensureState(campaignId);
+  let scene = state.active_scene_id ? sceneBelongs(state.active_scene_id, campaignId) : null;
+  if (!scene) {
+    scene =
+      (db
+        .prepare(
+          "SELECT * FROM scenes WHERE campaign_id = ? AND visible = 1 ORDER BY sort_order ASC, created_at ASC LIMIT 1"
+        )
+        .get(campaignId) as SceneRow | undefined) ?? null;
+  }
+  if (!scene) {
+    return { ok: false, error: "Open a scene on the table before creating thralls." };
+  }
+  if (role !== "gm" && scene.visible === 0) {
+    return { ok: false, error: "The active scene is GM-only." };
+  }
+  const existing = db
+    .prepare("SELECT * FROM tokens WHERE scene_id = ?")
+    .all(scene.id) as TokenRow[];
+  const caster =
+    existing.find((token) => token.character_id === character.id && !token.hidden) ??
+    existing.find((token) => token.character_id === character.id) ??
+    null;
+  const positions = thrallSpawnPositions(scene, existing, count, caster);
+  if (!positions) {
+    return {
+      ok: false,
+      error: `There is not enough unoccupied space within 30 feet for ${count} thrall${
+        count === 1 ? "" : "s"
+      }.`,
+    };
+  }
+  const ts = now();
+  const ownerId = getMembership(campaignId, character.user_id)
+    ? character.user_id
+    : socket.data.user.id;
+  const thrallData: ThrallTokenData = {
+    ...profile,
+    size,
+    createdAt: ts,
+    expiresAt: ts + THRALL_DURATION_MS,
+    sourceSpellId: CREATE_THRALL_SPELL_ID,
+  };
+  const beforeVisibility = loadSceneVisibilityState(scene.id);
+  const ids: string[] = [];
+  transaction(() => {
+    for (const [index, position] of positions.entries()) {
+      const id = newId("tok");
+      ids.push(id);
+      db.prepare(
+        `INSERT INTO tokens
+         (id, scene_id, name, image_url, character_id, companion_id, monster_id, owner_id, x, y, size, vision_radius, light_radius, light_color, vision_mode, color, hp_current, hp_max, ac, initiative_bonus, group_id, group_name, conditions, turn_effects, hidden, locked, sort_order, created_at, updated_at, thrall)
+         VALUES (?, ?, ?, NULL, NULL, NULL, NULL, ?, ?, ?, 1, 0, 0, ?, 'normal', ?, 1, 1, NULL, NULL, NULL, NULL, '[]', '{}', 0, 0, ?, ?, ?, ?)`
+      ).run(
+        id,
+        scene.id,
+        "Thrall",
+        ownerId,
+        position.x,
+        position.y,
+        normalizeLightColor(null),
+        "#9aa3ad",
+        Date.now() + index,
+        ts,
+        ts,
+        JSON.stringify(thrallData)
+      );
+    }
+  });
+  const rows = ids.map((id) => tokenRow(id)).filter((row): row is TokenRow => Boolean(row));
+  const tokens = rows.map((row) => tokenWithOwner(row));
+  const afterVisibility = loadSceneVisibilityState(scene.id);
+  const visibilityChanged = afterVisibility
+    ? emitSceneTokenChanges(
+        io,
+        campaignId,
+        beforeVisibility,
+        afterVisibility,
+        rows.map((row) => ({ kind: "created" as const, row }))
+      )
+    : false;
+  if (!afterVisibility) {
+    for (const token of tokens) socketTokenEvents(io, campaignId).created(token);
+  }
+  if (visibilityChanged) broadcastInitiative(io, campaignId, ensureState(campaignId));
+  touchCampaign(campaignId);
+  return { ok: true, tokens };
 }
 
 function rollInitiative(
@@ -2549,6 +2749,12 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
     on("token:create", ({ campaignId, sceneId, token }, ack) => {
       const created = createToken(socket, io, campaignId, sceneId, token ?? {});
       ack?.(created);
+    });
+
+    on("thrall:create", ({ campaignId, characterId, count, size }, ack) => {
+      const result = createThrallTokens(socket, io, campaignId, characterId, count, size);
+      if (!result.ok && result.error) sendError(socket, result.error);
+      ack?.(result);
     });
 
     on("token:update", ({ campaignId, token }) => {

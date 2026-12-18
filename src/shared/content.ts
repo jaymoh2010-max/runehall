@@ -18,12 +18,14 @@ export const CAMPAIGN_SOURCE_PACK_GROUPS: ReadonlyArray<{
   { id: "adventures", label: "Adventures" },
 ];
 
-export const CAMPAIGN_SOURCE_PACKS: ReadonlyArray<{
+type SourcePackDefinition = {
   id: CampaignSourcePack;
   label: string;
   group: CampaignSourcePackGroup;
   sources: readonly string[];
-}> = [
+};
+
+const SOURCE_PACK_DEFINITIONS: ReadonlyArray<SourcePackDefinition> = [
   {
     id: "age-of-ashes",
     label: "Age of Ashes",
@@ -48,7 +50,7 @@ export const CAMPAIGN_SOURCE_PACKS: ReadonlyArray<{
     id: "book-of-the-dead",
     label: "Book of the Dead",
     group: "rulebooks",
-    sources: ["Pathfinder Book of the Dead", "Book of the Dead"],
+    sources: ["Pathfinder Book of the Dead"],
   },
   {
     id: "advanced-players-guide",
@@ -560,7 +562,101 @@ export const CAMPAIGN_SOURCE_PACKS: ReadonlyArray<{
       "Pathfinder Society Scenario #6-05: Silver Bark, Golden Blades",
     ],
   },
+  {
+    id: "bestiary",
+    label: "Bestiary",
+    group: "rulebooks",
+    sources: ["Pathfinder Bestiary"],
+  },
+  {
+    id: "bestiary-2",
+    label: "Bestiary 2",
+    group: "rulebooks",
+    sources: ["Pathfinder Bestiary 2"],
+  },
+  {
+    id: "bestiary-3",
+    label: "Bestiary 3",
+    group: "rulebooks",
+    sources: ["Pathfinder Bestiary 3"],
+  },
+  {
+    id: "monster-core-2",
+    label: "Monster Core 2",
+    group: "rulebooks",
+    sources: ["Pathfinder Monster Core 2"],
+  },
+  {
+    id: "npc-core",
+    label: "NPC Core",
+    group: "rulebooks",
+    sources: ["Pathfinder NPC Core"],
+  },
+  {
+    id: "beginner-box",
+    label: "Beginner Box",
+    group: "rulebooks",
+    sources: [
+      "Pathfinder Beginner Box",
+      "Pathfinder Beginner Box: Hero's Handbook",
+      "Pathfinder Beginner Box: Secrets of the Unlit Star",
+    ],
+  },
 ];
+
+/**
+ * Some compendium categories (traits, afflictions, and a few hardcover rows)
+ * store the same product under a shortened or variant source label. Attach
+ * those database spellings to the same pack so selecting a pack covers every
+ * matching row and every source string stays auditable against the data.
+ */
+const SOURCE_PACK_EXTRA_SOURCES: Partial<Record<CampaignSourcePack, readonly string[]>> = {
+  "book-of-the-dead": ["Book of the Dead"],
+  "advanced-players-guide": ["Advanced Player's Guide"],
+  "secrets-of-magic": ["Secrets of Magic"],
+  "guns-and-gears": ["Guns & Gears (Remastered)"],
+  "dark-archive": ["Dark Archive (Remastered)"],
+  "treasure-vault": ["Treasure Vault (Remastered)", "Treasure Vault"],
+  "rage-of-elements": ["Rage of Elements"],
+  "howl-of-the-wild": ["Howl of the Wild"],
+  "war-of-immortals": ["War of Immortals"],
+  "impossible-magic": ["Impossible Magic"],
+  battlecry: ["Battlecry!"],
+  feybound: ["Feybound"],
+  "gamemastery-guide": ["Gamemastery Guide"],
+  "tian-xia": ["Tian Xia Character Guide", "Tian Xia World Guide"],
+  "grand-bazaar": ["Grand Bazaar"],
+  "ancestry-guide": ["Ancestry Guide"],
+  "impossible-lands": ["Impossible Lands"],
+  "shining-kingdoms": ["Shining Kingdoms"],
+  "draconic-codex": ["Draconic Codex"],
+  "mwangi-expanse": ["The Mwangi Expanse"],
+  legends: ["Legends"],
+  "monsters-of-myth": ["Monsters of Myth"],
+  "travel-guide": ["Travel Guide"],
+  bestiary: ["Bestiary"],
+  "bestiary-2": ["Bestiary 2"],
+  "bestiary-3": ["Bestiary 3"],
+  "monster-core-2": ["Monster Core 2"],
+  "npc-core": ["NPC Core"],
+  gatewalkers: ["Gatewalkers (Hardcover)"],
+  "season-of-ghosts": ["Pathfinder #197: Let the Leaves Fall", "Season of Ghosts (Hardcover)"],
+  "wardens-of-wildwood": ["Pathfinder #203 Shepherd of Decay"],
+  kingmaker: ["Kingmaker Adventure Path", "Kingmaker Companion Guide"],
+  "standalone-adventures": [
+    "Crown of the Kobold King",
+    "Prey for Death",
+    "Rusthenge",
+    "Pathfinder One-Shot #2: Dinner at Lionlodge",
+  ],
+  "pathfinder-society": ["Pathfinder Society Scenario #6-09: The Power of Legends"],
+};
+
+export const CAMPAIGN_SOURCE_PACKS: ReadonlyArray<SourcePackDefinition> =
+  SOURCE_PACK_DEFINITIONS.map((pack) => ({
+    ...pack,
+    sources: [...pack.sources, ...(SOURCE_PACK_EXTRA_SOURCES[pack.id] ?? [])],
+  }));
 
 const sourcePackBySource = new Map(
   CAMPAIGN_SOURCE_PACKS.flatMap(({ id, sources }) => sources.map((source) => [source, id] as const))
@@ -586,6 +682,12 @@ export const CORE_CHARACTER_SOURCES = new Set([
   "Pathfinder Player Core 2",
   "Pathfinder GM Core",
   "Pathfinder Monster Core",
+  // Shortened source labels used by traits and afflictions for the same books.
+  "Core Rulebook",
+  "Player Core",
+  "Player Core 2",
+  "GM Core",
+  "Monster Core",
 ]);
 
 /** Current core deity references. Deity data lives in Lost Omens books. */
@@ -684,18 +786,32 @@ export function characterContentViolations(
   return violations;
 }
 
+function describeContentViolations(violations: CharacterContentViolation[]): string {
+  const listed = violations
+    .slice(0, 6)
+    .map((entry) => `${entry.kind}: ${entry.name} (${entry.source})`)
+    .join(", ");
+  const extra = violations.length > 6 ? ` and ${violations.length - 6} more` : "";
+  return `${listed}${extra}`;
+}
+
 /** A player-facing explanation of out-of-scope Pathbuilder content. */
 export function characterContentViolationMessage(
   violations: CharacterContentViolation[],
   ruleset: CampaignRuleset | null | undefined
 ): string {
   if (!violations.length) return "";
-  const listed = violations
-    .slice(0, 6)
-    .map((entry) => `${entry.kind}: ${entry.name} (${entry.source})`)
-    .join(", ");
-  const extra = violations.length > 6 ? ` and ${violations.length - 6} more` : "";
-  return `This character uses options outside ${rulesetLabel(ruleset)}: ${listed}${extra}. Remove those options or ask the GM to use a broader ruleset.`;
+  return `This character uses options outside ${rulesetLabel(ruleset)}: ${describeContentViolations(violations)}. Remove those options or ask the GM to use a broader ruleset.`;
+}
+
+/** GM-only notice when a player saves a character that uses out-of-scope options. */
+export function characterContentConflictNotice(
+  characterName: string,
+  violations: CharacterContentViolation[],
+  ruleset: CampaignRuleset | null | undefined
+): string {
+  if (!violations.length) return "";
+  return `${characterName} has options outside ${rulesetLabel(ruleset)}: ${describeContentViolations(violations)}. The save was allowed so play could continue; review the character when convenient.`;
 }
 
 export const CAMPAIGN_RULESET_OPTIONS: {

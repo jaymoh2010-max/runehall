@@ -3,6 +3,7 @@ import { Heart, Shield, Sparkles, Swords, Users } from "lucide-react";
 import type { CharacterRecord, PresenceUser, Token } from "../../../shared/types";
 import { signed } from "../../../shared/rules";
 import { Avatar, Tag } from "../ui";
+import { characterPartyAvatarUrl } from "./characterAvatar";
 import { CHARACTER_DRAG_TYPE, type CharacterDragPayload } from "./characterDrag";
 
 interface PartyRailProps {
@@ -68,6 +69,7 @@ export function PartyRail({
               )
             : null;
           const summary = character.summary;
+          const avatarUrl = characterPartyAvatarUrl(character, token);
           const currentHp = summary?.currentHp ?? summary?.hp ?? 0;
           const maxHp = summary?.hp ?? 0;
           const tempHp = summary?.tempHp ?? 0;
@@ -104,7 +106,7 @@ export function PartyRail({
                 }}
                 onClick={() => onOpenCharacter?.(character.id)}
               >
-                <Avatar name={character.name} src={summary?.portraitUrl} size={34} />
+                <Avatar name={character.name} src={avatarUrl} size={34} />
                 <span className="party-avatar-level">{summary?.level ?? "?"}</span>
                 <span className={`party-token-dot ${token ? "is-on-scene" : ""}`} />
                 <span
@@ -121,7 +123,7 @@ export function PartyRail({
                 }
               >
                 <div className="party-popover-head">
-                  <Avatar name={character.name} src={summary?.portraitUrl} size={48} />
+                  <Avatar name={character.name} src={avatarUrl} size={48} />
                   <div className="party-popover-title">
                     <strong>{character.name}</strong>
                     <span>

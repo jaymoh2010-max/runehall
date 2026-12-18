@@ -420,9 +420,9 @@ test("GM creates a campaign and builds a character through the lazy routes", asy
 
   await page.getByRole("button", { name: "Actions", exact: true }).click();
   await page.getByPlaceholder("Search actions").fill("Stride");
-  await expect(page.locator(".pb-action-row").filter({ hasText: "Stride" }).first()).toBeVisible({
-    timeout: 15_000,
-  });
+  const strideRow = page.locator(".pb-action-row").filter({ hasText: "Stride" }).first();
+  await expect(strideRow).toBeVisible({ timeout: 15_000 });
+  await expect(strideRow.locator(".action-cost")).toHaveText("1 action");
 
   await page.getByRole("button", { name: "Details", exact: true }).click();
   await page.getByLabel("Notes").fill("E2E sheet notes");
@@ -830,6 +830,14 @@ test("player sees the core table without GM tools", async ({ page, browser }) =>
 
   await page.getByRole("button", { name: "My sheet", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Pathbuilder E2E Hero" })).toBeVisible();
+  const dockedSheet = page.locator(".pb-sheet-overlay");
+  const dockedBox = await dockedSheet.boundingBox();
+  const viewportSize = page.viewportSize();
+  expect(dockedBox).toBeTruthy();
+  expect(viewportSize).toBeTruthy();
+  expect(dockedBox!.x).toBeGreaterThan(0);
+  expect(dockedBox!.x + dockedBox!.width).toBeLessThanOrEqual(viewportSize!.width + 1);
+  await expect(page.locator(".scene-viewport")).toBeVisible();
   await page.getByRole("button", { name: "Feats", exact: true }).click();
   const overlayFeat = page.locator(".pb-feat-row").filter({ hasText: "Toughness" });
   await expect(overlayFeat).toBeVisible();
@@ -1329,6 +1337,7 @@ test("bomb attacks consume their inventory stack", async ({ page }) => {
   await page.getByRole("button", { name: "Weapons", exact: true }).click();
   const row = page.locator(".pb-weapon-row").filter({ hasText: "Alchemist's Fire (Lesser)" });
   await expect(row).toBeVisible({ timeout: 15_000 });
+  await expect(row.locator(".pb-item-title .action-cost")).toHaveText("1 action");
   await row.getByRole("button", { name: "Throw Alchemist's Fire (Lesser)" }).click();
   await expect(page.getByText(/Used 1 Alchemist's Fire \(Lesser\)/).first()).toBeVisible({
     timeout: 15_000,
@@ -1465,6 +1474,7 @@ test("thaumaturge sheet exposes Fling Magic damage rolls", async ({ page }) => {
   await page.getByRole("button", { name: "Actions", exact: true }).click();
   const card = page.locator(".pb-class-action").filter({ hasText: "Fling Magic" });
   await expect(card).toBeVisible();
+  await expect(card.locator(".action-cost")).toHaveText("2 actions");
   await expect(card.getByText("7d4 damage")).toBeVisible();
   await expect(card.getByRole("button", { name: "Roll Fling Magic 7d4 damage" })).toBeVisible();
   await expect(card.getByText(/Basic Reflex DC \d+/)).toBeVisible();
@@ -2037,6 +2047,18 @@ test("GM adds an elite monster token from the bestiary", async ({ page }) => {
   await expect(statblock).toBeVisible();
   await expect(statblock.locator(".monster-stat-grid")).toBeVisible();
   await expect(statblock.getByRole("heading", { name: "Abilities" })).toBeVisible();
+  await expect(
+    statblock
+      .locator(".monster-attack-row")
+      .filter({ hasText: "Dogslicer" })
+      .locator(".action-cost")
+  ).toHaveText("1 action");
+  await expect(
+    statblock
+      .locator(".monster-abilities summary")
+      .filter({ hasText: "Goblin Scuttle" })
+      .locator(".action-cost")
+  ).toHaveText("Reaction");
   await statblock.getByRole("button", { name: "Close" }).click();
   await expect(statblock).toBeHidden();
   await row.getByRole("button", { name: "Add" }).click();
@@ -2080,6 +2102,21 @@ test("GM rolls monster strikes and spells from the token panel", async ({ page }
   await expect(actions.getByRole("checkbox", { name: "GM only" })).toBeChecked();
   await expect(actions.getByText("Arcane Innate Spells")).toBeVisible();
   await expect(actions.getByRole("button", { name: "Spell attack +9" })).toBeVisible();
+  await expect(
+    actions.locator(".monster-action-row").filter({ hasText: "Jaws" }).locator(".action-cost")
+  ).toHaveText("1 action");
+  await expect(
+    actions
+      .locator(".monster-spell-row")
+      .filter({ hasText: "Gust of Wind" })
+      .locator(".action-cost")
+  ).toHaveText("2 actions");
+  await expect(
+    actions
+      .locator(".monster-action-row")
+      .filter({ hasText: "Sirocco Breath" })
+      .locator(".action-cost")
+  ).toHaveText("2 actions");
 
   await actions.getByRole("button", { name: "2nd", exact: true }).first().click();
   const strikeRoll = page.getByRole("dialog", { name: /Air Scamp: Jaws attack \(2nd\) roll/ });
@@ -2858,6 +2895,7 @@ test("builder learns a spontaneous spell at more than one rank", async ({ page }
   });
   await page.getByRole("button", { name: "Spells", exact: true }).click();
   const fireball = page.locator(".pb-spell-row").filter({ hasText: "Fireball" }).first();
+  await expect(fireball.locator(".action-cost")).toHaveText("2 actions");
   await expect(fireball.getByText("Basic Reflex save")).toBeVisible();
   await expect(fireball.getByRole("button", { name: "Attack", exact: true })).toHaveCount(0);
   const rankChoices = fireball.locator("select");

@@ -26,6 +26,7 @@ import {
   searchHeritages,
   searchMonsters,
   searchSpells,
+  searchTraits,
   spells,
 } from "../src/server/compendium";
 import { compendiumKindFromId } from "../src/shared/compendium";
@@ -287,6 +288,55 @@ describe("compendium search", () => {
     expect(page.next).toBe(100);
     const remasterOnly = searchDeities({ includeLegacy: false, limit: 500 });
     expect(remasterOnly.items.every((deity) => deity.remaster !== false)).toBe(true);
+  });
+
+  it("applies campaign source scope and source packs to every list search", () => {
+    const coreClasses = searchClasses({ includeLegacy: false, coreOnly: true });
+    expect(coreClasses.items.some((entry) => entry.name === "Necromancer")).toBe(false);
+    const magicClasses = searchClasses({
+      includeLegacy: false,
+      coreOnly: true,
+      sourcePacks: ["impossible-magic"],
+    });
+    expect(magicClasses.items.some((entry) => entry.name === "Necromancer")).toBe(true);
+
+    const coreAncestries = searchAncestries({ includeLegacy: false, coreOnly: true });
+    expect(coreAncestries.items.some((entry) => entry.name === "Strix")).toBe(false);
+    const cheliaxAncestries = searchAncestries({
+      includeLegacy: false,
+      coreOnly: true,
+      sourcePacks: ["cheliax"],
+    });
+    expect(cheliaxAncestries.items.some((entry) => entry.name === "Strix")).toBe(true);
+
+    const coreBackgrounds = searchBackgrounds({
+      q: "Local Scion",
+      includeLegacy: false,
+      coreOnly: true,
+    });
+    expect(coreBackgrounds.items).toHaveLength(0);
+    const ageOfAshesBackgrounds = searchBackgrounds({
+      q: "Local Scion",
+      includeLegacy: false,
+      coreOnly: true,
+      sourcePacks: ["age-of-ashes"],
+    });
+    expect(ageOfAshesBackgrounds.items.some((entry) => entry.name === "Local Scion")).toBe(true);
+
+    // Variant source labels in traits/afflictions stay attached to their pack.
+    const coreTrait = searchTraits({
+      q: "Necromancer",
+      includeLegacy: false,
+      coreOnly: true,
+    });
+    expect(coreTrait.items).toHaveLength(0);
+    const magicTrait = searchTraits({
+      q: "Necromancer",
+      includeLegacy: false,
+      coreOnly: true,
+      sourcePacks: ["impossible-magic"],
+    });
+    expect(magicTrait.items.some((entry) => entry.name === "Necromancer")).toBe(true);
   });
 
   it("resolves every compendium id through the shared lookup", () => {

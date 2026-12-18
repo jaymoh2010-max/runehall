@@ -19,13 +19,8 @@ import {
   spellSaveLabel,
   spellcastingEntryFor,
 } from "../../../shared/monsterActions";
-import {
-  addFlatModifier,
-  adjustDcLabel,
-  formatActionCost,
-  monsterConditionPenalties,
-} from "./monsterActionText";
-import { Button, Tag } from "../ui";
+import { addFlatModifier, adjustDcLabel, monsterConditionPenalties } from "./monsterActionText";
+import { ActionCost, Button, Tag } from "../ui";
 
 const SAVE_SHORT: Record<SaveKey, string> = {
   fortitude: "Fort",
@@ -147,7 +142,10 @@ export function MonsterActions({
                 key={`${attack.name}-${attack.bonus}-${attackIndex}`}
               >
                 <div className="monster-action-title">
-                  <strong>{attack.name}</strong>
+                  <div className="monster-action-title-head">
+                    <strong>{attack.name}</strong>
+                    <ActionCost actions={1} />
+                  </div>
                   <span className="tiny muted">
                     {attack.type === "ranged" && attack.range
                       ? `Ranged ${attack.range} ft.`
@@ -316,14 +314,16 @@ export function MonsterActions({
                       key={`${spell.name}-${spell.rank ?? ""}-${spellIndex}`}
                     >
                       <div className="monster-action-title">
-                        <strong>{spell.name}</strong>
+                        <div className="monster-action-title-head">
+                          <strong>{spell.name}</strong>
+                          <ActionCost actions={spell.actions} actionType={spell.actionType} />
+                        </div>
                         <span className="tiny muted">
                           {typeof spell.rank === "number"
                             ? spell.rank === 0
                               ? "Cantrip"
                               : `Rank ${spell.rank}`
                             : "Spell"}
-                          {spell.actions ? ` · ${formatActionCost(spell.actions)}` : ""}
                           {spell.traits.includes("attack") ? " · attack" : ""}
                         </span>
                       </div>
@@ -388,10 +388,10 @@ export function MonsterActions({
               key={`${ability.name}-${ability.type}-${abilityIndex}`}
             >
               <div className="monster-action-title">
-                <strong>{ability.name}</strong>
-                <span className="tiny muted">
-                  {formatActionCost(ability.actions, ability.actionType)}
-                </span>
+                <div className="monster-action-title-head">
+                  <strong>{ability.name}</strong>
+                  <ActionCost actions={ability.actions} actionType={ability.actionType} />
+                </div>
               </div>
               <div className="monster-roll-row">
                 {save ? (

@@ -33,8 +33,10 @@ enforcement mechanism, and so a table can see what it is choosing to trust.
 
 - Edit the character sheet, including HP, conditions, currency, inventory
   quantities, equipped/invested flags, and other play state. A save replaces
-  the stored draft; the server recalculates the summary and derived state but
-  does not audit or reject ordinary stat changes.
+  the stored draft even when the campaign's ruleset or source packs no longer
+  cover a selected option (a player save posts a private notice to the GM); the
+  server recalculates the summary and derived state but does not audit or
+  reject ordinary stat changes.
 - Use the inventory **+/-** controls as manual adjustments. They do not charge
   or refund coins. Buying through the gear browser does enforce the listed
   price, and selling applies the usual half-price value in the sheet.
@@ -79,6 +81,17 @@ controls and explains that they do not charge coins, so the behavior is
 visible rather than surprising. The gear browser's **Grant** button is the
 explicit free-item path for items the GM says the character found; when a
 player uses it, the server posts a GM-only chat notice so the GM can review it.
+
+### Campaign content scope does not block character saves
+
+Disabling a source pack or narrowing a campaign ruleset preserves existing
+character choices and play state. A character save from the sheet or Status tab
+still succeeds when selected options fall outside the current scope, so
+gameplay is not interrupted mid-session. The saved summary counts those
+out-of-scope options as validation errors for the Party **Needs choices**
+indicator, and a player save posts one GM-only chat notice per distinct
+conflict (the GM's own saves do not). Direct joins, Pathbuilder imports,
+move-campaign, purchases, and gear grants still check campaign content scope.
 
 ## Accountability
 

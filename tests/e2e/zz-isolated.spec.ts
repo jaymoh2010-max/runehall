@@ -118,6 +118,18 @@ test("campaign source packs can be combined and changed independently", async ({
     "book-of-the-dead",
     "impossible-magic",
   ]);
+  const savedAfterRemoval = await page.request.put(characterUrl, {
+    data: {
+      expectedRevision: afterRemoval.revision,
+      data: { ...afterRemoval.data, play: { ...afterRemoval.data.play, hp: 4 } },
+    },
+  });
+  expect(savedAfterRemoval.ok(), await savedAfterRemoval.text()).toBe(true);
+  const savedAfterRemovalBody = (await savedAfterRemoval.json()) as {
+    character: { data: { play: { hp: number } }; summary: { validationErrors?: number } };
+  };
+  expect(savedAfterRemovalBody.character.data.play.hp).toBe(4);
+  expect(savedAfterRemovalBody.character.summary.validationErrors).toBeGreaterThan(0);
   await page.goto(builderUrl);
   await page
     .locator(".builder-steps")
@@ -130,6 +142,123 @@ test("campaign source packs can be combined and changed independently", async ({
     .click();
   await expect(page.getByText("Dragon Scholar", { exact: true }).first()).toBeVisible();
   await expect(page.getByText("Firebrand Follower", { exact: true })).toHaveCount(0);
+});
+
+test("necromancer Create Thrall places rollable thrall tokens", async ({ page }) => {
+  const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const registered = await page.request.post("/api/auth/register", {
+    data: {
+      username: `thrall_gm_${runId}`,
+      displayName: "Thrall GM",
+      password: "e2e-password-123",
+      bootstrapToken: "e2e-bootstrap-token",
+    },
+  });
+  expect(registered.ok(), await registered.text()).toBe(true);
+  const campaignResponse = await page.request.post("/api/campaigns", {
+    data: { name: `Thrall Campaign ${runId}`, ruleset: "expanded" },
+  });
+  expect(campaignResponse.ok(), await campaignResponse.text()).toBe(true);
+  const campaignId = ((await campaignResponse.json()) as { campaign: { id: string } }).campaign.id;
+  const characterResponse = await page.request.post("/api/characters", {
+    data: { name: `Thrall Necromancer ${runId}`, campaignId },
+  });
+  expect(characterResponse.ok(), await characterResponse.text()).toBe(true);
+  const character = ((await characterResponse.json()) as { character: any }).character;
+  const saved = await page.request.put(`/api/characters/${character.id}`, {
+    data: {
+      force: true,
+      data: {
+        ...character.data,
+        level: 5,
+        classId: "cls:x0vpqoK830wozKMH",
+        keyAbility: "int",
+        classChoices: {
+          ...character.data.classChoices,
+          "cf:lM2qUPIKrxDGp5HQ:necromancer-fatal-method": ["cf:vt0idZAV9EDD1UN1"],
+          "cf:PGUiN4995rreH3aU:necromancer-grim-fascination": ["cf:qle7hjEReQK0nByC"],
+        },
+      },
+    },
+  });
+  expect(saved.ok(), await saved.text()).toBe(true);
+
+  await page.goto(`/characters/${character.id}`);
+  await expect(page.getByRole("heading", { name: `Thrall Necromancer ${runId}` })).toBeVisible({
+    timeout: 15_000,
+  });
+  await page.getByRole("button", { name: "Spells", exact: true }).click();
+  const createThrall = page.locator(".pb-spell-row").filter({ hasText: "Create Thrall" }).first();
+  await expect(createThrall).toBeVisible({ timeout: 15_000 });
+  await createThrall.getByRole("button", { name: "Cast", exact: true }).click();
+  await expect(page.getByText("Place thralls on the map?")).toBeVisible();
+  await page.getByLabel("Thralls to create").selectOption("3");
+  await page.getByLabel("Thrall size").selectOption("small");
+  await page.getByRole("button", { name: "Place 3 thralls" }).click();
+  await expect(page.getByText("3 thralls placed on the map.")).toBeVisible({ timeout: 15_000 });
+
+  const table = (await (await page.request.get(`/api/campaigns/${campaignId}/table`)).json()) as {
+    tokens: {
+      id: string;
+      name: string;
+      ownerId: string | null;
+      hpCurrent: number | null;
+      hpMax: number | null;
+      thrall?: {
+        ownerCharacterId: string;
+        level: number;
+        spellAttack: number;
+        damageDice: number;
+        damageFormula: string;
+        damageTypes: string[];
+        speed: number;
+        maxPerCast: number;
+        size: string;
+        grimFascination: string;
+        puppeteer: boolean;
+      } | null;
+    }[];
+  };
+  const thralls = table.tokens.filter((token) => token.thrall);
+  expect(thralls).toHaveLength(3);
+  for (const thrall of thralls) {
+    expect(thrall.name).toBe("Thrall");
+    expect(thrall.hpCurrent).toBe(1);
+    expect(thrall.hpMax).toBe(1);
+    expect(thrall.thrall).toMatchObject({
+      ownerCharacterId: character.id,
+      level: 5,
+      damageDice: 2,
+      damageFormula: "2d6",
+      speed: 15,
+      maxPerCast: 3,
+      size: "small",
+      grimFascination: "spirit",
+      puppeteer: true,
+    });
+    expect(thrall.thrall?.damageTypes).toEqual(
+      expect.arrayContaining(["bludgeoning", "piercing", "slashing", "spirit", "void"])
+    );
+    expect(thrall.ownerId).toBeTruthy();
+  }
+  expect(new Set(thralls.map((token) => token.id)).size).toBe(3);
+
+  await page.goto(`/campaigns/${campaignId}?tab=table`);
+  await expect(page.locator(".core-connection")).toHaveClass(/is-online/, { timeout: 15_000 });
+  await page.locator('.scene-token[aria-label*="Thrall"]').first().click();
+  const sheet = page.locator(".core-token-panel .thrall-sheet");
+  await expect(sheet).toBeVisible();
+  await expect(sheet).toContainText("Temporary character sheet");
+  await expect(sheet).toContainText("Level -1");
+  await expect(sheet).toContainText("2d6");
+  await expect(sheet).toContainText("spirit");
+  await sheet.getByRole("button", { name: /Strike \+/ }).click();
+  const reveal = page.locator(".dice-roll-overlay");
+  await expect(reveal).toBeVisible();
+  await expect(reveal).toBeHidden({ timeout: 10_000 });
+  await sheet.getByRole("button", { name: "2d6 spirit" }).click();
+  await expect(reveal).toBeVisible();
+  await expect(reveal).toBeHidden({ timeout: 10_000 });
 });
 
 // This file is intentionally self-contained. It registers its own GM and
@@ -951,6 +1080,97 @@ test("advanced map layers do not leak fog-hidden tokens to players", async ({ pa
   await playerPage.waitForTimeout(300);
   await expect(playerPage.locator('.scene-token[aria-label*="Fog Hero"]')).toHaveCount(0);
   await playerContext.close();
+});
+
+test("monster statblocks are visible to the GM only", async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const registeredGm = await page.request.post("/api/auth/register", {
+    data: {
+      username: `sb_gm_${runId}`,
+      displayName: "Statblock GM",
+      password: "e2e-password-123",
+      bootstrapToken: "e2e-bootstrap-token",
+    },
+  });
+  expect(registeredGm.ok(), await registeredGm.text()).toBe(true);
+  const campaignResponse = await page.request.post("/api/campaigns", {
+    data: { name: `Statblock Privacy ${runId}` },
+  });
+  expect(campaignResponse.ok(), await campaignResponse.text()).toBe(true);
+  const campaign = (
+    (await campaignResponse.json()) as { campaign: { id: string; inviteCode: string } }
+  ).campaign;
+
+  const playerContext = await browser.newContext();
+  try {
+    const playerRequest = playerContext.request;
+    const registeredPlayer = await playerRequest.post("/api/auth/register", {
+      data: {
+        username: `sb_p_${runId}`,
+        displayName: "Statblock Player",
+        password: "e2e-password-123",
+      },
+    });
+    expect(registeredPlayer.ok(), await registeredPlayer.text()).toBe(true);
+    const joined = await playerRequest.post("/api/campaigns/join", {
+      data: { code: campaign.inviteCode },
+    });
+    expect(joined.ok(), await joined.text()).toBe(true);
+
+    // Reveal the map so the player can select the monster token.
+    const tableResponse = await page.request.get(`/api/campaigns/${campaign.id}/table`);
+    expect(tableResponse.ok(), await tableResponse.text()).toBe(true);
+    const table = (await tableResponse.json()) as { scenes: { id: string }[] };
+    const sceneId = table.scenes[0]?.id;
+    expect(sceneId).toBeTruthy();
+    const scenePatch = await page.request.patch(`/api/scenes/${sceneId}`, {
+      data: { fogEnabled: false },
+    });
+    expect(scenePatch.ok(), await scenePatch.text()).toBe(true);
+
+    await page.goto(`/campaigns/${campaign.id}?tab=table`);
+    await expect(page.locator(".core-connection")).toHaveClass(/is-online/, { timeout: 15_000 });
+    await page.getByRole("button", { name: "Bestiary", exact: true }).click();
+    await page.getByPlaceholder(/Search creatures/).fill("Air Scamp");
+    const row = page.locator(".vtt-bestiary-row").filter({ hasText: "Air Scamp" });
+    await expect(row).toBeVisible({ timeout: 15_000 });
+    await row.getByRole("button", { name: "Add", exact: true }).click();
+    await page.getByRole("button", { name: "Close bestiary" }).click();
+
+    const gmToken = page.locator('.scene-token[aria-label*="Air Scamp"]');
+    await expect(gmToken).toBeVisible({ timeout: 15_000 });
+    await gmToken.click();
+    const gmPanel = page.locator(".core-token-panel");
+    await expect(gmPanel).toBeVisible();
+    await expect(gmPanel.getByText("Monster statblock")).toBeVisible();
+    await expect(gmPanel.locator(".monster-stat-grid")).toBeVisible({ timeout: 15_000 });
+
+    const playerPage = await playerContext.newPage();
+    const monsterRequests: string[] = [];
+    playerPage.on("request", (request) => {
+      if (request.url().includes("/api/compendium/monsters/")) monsterRequests.push(request.url());
+    });
+    await playerPage.goto(`/campaigns/${campaign.id}?tab=table`);
+    await expect(playerPage.locator(".core-connection")).toHaveClass(/is-online/, {
+      timeout: 15_000,
+    });
+    const playerToken = playerPage.locator('.scene-token[aria-label*="Air Scamp"]');
+    await expect(playerToken).toBeVisible({ timeout: 15_000 });
+    await playerToken.click();
+    const playerPanel = playerPage.locator(".core-token-panel");
+    await expect(playerPanel).toBeVisible();
+    await expect(playerPanel).toContainText("Air Scamp");
+    await expect(playerPanel.locator(".core-token-statblock")).toHaveCount(0);
+    await expect(playerPanel.getByText("Monster statblock")).toHaveCount(0);
+    await expect(playerPanel.locator(".monster-stat-grid")).toHaveCount(0);
+    await expect(playerPanel.locator(".monster-actions")).toHaveCount(0);
+    await expect(playerPanel.locator(".core-token-head .tiny")).toHaveText("Token");
+    await playerPage.waitForTimeout(300);
+    expect(monsterRequests).toEqual([]);
+  } finally {
+    await playerContext.close();
+  }
 });
 
 test("player-facing fog is fully opaque in dynamic and manual reveal modes", async ({
@@ -2010,7 +2230,35 @@ test("player shell exposes map, sheet, chat, and handouts on phone and tablet", 
   const characterResponse = await page.request.post("/api/characters", {
     data: { name: "Shell Hero", campaignId },
   });
-  expect(characterResponse.ok(), await characterResponse.text()).toBe(true);
+  const characterBody = await characterResponse.text();
+  expect(characterResponse.ok(), characterBody).toBe(true);
+  const shellHeroId = (JSON.parse(characterBody) as { character: { id: string } }).character.id;
+  const swordResponse = await page.request.get(
+    `/api/compendium/equipment?q=${encodeURIComponent("Longsword")}&limit=10`
+  );
+  const swordBody = await swordResponse.text();
+  expect(swordResponse.ok(), swordBody).toBe(true);
+  const sword = (JSON.parse(swordBody) as { items: { id: string; name: string }[] }).items.find(
+    (entry) => entry.name === "Longsword"
+  );
+  expect(sword).toBeTruthy();
+  const heroResponse = await page.request.get(`/api/characters/${shellHeroId}`);
+  const heroBody = await heroResponse.text();
+  expect(heroResponse.ok(), heroBody).toBe(true);
+  const heroData = (JSON.parse(heroBody) as { character: { data: Record<string, unknown> } })
+    .character.data;
+  const savedHero = await page.request.put(`/api/characters/${shellHeroId}`, {
+    data: {
+      data: {
+        ...heroData,
+        equipment: [{ itemId: sword!.id, quantity: 1, equipped: true, invested: false, runes: [] }],
+        wealthBudgetCp: null,
+      },
+      force: true,
+    },
+  });
+  const savedHeroBody = await savedHero.text();
+  expect(savedHero.ok(), savedHeroBody).toBe(true);
   const secondCampaignResponse = await page.request.post("/api/campaigns", {
     data: { name: `Shell Table B ${runId}` },
   });
@@ -2077,6 +2325,9 @@ test("player shell exposes map, sheet, chat, and handouts on phone and tablet", 
 
   await page.getByRole("button", { name: "Sheet" }).click();
   await expect(page.getByRole("heading", { name: "Shell Hero" })).toBeVisible();
+  await expect(
+    page.locator(".play-attack").filter({ hasText: "Longsword" }).locator(".action-cost")
+  ).toHaveText("1 action");
   await expect(page.getByRole("button", { name: "Open sheet" })).toHaveCount(0);
   await page.getByRole("button", { name: "Map" }).click();
 
@@ -2933,6 +3184,19 @@ test("companion workspace adds a statblock, rolls, places a linked token, and ad
   await expect(card).toBeVisible();
   await expect(card).toContainText("Animal companion · level 1");
   await expect(card).toContainText("Strike");
+  await expect(
+    card.locator(".companion-attack-row").filter({ hasText: "Jaws" }).locator(".action-cost")
+  ).toHaveText("1 action");
+  await card
+    .locator("details summary")
+    .filter({ hasText: /\d+ abilities/ })
+    .click();
+  await expect(
+    card.locator(".companion-ability").filter({ hasText: "Sirocco Breath" }).locator(".action-cost")
+  ).toHaveText("2 actions");
+  await expect(
+    card.locator(".companion-ability").filter({ hasText: "Fog Vision" }).locator(".action-cost")
+  ).toHaveText("Passive");
   await expect(card.getByRole("button", { name: "Attack" }).first()).toBeVisible({
     timeout: 15_000,
   });
