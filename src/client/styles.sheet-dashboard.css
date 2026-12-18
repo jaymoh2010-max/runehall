@@ -1,0 +1,876 @@
+/* -------------------------------------------------------------------------
+   Character sheet dashboard (design option D).
+   A bronze vitals band across the top, attributes and skills on the left,
+   and the Play tab grouped by action cost on the right. Container queries
+   size the layout from the sheet's own width, so the same rules cover the
+   full page, the docked table sidebar, the expanded overlay, and phones.
+   ------------------------------------------------------------------------- */
+
+.pb-sheet-page,
+.pb-sheet-overlay {
+  --pb-bronze: #c9965a;
+  --pb-bronze-soft: rgba(201, 150, 90, 0.45);
+  --pb-gilt: #f0c89a;
+  --pb-ivory: #f6e6d0;
+  container: pbsheet / inline-size;
+}
+
+/* ---- Top bar: tools only; the band carries the name. ---- */
+.pb-tools-menu {
+  position: relative;
+}
+.pb-tools-toggle {
+  width: 30px;
+  justify-content: center;
+  padding: 0;
+}
+.pb-tools-popover {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 180px;
+  padding: 5px;
+  border: 1px solid var(--pb-line);
+  border-radius: 8px;
+  background: #161c26;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5);
+}
+.pb-tools-popover button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--pb-text);
+  font-size: 0.78rem;
+  text-align: left;
+  cursor: pointer;
+}
+.pb-tools-popover button:hover,
+.pb-tools-popover button:focus-visible {
+  background: var(--pb-panel-2);
+  color: var(--pb-orange-bright);
+}
+
+/* ---- Vitals band ---- */
+.pb-band {
+  position: relative;
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: auto auto minmax(250px, 1fr) auto;
+  align-items: center;
+  gap: 12px 18px;
+  padding: 11px 18px 13px;
+  border-bottom: 1px solid var(--pb-bronze-soft);
+  background: linear-gradient(180deg, #221b16 0%, #17130f 100%);
+  box-shadow:
+    inset 0 -5px 0 -4px rgba(201, 150, 90, 0.22),
+    0 8px 22px rgba(0, 0, 0, 0.3);
+}
+.pb-band::before,
+.pb-band::after {
+  content: "✦";
+  position: absolute;
+  bottom: -9px;
+  padding: 0 6px;
+  background: var(--pb-bg);
+  color: var(--pb-bronze);
+  font-size: 12px;
+  line-height: 16px;
+}
+.pb-band::before {
+  left: 22px;
+}
+.pb-band::after {
+  right: 22px;
+}
+.pb-band-who {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+.pb-portrait {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  overflow: hidden;
+  border: 2px solid var(--pb-bronze);
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #5b4636, #241a14);
+  box-shadow: 0 0 0 3px rgba(201, 150, 90, 0.2);
+  color: var(--pb-ivory);
+  font-family: var(--font-head);
+  font-size: 1rem;
+  font-weight: 700;
+}
+.pb-portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.pb-band-name {
+  min-width: 0;
+}
+.pb-band-name h1 {
+  margin: 0;
+  overflow: hidden;
+  color: #f6dfc0;
+  font-family: var(--font-head);
+  font-size: 1.2rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  line-height: 1.15;
+  text-overflow: ellipsis;
+  text-shadow: 0 2px 10px rgba(232, 93, 22, 0.25);
+  white-space: nowrap;
+}
+.pb-band-name span {
+  display: block;
+  overflow: hidden;
+  color: #b9a68e;
+  font-size: 0.72rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pb-band-ac {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 64px;
+}
+.pb-band-ac svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.pb-band-ac path {
+  fill: #221a14;
+  stroke: var(--pb-bronze);
+  stroke-width: 2.2;
+}
+.pb-band-ac strong {
+  position: relative;
+  margin-top: -6px;
+  color: #fff0dc;
+  font-family: var(--font-head);
+  font-size: 1.45rem;
+  line-height: 1;
+}
+.pb-band-ac span {
+  position: absolute;
+  bottom: 9px;
+  color: var(--pb-bronze);
+  font-family: var(--font-head);
+  font-size: 0.56rem;
+  letter-spacing: 0.14em;
+}
+.pb-band-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--pb-bronze);
+  font-family: var(--font-head);
+  font-size: 0.62rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.pb-band-hp {
+  min-width: 0;
+}
+.pb-band-hp-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 9px;
+}
+.pb-band-hp-head > strong {
+  color: var(--pb-ivory);
+  font-size: 1.35rem;
+  line-height: 1;
+  white-space: nowrap;
+}
+.pb-band-hp-head > strong em {
+  color: #a8957e;
+  font-size: 0.85rem;
+  font-style: normal;
+  font-weight: 500;
+}
+.pb-band-temp {
+  color: #9cc6f0;
+  font-size: 0.72rem;
+}
+.pb-band-hp .pb-hp-controls {
+  margin-left: auto;
+}
+.pb-band-hp .pb-hp-controls button {
+  height: 24px;
+  border-color: rgba(201, 150, 90, 0.35);
+  background: rgba(14, 11, 9, 0.6);
+}
+.pb-band-hp .pb-hp-controls button:hover:not(:disabled) {
+  border-color: var(--pb-orange);
+  color: var(--pb-orange-bright);
+}
+.pb-band-hp .pb-hp-controls input {
+  width: 46px;
+  border-color: rgba(201, 150, 90, 0.35);
+  background: rgba(14, 11, 9, 0.75);
+}
+.pb-band-hp .pb-hp-bar {
+  height: 12px;
+  margin: 6px 0;
+  padding: 2px;
+  border: 1px solid var(--pb-bronze-soft);
+  border-radius: 2px;
+  background: #2a1517;
+}
+.pb-band-hp .pb-hp-bar span {
+  border-radius: 1px;
+  background: linear-gradient(90deg, #8e2a22, #d4573f);
+}
+.pb-band-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 9px;
+}
+.pb-band-status .pb-pips button {
+  width: 16px;
+  height: 16px;
+}
+.pb-band-focus {
+  color: #9cc6f0;
+  font-size: 0.72rem;
+}
+.pb-band .pb-condition-summary {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.pb-band-stats {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.pb-plaque {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  min-width: 74px;
+  border: 1px solid var(--pb-bronze-soft);
+  background: rgba(14, 11, 9, 0.55);
+  clip-path: polygon(7px 0, calc(100% - 7px) 0, 100% 50%, calc(100% - 7px) 100%, 7px 100%, 0 50%);
+}
+.pb-plaque .pb-plaque-roll {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  width: auto;
+  height: auto;
+  padding: 5px 10px 6px 12px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--pb-ivory);
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+.pb-plaque.is-static {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 5px 12px 6px;
+  color: var(--pb-ivory);
+  text-align: center;
+}
+.pb-plaque-roll > span,
+.pb-plaque.is-static > span {
+  color: var(--pb-bronze);
+  font-family: var(--font-head);
+  font-size: 0.56rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.pb-plaque-roll > strong,
+.pb-plaque.is-static > strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 1.02rem;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+.pb-plaque-roll > strong {
+  color: #ffcf9c;
+}
+.pb-plaque-roll .pb-roll-mark {
+  color: var(--pb-bronze);
+}
+.pb-plaque-roll:hover,
+.pb-plaque-roll:focus-visible {
+  background: rgba(232, 93, 22, 0.16);
+}
+.pb-plaque-roll:hover .pb-roll-mark,
+.pb-plaque-roll:focus-visible .pb-roll-mark {
+  color: var(--pb-orange-bright);
+}
+/* The plaque star is a slim strip on the right edge, not a boxed button,
+   so it never covers the value or the dice mark. */
+.pb-plaque .pb-favorite-star {
+  flex: none;
+  align-self: stretch;
+  width: 20px;
+  height: auto;
+  padding: 0 4px 0 0;
+  border: 0;
+  border-left: 1px solid rgba(201, 150, 90, 0.22);
+  border-radius: 0;
+  background: transparent;
+  color: var(--pb-bronze);
+  opacity: 0.5;
+}
+.pb-plaque .pb-favorite-star svg {
+  width: 11px;
+  height: 11px;
+}
+.pb-plaque .pb-favorite-star:hover,
+.pb-plaque .pb-favorite-star:focus-visible {
+  border-color: rgba(201, 150, 90, 0.22);
+  background: rgba(232, 93, 22, 0.14);
+  color: var(--pb-orange-bright);
+  opacity: 1;
+}
+.pb-plaque .pb-favorite-star.is-on {
+  border-color: rgba(201, 150, 90, 0.22);
+  background: transparent;
+  color: #ffb36b;
+  opacity: 1;
+}
+
+/* ---- Body: attributes and skills beside the tabs ---- */
+.pb-sheet-page .pb-layout,
+.pb-sheet-overlay .pb-layout,
+.pb-sheet-overlay.is-expanded .pb-layout,
+.pb-sheet-overlay:not(.is-expanded) .pb-layout {
+  grid-template-columns: 376px minmax(0, 1fr);
+}
+.pb-center {
+  padding: 14px 14px 24px;
+  background: #141a23;
+}
+.pb-center .pb-abilities,
+.pb-sheet-overlay:not(.is-expanded) .pb-center .pb-abilities {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 5px;
+  margin: 0 0 14px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.pb-center .pb-ability,
+.pb-sheet-overlay:not(.is-expanded) .pb-center .pb-ability {
+  position: relative;
+  flex-direction: column;
+  gap: 0;
+  padding: 5px 0 6px;
+  border: 1px solid var(--pb-line);
+  border-radius: 7px;
+  background: var(--pb-panel);
+}
+.pb-center .pb-ability:hover,
+.pb-center .pb-ability:focus-visible {
+  border-color: var(--pb-orange);
+}
+.pb-center .pb-ability em {
+  font-size: 0.62rem;
+  font-weight: 700;
+}
+.pb-center .pb-ability strong {
+  font-size: 0.95rem;
+}
+.pb-center .pb-ability .pb-roll-mark {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  color: var(--pb-dim);
+}
+.pb-center .pb-ability:hover .pb-roll-mark {
+  color: var(--pb-orange-bright);
+}
+.pb-center .pb-skills {
+  margin-top: 0;
+}
+.pb-skills-head h2,
+.pb-section-title,
+.pb-build-heading span {
+  color: var(--pb-gilt);
+  letter-spacing: 0.1em;
+}
+.pb-skills-head h2::after,
+.pb-section-title::after {
+  content: "";
+  display: inline-block;
+  width: 38px;
+  height: 1px;
+  margin-left: 10px;
+  vertical-align: middle;
+  background: linear-gradient(90deg, var(--pb-bronze), transparent);
+}
+.pb-skill-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 6px;
+  margin-top: 8px;
+}
+.pb-skill-grid .pb-skill-row {
+  min-width: 0;
+  padding: 2px 2px 2px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.025);
+}
+.pb-skill-grid .pb-skill-row a {
+  gap: 5px;
+  font-size: 0.74rem;
+}
+.pb-skill-grid .pb-skill-row a > span:not(.pb-rank) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pb-skill-grid .pb-skill-row em {
+  display: none;
+}
+.pb-skill-grid .pb-skill-row.is-untrained a {
+  color: var(--pb-muted);
+}
+.pb-skill-grid .pb-skill-row .pb-favorite-star {
+  width: 18px;
+  opacity: 0.4;
+}
+.pb-skill-grid .pb-skill-row .pb-favorite-star.is-on,
+.pb-skill-grid .pb-skill-row:hover .pb-favorite-star {
+  opacity: 1;
+}
+.pb-skill-grid .pb-skill-row .pb-skill-roll {
+  width: 24px;
+  color: #b88a55;
+}
+.pb-remember-fold {
+  margin-top: 14px;
+  border: 1px dashed var(--pb-line);
+  border-radius: 8px;
+}
+.pb-remember-fold > summary {
+  padding: 8px 10px;
+  color: var(--pb-text);
+  font-size: 0.74rem;
+  cursor: pointer;
+}
+.pb-remember-fold > summary span {
+  color: var(--pb-muted);
+}
+.pb-remember-fold .pb-remember {
+  margin: 0;
+  padding: 0 10px 10px;
+  border: 0;
+}
+
+/* ---- Roll marks on buttons ---- */
+.pb-roll-mark {
+  flex: none;
+  vertical-align: -2px;
+}
+.pb-small-button .pb-roll-mark,
+.pb-die-button .pb-roll-mark {
+  margin-right: 1px;
+  color: #d59a62;
+}
+.pb-small-button:hover .pb-roll-mark {
+  color: inherit;
+}
+
+/* ---- Play tab: action-cost groups ---- */
+.pb-cost-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 9px;
+  margin: 4px 0 8px;
+  padding-bottom: 5px;
+  background: linear-gradient(90deg, var(--pb-bronze-soft), transparent) bottom / 100% 1px no-repeat;
+  color: var(--pb-gilt);
+  font-family: var(--font-head);
+  font-size: 0.84rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.pb-cost-glyph {
+  color: #ffb36b;
+  font-size: 0.72rem;
+  letter-spacing: 2px;
+}
+.pb-cost-head em {
+  margin-left: auto;
+  color: var(--pb-muted);
+  font-family: var(--font-body);
+  font-size: 0.66rem;
+  font-style: normal;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.pb-starred {
+  margin-bottom: 16px;
+}
+.pb-starred-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pb-starred-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 3px 3px 3px 8px;
+  border: 1px solid var(--pb-bronze-soft);
+  border-radius: 6px;
+  background: rgba(14, 11, 9, 0.45);
+}
+.pb-starred-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  overflow: hidden;
+  color: var(--pb-ivory);
+  font-size: 0.76rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pb-starred-remove {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--pb-muted);
+  cursor: pointer;
+}
+.pb-starred-remove:hover,
+.pb-starred-remove:focus-visible {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--pb-orange-bright);
+}
+.pb-cost-groups {
+  columns: 2 330px;
+  column-gap: 18px;
+  margin-top: 18px;
+}
+.pb-cost-group {
+  break-inside: avoid;
+  margin-bottom: 14px;
+}
+.pb-cost-group .pb-action-list {
+  gap: 6px;
+}
+.pb-cost-entry > .pb-action-row {
+  margin: 0;
+}
+.pb-shield-action .pb-shield-raised {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+.pb-cost-hint {
+  column-span: all;
+  margin: 0 0 12px;
+}
+.pb-defense-fold {
+  margin: 4px 0 16px;
+  border: 1px solid var(--pb-line-soft);
+  border-radius: 6px;
+  background: var(--pb-panel);
+}
+.pb-defense-fold > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 8px 10px;
+  color: var(--pb-gilt);
+  font-family: var(--font-head);
+  font-size: 0.78rem;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+.pb-defense-fold > summary span {
+  color: var(--pb-muted);
+  font-family: var(--font-body);
+  font-size: 0.7rem;
+  letter-spacing: 0;
+}
+.pb-defense-fold > :not(summary) {
+  margin: 0 10px 10px;
+}
+.pb-section-title {
+  margin: 6px 0 2px;
+  font-family: var(--font-head);
+  font-size: 0.84rem;
+  text-transform: uppercase;
+}
+.pb-browse-actions {
+  padding-top: 12px;
+  border-top: 1px solid var(--pb-line-soft);
+}
+
+/* ---- Feats & Features: build summary beside the plan ---- */
+.pb-build-overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+.pb-build-panel,
+.pb-plan-section {
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--pb-line-soft);
+  border-radius: 6px;
+  background: #161c26;
+}
+.pb-build-panel .pb-build-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.pb-build-panel .pb-build-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.pb-plan-section .pb-build-heading {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* ---- Medium widths: band wraps to two rows, skills in one column ---- */
+@container pbsheet (max-width: 1180px) {
+  .pb-band {
+    grid-template-columns: auto auto minmax(0, 1fr);
+  }
+  .pb-band-stats {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+  .pb-sheet-page .pb-layout,
+  .pb-sheet-overlay .pb-layout,
+  .pb-sheet-overlay.is-expanded .pb-layout,
+  .pb-sheet-overlay:not(.is-expanded) .pb-layout {
+    grid-template-columns: 270px minmax(0, 1fr);
+  }
+  .pb-skill-grid {
+    grid-template-columns: 1fr;
+  }
+  .pb-build-overview,
+  .pb-build-panel .pb-build-cards {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---- Docked table sidebar and other narrow sheets ---- */
+@container pbsheet (max-width: 720px) {
+  .pb-band {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 8px 10px;
+    padding: 8px 10px 11px;
+  }
+  .pb-band-who {
+    grid-column: 1 / -1;
+  }
+  .pb-portrait {
+    width: 34px;
+    height: 34px;
+    font-size: 0.8rem;
+  }
+  .pb-band-name h1 {
+    font-size: 1rem;
+  }
+  .pb-band-ac {
+    width: 50px;
+    height: 56px;
+  }
+  .pb-band-ac strong {
+    font-size: 1.25rem;
+  }
+  .pb-band-hp .pb-hp-controls {
+    margin-left: 0;
+  }
+  .pb-band-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(68px, 1fr));
+    gap: 4px;
+  }
+  .pb-plaque {
+    min-width: 0;
+  }
+  .pb-plaque .pb-plaque-roll {
+    padding: 3px 6px 4px 8px;
+  }
+  .pb-plaque.is-static {
+    padding: 3px 8px 4px;
+  }
+  .pb-plaque-roll > span,
+  .pb-plaque.is-static > span {
+    font-size: 0.5rem;
+    letter-spacing: 0.06em;
+  }
+  .pb-plaque-roll > strong,
+  .pb-plaque.is-static > strong {
+    font-size: 0.9rem;
+  }
+  .pb-sheet-page .pb-layout,
+  .pb-sheet-overlay .pb-layout,
+  .pb-sheet-overlay.is-expanded .pb-layout,
+  .pb-sheet-overlay:not(.is-expanded) .pb-layout {
+    grid-template-columns: minmax(150px, 36%) minmax(0, 1fr);
+  }
+  .pb-center {
+    padding: 8px 8px 16px;
+  }
+  .pb-center .pb-abilities,
+  .pb-sheet-overlay:not(.is-expanded) .pb-center .pb-abilities {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 3px;
+    margin-bottom: 10px;
+  }
+  .pb-center .pb-ability .pb-roll-mark {
+    right: 3px;
+    bottom: 3px;
+    width: 9px;
+    height: 9px;
+  }
+  .pb-skills-head span {
+    display: none;
+  }
+  .pb-skill-grid .pb-skill-row {
+    padding-left: 4px;
+  }
+  .pb-skill-grid .pb-skill-row a {
+    gap: 3px;
+    font-size: 0.68rem;
+  }
+  .pb-skill-grid .pb-skill-row .pb-favorite-star {
+    display: none;
+  }
+  .pb-cost-head em {
+    margin-left: 0;
+    flex-basis: 100%;
+  }
+  .pb-band::before,
+  .pb-band::after {
+    display: none;
+  }
+}
+
+/* Phones: the whole sheet scrolls so the band does not pin a third of the
+   screen; the slim top bar stays put, and Play comes before skills. */
+@media (max-width: 760px) {
+  .pb-sheet-page,
+  .pb-sheet-overlay {
+    overflow-y: auto;
+  }
+  .pb-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+  }
+  .pb-topbar .pb-target-button,
+  .pb-topbar .pb-button.is-primary {
+    gap: 0;
+    font-size: 0;
+  }
+  .pb-topbar .pb-target-button svg,
+  .pb-topbar .pb-button.is-primary svg {
+    width: 15px;
+    height: 15px;
+  }
+  .pb-sheet-page .pb-layout,
+  .pb-sheet-overlay .pb-layout,
+  .pb-sheet-overlay.is-expanded .pb-layout,
+  .pb-sheet-overlay:not(.is-expanded) .pb-layout {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    overflow: visible;
+  }
+  .pb-panel,
+  .pb-tab-body,
+  .pb-center {
+    overflow: visible;
+  }
+  .pb-panel {
+    order: -1;
+  }
+  .pb-center {
+    border-top: 1px solid var(--pb-line);
+    border-right: 0;
+  }
+  .pb-skill-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pb-center .pb-abilities,
+  .pb-sheet-overlay:not(.is-expanded) .pb-center .pb-abilities {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .pb-band-who span {
+    display: none;
+  }
+}
+
+/* Touch screens keep 44px targets, so plaque stars sit beside the value
+   instead of floating over it. */
+@media (max-width: 900px), (pointer: coarse) {
+  .pb-band-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  }
+  .pb-plaque .pb-favorite-star {
+    width: 30px;
+    min-height: 44px;
+  }
+}
+
+@media print {
+  .pb-band {
+    background: none;
+    box-shadow: none;
+  }
+  .pb-band::before,
+  .pb-band::after,
+  .pb-tools-menu,
+  .pb-roll-mark {
+    display: none !important;
+  }
+}

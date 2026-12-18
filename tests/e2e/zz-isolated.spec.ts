@@ -552,7 +552,7 @@ test("another player cannot roll from a character sheet they do not own", async 
   await expect(playerPage.getByRole("heading", { name: "Owned Hero" })).toBeVisible({
     timeout: 15_000,
   });
-  await playerPage.getByRole("button", { name: "Details", exact: true }).click();
+  await playerPage.getByRole("button", { name: "Notes & Bio", exact: true }).click();
   await expect(playerPage.getByText("This sheet is read-only.")).toBeVisible();
   await playerPage.getByRole("button", { name: "Roll Perception" }).click();
   await expect(
@@ -823,7 +823,7 @@ test("action skill checks roll from the character's current skill", async ({ pag
   await expect(page.getByRole("heading", { name: "Action Roll Hero" })).toBeVisible({
     timeout: 15_000,
   });
-  await page.getByRole("button", { name: "Actions", exact: true }).click();
+  await page.getByRole("button", { name: "Play", exact: true }).click();
   await page.getByPlaceholder("Search actions").fill("Long Jump");
   const row = page.locator(".pb-action-row").filter({ hasText: "Long Jump" }).first();
   const roll = row.getByRole("button", { name: "Roll Long Jump Athletics check" });
@@ -882,7 +882,7 @@ test("players adjust their purse from the sheet and the GM gets a private chat n
   await expect(playerPage.getByRole("heading", { name: "Purse Hero" })).toBeVisible({
     timeout: 15_000,
   });
-  await playerPage.getByRole("button", { name: "Gear", exact: true }).click();
+  await playerPage.getByRole("button", { name: "Inventory", exact: true }).click();
   await playerPage.getByRole("button", { name: "Edit money" }).click();
   await expect(playerPage.getByText("Saving sends the GM a private chat notice.")).toBeVisible();
   await playerPage.getByLabel("Gold coins").fill("12");
@@ -1681,12 +1681,14 @@ test("sheet surfaces Drained HP loss, derived Encumbered, two-hand damage, and R
   await expect(bastardRow).toContainText(/Two-handed 1d12/);
   await expect(bastardRow.getByRole("button", { name: /^2H 1d12/ })).toBeVisible();
 
-  await page.getByRole("button", { name: "Defense", exact: true }).click();
+  // Defense details moved into a collapsible section on the Play tab.
+  await page.locator(".pb-defense-fold > summary").click();
   const reflexHint = page.locator(".pb-hint").filter({ hasText: "Reflex alternatives:" });
   await expect(reflexHint).toBeVisible();
   await expect(reflexHint).toContainText("vs damaging effects (Bulwark)");
   await expect(reflexHint).toContainText("vs damaging area effects");
-  await page.getByRole("button", { name: "Show the math" }).click();
+  await page.getByRole("button", { name: "More sheet tools" }).click();
+  await page.getByRole("menuitem", { name: "Show the math" }).click();
   const mathDialog = page.getByRole("dialog", { name: "Show the math" });
   await expect(mathDialog).toBeVisible();
   await expect(mathDialog).toContainText("Reflex alternatives:");
@@ -1835,12 +1837,13 @@ test("builder and sheet ledger show a GM prerequisite override and reset clears 
 
   await page.goto(`/characters/${hero.id}`);
   await expect(page.locator(".pb-sheet-page")).toBeVisible({ timeout: 15_000 });
+  // The legality ledger sits with the build summary on Feats & Features.
+  await page.getByRole("button", { name: "Feats & Features", exact: true }).click();
   const sheetLedger = page.getByTestId("legality-ledger");
   await expect(sheetLedger).toBeVisible();
   await expect(sheetLedger).toContainText("GM override: Battle Medicine");
   await expect(sheetLedger).toContainText("GM story award");
 
-  await page.getByRole("button", { name: "Feats", exact: true }).click();
   const sheetFeatRow = page.locator(".pb-feat-row").filter({ hasText: "Battle Medicine" });
   await expect(sheetFeatRow).toContainText("GM override");
 
@@ -3234,7 +3237,7 @@ test("companion workspace adds a statblock, rolls, places a linked token, and ad
   await expect(page.getByRole("heading", { name: "Companion Ranger" })).toBeVisible({
     timeout: 15_000,
   });
-  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("button", { name: "Notes & Bio", exact: true }).click();
   const workspace = page.getByTestId("companion-workspace");
   await expect(workspace).toBeVisible();
   await workspace.getByRole("button", { name: "Add companion" }).click();
@@ -3399,7 +3402,7 @@ test("sheet exports Runehall, Pathbuilder, and Foundry character files", async (
   await expect(page.getByRole("heading", { name: "Pathbuilder E2E Hero" })).toBeVisible({
     timeout: 15_000,
   });
-  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("button", { name: "Notes & Bio", exact: true }).click();
 
   for (const [buttonName, suffix, check] of [
     [
@@ -3568,7 +3571,7 @@ test("move-campaign wizard validates the destination and moves an owned hero", a
   await page.goto(`/characters/${hero.id}`);
   await page.getByRole("button", { name: "Status", exact: true }).click();
   await expect(page.getByRole("option", { name: "Destination Ally" })).toBeAttached();
-  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("button", { name: "Notes & Bio", exact: true }).click();
   await page.getByRole("button", { name: "Move campaign", exact: true }).click();
   await dialog.getByLabel("Destination campaign").selectOption(source.id);
   await dialog.getByRole("button", { name: /Next: review/ }).click();
@@ -3581,7 +3584,7 @@ test("move-campaign wizard validates the destination and moves an owned hero", a
   await page.goto(`/campaigns/${source.id}?tab=table`);
   await page.getByRole("combobox", { name: "Character for My sheet" }).selectOption(hero.id);
   await page.getByRole("button", { name: "My sheet", exact: true }).click();
-  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("button", { name: "Notes & Bio", exact: true }).click();
   await page.getByRole("button", { name: "Move campaign", exact: true }).click();
   await dialog.getByLabel("Destination campaign").selectOption(target.id);
   await dialog.getByRole("button", { name: /Next: review/ }).click();

@@ -1,5 +1,18 @@
+// Sheet styles load with the sheet chunk, not the app entry. Keep this order:
+// base sheet rules, then overlay overrides, then the vitals dashboard layout.
+import "../../styles/pathbuilder-sheet.css";
 import "../../styles.sheet-overlay.css";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import "../../styles.sheet-dashboard.css";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
@@ -15,6 +28,7 @@ import {
   Minimize2,
   Minus,
   Moon,
+  MoreHorizontal,
   Package,
   Pencil,
   Plus,
@@ -172,11 +186,14 @@ import { rememberItems } from "../../../shared/remember";
 import {
   FAVORITE_LIMIT,
   addFavorite,
+  favoriteRollMeta,
   favoritesEqual,
   normalizeFavorites,
   removeFavorite,
 } from "../../../shared/favorites";
+import { actionCostGlyphs, formatActionCost } from "../../../shared/actionCost";
 import {
+  actionFavoriteId,
   buildActionFavorite,
   buildClassActionFavorite,
   buildInitiativeFavorite,
@@ -239,16 +256,7 @@ import {
   Toggle,
 } from "../ui";
 
-type SheetTab =
-  | "overview"
-  | "weapons"
-  | "defense"
-  | "gear"
-  | "spells"
-  | "feats"
-  | "actions"
-  | "details"
-  | "status";
+type SheetTab = "overview" | "gear" | "spells" | "feats" | "details" | "status";
 
 function FavoriteStarButton({
   favorite,
@@ -282,19 +290,55 @@ function FavoriteStarButton({
   );
 }
 
+// "overview" is the Play tab: strikes and actions grouped by action cost.
 const TABS: { id: SheetTab; label: string }[] = [
-  { id: "overview", label: "Overview" },
-  { id: "weapons", label: "Weapons" },
-  { id: "defense", label: "Defense" },
-  { id: "gear", label: "Gear" },
+  { id: "overview", label: "Play" },
   { id: "spells", label: "Spells" },
-  { id: "feats", label: "Feats" },
-  { id: "actions", label: "Actions" },
-  { id: "details", label: "Details" },
+  { id: "gear", label: "Inventory" },
+  { id: "feats", label: "Feats & Features" },
   { id: "status", label: "Status" },
+  { id: "details", label: "Notes & Bio" },
 ];
 
+/** Small dice mark shown on every control that posts a roll. */
+function RollMark({ size = 12 }: { size?: number }) {
+  return <Dices size={size} aria-hidden="true" className="pb-roll-mark" />;
+}
+
 const RANK_LABELS = ["U", "T", "E", "M", "L"];
+const RANK_NAMES = ["Untrained", "Trained", "Expert", "Master", "Legendary"];
+
+function nameInitials(name: string): string {
+  const letters = name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => word[0]!.toUpperCase());
+  return letters.join("") || "?";
+}
+
+type CostGroupId = "one" | "two" | "three" | "reaction" | "free" | "other";
+
+const COST_GROUPS: { id: CostGroupId; glyph: string; label: string }[] = [
+  { id: "one", glyph: "◆", label: "1 action" },
+  { id: "two", glyph: "◆◆", label: "2 actions" },
+  { id: "three", glyph: "◆◆◆", label: "3 actions" },
+  { id: "reaction", glyph: "↩", label: "Reactions" },
+  { id: "free", glyph: "◇", label: "Free actions" },
+  { id: "other", glyph: "", label: "Activities and other" },
+];
+
+/** Place an action cost (see formatActionCost) in a Play-tab group. */
+function costGroupOf(cost: string): CostGroupId {
+  const first = actionCostGlyphs(cost)[0];
+  if (!first) return "other";
+  if (first.kind === "reaction") return "reaction";
+  if (first.kind === "free") return "free";
+  if (first.kind === "actions") {
+    return first.count === 1 ? "one" : first.count === 2 ? "two" : "three";
+  }
+  return "other";
+}
 
 const COIN_LABELS = { gp: "Gold", sp: "Silver", cp: "Copper" } as const;
 
@@ -609,6 +653,8 @@ export function CharacterSheetView({
   const [moveOpen, setMoveOpen] = useState(false);
   const [prepOpen, setPrepOpen] = useState(false);
   const [mathOpen, setMathOpen] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const toolsMenuRef = useRef<HTMLDivElement>(null);
   const [previewPath, setPreviewPath] = useState<string | null>(null);
   const [castChoices, setCastChoices] = useState<Record<string, string>>({});
   const [lastRoll, setLastRoll] = useState<LastRoll | null>(null);
@@ -1063,7 +1109,25 @@ export function CharacterSheetView({
   }, [character?.revision, detailsDirty, draft]);
 
   useEffect(() => {
-    if (tab !== "actions" || actions.length) return;
+    if (!toolsOpen) return;
+    const close = (event: MouseEvent | KeyboardEvent) => {
+      if (event instanceof KeyboardEvent) {
+        if (event.key === "Escape") setToolsOpen(false);
+        return;
+      }
+      if (!toolsMenuRef.current?.contains(event.target as Node)) setToolsOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, [toolsOpen]);
+
+  useEffect(() => {
+    // The Play tab groups starred actions by cost and hosts the action browser.
+    if (tab !== "overview" || actions.length) return;
     let cancelled = false;
     setActionsLoading(true);
     api<{ items: ActionRef[] }>("/api/compendium/actions")
@@ -3459,18 +3523,6 @@ export function CharacterSheetView({
   const canLearnSpells = ["spellbook", "familiar", "dirge"].includes(spellSourceLabel(classData));
   const preparationsPending = preparedCaster && draft.spells.preparationsPending;
   const hpPercent = derived.maxHp > 0 ? (derived.currentHp / derived.maxHp) * 100 : 0;
-  const quickSkills =
-    tab === "overview"
-      ? derived.skills
-          .filter((skill) => skill.rank > 0)
-          .sort(
-            (first, second) =>
-              second.rank - first.rank ||
-              second.mod - first.mod ||
-              first.name.localeCompare(second.name)
-          )
-          .slice(0, 3)
-      : [];
   const isEncumberedByBulk =
     derived.bulk.encumbered &&
     !draft.play.conditions.some((condition) => conditionBaseName(condition.name) === "encumbered");
@@ -3499,6 +3551,158 @@ export function CharacterSheetView({
       </span>
     </label>
   ) : null;
+
+  // Spells only gets a tab when the character can actually cast something.
+  const hasSpellcasting =
+    spellEntries.length > 0 ||
+    derived.spellDc !== null ||
+    derived.focusPointsMax > 0 ||
+    draft.spells.castLog.length > 0;
+  const visibleTabs = TABS.filter((entry) => entry.id !== "spells" || hasSpellcasting);
+
+  const renderClassAction = (ability: (typeof sheetClassActions)[number]) => {
+    const favorite = buildClassActionFavorite(ability);
+    return (
+      <div className="pb-action-row pb-class-action" key={`class-${ability.id}`}>
+        <ActionCost label={ability.actionCost} />
+        <div className="pb-class-action-body">
+          <div className="pb-action-copy">
+            <strong>{ability.name}</strong>
+            <em>{ability.summary}</em>
+          </div>
+          <div className="pb-row-actions pb-class-action-rolls">
+            {favorite ? (
+              <FavoriteStarButton
+                favorite={favorite}
+                active={favoriteIds.has(favorite.id)}
+                disabled={!canEdit}
+                onToggle={toggleFavorite}
+              />
+            ) : null}
+            {ability.attack ? (
+              <button
+                type="button"
+                className="pb-small-button"
+                aria-label={`Roll ${ability.name} attack`}
+                onClick={() =>
+                  postRoll(
+                    ability.attack!.formula,
+                    `${ability.name} attack`,
+                    undefined,
+                    undefined,
+                    false,
+                    { rollKind: "attack" }
+                  )
+                }
+              >
+                <RollMark /> Attack {signed(ability.attack.bonus)}
+              </button>
+            ) : null}
+            {ability.damage.map((damage) => (
+              <button
+                key={damage.label}
+                type="button"
+                className="pb-small-button"
+                aria-label={`Roll ${ability.name} ${damage.label}`}
+                onClick={() =>
+                  postRoll(
+                    damage.formula,
+                    `${ability.name} ${damage.label}`,
+                    null,
+                    undefined,
+                    false,
+                    damageRollMeta(damage.type)
+                  )
+                }
+              >
+                <RollMark /> {damage.label}
+              </button>
+            ))}
+          </div>
+          {ability.notes.length ? (
+            <ul className="pb-class-action-notes">
+              {ability.notes.map((note) => (
+                <li key={note}>{note}</li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      </div>
+    );
+  };
+
+  const renderActionRow = (action: ActionRef) => {
+    const checks = sheetActionChecks(action, derived);
+    const favorite = buildActionFavorite(action, checks);
+    return (
+      <div className="pb-action-row" key={action.id}>
+        <Link className="pb-action-main" to={`/library/action/${action.id}`}>
+          <ActionCost actions={action.actions} actionType={action.actionType} />
+          <span className="pb-action-copy">
+            <strong>{action.name}</strong>
+            <em>{[titleCase(action.category), ...action.traits.slice(0, 3)].join(" · ")}</em>
+          </span>
+        </Link>
+        {checks.length ? (
+          <div className="pb-action-rolls">
+            {favorite ? (
+              <FavoriteStarButton
+                favorite={favorite}
+                active={favoriteIds.has(favorite.id)}
+                disabled={!canEdit}
+                onToggle={toggleFavorite}
+              />
+            ) : null}
+            {checks.map((check) => (
+              <button
+                key={check.skill}
+                type="button"
+                className="pb-small-button pb-action-roll"
+                aria-label={`Roll ${action.name} ${check.name} check`}
+                title={`Roll ${check.name} for ${action.name}${
+                  check.modifier ? ` (${signed(check.modifier)})` : ""
+                }`}
+                onClick={() => postRoll(check.formula, check.label)}
+              >
+                <RollMark /> {check.name} {signed(check.totalMod)}
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </div>
+    );
+  };
+
+  // Play tab: class actions and starred actions sorted into action-cost groups.
+  const playGroups = new Map<CostGroupId, { key: string; node: ReactNode }[]>();
+  const addToGroup = (group: CostGroupId, key: string, node: ReactNode) => {
+    const list = playGroups.get(group) ?? [];
+    list.push({ key, node });
+    playGroups.set(group, list);
+  };
+  if (shieldControl) {
+    addToGroup(
+      "one",
+      "raise-shield",
+      <div className="pb-action-row pb-shield-action">{shieldControl}</div>
+    );
+  }
+  for (const ability of sheetClassActions) {
+    addToGroup(
+      costGroupOf(formatActionCost(ability.actionCost)),
+      `class-${ability.id}`,
+      renderClassAction(ability)
+    );
+  }
+  const starredActions = actions.filter((action) => favoriteIds.has(actionFavoriteId(action.id)));
+  for (const action of starredActions) {
+    addToGroup(
+      costGroupOf(formatActionCost(action.actions, action.actionType)),
+      action.id,
+      renderActionRow(action)
+    );
+  }
+
   const recoveryMedicineRank = medicineRank(derived);
   const recoveryDcs = recoveryDcsForRank(recoveryMedicineRank, recoveryActivity);
   const recoveryHasBattleMedicine = hasRecoveryFeat(derived, "Battle Medicine");
@@ -3655,12 +3859,6 @@ export function CharacterSheetView({
               <ArrowLeft size={18} />
             </Link>
           ) : null}
-          <div className="pb-title">
-            <strong>{draft.name}</strong>
-            <span>
-              {classData?.name ?? "Unfinished"} {draft.level}
-            </span>
-          </div>
           <span
             className={`pb-save ${saving ? "is-saving" : saveError ? "is-error" : ""}`}
             title={saveError || (detailsDirty ? "Details changes are not saved yet." : undefined)}
@@ -3740,35 +3938,55 @@ export function CharacterSheetView({
               Secret
             </button>
           </div>
-          <button
-            type="button"
-            className="pb-button pb-compact-button"
-            aria-label="Print"
-            title="Print sheet"
-            onClick={() => window.print()}
-          >
-            <Printer size={14} /> Print
-          </button>
-          <button
-            type="button"
-            className="pb-button pb-compact-button"
-            aria-label="Show the math"
-            title="Show the math"
-            onClick={() => setMathOpen(true)}
-          >
-            <Calculator size={14} /> Show the math
-          </button>
-          {canEdit ? (
+          <div className="pb-tools-menu" ref={toolsMenuRef}>
             <button
               type="button"
-              className="pb-button pb-compact-button"
-              aria-label="Long rest"
-              title="Take a long rest"
-              onClick={() => setRestOpen(true)}
+              className="pb-button pb-tools-toggle"
+              aria-label="More sheet tools"
+              title="Print, show the math, long rest"
+              aria-haspopup="menu"
+              aria-expanded={toolsOpen}
+              onClick={() => setToolsOpen((open) => !open)}
             >
-              <Moon size={14} /> Long rest
+              <MoreHorizontal size={15} />
             </button>
-          ) : null}
+            {toolsOpen ? (
+              <div className="pb-tools-popover" role="menu" aria-label="Sheet tools">
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setToolsOpen(false);
+                    setMathOpen(true);
+                  }}
+                >
+                  <Calculator size={14} /> Show the math
+                </button>
+                {canEdit ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setToolsOpen(false);
+                      setRestOpen(true);
+                    }}
+                  >
+                    <Moon size={14} /> Long rest
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setToolsOpen(false);
+                    window.print();
+                  }}
+                >
+                  <Printer size={14} /> Print
+                </button>
+              </div>
+            ) : null}
+          </div>
           {canEdit ? (
             <button
               type="button"
@@ -3783,381 +4001,243 @@ export function CharacterSheetView({
         </div>
       </header>
 
-      <div className="pb-layout">
-        <aside className="pb-build">
-          <div className="pb-build-cards">
-            <Link className="pb-build-card" to={`/library/ancestry/${draft.ancestryId}`}>
-              <TreePine size={18} />
-              <span>
-                <em>Ancestry</em>
-                <strong>{context.ancestry?.name ?? "Unselected"}</strong>
-              </span>
-            </Link>
-            <Link
-              className="pb-build-card"
-              to={draft.backgroundId ? `/library/background/${draft.backgroundId}` : "/library"}
-            >
-              <BookOpen size={18} />
-              <span>
-                <em>Background</em>
-                <strong>{context.background?.name ?? "Unselected"}</strong>
-              </span>
-            </Link>
-            <Link
-              className="pb-build-card"
-              to={draft.classId ? `/library/class/${draft.classId}` : "/library"}
-            >
-              <Swords size={18} />
-              <span>
-                <em>Class</em>
-                <strong>{classData?.name ?? "Unselected"}</strong>
-              </span>
-            </Link>
+      <section className="pb-band" aria-label="Vitals">
+        <div className="pb-band-who">
+          <span className="pb-portrait" aria-hidden="true">
+            {draft.portraitUrl ? <img src={draft.portraitUrl} alt="" /> : nameInitials(draft.name)}
+          </span>
+          <div className="pb-band-name">
+            <h1>{draft.name}</h1>
+            <span>
+              {classData?.name ?? "Unfinished"} {draft.level}
+              {context.ancestry ? ` · ${context.ancestry.name}` : ""}
+              {context.background ? ` · ${context.background.name}` : ""}
+            </span>
           </div>
+        </div>
 
-          <div className="pb-build-summary">
-            <div>
-              <span>Heritage</span>
-              <strong>{context.heritage?.name ?? "Not selected"}</strong>
-            </div>
-            <div>
-              <span>Deity</span>
-              <strong>{context.deity?.name ?? "None"}</strong>
-            </div>
-            <div>
-              <span>Key ability</span>
-              <strong>{draft.keyAbility?.toUpperCase() ?? "—"}</strong>
-            </div>
-            <div>
-              <span>Size</span>
-              <strong>{titleCase(derived.size)}</strong>
-            </div>
-          </div>
+        <div className="pb-band-ac" title={`Armor Class ${derived.ac}`}>
+          <svg viewBox="0 0 62 68" aria-hidden="true">
+            <path d="M31 2 58 11v20c0 18-12 30-27 35C16 61 4 49 4 31V11Z" />
+          </svg>
+          <strong>{derived.ac}</strong>
+          <span>AC</span>
+        </div>
 
-          {tab !== "overview" ? <RememberRail items={remember} /> : null}
-          <LegalityLedger
-            issues={derived.validation}
-            overrides={derived.prerequisiteOverrides ?? []}
-          />
-
-          <div className="pb-build-heading">
-            <span>Character plan</span>
-            <Link to={`/characters/${character.id}/edit`}>Open planner</Link>
-          </div>
-          <div className="pb-plan">
-            {levelPlan.map((entry) => (
-              <div className="pb-plan-level" key={entry.level}>
-                <div className="pb-plan-level-head">
-                  <span>Level {entry.level}</span>
-                  {entry.level === draft.level ? <em>Current</em> : null}
-                </div>
-                {entry.items.length ? (
-                  entry.items.map((item) => (
-                    <div className={`pb-plan-item ${item.href ? "is-link" : ""}`} key={item.key}>
-                      <Sparkles size={11} />
-                      <div>
-                        {item.href ? (
-                          <Link to={item.href}>{item.label}</Link>
-                        ) : (
-                          <span>{item.label}</span>
-                        )}
-                        <em>{item.detail}</em>
-                      </div>
-                    </div>
-                  ))
-                ) : (
-                  <p className="pb-plan-empty">No choices recorded at this level.</p>
-                )}
-              </div>
-            ))}
-          </div>
-          <button
-            type="button"
-            className="pb-plan-toggle"
-            onClick={() => setShowFullPlan((current) => !current)}
-          >
-            {showFullPlan ? "Show current level only" : "Show all 20 levels"}
-          </button>
-        </aside>
-
-        <section className="pb-center">
-          <div
-            className={
-              mode === "overlay" && !sheetExpanded
-                ? "pb-character-line sr-only"
-                : "pb-character-line"
-            }
-          >
-            <div>
-              <span className="pb-label">Character</span>
-              <h1>{draft.name}</h1>
-            </div>
-            <div className="pb-level-xp">
-              <span>
-                <em>Level</em>
-                <strong>{draft.level}</strong>
-              </span>
-              <span>
-                <em>Advancement</em>
-                <strong>GM</strong>
-              </span>
-            </div>
-          </div>
-
-          {preparationsPending ? (
-            <div className="pb-prep-banner" data-testid="prep-pending-banner">
-              <BookOpen size={18} />
-              <div className="grow">
-                <strong>Spell preparations pending</strong>
-                <span>
-                  Long rest complete. Choose the spells and cantrips you have prepared today.
-                </span>
-              </div>
-              {canEdit ? (
-                <button
-                  type="button"
-                  className="pb-small-button is-primary"
-                  onClick={() => setPrepOpen(true)}
-                >
-                  Prepare today&apos;s spells
-                </button>
-              ) : null}
-            </div>
-          ) : null}
-
-          <div className="pb-vitals">
-            <div className="pb-ac">
-              <Shield size={20} />
-              <strong>{derived.ac}</strong>
-              <span>AC</span>
-            </div>
-            <div className="pb-hp">
-              <div className="pb-hp-head">
-                <span>
-                  <Heart size={14} /> HP
-                </span>
-                <strong>
-                  {derived.currentHp} / {derived.maxHp}
-                </strong>
-              </div>
-              <div className="pb-hp-bar">
-                <span style={{ width: `${hpPercent}%` }} />
-              </div>
-              <div className="pb-hp-controls">
-                <button
-                  type="button"
-                  onClick={() => changeHp(derived.currentHp - 1)}
-                  aria-label="Decrease hit points"
-                  disabled={!canEdit}
-                >
-                  <Minus size={12} />
-                </button>
-                <input
-                  ref={hpInputRef}
-                  type="number"
-                  aria-label="Current hit points"
-                  value={hpInput}
-                  disabled={!canEdit}
-                  onChange={(event) => setHpInput(event.target.value)}
-                  onBlur={() => {
-                    if (!hpInput.trim()) {
-                      setHpInput(String(derived.currentHp));
-                      return;
-                    }
-                    changeHp(Number(hpInput) || 0);
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") event.currentTarget.blur();
-                  }}
-                />
-                <button
-                  type="button"
-                  onClick={() => changeHp(derived.currentHp + 1)}
-                  aria-label="Increase hit points"
-                  disabled={!canEdit}
-                >
-                  <Plus size={12} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => changeHp(derived.currentHp - 5)}
-                  disabled={!canEdit}
-                >
-                  −5
-                </button>
-                <button
-                  type="button"
-                  onClick={() => changeHp(derived.currentHp + 5)}
-                  disabled={!canEdit}
-                >
-                  +5
-                </button>
-              </div>
-              <div className="pb-shield-line">
-                {derived.shield ? derived.shield.name : "No shield"}
-              </div>
-            </div>
-            <div className="pb-saves">
-              {(["fortitude", "reflex", "will"] as SaveKey[]).map((save) => {
-                const favorite = buildSaveFavorite(save, derived);
-                return (
-                  <div className="pb-save-row" key={save}>
-                    <Link to={`/rules?tab=basics&q=${SAVE_LABELS[save]}`}>
-                      <span className={`pb-rank rank-${derived.prof[save]}`}>
-                        {RANK_LABELS[derived.prof[save]]}
-                      </span>
-                      <strong>{signed(derived.saves[save])}</strong>
-                      <span>{SAVE_LABELS[save]}</span>
-                    </Link>
-                    <FavoriteStarButton
-                      favorite={favorite}
-                      active={favoriteIds.has(favorite.id)}
-                      disabled={!canEdit}
-                      onToggle={toggleFavorite}
-                    />
-                    <button
-                      type="button"
-                      aria-label={`Roll ${SAVE_LABELS[save]} save`}
-                      onClick={() =>
-                        postRoll(
-                          `1d20${signed(derived.saves[save])}`,
-                          `${SAVE_LABELS[save]} save`,
-                          targetDc,
-                          sheetSecret,
-                          derived.saveUpgrades[save]
-                        )
-                      }
-                    >
-                      <Dices size={13} />
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="pb-points">
-            <div>
-              <span>Hero Points</span>
-              <div className="pb-pips">
-                {[0, 1, 2].map((index) => (
-                  <button
-                    key={index}
-                    type="button"
-                    className={draft.play.heroPoints > index ? "is-on" : ""}
-                    aria-label={`Set hero points to ${index + 1}`}
-                    disabled={!canEdit}
-                    onClick={() =>
-                      void persist((currentDraft) => ({
-                        ...currentDraft,
-                        play: {
-                          ...currentDraft.play,
-                          heroPoints:
-                            currentDraft.play.heroPoints === index + 1 ? index : index + 1,
-                        },
-                      }))
-                    }
-                  />
-                ))}
-              </div>
-              {derived.conditionEffects.dying > 0 && draft.play.heroPoints > 0 ? (
-                <button
-                  type="button"
-                  className="pb-small-button"
-                  title="Spend all remaining Hero Points to lose the dying condition"
-                  onClick={() => void spendHeroicRecovery()}
-                >
-                  Heroic Recovery
-                </button>
-              ) : null}
-            </div>
-            <div className="pb-point-stat">
-              <span>Class DC</span>
-              <strong>{derived.classDc}</strong>
-            </div>
-            <div className="pb-point-stat">
-              <span>Perception</span>
-              <strong>{signed(derived.perception)}</strong>
-              {(() => {
-                const favorite = buildPerceptionFavorite(derived);
-                return (
-                  <FavoriteStarButton
-                    favorite={favorite}
-                    active={favoriteIds.has(favorite.id)}
-                    disabled={!canEdit}
-                    onToggle={toggleFavorite}
-                  />
-                );
-              })()}
-              <button
-                type="button"
-                aria-label="Roll Perception"
-                onClick={() => postRoll(`1d20${signed(derived.perception)}`, "Perception")}
-              >
-                <Dices size={12} />
-              </button>
-            </div>
-            <div className="pb-point-stat">
-              <span>Initiative</span>
-              <strong>{signed(derived.initiative)}</strong>
-              {(() => {
-                const favorite = buildInitiativeFavorite(derived);
-                return (
-                  <FavoriteStarButton
-                    favorite={favorite}
-                    active={favoriteIds.has(favorite.id)}
-                    disabled={!canEdit}
-                    onToggle={toggleFavorite}
-                  />
-                );
-              })()}
-              <button
-                type="button"
-                aria-label="Roll Initiative"
-                onClick={() => postRoll(`1d20${signed(derived.initiative)}`, "Initiative")}
-              >
-                <Dices size={12} />
-              </button>
-            </div>
-            {derived.focusPointsMax > 0 ? (
-              <div className="pb-point-stat">
-                <span>Focus</span>
-                <strong>
-                  {draft.play.focusPoints} / {derived.focusPointsMax}
-                </strong>
-              </div>
+        <div className="pb-band-hp">
+          <div className="pb-band-hp-head">
+            <span className="pb-band-label">
+              <Heart size={12} /> HP
+            </span>
+            <strong>
+              {derived.currentHp} <em>/ {derived.maxHp}</em>
+            </strong>
+            {draft.play.tempHp ? (
+              <span className="pb-band-temp">+{draft.play.tempHp} temp</span>
             ) : null}
+            <div className="pb-hp-controls">
+              <button
+                type="button"
+                onClick={() => changeHp(derived.currentHp - 5)}
+                disabled={!canEdit}
+              >
+                −5
+              </button>
+              <button
+                type="button"
+                onClick={() => changeHp(derived.currentHp - 1)}
+                aria-label="Decrease hit points"
+                disabled={!canEdit}
+              >
+                <Minus size={12} />
+              </button>
+              <input
+                ref={hpInputRef}
+                type="number"
+                aria-label="Current hit points"
+                value={hpInput}
+                disabled={!canEdit}
+                onChange={(event) => setHpInput(event.target.value)}
+                onBlur={() => {
+                  if (!hpInput.trim()) {
+                    setHpInput(String(derived.currentHp));
+                    return;
+                  }
+                  changeHp(Number(hpInput) || 0);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") event.currentTarget.blur();
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => changeHp(derived.currentHp + 1)}
+                aria-label="Increase hit points"
+                disabled={!canEdit}
+              >
+                <Plus size={12} />
+              </button>
+              <button
+                type="button"
+                onClick={() => changeHp(derived.currentHp + 5)}
+                disabled={!canEdit}
+              >
+                +5
+              </button>
+            </div>
           </div>
+          <div className="pb-hp-bar">
+            <span style={{ width: `${hpPercent}%` }} />
+          </div>
+          <div className="pb-band-status">
+            <span className="pb-band-label">Hero</span>
+            <div className="pb-pips">
+              {[0, 1, 2].map((index) => (
+                <button
+                  key={index}
+                  type="button"
+                  className={draft.play.heroPoints > index ? "is-on" : ""}
+                  aria-label={`Set hero points to ${index + 1}`}
+                  disabled={!canEdit}
+                  onClick={() =>
+                    void persist((currentDraft) => ({
+                      ...currentDraft,
+                      play: {
+                        ...currentDraft.play,
+                        heroPoints: currentDraft.play.heroPoints === index + 1 ? index : index + 1,
+                      },
+                    }))
+                  }
+                />
+              ))}
+            </div>
+            {derived.conditionEffects.dying > 0 && draft.play.heroPoints > 0 ? (
+              <button
+                type="button"
+                className="pb-small-button"
+                title="Spend all remaining Hero Points to lose the dying condition"
+                onClick={() => void spendHeroicRecovery()}
+              >
+                Heroic Recovery
+              </button>
+            ) : null}
+            {derived.focusPointsMax > 0 ? (
+              <span className="pb-band-focus">
+                Focus {draft.play.focusPoints}/{derived.focusPointsMax}
+              </span>
+            ) : null}
+            <div className="pb-condition-summary">
+              {activeConditions.slice(0, 3).map((condition, index) => (
+                <Tag tone="red" key={`${condition}-${index}`}>
+                  {condition}
+                </Tag>
+              ))}
+              {activeConditions.length > 3 ? (
+                <span className="tiny muted">+{activeConditions.length - 3} more</span>
+              ) : null}
+              <button type="button" className="pb-small-button" onClick={() => setTab("status")}>
+                {activeConditions.length ? `Conditions (${activeConditions.length})` : "Conditions"}
+              </button>
+            </div>
+          </div>
+        </div>
 
-          <div className="pb-condition-summary">
-            <button type="button" className="pb-small-button" onClick={() => setTab("status")}>
-              {activeConditions.length ? `Conditions (${activeConditions.length})` : "Conditions"}
+        <div className="pb-band-stats">
+          {(["fortitude", "reflex", "will"] as SaveKey[]).map((save) => {
+            const favorite = buildSaveFavorite(save, derived);
+            return (
+              <div className="pb-plaque" key={save}>
+                <button
+                  type="button"
+                  className="pb-plaque-roll"
+                  aria-label={`Roll ${SAVE_LABELS[save]} save`}
+                  title={`${RANK_NAMES[derived.prof[save]]} · roll ${SAVE_LABELS[save]}`}
+                  onClick={() =>
+                    postRoll(
+                      `1d20${signed(derived.saves[save])}`,
+                      `${SAVE_LABELS[save]} save`,
+                      targetDc,
+                      sheetSecret,
+                      derived.saveUpgrades[save]
+                    )
+                  }
+                >
+                  <span>{SAVE_LABELS[save]}</span>
+                  <strong>
+                    {signed(derived.saves[save])} <RollMark size={11} />
+                  </strong>
+                </button>
+                <FavoriteStarButton
+                  favorite={favorite}
+                  active={favoriteIds.has(favorite.id)}
+                  disabled={!canEdit}
+                  onToggle={toggleFavorite}
+                />
+              </div>
+            );
+          })}
+          <div className="pb-plaque">
+            <button
+              type="button"
+              className="pb-plaque-roll"
+              aria-label="Roll Perception"
+              onClick={() => postRoll(`1d20${signed(derived.perception)}`, "Perception")}
+            >
+              <span>Perception</span>
+              <strong>
+                {signed(derived.perception)} <RollMark size={11} />
+              </strong>
             </button>
-            {activeConditions.length ? (
-              <>
-                {activeConditions.slice(0, 3).map((condition, index) => (
-                  <Tag tone="red" key={`${condition}-${index}`}>
-                    {condition}
-                  </Tag>
-                ))}
-                {activeConditions.length > 3 ? (
-                  <span className="tiny muted">+{activeConditions.length - 3} more</span>
-                ) : null}
-              </>
-            ) : (
-              <span className="tiny muted">None</span>
-            )}
+            {(() => {
+              const favorite = buildPerceptionFavorite(derived);
+              return (
+                <FavoriteStarButton
+                  favorite={favorite}
+                  active={favoriteIds.has(favorite.id)}
+                  disabled={!canEdit}
+                  onToggle={toggleFavorite}
+                />
+              );
+            })()}
           </div>
+          <div className="pb-plaque">
+            <button
+              type="button"
+              className="pb-plaque-roll"
+              aria-label="Roll Initiative"
+              onClick={() => postRoll(`1d20${signed(derived.initiative)}`, "Initiative")}
+            >
+              <span>Initiative</span>
+              <strong>
+                {signed(derived.initiative)} <RollMark size={11} />
+              </strong>
+            </button>
+            {(() => {
+              const favorite = buildInitiativeFavorite(derived);
+              return (
+                <FavoriteStarButton
+                  favorite={favorite}
+                  active={favoriteIds.has(favorite.id)}
+                  disabled={!canEdit}
+                  onToggle={toggleFavorite}
+                />
+              );
+            })()}
+          </div>
+          <div className="pb-plaque is-static">
+            <span>Speed</span>
+            <strong>{derived.speed} ft.</strong>
+          </div>
+          <div className="pb-plaque is-static">
+            <span>Class DC</span>
+            <strong>{derived.classDc}</strong>
+          </div>
+        </div>
+      </section>
 
+      <div className="pb-layout">
+        <aside className="pb-center" aria-label="Attributes and skills">
           <div className="pb-abilities">
-            <div>
-              <em>Size</em>
-              <strong>{titleCase(derived.size)}</strong>
-            </div>
-            <div>
-              <em>Speed</em>
-              <strong>{derived.speed} ft.</strong>
-            </div>
             {(Object.keys(ABILITY_LABELS) as AbilityKey[]).map((ability) => {
               // Conditions such as Frightened, Enfeebled, and Clumsy apply to ability checks too.
               const checkMod =
@@ -4168,12 +4248,14 @@ export function CharacterSheetView({
                   type="button"
                   className="pb-ability"
                   title={`Roll a ${ABILITY_LABELS[ability]} check`}
+                  aria-label={`Roll a ${ABILITY_LABELS[ability]} check`}
                   onClick={() =>
                     postRoll(`1d20${signed(checkMod)}`, `${ABILITY_LABELS[ability]} check`)
                   }
                 >
                   <em>{ABILITY_LABELS[ability]}</em>
                   <strong>{signed(checkMod)}</strong>
+                  <RollMark size={10} />
                 </button>
               );
             })}
@@ -4182,66 +4264,87 @@ export function CharacterSheetView({
           <div className="pb-skills">
             <div className="pb-skills-head">
               <h2>Skills</h2>
-              <span>Click a name for rules · click the die to roll</span>
+              <span>Name opens rules · die rolls</span>
             </div>
-            {derived.skills.map((skill) => {
-              const favorite = buildSkillFavorite(skill);
-              return (
-                <div className="pb-skill-row" key={skill.id}>
-                  <Link to={`/rules?tab=basics&q=${encodeURIComponent(skill.name)}`}>
-                    <span className={`pb-rank rank-${skill.rank}`}>{RANK_LABELS[skill.rank]}</span>
-                    <strong>{signed(skill.mod)}</strong>
-                    <span>{skill.name}</span>
-                    <em>{ABILITY_LABELS[skill.ability]}</em>
-                  </Link>
-                  <FavoriteStarButton
-                    favorite={favorite}
-                    active={favoriteIds.has(favorite.id)}
-                    disabled={!canEdit}
-                    onToggle={toggleFavorite}
-                  />
-                  <button
-                    type="button"
-                    aria-label={`Roll ${skill.name}`}
-                    onClick={() => postRoll(`1d20${signed(skill.mod)}`, skill.name)}
+            <div className="pb-skill-grid">
+              {derived.skills.map((skill) => {
+                const favorite = buildSkillFavorite(skill);
+                return (
+                  <div
+                    className={`pb-skill-row${skill.rank === 0 ? " is-untrained" : ""}`}
+                    key={skill.id}
                   >
-                    <Dices size={13} />
-                  </button>
-                </div>
-              );
-            })}
-            {derived.lore.map((lore) => {
-              const favorite = buildLoreFavorite(lore);
-              return (
-                <div className="pb-skill-row" key={lore.name}>
-                  <Link to={`/rules?tab=basics&q=${encodeURIComponent(lore.name)}`}>
-                    <span className={`pb-rank rank-${lore.rank}`}>{RANK_LABELS[lore.rank]}</span>
-                    <strong>{signed(lore.mod)}</strong>
-                    <span>{lore.name}</span>
-                    <em>Lore</em>
-                  </Link>
-                  <FavoriteStarButton
-                    favorite={favorite}
-                    active={favoriteIds.has(favorite.id)}
-                    disabled={!canEdit}
-                    onToggle={toggleFavorite}
-                  />
-                  <button
-                    type="button"
-                    aria-label={`Roll ${lore.name}`}
-                    onClick={() => postRoll(`1d20${signed(lore.mod)}`, lore.name)}
+                    <Link to={`/rules?tab=basics&q=${encodeURIComponent(skill.name)}`}>
+                      <span className={`pb-rank rank-${skill.rank}`}>
+                        {RANK_LABELS[skill.rank]}
+                      </span>
+                      <strong>{signed(skill.mod)}</strong>
+                      <span>{skill.name}</span>
+                      <em>{ABILITY_LABELS[skill.ability]}</em>
+                    </Link>
+                    <FavoriteStarButton
+                      favorite={favorite}
+                      active={favoriteIds.has(favorite.id)}
+                      disabled={!canEdit}
+                      onToggle={toggleFavorite}
+                    />
+                    <button
+                      type="button"
+                      className="pb-skill-roll"
+                      aria-label={`Roll ${skill.name}`}
+                      onClick={() => postRoll(`1d20${signed(skill.mod)}`, skill.name)}
+                    >
+                      <Dices size={13} />
+                    </button>
+                  </div>
+                );
+              })}
+              {derived.lore.map((lore) => {
+                const favorite = buildLoreFavorite(lore);
+                return (
+                  <div
+                    className={`pb-skill-row${lore.rank === 0 ? " is-untrained" : ""}`}
+                    key={lore.name}
                   >
-                    <Dices size={13} />
-                  </button>
-                </div>
-              );
-            })}
+                    <Link to={`/rules?tab=basics&q=${encodeURIComponent(lore.name)}`}>
+                      <span className={`pb-rank rank-${lore.rank}`}>{RANK_LABELS[lore.rank]}</span>
+                      <strong>{signed(lore.mod)}</strong>
+                      <span>{lore.name}</span>
+                      <em>Lore</em>
+                    </Link>
+                    <FavoriteStarButton
+                      favorite={favorite}
+                      active={favoriteIds.has(favorite.id)}
+                      disabled={!canEdit}
+                      onToggle={toggleFavorite}
+                    />
+                    <button
+                      type="button"
+                      className="pb-skill-roll"
+                      aria-label={`Roll ${lore.name}`}
+                      onClick={() => postRoll(`1d20${signed(lore.mod)}`, lore.name)}
+                    >
+                      <Dices size={13} />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
           </div>
-        </section>
+
+          {remember.length ? (
+            <details className="pb-remember-fold">
+              <summary>
+                Remember ({remember.length})<span> · effects not fully automated</span>
+              </summary>
+              <RememberRail items={remember} />
+            </details>
+          ) : null}
+        </aside>
 
         <section className="pb-panel">
           <nav className="pb-tabs" aria-label="Character sheet sections">
-            {TABS.map((entry) => (
+            {visibleTabs.map((entry) => (
               <button
                 key={entry.id}
                 type="button"
@@ -4255,38 +4358,95 @@ export function CharacterSheetView({
           </nav>
 
           <div className="pb-tab-body">
-            {tab === "overview" ? (
-              <section className="pb-play-overview" aria-label="Actions at the table">
-                <h2>Actions at the table</h2>
-                <div className="pb-quick-actions">
-                  {shieldControl}
+            {preparationsPending ? (
+              <div className="pb-prep-banner" data-testid="prep-pending-banner">
+                <BookOpen size={18} />
+                <div className="grow">
+                  <strong>Spell preparations pending</strong>
+                  <span>
+                    Long rest complete. Choose the spells and cantrips you have prepared today.
+                  </span>
+                </div>
+                {canEdit ? (
                   <button
                     type="button"
-                    className="pb-small-button"
-                    onClick={() => setTab("actions")}
+                    className="pb-small-button is-primary"
+                    onClick={() => setPrepOpen(true)}
                   >
-                    Browse actions
+                    Prepare today&apos;s spells
                   </button>
-                </div>
-                {quickSkills.length ? (
-                  <div className="pb-quick-actions" role="group" aria-label="Quick skill rolls">
-                    {quickSkills.map((skill) => (
-                      <button
-                        key={skill.id}
-                        type="button"
-                        className="pb-die-button"
-                        aria-label={`Quick roll ${skill.name}`}
-                        onClick={() => postRoll(`1d20${signed(skill.mod)}`, skill.name)}
-                      >
-                        <Dices size={13} /> {skill.name} {signed(skill.mod)}
-                      </button>
-                    ))}
-                  </div>
                 ) : null}
-                <h3>Strikes</h3>
+              </div>
+            ) : null}
+
+            {tab === "overview" && favorites.length ? (
+              <section className="pb-starred" aria-label="Starred rolls">
+                <h3 className="pb-cost-head">
+                  <span className="pb-cost-glyph" aria-hidden="true">
+                    ★
+                  </span>
+                  Starred
+                  <em>Also on the table&apos;s quick-roll bar</em>
+                </h3>
+                <div className="pb-starred-list">
+                  {favorites.map((favorite) => (
+                    <div className="pb-starred-item" key={favorite.id} title={favorite.detail}>
+                      <span className="pb-starred-name">
+                        {favorite.actionCost || favorite.kind === "weapon" ? (
+                          <ActionCost label={favorite.actionCost ?? "1 action"} />
+                        ) : null}
+                        {favorite.name}
+                      </span>
+                      {favorite.rolls.map((roll, index) => (
+                        <button
+                          key={`${roll.label}-${roll.formula}-${index}`}
+                          type="button"
+                          className="pb-small-button"
+                          disabled={!canEdit}
+                          aria-label={`Roll ${roll.label}`}
+                          title={`Roll ${roll.label} (${roll.formula})`}
+                          onClick={() =>
+                            postRoll(
+                              roll.formula,
+                              roll.label,
+                              targetDc,
+                              sheetSecret,
+                              roll.upgradeSuccess ?? false,
+                              favoriteRollMeta(roll)
+                            )
+                          }
+                        >
+                          <RollMark size={11} />
+                          {favorite.rolls.length > 1 ? roll.shortLabel : roll.formula}
+                        </button>
+                      ))}
+                      {canEdit ? (
+                        <button
+                          type="button"
+                          className="pb-starred-remove"
+                          aria-label={`Unstar ${favorite.name}`}
+                          title={`Unstar ${favorite.name}`}
+                          onClick={() => toggleFavorite(favorite)}
+                        >
+                          <X size={11} />
+                        </button>
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
               </section>
             ) : null}
-            {tab === "overview" || tab === "weapons" ? (
+
+            {tab === "overview" ? (
+              <h3 className="pb-cost-head">
+                <span className="pb-cost-glyph" aria-hidden="true">
+                  ◆
+                </span>
+                Strikes
+                <em>Multiple attack penalty: 2nd −5 · 3rd −10 (agile −4 · −8)</em>
+              </h3>
+            ) : null}
+            {tab === "overview" ? (
               <div className="pb-list">
                 {derived.attacks.length ? (
                   derived.attacks.map((attack) => {
@@ -4394,7 +4554,7 @@ export function CharacterSheetView({
                               )
                             }
                           >
-                            2nd
+                            <RollMark /> 2nd
                           </button>
                           <button
                             type="button"
@@ -4412,7 +4572,7 @@ export function CharacterSheetView({
                               )
                             }
                           >
-                            3rd
+                            <RollMark /> 3rd
                           </button>
                           <button
                             type="button"
@@ -4431,7 +4591,7 @@ export function CharacterSheetView({
                               )
                             }
                           >
-                            {attack.damageFormula} {attack.damageType}
+                            <RollMark /> {attack.damageFormula} {attack.damageType}
                           </button>
                           {attack.twoHandDamageFormula ? (
                             <button
@@ -4452,7 +4612,7 @@ export function CharacterSheetView({
                                 )
                               }
                             >
-                              2H {attack.twoHandDamageFormula} {attack.damageType}
+                              <RollMark /> 2H {attack.twoHandDamageFormula} {attack.damageType}
                             </button>
                           ) : null}
                           {attack.criticalFormula ? (
@@ -4477,7 +4637,7 @@ export function CharacterSheetView({
                                 )
                               }
                             >
-                              Crit {attack.criticalFormula} {attack.damageType}
+                              <RollMark /> Crit {attack.criticalFormula} {attack.damageType}
                             </button>
                           ) : null}
                           {attack.extraDamage?.map((extra, index) => (
@@ -4498,7 +4658,7 @@ export function CharacterSheetView({
                                 )
                               }
                             >
-                              +{extra.formula} {extra.type}
+                              <RollMark /> +{extra.formula} {extra.type}
                             </button>
                           ))}
                         </div>
@@ -4510,66 +4670,49 @@ export function CharacterSheetView({
                 )}
               </div>
             ) : null}
-            {tab === "overview" ? <RememberRail items={remember} limit={2} /> : null}
-
-            {tab === "defense" ? (
-              <div className="pb-stack">
-                <div className="pb-stat-grid">
-                  <div>
-                    <span>Armor Class</span>
-                    <strong>{derived.ac}</strong>
-                  </div>
-                  <div>
-                    <span>Shield</span>
-                    <strong>{derived.shield ? derived.shield.name : "None"}</strong>
-                  </div>
-                  <div>
-                    <span>Speed</span>
-                    <strong>{derived.speed} ft.</strong>
-                  </div>
-                  <div>
-                    <span>Bulk</span>
-                    <strong>
-                      {derived.bulk.total} / {derived.bulk.capacity}
-                    </strong>
-                  </div>
-                </div>
-                {shieldControl}
-                {(["fortitude", "reflex", "will"] as SaveKey[]).map((save) => {
-                  const favorite = buildSaveFavorite(save, derived);
-                  return (
-                    <div className="pb-defense-row" key={save}>
-                      <Link to={`/rules?tab=basics&q=${SAVE_LABELS[save]}`}>
-                        <span className={`pb-rank rank-${derived.prof[save]}`}>
-                          {RANK_LABELS[derived.prof[save]]}
+            {tab === "overview" ? (
+              <div className="pb-cost-groups">
+                {COST_GROUPS.filter((group) => playGroups.get(group.id)?.length).map((group) => (
+                  <section
+                    className="pb-cost-group"
+                    key={group.id}
+                    aria-label={`${group.label} actions`}
+                  >
+                    <h3 className="pb-cost-head">
+                      {group.glyph ? (
+                        <span className="pb-cost-glyph" aria-hidden="true">
+                          {group.glyph}
                         </span>
-                        <strong>{SAVE_LABELS[save]}</strong>
-                        <em>{signed(derived.saves[save])}</em>
-                      </Link>
-                      <FavoriteStarButton
-                        favorite={favorite}
-                        active={favoriteIds.has(favorite.id)}
-                        disabled={!canEdit}
-                        onToggle={toggleFavorite}
-                      />
-                      <button
-                        type="button"
-                        aria-label={`Roll ${SAVE_LABELS[save]} save`}
-                        onClick={() =>
-                          postRoll(
-                            `1d20${signed(derived.saves[save])}`,
-                            `${SAVE_LABELS[save]} save`,
-                            targetDc,
-                            sheetSecret,
-                            derived.saveUpgrades[save]
-                          )
-                        }
-                      >
-                        <Dices size={13} />
-                      </button>
+                      ) : null}
+                      {group.label}
+                    </h3>
+                    <div className="pb-action-list">
+                      {playGroups.get(group.id)!.map((entry) => (
+                        <div className="pb-cost-entry" key={entry.key}>
+                          {entry.node}
+                        </div>
+                      ))}
                     </div>
-                  );
-                })}
+                  </section>
+                ))}
+                {!starredActions.length ? (
+                  <p className="pb-hint pb-cost-hint">
+                    Star actions in <strong>Browse actions</strong> below, such as Demoralize or
+                    Trip, to keep them in these groups.
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+
+            {tab === "overview" ? (
+              <details className="pb-defense-fold">
+                <summary>
+                  <Shield size={14} /> Defenses
+                  <span>
+                    {derived.shield ? `${derived.shield.name} · ` : ""}Bulk {derived.bulk.total} /{" "}
+                    {derived.bulk.capacity}
+                  </span>
+                </summary>
                 <p className="pb-hint">
                   Reflex alternatives: {signed(derived.reflexAlternates.vsDamagingEffect)} vs
                   damaging effects (Bulwark); {signed(derived.reflexAlternates.vsAreaEffect)} vs
@@ -4585,7 +4728,7 @@ export function CharacterSheetView({
                     </span>
                   </div>
                 ) : null}
-              </div>
+              </details>
             ) : null}
 
             {tab === "gear" ? (
@@ -5781,7 +5924,7 @@ export function CharacterSheetView({
                                   )
                                 }
                               >
-                                2nd
+                                <RollMark /> 2nd
                               </button>
                               <button
                                 type="button"
@@ -5798,7 +5941,7 @@ export function CharacterSheetView({
                                   )
                                 }
                               >
-                                3rd
+                                <RollMark /> 3rd
                               </button>
                             </>
                           ) : null}
@@ -5872,7 +6015,7 @@ export function CharacterSheetView({
                                     )
                                   }
                                 >
-                                  2nd
+                                  <RollMark /> 2nd
                                 </button>
                                 <button
                                   type="button"
@@ -5889,7 +6032,7 @@ export function CharacterSheetView({
                                     )
                                   }
                                 >
-                                  3rd
+                                  <RollMark /> 3rd
                                 </button>
                               </>
                             ) : (
@@ -6017,7 +6160,7 @@ export function CharacterSheetView({
                                 className="pb-small-button"
                                 onClick={() => rollRitual(spell)}
                               >
-                                Primary check
+                                <RollMark /> Primary check
                               </button>
                             </>
                           ) : null}
@@ -6033,6 +6176,109 @@ export function CharacterSheetView({
 
             {tab === "feats" ? (
               <div className="pb-stack">
+                <div className="pb-build-overview">
+                  <section className="pb-build-panel" aria-label="Build">
+                    <div className="pb-build-cards">
+                      <Link className="pb-build-card" to={`/library/ancestry/${draft.ancestryId}`}>
+                        <TreePine size={18} />
+                        <span>
+                          <em>Ancestry</em>
+                          <strong>{context.ancestry?.name ?? "Unselected"}</strong>
+                        </span>
+                      </Link>
+                      <Link
+                        className="pb-build-card"
+                        to={
+                          draft.backgroundId
+                            ? `/library/background/${draft.backgroundId}`
+                            : "/library"
+                        }
+                      >
+                        <BookOpen size={18} />
+                        <span>
+                          <em>Background</em>
+                          <strong>{context.background?.name ?? "Unselected"}</strong>
+                        </span>
+                      </Link>
+                      <Link
+                        className="pb-build-card"
+                        to={draft.classId ? `/library/class/${draft.classId}` : "/library"}
+                      >
+                        <Swords size={18} />
+                        <span>
+                          <em>Class</em>
+                          <strong>{classData?.name ?? "Unselected"}</strong>
+                        </span>
+                      </Link>
+                    </div>
+                    <div className="pb-build-summary">
+                      <div>
+                        <span>Heritage</span>
+                        <strong>{context.heritage?.name ?? "Not selected"}</strong>
+                      </div>
+                      <div>
+                        <span>Deity</span>
+                        <strong>{context.deity?.name ?? "None"}</strong>
+                      </div>
+                      <div>
+                        <span>Key ability</span>
+                        <strong>{draft.keyAbility?.toUpperCase() ?? "—"}</strong>
+                      </div>
+                      <div>
+                        <span>Size</span>
+                        <strong>{titleCase(derived.size)}</strong>
+                      </div>
+                    </div>
+                    <LegalityLedger
+                      issues={derived.validation}
+                      overrides={derived.prerequisiteOverrides ?? []}
+                    />
+                  </section>
+                  <section className="pb-plan-section" aria-label="Character plan">
+                    <div className="pb-build-heading">
+                      <span>Character plan</span>
+                      <Link to={`/characters/${character.id}/edit`}>Open planner</Link>
+                    </div>
+                    <div className="pb-plan">
+                      {levelPlan.map((entry) => (
+                        <div className="pb-plan-level" key={entry.level}>
+                          <div className="pb-plan-level-head">
+                            <span>Level {entry.level}</span>
+                            {entry.level === draft.level ? <em>Current</em> : null}
+                          </div>
+                          {entry.items.length ? (
+                            entry.items.map((item) => (
+                              <div
+                                className={`pb-plan-item ${item.href ? "is-link" : ""}`}
+                                key={item.key}
+                              >
+                                <Sparkles size={11} />
+                                <div>
+                                  {item.href ? (
+                                    <Link to={item.href}>{item.label}</Link>
+                                  ) : (
+                                    <span>{item.label}</span>
+                                  )}
+                                  <em>{item.detail}</em>
+                                </div>
+                              </div>
+                            ))
+                          ) : (
+                            <p className="pb-plan-empty">No choices recorded at this level.</p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      className="pb-plan-toggle"
+                      onClick={() => setShowFullPlan((current) => !current)}
+                    >
+                      {showFullPlan ? "Show current level only" : "Show all 20 levels"}
+                    </button>
+                  </section>
+                </div>
+                <h3 className="pb-section-title">Feats</h3>
                 {derived.selectedFeats.length ? (
                   derived.selectedFeats.map((feat) => {
                     const override = prerequisiteOverrideByFeat.get(feat.id);
@@ -6092,8 +6338,9 @@ export function CharacterSheetView({
               </div>
             ) : null}
 
-            {tab === "actions" ? (
-              <div className="pb-stack">
+            {tab === "overview" ? (
+              <div className="pb-stack pb-browse-actions">
+                <h3 className="pb-section-title">Browse actions</h3>
                 {isCommander ? (
                   <div className="pb-subsection">
                     <div className="pb-status-head">
@@ -6205,86 +6452,6 @@ export function CharacterSheetView({
                     </details>
                   </div>
                 ) : null}
-                {sheetClassActions.length ? (
-                  <div className="pb-subsection">
-                    <div className="pb-status-head">
-                      <h3>Class actions</h3>
-                      <span>{sheetClassActions.length}</span>
-                    </div>
-                    <div className="pb-action-list">
-                      {sheetClassActions.map((ability) => {
-                        const favorite = buildClassActionFavorite(ability);
-                        return (
-                          <div className="pb-action-row pb-class-action" key={ability.id}>
-                            <ActionCost label={ability.actionCost} />
-                            <div className="pb-class-action-body">
-                              <div className="pb-action-copy">
-                                <strong>{ability.name}</strong>
-                                <em>{ability.summary}</em>
-                              </div>
-                              <div className="pb-row-actions pb-class-action-rolls">
-                                {favorite ? (
-                                  <FavoriteStarButton
-                                    favorite={favorite}
-                                    active={favoriteIds.has(favorite.id)}
-                                    disabled={!canEdit}
-                                    onToggle={toggleFavorite}
-                                  />
-                                ) : null}
-                                {ability.attack ? (
-                                  <button
-                                    type="button"
-                                    className="pb-small-button"
-                                    aria-label={`Roll ${ability.name} attack`}
-                                    onClick={() =>
-                                      postRoll(
-                                        ability.attack!.formula,
-                                        `${ability.name} attack`,
-                                        undefined,
-                                        undefined,
-                                        false,
-                                        { rollKind: "attack" }
-                                      )
-                                    }
-                                  >
-                                    <Dices size={13} /> Attack {signed(ability.attack.bonus)}
-                                  </button>
-                                ) : null}
-                                {ability.damage.map((damage) => (
-                                  <button
-                                    key={damage.label}
-                                    type="button"
-                                    className="pb-small-button"
-                                    aria-label={`Roll ${ability.name} ${damage.label}`}
-                                    onClick={() =>
-                                      postRoll(
-                                        damage.formula,
-                                        `${ability.name} ${damage.label}`,
-                                        null,
-                                        undefined,
-                                        false,
-                                        damageRollMeta(damage.type)
-                                      )
-                                    }
-                                  >
-                                    {damage.label}
-                                  </button>
-                                ))}
-                              </div>
-                              {ability.notes.length ? (
-                                <ul className="pb-class-action-notes">
-                                  {ability.notes.map((note) => (
-                                    <li key={note}>{note}</li>
-                                  ))}
-                                </ul>
-                              ) : null}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ) : null}
                 <div className="pb-action-search">
                   <div className="pb-search-row">
                     <Search size={14} />
@@ -6349,51 +6516,7 @@ export function CharacterSheetView({
                   <p className="pb-empty">Loading actions…</p>
                 ) : visibleActions.length ? (
                   <div className="pb-action-list">
-                    {visibleActions.slice(0, actionLimit).map((action) => {
-                      const checks = sheetActionChecks(action, derived);
-                      const favorite = buildActionFavorite(action, checks);
-                      return (
-                        <div className="pb-action-row" key={action.id}>
-                          <Link className="pb-action-main" to={`/library/action/${action.id}`}>
-                            <ActionCost actions={action.actions} actionType={action.actionType} />
-                            <span className="pb-action-copy">
-                              <strong>{action.name}</strong>
-                              <em>
-                                {[titleCase(action.category), ...action.traits.slice(0, 3)].join(
-                                  " · "
-                                )}
-                              </em>
-                            </span>
-                          </Link>
-                          {checks.length ? (
-                            <div className="pb-action-rolls">
-                              {favorite ? (
-                                <FavoriteStarButton
-                                  favorite={favorite}
-                                  active={favoriteIds.has(favorite.id)}
-                                  disabled={!canEdit}
-                                  onToggle={toggleFavorite}
-                                />
-                              ) : null}
-                              {checks.map((check) => (
-                                <button
-                                  key={check.skill}
-                                  type="button"
-                                  className="pb-small-button pb-action-roll"
-                                  aria-label={`Roll ${action.name} ${check.name} check`}
-                                  title={`Roll ${check.name} for ${action.name}${
-                                    check.modifier ? ` (${signed(check.modifier)})` : ""
-                                  }`}
-                                  onClick={() => postRoll(check.formula, check.label)}
-                                >
-                                  <Dices size={12} /> {check.name}
-                                </button>
-                              ))}
-                            </div>
-                          ) : null}
-                        </div>
-                      );
-                    })}
+                    {visibleActions.slice(0, actionLimit).map(renderActionRow)}
                   </div>
                 ) : (
                   <p className="pb-empty">
@@ -6846,6 +6969,7 @@ export function CharacterSheetView({
                       }
                       onClick={() => void runRecovery()}
                     >
+                      <RollMark />{" "}
                       {recoveryBusy
                         ? "Rolling…"
                         : `Roll ${recoveryActivityLabel(recoveryActivity)}`}
@@ -8184,7 +8308,7 @@ export function CharacterSheetView({
                   </Select>
                 </Field>
                 <div>
-                  <Button size="sm" onClick={() => rollRitual(ritualView)}>
+                  <Button size="sm" icon={<RollMark />} onClick={() => rollRitual(ritualView)}>
                     Roll primary check
                   </Button>
                 </div>

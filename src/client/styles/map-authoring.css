@@ -45,20 +45,6 @@
     width: 100%;
     margin-left: 0;
   }
-  .pb-topbar {
-    height: auto;
-    min-height: 48px;
-    flex-wrap: wrap;
-    padding: 6px 10px;
-  }
-  .pb-topbar-left,
-  .pb-topbar-right {
-    flex-wrap: wrap;
-  }
-  .pb-topbar-right {
-    width: 100%;
-    justify-content: flex-end;
-  }
   .admin-audit-actions {
     width: 100%;
     justify-content: flex-start;

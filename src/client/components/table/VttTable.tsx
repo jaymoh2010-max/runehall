@@ -70,7 +70,12 @@ import { sceneFogCells } from "../../../shared/fog";
 import { clampFogBrushSize, type FogBrushShape, type FogMode, type FogTool } from "./fogBrush";
 import { tokenVisibleInFog } from "../../../shared/fogVisibility";
 import { enqueueRollReveal } from "./rollHelpers";
-import { favoritesFromPlay, type FavoriteCharacterGroup } from "../../../shared/favorites";
+import {
+  favoriteRollMeta,
+  favoritesFromPlay,
+  type FavoriteCharacterGroup,
+} from "../../../shared/favorites";
+import { QuickRollDock } from "./QuickRollDock";
 
 interface VttTableProps {
   initial: CampaignTable;
@@ -2211,6 +2216,29 @@ export function VttTable({
               </div>
             ) : null}
 
+            {!previewAsPlayer ? (
+              <QuickRollDock
+                groups={favoriteCharacters}
+                disabled={connectionStatus !== "online"}
+                onRoll={(favoriteRoll, characterId) => {
+                  const owner =
+                    favoriteCharacters.length > 1
+                      ? favoriteCharacters.find((group) => group.characterId === characterId)
+                      : undefined;
+                  roll(
+                    favoriteRoll.formula,
+                    owner ? `${owner.characterName}: ${favoriteRoll.label}` : favoriteRoll.label,
+                    null,
+                    false,
+                    null,
+                    favoriteRoll.upgradeSuccess,
+                    undefined,
+                    favoriteRollMeta(favoriteRoll)
+                  );
+                }}
+              />
+            ) : null}
+
             {isGm && bestiaryOpen && !previewAsPlayer ? (
               <BestiaryPalette
                 onAdd={(monster, count) => placeMonster(monster, count)}
@@ -2308,7 +2336,6 @@ export function VttTable({
               )
             }
             onRequest={requestRoll}
-            favoriteCharacters={favoriteCharacters}
           />
         </aside>
       </div>

@@ -601,7 +601,6 @@ function PlayerShell({
               }
               onRequest={() => undefined}
               disabled={!online}
-              showFavorites={false}
             />
           </div>
         ) : null}
