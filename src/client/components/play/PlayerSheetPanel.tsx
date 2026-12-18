@@ -9,7 +9,7 @@ import type {
 } from "../../../shared/types";
 import { computeCharacter, signed } from "../../../shared/rules";
 import { api, formatDate } from "../../api";
-import { Badge, EmptyState, Spinner, Tag } from "../ui";
+import { ActionCost, Badge, EmptyState, Spinner, Tag } from "../ui";
 
 const SAVE_LABELS: Record<SaveKey, string> = {
   fortitude: "Fortitude",
@@ -208,7 +208,10 @@ export function PlayerSheetPanel({
             {derived.attacks.map((attack) => (
               <article className="play-attack" key={attack.id}>
                 <div>
-                  <strong>{attack.name}</strong>
+                  <div className="play-attack-title">
+                    <strong>{attack.name}</strong>
+                    <ActionCost actions={1} />
+                  </div>
                   <span>
                     {attack.damageFormula} {attack.damageType}
                   </span>

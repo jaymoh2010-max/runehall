@@ -13,6 +13,7 @@ import {
 import { createPortal } from "react-dom";
 import { Loader2, X } from "lucide-react";
 import { AUTOMATION_HINTS, AUTOMATION_LABELS, type AutomationLevel } from "../../shared/automation";
+import { formatActionCost } from "../../shared/actionCost";
 
 // ---------------------------------------------------------------------------
 // Buttons
@@ -107,6 +108,26 @@ export function RarityTag({ rarity }: { rarity: string }) {
         ? "blue"
         : "neutral";
   return <Tag tone={tone}>{rarity}</Tag>;
+}
+
+export function ActionCost({
+  actions = null,
+  actionType = null,
+  label,
+  className = "",
+}: {
+  actions?: string | number | null;
+  actionType?: string | null;
+  label?: string;
+  className?: string;
+}) {
+  const text =
+    label !== undefined ? formatActionCost(label) : formatActionCost(actions, actionType);
+  return (
+    <span className={`action-cost ${className}`.trim()} title={`Action cost: ${text}`}>
+      {text}
+    </span>
+  );
 }
 
 export function AutomationTag({ level }: { level: AutomationLevel }) {
