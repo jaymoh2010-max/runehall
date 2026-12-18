@@ -60,6 +60,7 @@ import {
   mergeEquipmentEntries,
 } from "./inventory";
 import { normalizeSustainedSpells } from "./sustain";
+import { normalizeFavorites } from "./favorites";
 import * as coverRules from "./cover";
 import {
   ARMOR_PROFICIENCY_ID,
@@ -1873,6 +1874,7 @@ export function emptyCharacterDraft(name = "New Hero"): CharacterDraft {
       conditions: [],
       afflictions: [],
       persistentDamage: [],
+      favorites: [],
       fastHealing: 0,
       fastHealingActive: true,
       fastHealingNote: "",
@@ -2403,6 +2405,7 @@ export function normalizeCharacterDraft(input: unknown, fallbackName = "New Hero
         })),
       afflictions: normalizeAfflictions(play.afflictions),
       persistentDamage: normalizePersistentDamageList(play.persistentDamage),
+      favorites: normalizeFavorites(play.favorites),
       ...normalizeCharacterTurnEffects(play),
       sustainedSpells: normalizeSustainedSpells(play.sustainedSpells),
       treatWoundsImmune: play.treatWoundsImmune === true,

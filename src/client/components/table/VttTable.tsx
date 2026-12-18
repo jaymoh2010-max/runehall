@@ -68,6 +68,7 @@ import { sceneFogCells } from "../../../shared/fog";
 import { clampFogBrushSize, type FogBrushShape, type FogMode, type FogTool } from "./fogBrush";
 import { tokenVisibleInFog } from "../../../shared/fogVisibility";
 import { enqueueRollReveal } from "./rollHelpers";
+import { favoritesFromPlay, type FavoriteCharacterGroup } from "../../../shared/favorites";
 
 interface VttTableProps {
   initial: CampaignTable;
@@ -262,6 +263,19 @@ export function VttTable({
         .map((token) => token.characterId!),
     [tokens, activeSceneId]
   );
+  const favoriteCharacters = useMemo<FavoriteCharacterGroup[]>(() => {
+    const own = characters.filter((character) => character.userId === user.id);
+    const others =
+      isGm && !previewAsPlayer
+        ? characters.filter((character) => character.userId !== user.id)
+        : [];
+    return [...own, ...others].flatMap((character) => {
+      const favorites = favoritesFromPlay(character.data.play);
+      return favorites.length
+        ? [{ characterId: character.id, characterName: character.name, favorites }]
+        : [];
+    });
+  }, [characters, isGm, previewAsPlayer, user.id]);
   const combatPromptGroups = useMemo<CombatPromptGroup[]>(() => {
     const groups = new globalThis.Map<string, CombatPromptGroup>();
     for (const token of sceneTokens) {
@@ -2074,8 +2088,20 @@ export function VttTable({
             campaignId={campaignId}
             tokens={sceneTokens}
             onSend={sendChat}
-            onRoll={roll}
+            onRoll={(formula, label, dc, gmOnly, requestId, options) =>
+              roll(
+                formula,
+                label,
+                dc,
+                gmOnly,
+                requestId,
+                options?.upgradeSuccess,
+                undefined,
+                options?.meta
+              )
+            }
             onRequest={requestRoll}
+            favoriteCharacters={favoriteCharacters}
           />
         </aside>
       </div>

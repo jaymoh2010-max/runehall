@@ -1001,6 +1001,40 @@ export interface BattleMedicineImmunity {
   expiresAt: number;
 }
 
+export type FavoriteKind = "weapon" | "spell" | "check" | "save" | "ability" | "action";
+
+/** One roll button inside a character's favorite shortcut card. */
+export interface FavoriteRoll {
+  /** Compact button text, such as "Attack +9" or "Damage 1d8+4". */
+  shortLabel: string;
+  /** Full label announced in chat and on roll cards. */
+  label: string;
+  formula: string;
+  /** Upgrade a success to a critical success, such as Evasion on saves. */
+  upgradeSuccess?: boolean;
+  /** Optional roll category used by the GM roll-card apply flow. */
+  rollKind?: RollKind;
+  /** Optional damage metadata captured from the sheet. */
+  damage?: RollDamageInfo;
+}
+
+/** A starred weapon, spell, check, or action shown in the table's Favorites tab. */
+export interface CharacterFavorite {
+  /** Stable source id, such as "weapon:weapon:<itemId>" or "spell:<spellId>". */
+  id: string;
+  kind: FavoriteKind;
+  name: string;
+  /** Short summary shown under the favorite's name. */
+  detail: string;
+  rolls: FavoriteRoll[];
+  /** Spell favorites keep the chosen casting setup so refreshes stay consistent. */
+  spellGroup?: string;
+  castRank?: number;
+  amped?: boolean;
+  /** Selected weapon Strike for a strike-mode spell favorite. */
+  strikeId?: string;
+}
+
 export interface CharacterPlay {
   hp: number | null;
   tempHp: number;
@@ -1011,6 +1045,8 @@ export interface CharacterPlay {
   conditions: CharacterCondition[];
   afflictions: CharacterAffliction[];
   persistentDamage: PersistentDamageInstance[];
+  /** Player-curated shortcuts for the table's Favorites tab. */
+  favorites: CharacterFavorite[];
   /** Fixed HP regained at the start of the character's turn. */
   fastHealing: number;
   fastHealingActive: boolean;
