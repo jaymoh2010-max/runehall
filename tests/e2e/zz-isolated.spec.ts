@@ -18,14 +18,25 @@ test("campaign source packs can be combined and changed independently", async ({
   await page.getByRole("button", { name: "Create campaign", exact: true }).click();
   await page.getByLabel("Campaign name").fill(`Source Packs ${runId}`);
   const packs = page.getByRole("group", { name: "Additional source packs" });
+  await expect(
+    packs
+      .getByRole("group", { name: "Rulebooks" })
+      .getByRole("checkbox", { name: "Impossible Magic" })
+  ).toBeVisible();
+  await expect(
+    packs
+      .getByRole("group", { name: "Adventure Paths" })
+      .getByRole("checkbox", { name: "Abomination Vaults" })
+  ).toBeVisible();
   await packs.getByRole("checkbox", { name: "Age of Ashes" }).check();
   await packs.getByRole("checkbox", { name: "Lost Omens Firebrands" }).check();
   await packs.getByRole("checkbox", { name: "Book of the Dead" }).check();
+  await packs.getByRole("checkbox", { name: "Impossible Magic" }).check();
   await page.getByRole("button", { name: "Open the hall" }).click();
   await expect(page).toHaveURL(/\/campaigns\/[^/?]+\?tab=party/);
   const campaignId = new URL(page.url()).pathname.split("/").pop();
   const campaignUrl = `/api/campaigns/${campaignId}`;
-  const allPacks = ["age-of-ashes", "firebrands", "book-of-the-dead"];
+  const allPacks = ["age-of-ashes", "firebrands", "book-of-the-dead", "impossible-magic"];
 
   const archiveResponse = await page.request.get(`${campaignUrl}/export`);
   expect(archiveResponse.ok()).toBe(true);
@@ -55,6 +66,11 @@ test("campaign source packs can be combined and changed independently", async ({
     .click();
   await expect(page.getByText("Dragon Scholar", { exact: true }).first()).toBeVisible();
   await expect(page.getByText("Firebrand Follower", { exact: true }).first()).toBeVisible();
+  await page
+    .locator(".builder-steps")
+    .getByRole("button", { name: /^Class/ })
+    .click();
+  await expect(page.getByText("Necromancer", { exact: true }).first()).toBeVisible();
 
   const draft = {
     ...character.data,
@@ -90,13 +106,18 @@ test("campaign source packs can be combined and changed independently", async ({
   await expect(packs.getByRole("checkbox", { name: "Lost Omens Firebrands" })).not.toBeChecked();
   await expect(packs.getByRole("checkbox", { name: "Age of Ashes" })).toBeChecked();
   await expect(packs.getByRole("checkbox", { name: "Book of the Dead" })).toBeChecked();
+  await expect(packs.getByRole("checkbox", { name: "Impossible Magic" })).toBeChecked();
 
   expect((await grantCloak()).status()).toBe(400);
   const afterRemoval = (await (await page.request.get(characterUrl)).json()).character;
   expect(afterRemoval.data.equipment).toEqual(
     expect.arrayContaining([expect.objectContaining({ itemId: "item:GvAGrcl14Ywcgm2I" })])
   );
-  expect(afterRemoval.campaignSourcePacks).toEqual(["age-of-ashes", "book-of-the-dead"]);
+  expect(afterRemoval.campaignSourcePacks).toEqual([
+    "age-of-ashes",
+    "book-of-the-dead",
+    "impossible-magic",
+  ]);
   await page.goto(builderUrl);
   await page
     .locator(".builder-steps")

@@ -1,6 +1,10 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { CharacterContext, CharacterDraft, Publication } from "../src/shared/types";
 import {
+  CAMPAIGN_SOURCE_PACK_GROUPS,
+  CAMPAIGN_SOURCE_PACKS,
   characterContentViolationMessage,
   characterContentViolations,
   normalizeCampaignSourcePacks,
@@ -123,6 +127,78 @@ describe("campaign content rules", () => {
       characterContentViolations(
         draft,
         context({ equipment: { "custom:1": custom as never } }),
+        "core",
+        false
+      )
+    ).toEqual([]);
+  });
+
+  it("ships a grouped catalog of popular source packs", () => {
+    expect(CAMPAIGN_SOURCE_PACKS.length).toBeGreaterThanOrEqual(60);
+    expect(new Set(CAMPAIGN_SOURCE_PACKS.map((pack) => pack.id)).size).toBe(
+      CAMPAIGN_SOURCE_PACKS.length
+    );
+    for (const group of CAMPAIGN_SOURCE_PACK_GROUPS) {
+      expect(CAMPAIGN_SOURCE_PACKS.some((pack) => pack.group === group.id)).toBe(true);
+    }
+    expect(CAMPAIGN_SOURCE_PACKS.find((pack) => pack.id === "impossible-magic")?.sources).toContain(
+      "Pathfinder Impossible Magic"
+    );
+    expect(
+      CAMPAIGN_SOURCE_PACKS.find((pack) => pack.id === "abomination-vaults")?.sources
+    ).toContain("Pathfinder #163: Ruins of Gauntlight");
+  });
+
+  it("maps every source pack to shipped compendium sources", () => {
+    const files = [
+      "ancestries",
+      "heritages",
+      "backgrounds",
+      "classes",
+      "feats",
+      "spells",
+      "equipment",
+      "deities",
+    ];
+    const shipped = new Set<string>();
+    for (const file of files) {
+      const items = JSON.parse(
+        fs.readFileSync(path.resolve("data", "compendium", `${file}.json`), "utf8")
+      ) as { source?: string }[];
+      for (const item of items) if (item.source) shipped.add(item.source);
+    }
+    // Preserve the legacy alias that older exports may carry.
+    shipped.add("Book of the Dead");
+    for (const pack of CAMPAIGN_SOURCE_PACKS) {
+      expect(pack.sources.length, `${pack.id} has no sources`).toBeGreaterThan(0);
+      for (const source of pack.sources) {
+        expect(shipped.has(source), `${pack.id} references unknown source ${source}`).toBe(true);
+      }
+    }
+  });
+
+  it("lets a core campaign opt into popular rulebooks and adventures selectively", () => {
+    const necromancer = publication("Necromancer", "Pathfinder Impossible Magic", true);
+    const localScion = publication("Local Scion", "Pathfinder Age of Ashes Player's Guide", false);
+    expect(
+      characterContentViolations(
+        draft,
+        context({
+          classData: { ...necromancer, id: "class:necromancer" } as never,
+          background: localScion,
+        }),
+        "core",
+        false
+      ).map(({ name }) => name)
+    ).toEqual(["Local Scion", "Necromancer"]);
+    expect(
+      characterContentViolations(
+        draft,
+        context({
+          classData: { ...necromancer, id: "class:necromancer" } as never,
+          background: localScion,
+          sourcePacks: ["impossible-magic", "age-of-ashes"],
+        }),
         "core",
         false
       )
