@@ -2471,6 +2471,7 @@ test("GM authors walls, doors, props, token light, bulk actions, and player prev
   page.once("dialog", (dialog) => void dialog.accept());
   await page.getByRole("button", { name: "Clear all walls" }).click();
   await expect(page.locator(".wall-layer .wall-line")).toHaveCount(0);
+  await page.getByText("Edit map", { exact: true }).click();
 
   const firstAvatar = page.locator(".vtt-party-rail").getByRole("button", { name: /Author One/ });
   const secondAvatar = page.locator(".vtt-party-rail").getByRole("button", { name: /Author Two/ });
@@ -2481,7 +2482,8 @@ test("GM authors walls, doors, props, token light, bulk actions, and player prev
     timeout: 15_000,
   });
   await secondAvatar.dragTo(viewport, {
-    targetPosition: { x: box!.width * 0.62, y: box!.height * 0.5 },
+    // Keep the second token clear of the token details panel on the right.
+    targetPosition: { x: box!.width * 0.38, y: box!.height * 0.5 },
   });
   await expect(page.getByRole("button", { name: /Author Two, character token/ })).toBeVisible({
     timeout: 15_000,
