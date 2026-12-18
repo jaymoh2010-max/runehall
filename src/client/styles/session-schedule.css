@@ -1,0 +1,43 @@
+/* Next-session schedule card. */
+.session-schedule-card {
+  margin-top: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.session-schedule-card.is-compact {
+  margin: 0 0 12px;
+}
+.session-schedule-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.session-schedule-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 3px;
+  color: var(--gold);
+  font-size: 0.68rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.session-schedule-when {
+  display: block;
+  color: var(--parchment);
+  font-family: var(--font-head);
+  font-size: 1.08rem;
+}
+.session-schedule-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.session-rsvp-summary {
+  margin: 0;
+}

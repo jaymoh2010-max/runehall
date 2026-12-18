@@ -180,10 +180,6 @@ export function canonicalDomainKey(raw: string): string {
   return DOMAIN_ALIASES[key] ?? key;
 }
 
-export function domainInitialSpell(raw: string): DomainSpell | undefined {
-  return DOMAIN_SPELLS[canonicalDomainKey(raw)];
-}
-
 interface DomainSpell {
   id: string;
   name: string;
@@ -318,10 +314,6 @@ export const DOMAIN_ADVANCED_SPELLS: Record<string, DomainSpell> = {
   wood: { id: "spell:Up4zLmZDgciUDpIv", name: "Wood Walk" },
   zeal: { id: "spell:I8CPe9Pp7GABqOyB", name: "Zeal for Battle" },
 };
-
-export function domainAdvancedSpell(raw: string): DomainSpell | undefined {
-  return DOMAIN_ADVANCED_SPELLS[canonicalDomainKey(raw)];
-}
 
 const ORACLE_MYSTERY_DOMAINS: Record<string, string[]> = {
   ancestors: ["death", "duty", "family", "soul"],

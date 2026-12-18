@@ -25,8 +25,6 @@ const RITUAL_SKILLS = [
   "thievery",
 ] as const;
 
-const RITUAL_SKILL_SET = new Set<string>(RITUAL_SKILLS);
-
 /** Perception can be a ritual primary check in newer rituals. */
 const RITUAL_CHECK_SET = new Set<string>([...RITUAL_SKILLS, "perception"]);
 

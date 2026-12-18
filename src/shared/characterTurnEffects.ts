@@ -122,15 +122,6 @@ export function characterTurnHealingParts(
   };
 }
 
-export function characterTurnHealing(
-  play: Pick<
-    CharacterPlay,
-    "fastHealing" | "fastHealingActive" | "regeneration" | "regenerationActive" | "conditions"
-  >
-): number {
-  return characterTurnHealingParts(play).total;
-}
-
 /** Mirror linked-character turn effects into the token shape used by the table panel. */
 export function characterTokenTurnEffects(play: CharacterPlay): TokenTurnEffects {
   return {

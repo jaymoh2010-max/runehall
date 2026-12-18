@@ -1,0 +1,56 @@
+/* ==========================================================================
+   Print / PDF sheet
+   ========================================================================== */
+@media print {
+  @page {
+    margin: 12mm;
+  }
+  body {
+    background: #fff !important;
+  }
+  .topbar,
+  .toast-stack,
+  .btn,
+  .icon-btn,
+  .back-link {
+    display: none !important;
+  }
+  .app-shell,
+  .app-main,
+  .sheet-page {
+    background: #fff !important;
+  }
+  .sheet-page {
+    max-width: none !important;
+    padding: 0 !important;
+  }
+  .sheet-page .card {
+    background: #fff !important;
+    border-color: #c8c8c8 !important;
+    box-shadow: none !important;
+    break-inside: avoid;
+  }
+  .sheet-page .card,
+  .sheet-page .card * {
+    color: #151515 !important;
+  }
+  .sheet-page .attack-actions .btn {
+    display: inline-flex !important;
+    padding: 0 6px !important;
+    border: 1px solid #bbb !important;
+    background: #fff !important;
+  }
+  .sheet-page .muted,
+  .sheet-page .tiny,
+  .sheet-page .field-label {
+    color: #4a4a4a !important;
+  }
+  .sheet-page .tag,
+  .sheet-page .badge {
+    border-color: #b8b8b8 !important;
+    background: #f4f4f4 !important;
+  }
+  .sheet-notes details {
+    break-inside: avoid;
+  }
+}

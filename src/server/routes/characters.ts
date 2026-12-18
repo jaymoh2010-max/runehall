@@ -68,14 +68,13 @@ import {
   clearRecoveryImmunities,
   hasRecoveryFeat,
   isImmuneToBattleMedicine,
-  medicineRank,
   recoveryActivityLabel,
   recoveryDcsForRank,
   recoveryHealingFormula,
   type RecoveryActivity,
 } from "../../shared/recovery";
 import { logAudit } from "../audit";
-import { newId, now, parseJson, safeInt, safeString, sanitizeUserText } from "../util";
+import { newId, now, parseJson, safeInt, safeString } from "../util";
 
 function sameOverrideMap(left: Record<string, string>, right: Record<string, string>): boolean {
   const leftKeys = Object.keys(left);

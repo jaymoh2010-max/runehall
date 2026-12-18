@@ -1,122 +1,18 @@
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { ArrowRight, CheckCircle2, Swords } from "lucide-react";
+import { ABILITY_LABELS, ABILITY_SHORT } from "../../../../shared/types";
 import {
-  ArrowLeft,
-  ArrowRight,
-  Backpack,
-  BookOpen,
-  Check,
-  CheckCircle2,
-  ChevronDown,
-  ChevronUp,
-  CircleAlert,
-  Coins,
-  Dice5,
-  Download,
-  Dna,
-  FileUp,
-  FlaskConical,
-  Heart,
-  Loader2,
-  Minus,
-  Plus,
-  ScrollText,
-  Shield,
-  Sparkles,
-  Swords,
-  Trash2,
-  TrendingUp,
-  Upload,
-  UserRound,
-  Users,
-} from "lucide-react";
-import {
-  ABILITIES,
-  ABILITY_DESCRIPTIONS,
-  ABILITY_LABELS,
-  ABILITY_SHORT,
-  PROFICIENCY_NAMES,
-  SIZES,
-  SKILLS,
-  SKILL_BY_ID,
-  VISION_LABELS,
-  type AbilityKey,
-  type Ancestry,
-  type Background,
-  type CampaignRuleset,
-  type CharacterContext,
-  type CharacterDraft,
-  type CharacterRecord,
-  type ClassData,
-  type ContentMode,
-  type Deity,
-  type DerivedCharacter,
-  type Equipment,
-  type Feat,
-  type Heritage,
-  type SkillId,
-  type Spell,
-} from "../../../../shared/types";
-import {
-  abilityMod,
   applicableChoiceGroups,
-  casterInfo,
   classChoiceBounds,
-  classKeyOptions,
-  computeCharacter,
   deitySkillOptions,
-  emptyCharacterDraft,
-  featSlotsFor,
-  flexibleBoosts,
-  grantedTrainedSkills,
-  normalizeCharacterDraft,
-  requiredExtraSkills,
-  selectedChoiceOptions,
   selectedDeitySkill,
-  signed,
-  skillRankCap,
-  spellRepertoireLimits,
-  spellSlotsFor,
-  startingWealthCp,
   titleCase,
-  traitLabel,
-  weaponDamageLabel,
   WEAPON_GROUPS,
 } from "../../../../shared/rules";
-import { api, formatCp, uploadImage } from "../../../api";
-import { errorMessage } from "../../../stores";
-import { useToasts } from "../../../stores";
-import {
-  Avatar,
-  Badge,
-  Button,
-  Card,
-  EmptyState,
-  Field,
-  IconButton,
-  Input,
-  Modal,
-  PageEyebrow,
-  ProgressBar,
-  RichText,
-  Select,
-  Spinner,
-  Stat,
-  Tag,
-  Textarea,
-  Toggle,
-} from "../../ui";
-import { DeityPicker, EquipmentPicker, FeatPicker, SpellPicker } from "../pickers";
+import { Badge, Button, Card, Field, PageEyebrow, RichText, Select, Tag, Toggle } from "../../ui";
 import { ContentSourceToggle } from "../ContentSourceToggle";
-import { RunePicker } from "../RunePicker";
 import { RunesmithRunesCard } from "../RunesmithRunesCard";
-import {
-  sourceAllowedByContent,
-  rulesetContentMode,
-  rulesetIncludesLegacy,
-  rulesetLabel,
-} from "../../../../shared/content";
-import { summarizeRunes } from "../../../../shared/runes";
+import { sourceAllowedByContent } from "../../../../shared/content";
 import { CLASS_GRANTS, selectedClassGrantFeatIds } from "../../../../shared/classGrants";
 import { activeGrantChoiceGroups } from "../../../../shared/classGrantChoices";
 import type { BuilderProps } from "../shared";
@@ -180,7 +76,6 @@ export function ClassStep({
     return !q || `${cls.name} ${cls.source}`.toLowerCase().includes(q);
   });
   const selected = staticData.classes.find((cls) => cls.id === draft.classId) ?? null;
-  const keyOptions = selected ? classKeyOptions(draft, selected) : [];
   const groups = selected ? applicableChoiceGroups(draft, selected) : [];
   const virtualGroups = selected
     ? activeGrantChoiceGroups(
@@ -190,7 +85,6 @@ export function ClassStep({
         selectedClassGrantFeatIds(draft, selected, context.deity)
       )
     : [];
-  const chosen = selected ? selectedChoiceOptions(draft, selected) : [];
   const weaponGroups = WEAPON_GROUPS;
   const needsDeity = Boolean(
     selected?.features.some((feature) => feature.name.toLowerCase().startsWith("deity (")) ||

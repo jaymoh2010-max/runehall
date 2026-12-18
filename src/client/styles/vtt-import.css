@@ -1,0 +1,60 @@
+/* Universal VTT import preview and summary. */
+.uvtt-preview {
+  position: relative;
+  display: inline-flex;
+  max-width: 100%;
+}
+.scene-create-bottom .uvtt-preview img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 150px;
+  margin: 0 auto;
+  border-radius: 4px;
+}
+.uvtt-preview svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.uvtt-wall-line {
+  fill: none;
+  stroke: #ffd27d;
+  stroke-width: 2;
+  opacity: 0.92;
+  vector-effect: non-scaling-stroke;
+}
+.uvtt-door-line {
+  fill: none;
+  stroke: #5fd4ff;
+  stroke-width: 2.5;
+  stroke-dasharray: 6 4;
+  vector-effect: non-scaling-stroke;
+}
+.uvtt-light-ring {
+  fill: rgba(255, 210, 125, 0.12);
+  stroke: rgba(255, 210, 125, 0.55);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.uvtt-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+}
+.uvtt-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 4px 12px;
+}
+.uvtt-summary p {
+  margin: 0;
+}
+.uvtt-warnings {
+  margin: 0;
+  padding-left: 16px;
+}

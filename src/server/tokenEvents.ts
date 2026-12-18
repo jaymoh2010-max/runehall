@@ -1,9 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import {
-  tokenBroadcaster,
-  type BroadcastTarget,
-  type TokenBroadcast,
-} from "../shared/tokenBroadcast";
+import { tokenBroadcaster, type BroadcastTarget } from "../shared/tokenBroadcast";
 import { tokenVisibleInFog } from "../shared/fogVisibility";
 import { effectiveMapLayers, normalizeMapLayers, SIMPLE_MAP_LAYERS } from "../shared/mapLayers";
 import {
@@ -148,15 +144,6 @@ export function visibleTokenIdsForState(state: SceneVisibilityState, userId: str
   );
 }
 
-export function visibleTokenIdsForScene(
-  scene: SceneRow,
-  tokens: TokenRow[],
-  layers: MapLayerSettings,
-  userId: string
-): Set<string> {
-  return playerVisibleTokenIds(sceneVision(scene), tokens.map(visionToken), layers, userId);
-}
-
 export function playerUserIds(campaignId: string): string[] {
   const rows = db
     .prepare(
@@ -164,10 +151,6 @@ export function playerUserIds(campaignId: string): string[] {
     )
     .all(campaignId) as { user_id: string }[];
   return rows.map((row) => row.user_id);
-}
-
-export function playerUserIdsForScene(scene: SceneRow): string[] {
-  return playerUserIds(scene.campaign_id);
 }
 
 /** Replace or add one token row inside a visibility snapshot. */
@@ -270,20 +253,6 @@ export function tokenVisibleToPlayers(token: Pick<Token, "sceneId" | "x" | "y" |
   );
 }
 
-export function tokenVisibleToPlayersByRow(token: {
-  scene_id: string;
-  x: number;
-  y: number;
-  size: number;
-}): boolean {
-  return tokenVisibleToPlayers({
-    sceneId: token.scene_id,
-    x: token.x,
-    y: token.y,
-    size: token.size,
-  });
-}
-
 /**
  * Token ids that must be omitted from a specific player's payloads: hidden
  * tokens, tokens on GM-only scenes, and tokens outside that player's live
@@ -312,26 +281,6 @@ export function hiddenTokenIdsForPlayer(campaignId: string, userId: string): Set
   return hidden;
 }
 
-/** Token ids hidden from every player (used for legacy callers). */
-export function hiddenTokenIdsForPlayers(campaignId: string): Set<string> {
-  const states = loadCampaignSceneStates(campaignId);
-  const players = playerUserIds(campaignId);
-  const hidden = new Set<string>();
-  if (!players.length) {
-    for (const state of states) {
-      for (const row of state.tokens) hidden.add(row.id);
-    }
-    return hidden;
-  }
-  for (const state of states) {
-    const visibleByPlayer = players.map((userId) => visibleTokenIdsForState(state, userId));
-    for (const row of state.tokens) {
-      if (!visibleByPlayer.some((visible) => visible.has(row.id))) hidden.add(row.id);
-    }
-  }
-  return hidden;
-}
-
 export function visiblePlayerIdsForStateToken(
   state: SceneVisibilityState,
   tokenId: string,
@@ -354,27 +303,4 @@ export function visiblePlayerIdsForStateToken(
       ])
     : state;
   return allPlayers.filter((userId) => visibleTokenIdsForState(probeState, userId).has(tokenId));
-}
-
-export function visiblePlayerIdsForTokenRow(
-  campaignId: string,
-  token: TokenRow,
-  state?: SceneVisibilityState | null
-): string[] {
-  const loaded = state ?? loadSceneVisibilityState(token.scene_id);
-  if (!loaded || loaded.scene.campaign_id !== campaignId) return [];
-  return visiblePlayerIdsForStateToken(loaded, token.id, token);
-}
-
-export function tokenPlayerAudience(
-  campaignId: string,
-  token: TokenRow,
-  state?: SceneVisibilityState | null
-): BroadcastTarget {
-  const loaded = state ?? loadSceneVisibilityState(token.scene_id);
-  if (!loaded) return "gm";
-  return targetForVisiblePlayers(
-    visiblePlayerIdsForStateToken(loaded, token.id, token),
-    playerUserIds(campaignId)
-  );
 }

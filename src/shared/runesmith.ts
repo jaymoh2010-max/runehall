@@ -71,20 +71,3 @@ export function runesmithRune(
 ): RunesmithRune | null {
   return id && runes ? (runes[id] ?? null) : null;
 }
-
-/** True when the rune is a diacritic that must be attached to a base rune. */
-export function isDiacriticRune(rune: RunesmithRune | null | undefined): boolean {
-  return Boolean(
-    rune?.diacritic || rune?.traits.some((trait) => trait.toLowerCase() === "diacritic")
-  );
-}
-
-export function runesmithEtchedDisplayName(
-  etched: RunesmithEtchedRune,
-  runes: Record<string, RunesmithRune> | undefined
-): string {
-  const base = runesmithRune(etched.runeId, runes);
-  const diacritic = runesmithRune(etched.diacriticId, runes);
-  if (!base) return "Unknown rune";
-  return diacritic ? `${diacritic.name} on ${base.name}` : base.name;
-}

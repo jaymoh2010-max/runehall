@@ -1,15 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  BookOpen,
-  Check,
-  ChevronDown,
-  Coins,
-  Loader2,
-  Search,
-  Shield,
-  Sparkles,
-  Swords,
-} from "lucide-react";
+import { BookOpen, Check, Coins, Search, Shield, Sparkles, Swords } from "lucide-react";
 import type {
   CharacterContext,
   CharacterDraft,
@@ -27,17 +17,14 @@ import { automationForEquipment, automationForFeat } from "../../../shared/autom
 import { ContentSourceToggle, ContentTierTag } from "./ContentSourceToggle";
 import { ItemContents } from "../ItemContents";
 import { api } from "../../api";
-import { errorMessage, useToasts } from "../../stores";
+import { errorMessage } from "../../stores";
 import {
   AutomationTag,
-  Badge,
   Button,
-  Field,
   Input,
   Modal,
   RarityTag,
   RichText,
-  Select,
   Spinner,
   Tag,
   Toggle,

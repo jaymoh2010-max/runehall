@@ -5,7 +5,6 @@ import {
   canEditCharacter,
   getCampaign,
   getCampaignRole,
-  getMembership,
   getUser,
 } from "../access";
 import { campaignMemberCount, campaignCharacterCount } from "../access";
@@ -36,13 +35,12 @@ import {
   hiddenTokenIdsForPlayer,
   loadSceneVisibilityState,
   sceneLayersFor,
-  sceneVisible,
   visibleTokenIdsForState,
 } from "../tokenEvents";
 import { broadcastCampaignInitiative, type TypedServer } from "../socket";
 import { serializeCampaignSchedule } from "../campaignSchedule";
 import { emitSceneTokenChanges } from "../tokenBroadcasts";
-import { clamp, now, parseJson, safeInt, safeString } from "../util";
+import { clamp, now, safeInt, safeString } from "../util";
 import { normalizeAmbientLight, normalizePartyVisionScope } from "../../shared/lighting";
 import { filterInitiativeForPlayers } from "../../shared/initiative";
 import { normalizeMapLayers, SIMPLE_MAP_LAYERS } from "../../shared/mapLayers";

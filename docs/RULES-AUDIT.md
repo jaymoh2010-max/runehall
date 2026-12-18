@@ -7,7 +7,7 @@ Date: 2026-11-23
 > prepared/apparition split, psychic and oracle grants, rank-aware spontaneous
 > repertoires, hazards, vehicles, familiars, afflictions, traits, and
 > multiclass-archetype spellcasting. For current behavior, use
-> [CAMPAIGN-READINESS.md](CAMPAIGN-READINESS.md); the counts and test results in
+> [CAMPAIGN-READINESS.md](archive/CAMPAIGN-READINESS.md); the counts and test results in
 > sections 2 and 3 are that historical snapshot.
 >
 > Current library coverage (3 December 2026): the manifest also contains

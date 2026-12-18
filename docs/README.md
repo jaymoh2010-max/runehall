@@ -1,6 +1,6 @@
 # Runehall documentation
 
-Start with the current status and the active plan. Older plans and audits are kept as evidence; they are not current specifications.
+Start with the current status and the active plan. Older plans and audits are kept as evidence in [`archive/`](archive/); they are not current specifications.
 
 ## Start here
 
@@ -20,20 +20,20 @@ Start with the current status and the active plan. Older plans and audits are ke
 | [TRUST-MODEL.md](TRUST-MODEL.md) | Current | What the server enforces versus what the table is trusted to do. |
 | [RULES-AUDIT.md](RULES-AUDIT.md) | Current snapshot | PF2e rules coverage and known gaps. Some P1 items are scheduled in Sprint 9/10. |
 | [DATA.md](DATA.md) | Current | Compendium sources, ingestion, and license metadata. |
-| [PLAN.md](PLAN.md) | Historical | Product/architecture plan. Some surfaces were removed or partially wired during the manual-first reset. |
-| [ROADMAP.md](ROADMAP.md) | Historical | Sprint-by-sprint execution history. Many `[x]` items describe surfaces that are not currently exposed. |
-| [CAMPAIGN-READINESS.md](CAMPAIGN-READINESS.md) | Historical snapshot | December readiness review. Some claims overstate current UI exposure; use STATUS. |
+| [PLAN.md](archive/PLAN.md) | Historical | Product/architecture plan. Some surfaces were removed or partially wired during the manual-first reset. |
+| [ROADMAP.md](archive/ROADMAP.md) | Historical | Sprint-by-sprint execution history. Many `[x]` items describe surfaces that are not currently exposed. |
+| [CAMPAIGN-READINESS.md](archive/CAMPAIGN-READINESS.md) | Historical snapshot | December readiness review. Some claims overstate current UI exposure; use STATUS. |
 
 ## Audits
 
 | Document | Status | Notes |
 | --- | --- | --- |
-| [AUDIT.md](AUDIT.md) | Historical | First read-only audit. |
-| [AUDIT-2.md](AUDIT-2.md) | Historical | Follow-up tabletop polish audit. |
-| [AUDIT-3.md](AUDIT-3.md) | Historical | Rules/content audit. |
-| [AUDIT-4.md](AUDIT-4.md) | Historical | Later hardening audit. Its “current” note is older than STATUS. |
-| [COMPENDIUM-AUDIT-2026-11-26.md](COMPENDIUM-AUDIT-2026-11-26.md) | Historical | Compendium content review. |
-| [COMPENDIUM-AUDIT-2026-12-04.md](COMPENDIUM-AUDIT-2026-12-04.md) | Historical | Later compendium content review. |
+| [AUDIT.md](archive/AUDIT.md) | Historical | First read-only audit. |
+| [AUDIT-2.md](archive/AUDIT-2.md) | Historical | Follow-up tabletop polish audit. |
+| [AUDIT-3.md](archive/AUDIT-3.md) | Historical | Rules/content audit. |
+| [AUDIT-4.md](archive/AUDIT-4.md) | Historical | Later hardening audit. Its “current” note is older than STATUS. |
+| [COMPENDIUM-AUDIT-2026-11-26.md](archive/COMPENDIUM-AUDIT-2026-11-26.md) | Historical | Compendium content review. |
+| [COMPENDIUM-AUDIT-2026-12-04.md](archive/COMPENDIUM-AUDIT-2026-12-04.md) | Historical | Later compendium content review. |
 | [SPELLCASTING-REVIEW.md](SPELLCASTING-REVIEW.md) | Historical | Spellcasting review and fixes. |
 
 ## Operations

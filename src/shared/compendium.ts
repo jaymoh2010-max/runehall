@@ -149,10 +149,6 @@ export function compendiumKindFromId(id: string): CompendiumEntryKind | null {
   return Object.prototype.hasOwnProperty.call(ID_PREFIXES, prefix) ? ID_PREFIXES[prefix] : null;
 }
 
-export function compendiumKindLabel(kind: CompendiumEntryKind): string {
-  return COMPENDIUM_KIND_LABELS[kind] ?? "Entry";
-}
-
 export function compendiumEntryPath(kind: CompendiumEntryKind, id: string): string {
   return `/library/${kind}/${encodeURIComponent(id)}`;
 }
