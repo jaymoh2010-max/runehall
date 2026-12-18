@@ -37,6 +37,8 @@ export function CoreToolbar({
   onAddToken,
   onStartCombat,
   combatSetup,
+  combatRound,
+  onFocusInitiative,
   bestiaryOpen,
   onToggleBestiary,
   onOpenEncounters,
@@ -77,6 +79,9 @@ export function CoreToolbar({
   onAddToken: () => void;
   onStartCombat: () => void;
   combatSetup: boolean;
+  /** The current round while combat is running, otherwise null. */
+  combatRound: number | null;
+  onFocusInitiative: () => void;
   bestiaryOpen: boolean;
   onToggleBestiary: () => void;
   onOpenEncounters: () => void;
@@ -179,17 +184,39 @@ export function CoreToolbar({
             >
               Encounters
             </Button>
-            <Button
-              size="sm"
-              variant={prepMode ? "ghost" : "secondary"}
-              className={combatSetup ? "is-active" : ""}
-              icon={<Swords size={14} />}
-              onClick={onStartCombat}
-              title="Start combat and call for player initiative"
-            >
-              {combatSetup ? "Combat setup" : "Start combat"}
-            </Button>
+            {combatRound ? (
+              <Button
+                size="sm"
+                variant="secondary"
+                className="core-combat-round is-active"
+                icon={<Swords size={14} />}
+                onClick={onFocusInitiative}
+                title="Combat is running. Jump to the initiative bar"
+              >
+                Round {combatRound}
+              </Button>
+            ) : (
+              <Button
+                size="sm"
+                variant={prepMode ? "ghost" : "secondary"}
+                className={combatSetup ? "is-active" : ""}
+                icon={<Swords size={14} />}
+                onClick={combatSetup ? onFocusInitiative : onStartCombat}
+                title={
+                  combatSetup
+                    ? "Combat setup is open. Jump to the initiative bar"
+                    : "Start combat and call for player initiative"
+                }
+              >
+                {combatSetup ? "Combat setup" : "Start combat"}
+              </Button>
+            )}
           </>
+        ) : combatRound ? (
+          <span className="core-combat-round-pill" title="Combat is running">
+            <Swords size={13} aria-hidden="true" />
+            Round {combatRound}
+          </span>
         ) : null}
       </div>
 

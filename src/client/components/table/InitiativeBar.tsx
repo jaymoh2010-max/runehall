@@ -1,18 +1,22 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import {
   ArrowDown,
   ArrowUp,
+  ChevronDown,
   Dices,
   Plus,
   RefreshCw,
   SkipForward,
+  Square,
   Swords,
-  Trash2,
   Undo2,
   X,
 } from "lucide-react";
 import type { InitiativeEntry } from "../../../shared/types";
 import { Button, IconButton } from "../ui";
+
+/** DOM id of the initiative bar, so the toolbar can jump focus to it. */
+export const INITIATIVE_BAR_ID = "vtt-initiative-bar";
 
 function InitiativeScore({
   entry,
@@ -45,6 +49,218 @@ function InitiativeScore({
         if (event.key === "Enter") event.currentTarget.blur();
       }}
     />
+  );
+}
+
+interface CombatMenuItem {
+  key: string;
+  label: string;
+  icon: ReactNode;
+  onSelect?: () => void;
+  disabled?: boolean;
+  title?: string;
+  /** Open the add-combatant popover instead of running an action. */
+  opensAddForm?: boolean;
+}
+
+interface CombatMenuSection {
+  key: string;
+  label: string;
+  danger?: boolean;
+  items: CombatMenuItem[];
+}
+
+/**
+ * The GM's combat menu: grouped turn, roster, and destructive actions, with
+ * menu keyboard navigation. Adding a combatant opens a separate popover so
+ * the form never lives inside the `role="menu"` element.
+ */
+function CombatMenu({
+  sections,
+  onAddManual,
+}: {
+  sections: CombatMenuSection[];
+  onAddManual: (name: string, value: number) => void;
+}) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [manualName, setManualName] = useState("");
+  const [manualValue, setManualValue] = useState("10");
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  const closeAll = (restoreFocus: boolean) => {
+    setMenuOpen(false);
+    setAdding(false);
+    if (restoreFocus) triggerRef.current?.focus();
+  };
+
+  useEffect(() => {
+    if (!menuOpen && !adding) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!wrapperRef.current?.contains(event.target as Node)) {
+        setMenuOpen(false);
+        setAdding(false);
+      }
+    };
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      // Mark Escape handled so the table does not also clear tools or fullscreen.
+      event.preventDefault();
+      setMenuOpen(false);
+      setAdding(false);
+      triggerRef.current?.focus();
+    };
+    window.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [menuOpen, adding]);
+
+  const menuItems = () =>
+    Array.from(
+      menuRef.current?.querySelectorAll<HTMLButtonElement>("[role='menuitem']:not(:disabled)") ?? []
+    );
+
+  // Move focus into the menu when it opens, like a native menu button.
+  useEffect(() => {
+    if (menuOpen) menuItems()[0]?.focus();
+  }, [menuOpen]);
+
+  const onMenuKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const items = menuItems();
+    if (!items.length) return;
+    const index = items.indexOf(document.activeElement as HTMLButtonElement);
+    let next: number | null = null;
+    if (event.key === "ArrowDown") next = index < 0 ? 0 : (index + 1) % items.length;
+    else if (event.key === "ArrowUp")
+      next = index < 0 ? items.length - 1 : (index - 1 + items.length) % items.length;
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = items.length - 1;
+    else if (event.key === "Tab") {
+      setMenuOpen(false);
+      return;
+    }
+    if (next === null) return;
+    event.preventDefault();
+    event.stopPropagation();
+    items[next].focus();
+  };
+
+  const submitManual = () => {
+    const name = manualName.trim();
+    if (!name) return;
+    onAddManual(name, Math.round(Number(manualValue) || 0));
+    setManualName("");
+    setManualValue("10");
+    closeAll(true);
+  };
+
+  return (
+    <div className="initiative-gm-menu" ref={wrapperRef}>
+      <Button
+        ref={triggerRef}
+        size="sm"
+        variant="secondary"
+        icon={<Swords size={14} />}
+        aria-haspopup="menu"
+        aria-expanded={menuOpen}
+        onClick={() => {
+          setAdding(false);
+          setMenuOpen((current) => !current);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "ArrowDown" && !menuOpen) {
+            event.preventDefault();
+            setAdding(false);
+            setMenuOpen(true);
+          }
+        }}
+      >
+        Combat
+        <ChevronDown size={12} className="initiative-gm-menu-caret" aria-hidden="true" />
+      </Button>
+      {menuOpen ? (
+        <div
+          ref={menuRef}
+          className="initiative-gm-menu-popover"
+          role="menu"
+          aria-label="Combat controls"
+          onKeyDown={onMenuKeyDown}
+        >
+          {sections.map((section) => (
+            <div
+              key={section.key}
+              role="group"
+              aria-label={section.label}
+              className={`initiative-menu-section${section.danger ? " is-danger" : ""}`}
+            >
+              <div className="initiative-menu-label" aria-hidden="true">
+                {section.label}
+              </div>
+              {section.items.map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  role="menuitem"
+                  tabIndex={-1}
+                  disabled={item.disabled}
+                  title={item.title}
+                  onClick={() => {
+                    // Return focus to the trigger first so a confirm dialog
+                    // opened by this item restores focus somewhere sensible.
+                    triggerRef.current?.focus();
+                    setMenuOpen(false);
+                    if (item.opensAddForm) setAdding(true);
+                    else item.onSelect?.();
+                  }}
+                >
+                  {item.icon}
+                  <span>{item.label}</span>
+                </button>
+              ))}
+            </div>
+          ))}
+        </div>
+      ) : null}
+      {adding ? (
+        <div className="initiative-gm-add-popover" role="dialog" aria-label="Add combatant">
+          <form
+            className="initiative-gm-add"
+            onSubmit={(event) => {
+              event.preventDefault();
+              submitManual();
+            }}
+          >
+            <strong className="initiative-gm-add-title">Add combatant</strong>
+            <input
+              autoFocus
+              value={manualName}
+              placeholder="Combatant name"
+              aria-label="Combatant name"
+              onChange={(event) => setManualName(event.target.value)}
+            />
+            <div className="initiative-gm-add-row">
+              <input
+                type="number"
+                value={manualValue}
+                aria-label="Initiative total"
+                onChange={(event) => setManualValue(event.target.value)}
+              />
+              <Button size="sm" type="button" variant="ghost" onClick={() => closeAll(true)}>
+                Cancel
+              </Button>
+              <Button size="sm" type="submit" variant="primary" disabled={!manualName.trim()}>
+                Add
+              </Button>
+            </div>
+          </form>
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -99,17 +315,13 @@ export function InitiativeBar({
   onSetTurn: (index: number) => void;
   readOnly?: boolean;
 }) {
-  const [adding, setAdding] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [manualName, setManualName] = useState("");
-  const [manualValue, setManualValue] = useState("10");
   const [endingTurn, setEndingTurn] = useState(false);
   const endingTurnRef = useRef(false);
   const [resolvingStart, setResolvingStart] = useState(false);
   const resolvingStartRef = useRef(false);
-  const menuRef = useRef<HTMLDivElement>(null);
   const setup = round === 0;
   const idle = !setup && entries.length === 0;
+  const inCombat = !setup && !idle;
   const active = setup ? null : (entries[turnIndex] ?? null);
   const isMyTurn = !isGm && !readOnly && active?.ownerId === myUserId;
   const activeIndex = active ? entries.findIndex((entry) => entry.id === active.id) : -1;
@@ -121,6 +333,10 @@ export function InitiativeBar({
   const canResolveStart = Boolean(
     !readOnly && active?.pendingStart && (isGm || active.ownerId === myUserId)
   );
+  const undoAction = undoTurnKind === "round" ? "end round" : "end turn";
+  const undoLabel = canUndoTurn
+    ? `Undo ${undoAction}${undoTurnLabel ? ` · ${undoTurnLabel}` : ""}`
+    : "Undo (nothing to undo)";
 
   // Re-enable the controls when the authoritative turn changes. A short
   // timeout also recovers them if the socket update never arrives.
@@ -163,243 +379,162 @@ export function InitiativeBar({
     onResolveStart(active.id, choice);
   };
 
-  useEffect(() => {
-    if (!menuOpen) return;
-    const onPointerDown = (event: PointerEvent) => {
-      if (!menuRef.current?.contains(event.target as Node)) setMenuOpen(false);
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setMenuOpen(false);
-    };
-    window.addEventListener("pointerdown", onPointerDown);
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.removeEventListener("pointerdown", onPointerDown);
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [menuOpen]);
-
-  const submitManual = () => {
-    const name = manualName.trim();
-    if (!name) return;
-    onAddManual(name, Math.round(Number(manualValue) || 0));
-    setManualName("");
-    setManualValue("10");
-    setAdding(false);
-    setMenuOpen(false);
-  };
-
   if (idle && !isGm) return null;
 
+  const addItem: CombatMenuItem = {
+    key: "add",
+    label: "Add combatant…",
+    icon: <Plus size={14} />,
+    opensAddForm: true,
+  };
+
+  const sections: CombatMenuSection[] = [];
+  if (idle) {
+    sections.push({
+      key: "start",
+      label: "Start",
+      items: [
+        {
+          key: "start-combat",
+          label: "Start combat",
+          icon: <Swords size={14} />,
+          title: "Call for initiative from the party and the scene's tokens",
+          onSelect: onStartCombat,
+        },
+        {
+          key: "roll",
+          label: "Roll initiative",
+          icon: <Dices size={14} />,
+          title: "Roll initiative for every token on the scene and start round 1",
+          onSelect: onRoll,
+        },
+        addItem,
+      ],
+    });
+  } else {
+    if (inCombat) {
+      sections.push({
+        key: "turn",
+        label: "Turn",
+        items: [
+          {
+            key: "end-round",
+            label: `End round (start round ${round + 1})`,
+            icon: <SkipForward size={14} />,
+            disabled: Boolean(active?.pendingStart),
+            onSelect: onEndRound,
+          },
+          ...(active
+            ? [
+                {
+                  key: "earlier",
+                  label: `Move ${active.name} earlier`,
+                  icon: <ArrowUp size={14} />,
+                  disabled: activeIndex <= 0,
+                  onSelect: () => onMove(active.id, -1),
+                },
+                {
+                  key: "later",
+                  label: `Move ${active.name} later`,
+                  icon: <ArrowDown size={14} />,
+                  disabled: activeIndex < 0 || activeIndex >= entries.length - 1,
+                  onSelect: () => onMove(active.id, 1),
+                },
+              ]
+            : []),
+        ],
+      });
+    }
+    sections.push({ key: "roster", label: "Roster", items: [addItem] });
+    sections.push({
+      key: "danger",
+      label: "Danger zone",
+      danger: true,
+      items: [
+        ...(inCombat
+          ? [
+              {
+                key: "reroll-all",
+                label: "Re-roll all initiative",
+                icon: <Dices size={14} />,
+                onSelect: onRoll,
+              },
+            ]
+          : []),
+        {
+          key: "restart",
+          label: "Restart combat",
+          icon: <RefreshCw size={14} />,
+          title: "Replace the current order and call for initiative again",
+          onSelect: onStartCombat,
+        },
+        {
+          key: "end-combat",
+          label: "End combat",
+          icon: <Square size={14} />,
+          onSelect: onEndCombat,
+        },
+      ],
+    });
+  }
+
   return (
-    <div className={`initiative-bar core-initiative${idle ? " is-idle" : ""}`}>
-      <div className="initiative-round-block">
+    <div
+      id={INITIATIVE_BAR_ID}
+      tabIndex={-1}
+      role="region"
+      aria-label="Initiative"
+      className={`initiative-bar core-initiative${idle ? " is-idle" : ""}`}
+    >
+      <div className="initiative-turn-controls" role="group" aria-label="Turn controls">
         {!idle ? (
           <div className="initiative-round">
-            <Swords size={15} />
+            <Swords size={15} aria-hidden="true" />
             <div>
               <span className="tiny muted">{setup ? "Combat" : "Round"}</span>
               <strong>{setup ? "Setup" : round}</strong>
             </div>
           </div>
         ) : null}
-        <div className="initiative-meta">
-          {active ? (
-            <span className="core-initiative-current tiny muted" title="Current combatant">
-              {isMyTurn ? "Your turn:" : "Current:"} <strong>{active.name}</strong>
-              {active.ownerId ? null : <span className="initiative-npc-badge">NPC</span>}
-            </span>
-          ) : null}
-          {!isGm && !readOnly ? (
-            <span className="sr-only" role="status">
-              {isMyTurn && active ? `Round ${round}. Your turn: ${active.name}.` : ""}
-            </span>
-          ) : null}
-          {canEndTurn ? (
-            <Button
-              size="sm"
-              variant="primary"
-              icon={<SkipForward size={14} />}
-              onClick={requestEndTurn}
-              disabled={endingTurn}
-              aria-busy={endingTurn}
-            >
-              End turn
-            </Button>
-          ) : null}
-          {isGm ? (
-            <div className="initiative-gm-menu" ref={menuRef}>
-              <Button
-                size="sm"
-                variant="secondary"
-                icon={<Dices size={14} />}
-                aria-haspopup="menu"
-                aria-expanded={menuOpen}
-                onClick={() => setMenuOpen((current) => !current)}
-              >
-                GM
-              </Button>
-              {menuOpen ? (
-                <div
-                  className="initiative-gm-menu-popover"
-                  role="menu"
-                  aria-label="GM initiative controls"
-                >
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      onStartCombat();
-                    }}
-                  >
-                    <Swords size={14} />
-                    <span>Start combat</span>
-                  </button>
-                  {setup ? (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      disabled={!entries.length}
-                      onClick={() => {
-                        setMenuOpen(false);
-                        onBeginCombat();
-                      }}
-                    >
-                      <SkipForward size={14} />
-                      <span>Begin combat</span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        onRoll();
-                      }}
-                    >
-                      <Dices size={14} />
-                      <span>Roll initiative</span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => setAdding((current) => !current)}
-                  >
-                    <Plus size={14} />
-                    <span>{adding ? "Cancel add" : "Add combatant"}</span>
-                  </button>
-                  {adding ? (
-                    <form
-                      className="initiative-gm-add"
-                      onSubmit={(event) => {
-                        event.preventDefault();
-                        submitManual();
-                      }}
-                    >
-                      <input
-                        autoFocus
-                        value={manualName}
-                        placeholder="Combatant name"
-                        aria-label="Combatant name"
-                        onChange={(event) => setManualName(event.target.value)}
-                      />
-                      <div className="initiative-gm-add-row">
-                        <input
-                          type="number"
-                          value={manualValue}
-                          aria-label="Initiative total"
-                          onChange={(event) => setManualValue(event.target.value)}
-                        />
-                        <Button size="sm" type="submit" variant="primary">
-                          Add
-                        </Button>
-                      </div>
-                    </form>
-                  ) : null}
-                  {!setup ? (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      disabled={!entries.length || Boolean(active?.pendingStart)}
-                      onClick={() => {
-                        setMenuOpen(false);
-                        onEndRound();
-                      }}
-                    >
-                      <SkipForward size={14} />
-                      <span>End round (start round {round + 1})</span>
-                    </button>
-                  ) : null}
-                  {!setup ? (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="initiative-undo-turn"
-                      disabled={!canUndoTurn}
-                      title={
-                        canUndoTurn
-                          ? "Restore HP, conditions, and the turn marker from before the last advance"
-                          : "No turn is available to undo"
-                      }
-                      onClick={() => {
-                        setMenuOpen(false);
-                        onUndoTurn();
-                      }}
-                    >
-                      <Undo2 size={14} />
-                      <span>
-                        Undo {undoTurnKind === "round" ? "end round" : "end turn"}
-                        {undoTurnLabel ? ` · ${undoTurnLabel}` : ""}
-                      </span>
-                    </button>
-                  ) : null}
-                  {active ? (
-                    <>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        disabled={activeIndex <= 0}
-                        onClick={() => {
-                          onMove(active.id, -1);
-                          setMenuOpen(false);
-                        }}
-                      >
-                        <ArrowUp size={14} />
-                        <span>Move {active.name} earlier</span>
-                      </button>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        disabled={activeIndex < 0 || activeIndex >= entries.length - 1}
-                        onClick={() => {
-                          onMove(active.id, 1);
-                          setMenuOpen(false);
-                        }}
-                      >
-                        <ArrowDown size={14} />
-                        <span>Move {active.name} later</span>
-                      </button>
-                    </>
-                  ) : null}
-                  <button
-                    type="button"
-                    role="menuitem"
-                    disabled={!entries.length && !setup}
-                    onClick={() => {
-                      setMenuOpen(false);
-                      onEndCombat();
-                    }}
-                  >
-                    <Trash2 size={14} />
-                    <span>End combat</span>
-                  </button>
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-        </div>
+        {!isGm && !readOnly ? (
+          <span className="sr-only" role="status">
+            {isMyTurn && active ? `Round ${round}. Your turn: ${active.name}.` : ""}
+          </span>
+        ) : null}
+        {isGm && inCombat ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            className="initiative-undo-turn"
+            icon={<Undo2 size={14} />}
+            disabled={!canUndoTurn}
+            aria-label={undoLabel}
+            title={
+              canUndoTurn
+                ? `${undoLabel}. Restores HP, conditions, and the turn marker.`
+                : "No turn is available to undo"
+            }
+            onClick={onUndoTurn}
+          >
+            Undo
+          </Button>
+        ) : null}
+        {isMyTurn ? <span className="initiative-your-turn">Your turn</span> : null}
+        {canEndTurn && active ? (
+          <Button
+            size="sm"
+            variant="primary"
+            className="initiative-next-turn"
+            icon={<SkipForward size={14} />}
+            onClick={requestEndTurn}
+            disabled={endingTurn}
+            aria-busy={endingTurn}
+            title={isGm ? `End ${active.name}'s turn` : "End your turn"}
+          >
+            {isGm ? "Next turn" : "End turn"}
+          </Button>
+        ) : null}
+        {isGm ? <CombatMenu sections={sections} onAddManual={onAddManual} /> : null}
       </div>
 
       {active?.pendingStart && canResolveStart ? (
@@ -466,7 +601,7 @@ export function InitiativeBar({
             {isGm ? (
               <Button
                 size="sm"
-                variant="secondary"
+                variant={pendingEntries.length ? "secondary" : "primary"}
                 icon={<SkipForward size={14} />}
                 disabled={!entries.length}
                 onClick={onBeginCombat}
@@ -490,6 +625,7 @@ export function InitiativeBar({
                 className={`initiative-chip core-initiative-row ${
                   !setup && index === turnIndex ? "is-active" : ""
                 }`}
+                aria-current={!setup && index === turnIndex ? "true" : undefined}
               >
                 {isGm ? (
                   <button

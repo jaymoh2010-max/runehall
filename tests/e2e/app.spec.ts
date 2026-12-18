@@ -1673,8 +1673,26 @@ test("GM places a token, chats, rolls, and opens the scenes manager", async ({ p
   });
 
   const initiativeControls = page.locator(".initiative-gm-menu");
-  await initiativeControls.getByRole("button", { name: "GM", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Roll initiative" }).click();
+  const openCombatMenu = () =>
+    initiativeControls.getByRole("button", { name: "Combat", exact: true }).click();
+  const confirmDialog = async (title: string, action: string) => {
+    const dialog = page.getByRole("dialog", { name: title });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: action, exact: true }).click();
+    await expect(dialog).toBeHidden();
+  };
+  await openCombatMenu();
+  // The menu takes keyboard focus and supports arrow navigation.
+  await expect(page.getByRole("menuitem", { name: "Start combat", exact: true })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByRole("menuitem", { name: "Roll initiative", exact: true })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu", { name: "Combat controls" })).toHaveCount(0);
+  await expect(
+    initiativeControls.getByRole("button", { name: "Combat", exact: true })
+  ).toBeFocused();
+  await openCombatMenu();
+  await page.getByRole("menuitem", { name: "Roll initiative", exact: true }).click();
   await expect(page.locator(".initiative-chip.is-active")).toBeVisible({ timeout: 15_000 });
   const heroInitiative = page.locator(".core-initiative-row").filter({
     has: page.locator(".initiative-name", { hasText: /^E2E Hero$/ }),
@@ -1689,32 +1707,40 @@ test("GM places a token, chats, rolls, and opens the scenes manager", async ({ p
   await expect(sustainReminder).toBeHidden({ timeout: 15_000 });
   await expect(page.locator(".action-pip")).toHaveCount(0);
   const roundBefore = Number((await page.locator(".initiative-round strong").textContent()) ?? "0");
-  await initiativeControls.getByRole("button", { name: "GM", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Round " + roundBefore, exact: true })
+  ).toBeVisible();
+  await openCombatMenu();
   await page.getByRole("menuitem", { name: /End round/ }).click();
   await expect(page.locator(".initiative-round strong")).toHaveText(String(roundBefore + 1));
 
-  page.once("dialog", (dialog) => dialog.accept());
-  await initiativeControls.getByRole("button", { name: "GM", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Start combat" }).click();
+  await openCombatMenu();
+  await page.getByRole("menuitem", { name: "Restart combat", exact: true }).click();
+  await confirmDialog("Restart combat?", "Restart combat");
   const combatStart = page.getByRole("dialog", { name: "Start combat" });
   await expect(combatStart).toBeVisible();
   await combatStart.getByRole("button", { name: /Prompt whole party|Start combat/ }).click();
   await expect(page.locator(".combat-setup-bar")).toContainText("Combat setup");
   await page.getByRole("button", { name: "Begin combat" }).click();
   await expect(page.locator(".initiative-round strong")).toHaveText("1");
-  await page.getByRole("button", { name: "End turn" }).click();
+  await page.getByRole("button", { name: "Next turn", exact: true }).click();
   await expect(page.locator(".initiative-round strong")).toHaveText("2");
 
-  await initiativeControls.getByRole("button", { name: "GM", exact: true }).click();
-  const undoEndTurn = page.getByRole("menuitem", { name: /Undo end turn · E2E Hero/ });
+  const undoEndTurn = page.getByRole("button", { name: /Undo end turn · E2E Hero/ });
   await expect(undoEndTurn).toBeEnabled();
-  page.once("dialog", (dialog) => dialog.accept());
   await undoEndTurn.click();
+  await confirmDialog("Undo the last end of turn?", "Undo");
   await expect(page.locator(".initiative-round strong")).toHaveText("1");
 
-  page.once("dialog", (dialog) => dialog.accept());
-  await initiativeControls.getByRole("button", { name: "GM", exact: true }).click();
-  await page.getByRole("menuitem", { name: "End combat" }).click();
+  // Cancelling the in-app confirm leaves combat running.
+  await openCombatMenu();
+  await page.getByRole("menuitem", { name: "End combat", exact: true }).click();
+  await confirmDialog("End combat?", "Cancel");
+  await expect(page.locator(".initiative-chip").first()).toBeVisible();
+
+  await openCombatMenu();
+  await page.getByRole("menuitem", { name: "End combat", exact: true }).click();
+  await confirmDialog("End combat?", "End combat");
   await expect(page.locator(".initiative-chip")).toHaveCount(0);
   await expect(page.locator(".initiative-round")).toHaveCount(0);
 
@@ -2038,12 +2064,13 @@ test("GM prompts only selected players for initiative", async ({ page }) => {
   expect(rolledPlayer?.initiative ?? 0).toBeGreaterThanOrEqual(1 + playerBonus);
   expect(rolledPlayer?.initiative ?? 0).toBeLessThanOrEqual(20 + playerBonus);
 
-  page.once("dialog", (dialog) => dialog.accept());
   await page
     .locator(".initiative-gm-menu")
-    .getByRole("button", { name: "GM", exact: true })
+    .getByRole("button", { name: "Combat", exact: true })
     .click();
-  await page.getByRole("menuitem", { name: "End combat" }).click();
+  await page.getByRole("menuitem", { name: "End combat", exact: true }).click();
+  const endCombatDialog = page.getByRole("dialog", { name: "End combat?" });
+  await endCombatDialog.getByRole("button", { name: "End combat", exact: true }).click();
   await expect(page.locator(".initiative-chip")).toHaveCount(0);
 
   const deleteToken = async (token: typeof airToken, name: string) => {
