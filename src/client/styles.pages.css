@@ -13166,6 +13166,36 @@ body.table-fullscreen-active {
 .pb-condition-form input[type="number"] {
   flex: 0 0 62px;
 }
+.pb-refocus-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pb-refocus-focus {
+  color: var(--pb-muted);
+  font-size: 0.73rem;
+}
+.pb-refocus-focus strong {
+  color: var(--pb-text);
+}
+.pb-refocus-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.pb-refocus-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 4px;
+  color: var(--pb-muted);
+  font-size: 0.71rem;
+}
+.pb-refocus-check input {
+  margin-top: 2px;
+}
 .pb-recovery-activities {
   display: flex;
   flex-wrap: wrap;

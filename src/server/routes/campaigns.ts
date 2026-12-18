@@ -67,6 +67,7 @@ import {
   userRoom,
 } from "../socket";
 import { syncCharacterDraft } from "./characters";
+import { campaignHasActiveEncounter } from "../campaignState";
 import { characterUndoSnapshot, clearUndoOffer, offerUndo } from "../undo";
 import { globalAssetReferences } from "../assets";
 import { broadcastCampaignSummary } from "../campaignEvents";
@@ -913,6 +914,7 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
       joinRequests: role === "gm" ? joinRequestViews(id) : [],
       sessions: campaignSessions(id),
       schedule: serializeCampaignSchedule(id),
+      combatActive: campaignHasActiveEncounter(id),
     });
   });
 

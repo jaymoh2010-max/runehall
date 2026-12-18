@@ -213,6 +213,7 @@ export function applyLongRest(
         hp: hpAfter,
         tempHp: 0,
         focusPoints: focusMax,
+        focusSpentSinceRefocus: 0,
         conditions: conditionResult.conditions,
         afflictions,
         sustainedSpells: [],

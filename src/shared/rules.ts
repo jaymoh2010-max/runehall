@@ -1869,6 +1869,7 @@ export function emptyCharacterDraft(name = "New Hero"): CharacterDraft {
       tempHp: 0,
       heroPoints: 1,
       focusPoints: 1,
+      focusSpentSinceRefocus: 0,
       conditions: [],
       afflictions: [],
       persistentDamage: [],
@@ -2389,6 +2390,10 @@ export function normalizeCharacterDraft(input: unknown, fallbackName = "New Hero
       tempHp: Math.max(0, num(play.tempHp, 0)),
       heroPoints: clampHeroPoints(num(play.heroPoints, 1)),
       focusPoints: Math.max(0, Math.min(3, Math.floor(num(play.focusPoints, 1)))),
+      focusSpentSinceRefocus: Math.max(
+        0,
+        Math.min(999, Math.floor(num(play.focusSpentSinceRefocus, 0)))
+      ),
       conditions: arr<Record<string, unknown>>(play.conditions)
         .filter((c) => c && typeof c.name === "string")
         .map((c) => ({

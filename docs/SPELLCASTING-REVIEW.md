@@ -327,7 +327,7 @@ Later domain feats are implemented:
 
 - Domain Spirit offers the initial domain spell for a domain tied to the character's domain spirit; the spirit bond and which domains are legal remain table decisions.
 - Advanced Domain Spirit offers the advanced spell for the domain chosen with Domain Spirit.
-- Domain Focus is documented as a complete focus-pool refill on Refocus; Refocus itself remains a table action.
+- Domain Focus refills the focus pool completely when the Refocus action on the sheet Status tab is used.
 - Both feats work through the generic grant-choice framework, so they are available to any class that takes the Rivethun Emissary archetype.
 
 ## Sprint 28 implementation status (2026-11-26)
@@ -395,7 +395,7 @@ Staff bonuses and triggers are automated:
 - **Spontaneous casters** refresh their spell slots during daily preparations but do not change their repertoire. They can cast any spell in their repertoire using a slot of the spell's rank. To heighten a spell, they must know it at the higher rank or use a signature spell. They can also spend a higher-rank slot to cast a lower-rank spell without heightening it.
 - **Heightening** raises the spell's effective rank to the slot used or the rank at which it was prepared. Specific heightened entries only apply at the listed ranks or intervals.
 - **Cantrips** are automatically heightened to half the caster's level, rounded up. A typical caster's cantrips are therefore the same rank as their highest spell slot.
-- **Focus spells** are gained from class features and feats, not chosen from a tradition list. Casting one costs 1 Focus Point. Focus spells are automatically heightened to half the caster's level, rounded up. The focus pool maximum is the number of focus spells known, capped at 3. Only spells that actually cost Focus Points count; a bard's composition cantrips and a summoner's link cantrips do not. Focus Points refill during daily preparations and can be regained with Refocus.
+- **Focus spells** are gained from class features and feats, not chosen from a tradition list. Casting one costs 1 Focus Point. Focus spells are automatically heightened to half the caster's level, rounded up. The focus pool maximum is the number of focus spells known, capped at 3. Only spells that actually cost Focus Points count; a bard's composition cantrips and a summoner's link cantrips do not. Focus Points refill during daily preparations and can be regained with Refocus. The sheet Status tab implements Refocus as a 10-minute out-of-combat activity: it requires a focus pool, restores 1 Focus Point, refills the pool for Refocus refill feats, tracks Focus Points spent since the last Refocus, and reduces an oracle's Cursebound by 1.
 - **Focus spells from non-spellcasters** use the proficiency, spell attack modifier, spell DC, and tradition granted by the ability that gave the focus spell. They do not make the character a spellcaster for feat prerequisites.
 - **Innate spells** are refreshed during daily preparations and have their own frequency. Innate cantrips are at will and automatically heightened. Non-cantrip innate spells cannot normally be heightened. Innate spells use their own spell attack modifier and spell DC: trained, increasing to expert at 12th level, usually using Charisma.
 - **Daily preparations** happen after 8 hours of rest and take about an hour. They refresh spell slots, Focus Points, per-day abilities, and magic item uses. Prepared casters choose their spells; characters equip gear and invest up to 10 worn magic items.

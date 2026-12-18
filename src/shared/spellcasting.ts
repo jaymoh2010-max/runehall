@@ -15,6 +15,7 @@ import { consumeInnateUse } from "./innate";
 import { resetItemUses } from "./itemActivation";
 import { psiAmpDamageFor, psiAmpFor } from "./psiAmps";
 import { selectedClassGrants } from "./classGrants";
+import { focusSpentSinceRefocus } from "./refocus";
 import type { CharacterContext, CharacterDraft, Spell, SpellCastRecord } from "./types";
 
 export type SpellCastResource =
@@ -480,7 +481,14 @@ export function castSpell(
     if (current < 1) return null;
     return {
       draft: withCastRecord(
-        { ...draft, play: { ...draft.play, focusPoints: current - 1 } },
+        {
+          ...draft,
+          play: {
+            ...draft.play,
+            focusPoints: current - 1,
+            focusSpentSinceRefocus: focusSpentSinceRefocus(draft) + 1,
+          },
+        },
         spell,
         option
       ),
@@ -506,7 +514,14 @@ export function castSpell(
     if (current < 1) return null;
     return {
       draft: withCastRecord(
-        { ...draft, play: { ...draft.play, focusPoints: current - 1 } },
+        {
+          ...draft,
+          play: {
+            ...draft.play,
+            focusPoints: current - 1,
+            focusSpentSinceRefocus: focusSpentSinceRefocus(draft) + 1,
+          },
+        },
         spell,
         option
       ),
@@ -693,7 +708,11 @@ export function restoreSpellUse(
     const current = clampInt(draft.play.focusPoints, 0, max);
     return {
       ...draft,
-      play: { ...draft.play, focusPoints: Math.min(max, current + 1) },
+      play: {
+        ...draft.play,
+        focusPoints: Math.min(max, current + 1),
+        focusSpentSinceRefocus: Math.max(0, focusSpentSinceRefocus(draft) - 1),
+      },
       spells: baseSpells,
     };
   }
@@ -911,12 +930,13 @@ export function resetSpellUses(
     return withItems;
   }
   const focusMax = clampInt(options.focusPointsMax, 0, 3);
-  return focusMax === withItems.play.focusPoints
-    ? withItems
-    : {
-        ...withItems,
-        play: { ...withItems.play, focusPoints: focusMax },
-      };
+  if (focusMax === withItems.play.focusPoints && focusSpentSinceRefocus(withItems) === 0) {
+    return withItems;
+  }
+  return {
+    ...withItems,
+    play: { ...withItems.play, focusPoints: focusMax, focusSpentSinceRefocus: 0 },
+  };
 }
 
 function parseFormula(formula: string): { dice: number; sides: number; flat: number } | null {

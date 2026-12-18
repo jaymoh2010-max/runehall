@@ -2368,6 +2368,7 @@ export function VttTable({
           sceneTokens={sceneTokens}
           rollTargetId={sheetRollTargetId}
           onRollTargetChange={setSheetRollTargetId}
+          combatActive={initiative.length > 0}
           onClose={() => setSheetCharacterId(null)}
           onRoll={(formula, label, dc, gmOnly, requestId, upgradeSuccess, meta) =>
             roll(formula, label, dc, gmOnly, requestId, upgradeSuccess, undefined, meta)

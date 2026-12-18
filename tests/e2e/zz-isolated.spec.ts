@@ -1517,6 +1517,33 @@ test("sheet exposes recovery and turn-effect controls", async ({ page }) => {
   await expect
     .poll(async () => (await readCharacter()).character.data.play.treatWoundsImmune)
     .toBe(true);
+
+  const refocusSheet = await page.request.get(`/api/characters/${heroId}`);
+  const refocusDraft = JSON.parse(
+    JSON.stringify(((await refocusSheet.json()) as { character: { data: unknown } }).character.data)
+  ) as {
+    spells: { focus: string[] };
+    play: Record<string, unknown>;
+  };
+  refocusDraft.spells.focus = ["spell:zNN9212H2FGfM7VS", "spell:jFmWSIpJGGebm6y"];
+  refocusDraft.play.focusPoints = 0;
+  refocusDraft.play.focusSpentSinceRefocus = 0;
+  await page.request.put(`/api/characters/${heroId}`, {
+    data: { data: refocusDraft, force: true },
+  });
+  await page.reload();
+  await expect(page.locator(".pb-sheet-page")).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("button", { name: "Status", exact: true }).click();
+  const refocusPanel = page.getByTestId("refocus-panel");
+  await expect(refocusPanel).toBeVisible();
+  await expect(refocusPanel).toContainText("Focus 0 / 2");
+  await refocusPanel.getByRole("button", { name: "Refocus", exact: true }).click();
+  await expect.poll(async () => (await readCharacter()).character.data.play.focusPoints).toBe(1);
+  await expect(refocusPanel).toContainText("Restored 1 Focus Point (0 → 1).");
+  await refocusPanel.getByRole("button", { name: "Refocus", exact: true }).click();
+  await expect.poll(async () => (await readCharacter()).character.data.play.focusPoints).toBe(2);
+  await expect(refocusPanel.getByRole("button", { name: "Refocus", exact: true })).toBeDisabled();
+  await expect(refocusPanel).toContainText("Focus pool is full.");
 });
 
 test("sheet surfaces Drained HP loss, derived Encumbered, two-hand damage, and Reflex alternatives", async ({
