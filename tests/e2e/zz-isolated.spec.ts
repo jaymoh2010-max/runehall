@@ -118,6 +118,18 @@ test("campaign source packs can be combined and changed independently", async ({
     "book-of-the-dead",
     "impossible-magic",
   ]);
+  const savedAfterRemoval = await page.request.put(characterUrl, {
+    data: {
+      expectedRevision: afterRemoval.revision,
+      data: { ...afterRemoval.data, play: { ...afterRemoval.data.play, hp: 4 } },
+    },
+  });
+  expect(savedAfterRemoval.ok(), await savedAfterRemoval.text()).toBe(true);
+  const savedAfterRemovalBody = (await savedAfterRemoval.json()) as {
+    character: { data: { play: { hp: number } }; summary: { validationErrors?: number } };
+  };
+  expect(savedAfterRemovalBody.character.data.play.hp).toBe(4);
+  expect(savedAfterRemovalBody.character.summary.validationErrors).toBeGreaterThan(0);
   await page.goto(builderUrl);
   await page
     .locator(".builder-steps")
