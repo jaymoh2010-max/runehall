@@ -301,6 +301,8 @@ const TABS: { id: SheetTab; label: string }[] = [
 ];
 
 /** Small dice mark shown on every control that posts a roll. */
+const SAVE_SHORT: Record<SaveKey, string> = { fortitude: "Fort", reflex: "Ref", will: "Will" };
+
 function RollMark({ size = 12 }: { size?: number }) {
   return <Dices size={size} aria-hidden="true" className="pb-roll-mark" />;
 }
@@ -4162,7 +4164,7 @@ export function CharacterSheetView({
                     )
                   }
                 >
-                  <span>{SAVE_LABELS[save]}</span>
+                  <span data-short={SAVE_SHORT[save]}>{SAVE_LABELS[save]}</span>
                   <strong>
                     {signed(derived.saves[save])} <RollMark size={11} />
                   </strong>
@@ -4183,7 +4185,7 @@ export function CharacterSheetView({
               aria-label="Roll Perception"
               onClick={() => postRoll(`1d20${signed(derived.perception)}`, "Perception")}
             >
-              <span>Perception</span>
+              <span data-short="Perc">Perception</span>
               <strong>
                 {signed(derived.perception)} <RollMark size={11} />
               </strong>
@@ -4207,7 +4209,7 @@ export function CharacterSheetView({
               aria-label="Roll Initiative"
               onClick={() => postRoll(`1d20${signed(derived.initiative)}`, "Initiative")}
             >
-              <span>Initiative</span>
+              <span data-short="Init">Initiative</span>
               <strong>
                 {signed(derived.initiative)} <RollMark size={11} />
               </strong>
