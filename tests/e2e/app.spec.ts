@@ -1918,7 +1918,6 @@ test("GM prompts only selected players for initiative", async ({ page }) => {
     }
   }
 
-  page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Start combat", exact: true }).click();
   const combatStart = page.getByRole("dialog", { name: "Start combat" });
   await expect(combatStart).toBeVisible();
