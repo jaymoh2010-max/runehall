@@ -240,7 +240,15 @@ import {
 } from "../ui";
 
 type SheetTab =
-  "weapons" | "defense" | "gear" | "spells" | "feats" | "actions" | "details" | "status";
+  | "overview"
+  | "weapons"
+  | "defense"
+  | "gear"
+  | "spells"
+  | "feats"
+  | "actions"
+  | "details"
+  | "status";
 
 function FavoriteStarButton({
   favorite,
@@ -275,6 +283,7 @@ function FavoriteStarButton({
 }
 
 const TABS: { id: SheetTab; label: string }[] = [
+  { id: "overview", label: "Overview" },
   { id: "weapons", label: "Weapons" },
   { id: "defense", label: "Defense" },
   { id: "gear", label: "Gear" },
@@ -592,7 +601,7 @@ export function CharacterSheetView({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
-  const [tab, setTab] = useState<SheetTab>("weapons");
+  const [tab, setTab] = useState<SheetTab>("overview");
   const [showFullPlan, setShowFullPlan] = useState(false);
   const [sheetExpanded, setSheetExpanded] = useState(false);
   const [builderOpen, setBuilderOpen] = useState(false);
@@ -3450,6 +3459,46 @@ export function CharacterSheetView({
   const canLearnSpells = ["spellbook", "familiar", "dirge"].includes(spellSourceLabel(classData));
   const preparationsPending = preparedCaster && draft.spells.preparationsPending;
   const hpPercent = derived.maxHp > 0 ? (derived.currentHp / derived.maxHp) * 100 : 0;
+  const quickSkills =
+    tab === "overview"
+      ? derived.skills
+          .filter((skill) => skill.rank > 0)
+          .sort(
+            (first, second) =>
+              second.rank - first.rank ||
+              second.mod - first.mod ||
+              first.name.localeCompare(second.name)
+          )
+          .slice(0, 3)
+      : [];
+  const isEncumberedByBulk =
+    derived.bulk.encumbered &&
+    !draft.play.conditions.some((condition) => conditionBaseName(condition.name) === "encumbered");
+  const activeConditions = draft.play.conditions.map(
+    (condition) => `${condition.name}${condition.value ? ` ${condition.value}` : ""}`
+  );
+  if (isEncumberedByBulk) activeConditions.push("Encumbered");
+
+  const shieldControl = derived.shield ? (
+    <label className="pb-shield-raised">
+      <input
+        type="checkbox"
+        checked={draft.play.shieldRaised}
+        disabled={!canEdit}
+        onChange={(event) => {
+          const shieldRaised = event.currentTarget.checked;
+          void persist((current) => ({
+            ...current,
+            play: { ...current.play, shieldRaised },
+          }));
+        }}
+      />
+      Raise Shield
+      <span className="tiny muted">
+        {draft.play.shieldRaised ? `+${derived.shieldBonus} AC` : "not raised (no AC bonus)"}
+      </span>
+    </label>
+  ) : null;
   const recoveryMedicineRank = medicineRank(derived);
   const recoveryDcs = recoveryDcsForRank(recoveryMedicineRank, recoveryActivity);
   const recoveryHasBattleMedicine = hasRecoveryFeat(derived, "Battle Medicine");
@@ -3785,7 +3834,7 @@ export function CharacterSheetView({
             </div>
           </div>
 
-          <RememberRail items={remember} />
+          {tab !== "overview" ? <RememberRail items={remember} /> : null}
           <LegalityLedger
             issues={derived.validation}
             overrides={derived.prerequisiteOverrides ?? []}
@@ -3875,37 +3924,6 @@ export function CharacterSheetView({
               ) : null}
             </div>
           ) : null}
-
-          <div className="pb-abilities">
-            <div>
-              <em>Size</em>
-              <strong>{titleCase(derived.size)}</strong>
-            </div>
-            <div>
-              <em>Speed</em>
-              <strong>{derived.speed} ft.</strong>
-            </div>
-            {(Object.keys(ABILITY_LABELS) as AbilityKey[]).map((ability) => {
-              // Conditions such as Frightened, Enfeebled, and Clumsy apply to
-              // ability checks too.
-              const checkMod =
-                derived.abilityMods[ability] + derived.conditionEffects.checks[ability];
-              return (
-                <button
-                  key={ability}
-                  type="button"
-                  className="pb-ability"
-                  title={`Roll a ${ABILITY_LABELS[ability]} check`}
-                  onClick={() =>
-                    postRoll(`1d20${signed(checkMod)}`, `${ABILITY_LABELS[ability]} check`)
-                  }
-                >
-                  <em>{ABILITY_LABELS[ability]}</em>
-                  <strong>{signed(checkMod)}</strong>
-                </button>
-              );
-            })}
-          </div>
 
           <div className="pb-vitals">
             <div className="pb-ac">
@@ -4111,6 +4129,56 @@ export function CharacterSheetView({
             ) : null}
           </div>
 
+          <div className="pb-condition-summary">
+            <button type="button" className="pb-small-button" onClick={() => setTab("status")}>
+              {activeConditions.length ? `Conditions (${activeConditions.length})` : "Conditions"}
+            </button>
+            {activeConditions.length ? (
+              <>
+                {activeConditions.slice(0, 3).map((condition, index) => (
+                  <Tag tone="red" key={`${condition}-${index}`}>
+                    {condition}
+                  </Tag>
+                ))}
+                {activeConditions.length > 3 ? (
+                  <span className="tiny muted">+{activeConditions.length - 3} more</span>
+                ) : null}
+              </>
+            ) : (
+              <span className="tiny muted">None</span>
+            )}
+          </div>
+
+          <div className="pb-abilities">
+            <div>
+              <em>Size</em>
+              <strong>{titleCase(derived.size)}</strong>
+            </div>
+            <div>
+              <em>Speed</em>
+              <strong>{derived.speed} ft.</strong>
+            </div>
+            {(Object.keys(ABILITY_LABELS) as AbilityKey[]).map((ability) => {
+              // Conditions such as Frightened, Enfeebled, and Clumsy apply to ability checks too.
+              const checkMod =
+                derived.abilityMods[ability] + derived.conditionEffects.checks[ability];
+              return (
+                <button
+                  key={ability}
+                  type="button"
+                  className="pb-ability"
+                  title={`Roll a ${ABILITY_LABELS[ability]} check`}
+                  onClick={() =>
+                    postRoll(`1d20${signed(checkMod)}`, `${ABILITY_LABELS[ability]} check`)
+                  }
+                >
+                  <em>{ABILITY_LABELS[ability]}</em>
+                  <strong>{signed(checkMod)}</strong>
+                </button>
+              );
+            })}
+          </div>
+
           <div className="pb-skills">
             <div className="pb-skills-head">
               <h2>Skills</h2>
@@ -4178,6 +4246,7 @@ export function CharacterSheetView({
                 key={entry.id}
                 type="button"
                 className={tab === entry.id ? "is-active" : ""}
+                aria-current={tab === entry.id ? "true" : undefined}
                 onClick={() => setTab(entry.id)}
               >
                 {entry.label}
@@ -4186,7 +4255,38 @@ export function CharacterSheetView({
           </nav>
 
           <div className="pb-tab-body">
-            {tab === "weapons" ? (
+            {tab === "overview" ? (
+              <section className="pb-play-overview" aria-label="Actions at the table">
+                <h2>Actions at the table</h2>
+                <div className="pb-quick-actions">
+                  {shieldControl}
+                  <button
+                    type="button"
+                    className="pb-small-button"
+                    onClick={() => setTab("actions")}
+                  >
+                    Browse actions
+                  </button>
+                </div>
+                {quickSkills.length ? (
+                  <div className="pb-quick-actions" role="group" aria-label="Quick skill rolls">
+                    {quickSkills.map((skill) => (
+                      <button
+                        key={skill.id}
+                        type="button"
+                        className="pb-die-button"
+                        aria-label={`Quick roll ${skill.name}`}
+                        onClick={() => postRoll(`1d20${signed(skill.mod)}`, skill.name)}
+                      >
+                        <Dices size={13} /> {skill.name} {signed(skill.mod)}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+                <h3>Strikes</h3>
+              </section>
+            ) : null}
+            {tab === "overview" || tab === "weapons" ? (
               <div className="pb-list">
                 {derived.attacks.length ? (
                   derived.attacks.map((attack) => {
@@ -4410,6 +4510,7 @@ export function CharacterSheetView({
                 )}
               </div>
             ) : null}
+            {tab === "overview" ? <RememberRail items={remember} limit={2} /> : null}
 
             {tab === "defense" ? (
               <div className="pb-stack">
@@ -4433,26 +4534,7 @@ export function CharacterSheetView({
                     </strong>
                   </div>
                 </div>
-                {derived.shield ? (
-                  <label className="pb-shield-raised">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(draft?.play.shieldRaised)}
-                      onChange={(event) =>
-                        void persist((current) => ({
-                          ...current,
-                          play: { ...current.play, shieldRaised: event.target.checked },
-                        }))
-                      }
-                    />
-                    Raise Shield
-                    <span className="tiny muted">
-                      {draft?.play.shieldRaised
-                        ? `+${derived.shieldBonus} AC`
-                        : "not raised (no AC bonus)"}
-                    </span>
-                  </label>
-                ) : null}
+                {shieldControl}
                 {(["fortitude", "reflex", "will"] as SaveKey[]).map((save) => {
                   const favorite = buildSaveFavorite(save, derived);
                   return (
@@ -6543,11 +6625,7 @@ export function CharacterSheetView({
                   <span>Tracked by hand</span>
                 </div>
                 <div className="pb-condition-list">
-                  {draft.play.conditions.length ||
-                  (derived.bulk.encumbered &&
-                    !draft.play.conditions.some(
-                      (condition) => conditionBaseName(condition.name) === "encumbered"
-                    )) ? (
+                  {activeConditions.length ? (
                     <>
                       {draft.play.conditions.map((condition, index) => (
                         <div className="pb-condition" key={`${condition.name}-${index}`}>
@@ -6567,10 +6645,7 @@ export function CharacterSheetView({
                           ) : null}
                         </div>
                       ))}
-                      {derived.bulk.encumbered &&
-                      !draft.play.conditions.some(
-                        (condition) => conditionBaseName(condition.name) === "encumbered"
-                      ) ? (
+                      {isEncumberedByBulk ? (
                         <div className="pb-condition">
                           <Tag tone="red">Encumbered</Tag>
                           <span className="tiny muted">

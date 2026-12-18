@@ -350,6 +350,15 @@ test("GM creates a campaign and builds a character through the lazy routes", asy
   await expect(page.getByText("Initiative").first()).toBeVisible();
 
   await expect(page.locator(".pb-sheet-page")).toBeVisible();
+  const overviewTab = page.getByRole("button", { name: "Overview", exact: true });
+  await expect(overviewTab).toHaveAttribute("aria-current", "true");
+  await expect(page.getByRole("heading", { name: "Strikes" })).toBeVisible();
+  await page.getByRole("button", { name: "Conditions", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Status", exact: true })).toHaveAttribute(
+    "aria-current",
+    "true"
+  );
+  await overviewTab.click();
   await expect(page.getByText("Character plan")).toBeVisible();
   await expect(page.locator(".pb-plan-level-head").filter({ hasText: "Level 1" })).toBeVisible();
   await page.getByRole("button", { name: "Show all 20 levels" }).click();

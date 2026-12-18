@@ -6,10 +6,16 @@ import { AutomationTag } from "../ui";
 
 const COLLAPSED_LIMIT = 5;
 
-export function RememberRail({ items }: { items: RememberItem[] }) {
+export function RememberRail({
+  items,
+  limit = COLLAPSED_LIMIT,
+}: {
+  items: RememberItem[];
+  limit?: number;
+}) {
   const [expanded, setExpanded] = useState(false);
   if (!items.length) return null;
-  const visible = expanded ? items : items.slice(0, COLLAPSED_LIMIT);
+  const visible = expanded ? items : items.slice(0, limit);
   return (
     <section className="pb-remember" aria-labelledby="remember-rail-title">
       <div className="pb-build-heading">
@@ -41,10 +47,11 @@ export function RememberRail({ items }: { items: RememberItem[] }) {
           </article>
         ))}
       </div>
-      {items.length > COLLAPSED_LIMIT ? (
+      {items.length > limit ? (
         <button
           type="button"
           className="pb-plan-toggle"
+          aria-expanded={expanded}
           onClick={() => setExpanded((current) => !current)}
         >
           {expanded ? "Show fewer reminders" : `Show all ${items.length} reminders`}
