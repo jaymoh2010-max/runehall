@@ -45,6 +45,23 @@ describe("initiative ordering", () => {
     const sorted = sortInitiativeEntries([entry("Lower", 15, 0, 2), entry("Higher", 15, 0, 7)]);
     expect(sorted.map((item) => item.name)).toEqual(["Higher", "Lower"]);
   });
+
+  it("puts foes ahead of player-owned combatants on a tie, before Perception", () => {
+    const hero = { ...entry("Hero", 15, 0, 12), ownerId: "user_1" };
+    const goblin = entry("Goblin", 15, 0, 2);
+    const fast = { ...entry("Fast hero", 18, 0, 1), ownerId: "user_2" };
+    const sorted = sortInitiativeEntries([hero, goblin, fast]);
+    expect(sorted.map((item) => item.name)).toEqual(["Fast hero", "Goblin", "Hero"]);
+  });
+
+  it("still honors a manual tie break over the foes-first default", () => {
+    const hero = { ...entry("Hero", 15, -1), ownerId: "user_1" };
+    const goblin = entry("Goblin", 15, 0);
+    expect(sortInitiativeEntries([goblin, hero]).map((item) => item.name)).toEqual([
+      "Hero",
+      "Goblin",
+    ]);
+  });
 });
 
 describe("initiative chip renames", () => {

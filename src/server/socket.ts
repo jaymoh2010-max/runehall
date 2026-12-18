@@ -3458,11 +3458,16 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
       const scene = sceneBelongs(sceneId, campaignId);
       if (!scene) return;
       if (!Array.isArray(cells) || cells.length > 5000) return;
+      if (mode !== "reveal" && mode !== "hide" && mode !== "replace") return;
+      // Broadcast exactly the cells that were stored so every client stays in
+      // step with the server copy.
+      const validCells = cells.filter(
+        (cell): cell is string => typeof cell === "string" && /^-?\d+,-?\d+$/.test(cell)
+      );
       const beforeVisibilityState = loadSceneVisibilityState(sceneId);
       const current = new Set(parseJson<string[]>(scene.fog_revealed, []));
       if (mode === "replace") current.clear();
-      for (const cell of cells) {
-        if (typeof cell !== "string" || !/^-?\d+,-?\d+$/.test(cell)) continue;
+      for (const cell of validCells) {
         if (mode === "hide") current.delete(cell);
         else current.add(cell);
       }
@@ -3472,7 +3477,7 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
         sceneId
       );
       if (scene.visible !== 0) {
-        io.to(room(campaignId)).emit("fog:updated", { sceneId, cells, mode });
+        io.to(room(campaignId)).emit("fog:updated", { sceneId, cells: validCells, mode });
         emitSceneVisibilityChange(
           io,
           campaignId,
@@ -3480,7 +3485,7 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
           loadSceneVisibilityState(sceneId)
         );
       } else {
-        io.to(gmRoom(campaignId)).emit("fog:updated", { sceneId, cells, mode });
+        io.to(gmRoom(campaignId)).emit("fog:updated", { sceneId, cells: validCells, mode });
       }
       touchCampaign(campaignId);
     });
@@ -4592,8 +4597,18 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
     on("pointer", ({ campaignId, sceneId, x, y }) => {
       const membership = getMembership(campaignId, socket.data.user.id);
       if (!membership) return;
+      if (typeof sceneId !== "string" || !sceneId || sceneId.length > 80) return;
+      if (typeof x !== "number" || typeof y !== "number") return;
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+      // A GM pointing at a hidden scene must not reveal that scene's id to
+      // players, so those pings stay in the GM room.
+      const sceneVisibility = db
+        .prepare("SELECT visible FROM scenes WHERE id = ? AND campaign_id = ?")
+        .get(sceneId, campaignId) as { visible: number } | undefined;
+      if (!sceneVisibility) return;
+      const audience = sceneVisibility.visible === 0 ? gmRoom(campaignId) : room(campaignId);
       const label = pointerInitials(socket.data.user.displayName, membership.role === "gm");
-      socket.to(room(campaignId)).emit("pointer:show", {
+      socket.to(audience).emit("pointer:show", {
         userId: socket.data.user.id,
         label,
         sceneId,
@@ -4607,6 +4622,7 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
 
     on("pointer:hide", ({ campaignId, sceneId }) => {
       if (!getMembership(campaignId, socket.data.user.id)) return;
+      if (typeof sceneId !== "string" || !sceneId || sceneId.length > 80) return;
       socket.to(room(campaignId)).emit("pointer:hide", {
         userId: socket.data.user.id,
         sceneId,

@@ -223,6 +223,7 @@ import { CharacterExportButtons } from "../CharacterExportButtons";
 import { MoveCampaignWizard } from "../MoveCampaignWizard";
 import { DailyPreparationsModal } from "../DailyPreparationsModal";
 import { DiceRollOverlay } from "../DiceRollOverlay";
+import { getDisplayPreferences, shouldRevealRoll } from "../../displayPreferences";
 import { LongRestModal } from "../LongRestModal";
 import { AfflictionPicker } from "./AfflictionPicker";
 import { CompanionWorkspace } from "./CompanionWorkspace";
@@ -1300,6 +1301,8 @@ export function CharacterSheetView({
   const parsedDc = Number(sheetDc);
   const targetDc = sheetDc.trim() !== "" && Number.isFinite(parsedDc) ? Math.round(parsedDc) : null;
   const revealRoll = useCallback((result: RollResult) => {
+    // Sheet rolls are always the viewer's own, so only "off" suppresses them.
+    if (!shouldRevealRoll(getDisplayPreferences().dice, true)) return;
     rollRevealId.current += 1;
     setRollReveal({ id: rollRevealId.current, result });
   }, []);
@@ -4119,7 +4122,12 @@ export function CharacterSheetView({
                   key={index}
                   type="button"
                   className={draft.play.heroPoints > index ? "is-on" : ""}
-                  aria-label={`Set hero points to ${index + 1}`}
+                  aria-label={
+                    draft.play.heroPoints === index + 1
+                      ? `Hero point ${index + 1} of 3 (spend: set to ${index})`
+                      : `Hero point ${index + 1} of 3 (set to ${index + 1})`
+                  }
+                  aria-pressed={draft.play.heroPoints > index}
                   disabled={!canEdit}
                   onClick={() =>
                     void persist((currentDraft) => ({
@@ -4564,6 +4572,9 @@ export function CharacterSheetView({
                             type="button"
                             className="pb-small-button"
                             title="Second attack with the multiple attack penalty"
+                            aria-label={`${attack.name} second attack ${signed(
+                              attack.attackBonus - (attack.traits.includes("agile") ? 4 : 5)
+                            )}`}
                             onClick={() =>
                               void rollWeaponAttack(
                                 attack,
@@ -4576,12 +4587,16 @@ export function CharacterSheetView({
                               )
                             }
                           >
-                            <RollMark /> 2nd
+                            <RollMark /> 2nd{" "}
+                            {signed(attack.attackBonus - (attack.traits.includes("agile") ? 4 : 5))}
                           </button>
                           <button
                             type="button"
                             className="pb-small-button"
                             title="Third attack with the multiple attack penalty"
+                            aria-label={`${attack.name} third attack ${signed(
+                              attack.attackBonus - (attack.traits.includes("agile") ? 8 : 10)
+                            )}`}
                             onClick={() =>
                               void rollWeaponAttack(
                                 attack,
@@ -4594,7 +4609,10 @@ export function CharacterSheetView({
                               )
                             }
                           >
-                            <RollMark /> 3rd
+                            <RollMark /> 3rd{" "}
+                            {signed(
+                              attack.attackBonus - (attack.traits.includes("agile") ? 8 : 10)
+                            )}
                           </button>
                           <button
                             type="button"

@@ -1,10 +1,28 @@
 export type ContrastSetting = "auto" | "high" | "normal";
 
+/**
+ * How the table shows the shared dice tray.
+ * - `full`: animate every visible roll.
+ * - `short`: animate every roll with a quick tumble and short hold.
+ * - `mine`: animate only rolls you made; other rolls stay in chat.
+ * - `off`: never show the tray; rolls stay in chat.
+ */
+export type DiceAnimationSetting = "full" | "short" | "mine" | "off";
+
+export const DICE_ANIMATION_OPTIONS: { value: DiceAnimationSetting; label: string }[] = [
+  { value: "full", label: "All rolls" },
+  { value: "short", label: "All rolls, quick" },
+  { value: "mine", label: "Only my rolls" },
+  { value: "off", label: "Off (chat only)" },
+];
+
 export interface DisplayPreferences {
   contrast: ContrastSetting;
+  dice: DiceAnimationSetting;
 }
 
 const STORAGE_KEY = "runehall:display:v1";
+const DEFAULTS: DisplayPreferences = { contrast: "auto", dice: "full" };
 const listeners = new Set<() => void>();
 let current: DisplayPreferences = loadPreferences();
 
@@ -12,15 +30,22 @@ function normalizeContrast(value: unknown): ContrastSetting {
   return value === "high" || value === "normal" ? value : "auto";
 }
 
+export function normalizeDiceAnimation(value: unknown): DiceAnimationSetting {
+  return value === "short" || value === "mine" || value === "off" ? value : "full";
+}
+
 function loadPreferences(): DisplayPreferences {
-  if (typeof window === "undefined") return { contrast: "auto" };
+  if (typeof window === "undefined") return { ...DEFAULTS };
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { contrast: "auto" };
-    const parsed = JSON.parse(raw) as { contrast?: unknown };
-    return { contrast: normalizeContrast(parsed?.contrast) };
+    if (!raw) return { ...DEFAULTS };
+    const parsed = JSON.parse(raw) as { contrast?: unknown; dice?: unknown };
+    return {
+      contrast: normalizeContrast(parsed?.contrast),
+      dice: normalizeDiceAnimation(parsed?.dice),
+    };
   } catch {
-    return { contrast: "auto" };
+    return { ...DEFAULTS };
   }
 }
 
@@ -32,6 +57,13 @@ function persist(preferences: DisplayPreferences): void {
     // Storage can be unavailable in private browsing; the in-session setting
     // still applies.
   }
+}
+
+function update(next: DisplayPreferences): void {
+  current = next;
+  persist(current);
+  applyDisplayPreferences(current);
+  for (const listener of listeners) listener();
 }
 
 export function applyDisplayPreferences(preferences: DisplayPreferences = current): void {
@@ -46,11 +78,18 @@ export function getDisplayPreferences(): DisplayPreferences {
 }
 
 export function setContrastSetting(contrast: ContrastSetting): void {
-  const next = normalizeContrast(contrast);
-  current = { contrast: next };
-  persist(current);
-  applyDisplayPreferences(current);
-  for (const listener of listeners) listener();
+  update({ ...current, contrast: normalizeContrast(contrast) });
+}
+
+export function setDiceAnimationSetting(dice: DiceAnimationSetting): void {
+  update({ ...current, dice: normalizeDiceAnimation(dice) });
+}
+
+/** Whether a live roll should open the dice tray for this viewer. */
+export function shouldRevealRoll(setting: DiceAnimationSetting, isOwnRoll: boolean): boolean {
+  if (setting === "off") return false;
+  if (setting === "mine") return isOwnRoll;
+  return true;
 }
 
 export function subscribeDisplayPreferences(listener: () => void): () => void {

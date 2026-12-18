@@ -37,6 +37,8 @@ export interface LiveRollReveal {
   messageId: string;
   result: RollResult;
   roller: string;
+  /** Account that made the roll, used for the "only my rolls" tray setting. */
+  userId: string | null;
 }
 
 export interface UseCampaignTableOptions {
@@ -303,6 +305,7 @@ export function useCampaignTable({
           messageId: message.id,
           result: message.data,
           roller: message.authorName,
+          userId: message.userId,
         });
       }
     };

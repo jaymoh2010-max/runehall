@@ -23,7 +23,14 @@ import type {
   Token,
 } from "../../../shared/types";
 import { FAVORITE_KIND_LABELS, type FavoriteCharacterGroup } from "../../../shared/favorites";
-import { DEGREE_LABELS, applyRollMode, validateFormula, type RollMode } from "../../../shared/dice";
+import {
+  DEGREE_LABELS,
+  ROLL_MODE_LABELS,
+  applyRollMode,
+  validateFormula,
+  type RollMode,
+} from "../../../shared/dice";
+import { DiceAnimationSelect } from "../DiceRollOverlay";
 import { filterChatMessages, rollResponsesForRequest, type ChatFilter } from "../../../shared/chat";
 import { formatTime } from "../../api";
 import { formatRollLabel } from "./rollHelpers";
@@ -211,7 +218,7 @@ export function ChatPanel({
                 className={rollMode === mode ? "is-active" : ""}
                 onClick={() => setRollMode(mode)}
               >
-                {mode === "normal" ? "Normal" : mode === "advantage" ? "Advantage" : "Disadvantage"}
+                {ROLL_MODE_LABELS[mode]}
               </button>
             ))}
           </div>
@@ -222,10 +229,11 @@ export function ChatPanel({
                   Rolls as <span className="mono">{effectiveFormula}</span>
                 </>
               ) : (
-                "Advantage and disadvantage apply to a single d20 check."
+                "Fortune and misfortune apply to a single d20 check."
               )}
             </p>
           ) : null}
+          <DiceAnimationSelect className="dice-tray-setting" />
           <div className="quick-dice">
             {[4, 6, 8, 10, 12, 20].map((sides) => (
               <button key={sides} type="button" onClick={() => setFormula(`1d${sides}`)}>

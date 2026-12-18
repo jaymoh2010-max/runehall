@@ -31,15 +31,21 @@ interface Token {
 
 function tokenize(input: string): Token[] {
   const tokens: Token[] = [];
-  const text = input.replace(/\s+/g, "");
+  // Whitespace separates tokens; it is never stripped first, so "1d6 6" is a
+  // malformed formula rather than silently becoming "1d66".
+  const text = input;
   let i = 0;
   while (i < text.length) {
+    if (/\s/.test(text[i])) {
+      i += 1;
+      continue;
+    }
     const rest = text.slice(i);
-    const dice = rest.match(/^(\d{0,3})d(\d{1,4})(?:(kh|kl)(\d{1,3}))?/i);
+    const dice = rest.match(/^(\d{0,3})d(\d{1,4}|%)(?:\s*(kh|kl)(\d{1,3}))?/i);
     if (dice) {
       const raw = dice[0];
       const count = Number(dice[1] || 1);
-      const sides = Number(dice[2]);
+      const sides = dice[2] === "%" ? 100 : Number(dice[2]);
       const keep = dice[3]
         ? { mode: dice[3].toLowerCase() as "kh" | "kl", n: Number(dice[4]) }
         : null;
@@ -148,6 +154,21 @@ class Parser {
 // ---------------------------------------------------------------------------
 // Evaluation
 // ---------------------------------------------------------------------------
+const rngBuffer = new Uint32Array(2);
+
+/**
+ * Default dice RNG: a uniform float in [0, 1) built from 53 bits of the Web
+ * Crypto CSPRNG (available in Node and every supported browser). Falls back to
+ * Math.random only where crypto is unavailable.
+ */
+export function secureRandom(): number {
+  const cryptoApi = (globalThis as { crypto?: Crypto }).crypto;
+  if (!cryptoApi?.getRandomValues) return Math.random();
+  cryptoApi.getRandomValues(rngBuffer);
+  // 21 high bits + 32 low bits = 53 bits of mantissa.
+  return ((rngBuffer[0] >>> 11) * 4294967296 + rngBuffer[1]) / 9007199254740992;
+}
+
 function rollDie(sides: number, rng: Rng): number {
   return Math.floor(rng() * sides) + 1;
 }
@@ -290,7 +311,18 @@ export function applyAttackPenalty(formula: string, penalty: number): string {
   return `${match[1]}${bonus >= 0 ? "+" : ""}${bonus}${match[3] ?? ""}`;
 }
 
+/**
+ * Internal roll-mode values. PF2e calls these fortune (roll twice, take the
+ * higher) and misfortune (roll twice, take the lower); the identifiers are
+ * kept for compatibility and the UI shows the PF2e names.
+ */
 export type RollMode = "normal" | "advantage" | "disadvantage";
+
+export const ROLL_MODE_LABELS: Record<RollMode, string> = {
+  normal: "Normal",
+  advantage: "Fortune",
+  disadvantage: "Misfortune",
+};
 
 /**
  * Turn the first plain d20 in a formula into advantage or disadvantage
@@ -319,7 +351,7 @@ export function rollFormula(
   if (clean.length > 300) throw new Error("Dice formula is too long.");
   const ast = new Parser(tokenize(clean)).parse();
   const ctx: EvalContext = {
-    rng: options.rng ?? Math.random,
+    rng: options.rng ?? secureRandom,
     terms: [],
     constants: [],
     d20: null,

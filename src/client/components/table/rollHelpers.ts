@@ -1,11 +1,11 @@
-import { applyRollMode, type RollMode } from "../../../shared/dice";
+import { applyRollMode, ROLL_MODE_LABELS, type RollMode } from "../../../shared/dice";
 import type { DiceTerm } from "../../../shared/types";
 
 /** Show the roll mode only when it actually changed the formula. */
 export function formatRollLabel(label: string, formula: string, mode: RollMode): string {
   const plain = label.trim() || "Roll";
   if (mode === "normal" || applyRollMode(formula.trim(), mode) === formula.trim()) return plain;
-  return `${plain} (${mode})`;
+  return `${plain} (${ROLL_MODE_LABELS[mode].toLowerCase()})`;
 }
 
 /** Which dice in a term were kept; duplicates are matched by value in order. */

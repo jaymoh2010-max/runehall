@@ -2224,17 +2224,17 @@ test("GM rolls monster strikes and spells from the token panel", async ({ page }
   ).toHaveText("2 actions");
 
   await actions.getByRole("button", { name: "2nd", exact: true }).first().click();
-  const strikeRoll = page.getByRole("dialog", { name: /Air Scamp: Jaws attack \(2nd\) roll/ });
+  const strikeRoll = page.getByRole("region", { name: /Air Scamp: Jaws attack \(2nd\) roll/ });
   await expect(strikeRoll).toBeVisible();
   await expect(strikeRoll).toBeHidden({ timeout: 8_000 });
 
   await actions.getByRole("button", { name: "Spell attack +9" }).click();
-  const spellRoll = page.getByRole("dialog", { name: /Air Scamp: Spell attack roll/ });
+  const spellRoll = page.getByRole("region", { name: /Air Scamp: Spell attack roll/ });
   await expect(spellRoll).toBeVisible();
   await expect(spellRoll).toBeHidden({ timeout: 8_000 });
 
   await actions.getByRole("button", { name: "2d6 bludgeoning", exact: true }).click();
-  const damageRoll = page.getByRole("dialog", {
+  const damageRoll = page.getByRole("region", {
     name: /Air Scamp: Gust of Wind damage \(bludgeoning\) roll/,
   });
   await expect(damageRoll).toBeVisible();
@@ -2242,7 +2242,7 @@ test("GM rolls monster strikes and spells from the token panel", async ({ page }
 
   await actions.getByRole("checkbox", { name: "GM only" }).check();
   await actions.getByRole("button", { name: "+9", exact: true }).first().click();
-  const secretRoll = page.getByRole("dialog", { name: /Air Scamp: Jaws attack roll/ });
+  const secretRoll = page.getByRole("region", { name: /Air Scamp: Jaws attack roll/ });
   await expect(secretRoll).toBeVisible();
   await expect(secretRoll).toBeHidden({ timeout: 8_000 });
 });

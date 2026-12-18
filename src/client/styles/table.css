@@ -2162,8 +2162,61 @@ body.table-fullscreen-active {
     0 30px 75px rgba(0, 0, 0, 0.58),
     0 0 0 1px rgba(255, 255, 255, 0.06) inset,
     0 0 0 5px rgba(15, 9, 6, 0.55);
-  pointer-events: auto;
+  /* Non-modal: clicks pass through to the page except on the dismiss button. */
+  pointer-events: none;
   animation: diceTrayIn 0.3s cubic-bezier(0.18, 0.9, 0.3, 1.05) both;
+}
+.dice-roll-tray .dice-roll-close {
+  pointer-events: auto;
+}
+/* Keep the tray clear of the table chat column when it is open. */
+@media (min-width: 1161px) {
+  body:has(.core-table-vtt:not(.right-collapsed)) .dice-roll-overlay {
+    right: 350px;
+  }
+}
+.dice-roll-tray.is-quick {
+  height: 240px;
+}
+.dice-roll-nat {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-style: normal;
+  font-weight: 700;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.dice-roll-nat.is-nat20 {
+  background: rgba(143, 208, 164, 0.2);
+  color: #a6e3b9;
+  box-shadow: 0 0 12px rgba(143, 208, 164, 0.35);
+}
+.dice-roll-nat.is-nat1 {
+  background: rgba(224, 138, 138, 0.2);
+  color: #f0a3a3;
+}
+.dice-roll-pending {
+  position: absolute;
+  right: 18px;
+  bottom: 16px;
+  z-index: 1;
+  font-size: 0.72rem;
+  color: rgba(245, 232, 207, 0.7);
+}
+.dice-animation-select {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.8rem;
+  color: var(--muted, #a9a49b);
+}
+.dice-animation-select select {
+  min-height: 32px;
+  max-width: 60%;
 }
 .dice-roll-tray::before {
   content: "";

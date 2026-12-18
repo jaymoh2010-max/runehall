@@ -23,7 +23,7 @@ import { SAVE_LABELS } from "../../../shared/types";
 import { DEGREE_LABELS, rollFormula, signed } from "../../../shared/dice";
 import { suggestedTokenPosition } from "../../../shared/tokens";
 import { effectiveMapLayers } from "../../../shared/mapLayers";
-import { filterInitiativeForPlayers } from "../../../shared/initiative";
+import { filterInitiativeForPlayers, sortInitiativeEntries } from "../../../shared/initiative";
 import { playerVisibleTokenIds } from "../../../shared/playerVision";
 import { GM_POINTER_COLOR, PLAYER_POINTER_COLORS, pointerInitials } from "../../../shared/pointer";
 import { DRAWING_COLORS, DRAWING_WIDTHS } from "../../../shared/drawings";
@@ -63,7 +63,8 @@ import { defaultSecretRolls } from "./tokenPanelDefaults";
 import { MapScreenReaderSummary } from "./MapScreenReaderSummary";
 import { CharacterSheetView } from "../sheet/CharacterSheetView";
 import { EncounterBuilder } from "../campaign/EncounterBuilder";
-import { DiceRollOverlay } from "../DiceRollOverlay";
+import { DiceRollOverlay, useDiceAnimationSetting } from "../DiceRollOverlay";
+import { shouldRevealRoll } from "../../displayPreferences";
 import { useCampaignTable, type LiveRollReveal } from "./useCampaignTable";
 import { characterTokenPayload } from "./characterDrag";
 import { sceneFogCells } from "../../../shared/fog";
@@ -105,9 +106,16 @@ export function VttTable({
 }: VttTableProps) {
   const toast = useToasts((state) => state.push);
   const [rollReveals, setRollReveals] = useState<RollReveal[]>([]);
-  const queueRollReveal = useCallback(({ messageId, result, roller }: LiveRollReveal) => {
-    setRollReveals((current) => enqueueRollReveal(current, { id: messageId, result, roller }));
-  }, []);
+  const diceSetting = useDiceAnimationSetting();
+  const diceSettingRef = useRef(diceSetting);
+  diceSettingRef.current = diceSetting;
+  const queueRollReveal = useCallback(
+    ({ messageId, result, roller, userId }: LiveRollReveal) => {
+      if (!shouldRevealRoll(diceSettingRef.current, userId === user.id)) return;
+      setRollReveals((current) => enqueueRollReveal(current, { id: messageId, result, roller }));
+    },
+    [user.id]
+  );
   const dismissRollReveal = useCallback(() => {
     setRollReveals((current) => current.slice(1));
   }, []);
@@ -1434,7 +1442,7 @@ export function VttTable({
 
   const addManualInitiative = (name: string, value: number) => {
     const activeId = initiative[turnIndex]?.id ?? null;
-    const next = [
+    const next = sortInitiativeEntries([
       ...initiative,
       {
         id: `init_manual_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
@@ -1447,7 +1455,7 @@ export function VttTable({
         groupId: null,
         perception: undefined,
       },
-    ].sort((a, b) => b.initiative - a.initiative || a.name.localeCompare(b.name));
+    ]);
     const nextTurn = activeId
       ? Math.max(
           0,
@@ -1462,6 +1470,25 @@ export function VttTable({
       if (!message) toast("That roll request could not be sent.", "error");
       else toast("Roll request sent to the table.", "success");
     });
+  };
+
+  // Delete / Backspace removes the GM's current token selection after a
+  // confirm. Kept in a ref so the stable hotkey listener sees fresh selection.
+  const deleteSelectionRef = useRef<() => boolean>(() => false);
+  deleteSelectionRef.current = () => {
+    if (!isGm || previewAsPlayer) return false;
+    if (selectedTokenIds.length > 1) {
+      const count = selectedTokenIds.length;
+      if (window.confirm(`Delete ${count} selected tokens?`)) bulkDelete();
+      return true;
+    }
+    const target = selectedToken ?? null;
+    if (!target) return false;
+    if (window.confirm(`Delete ${target.name}?`)) {
+      deleteToken(target.id);
+      setSelectedTokenId(null);
+    }
+    return true;
   };
 
   useEffect(() => {
@@ -1542,6 +1569,10 @@ export function VttTable({
         return;
       }
       if (!isGm || previewAsPlayer) return;
+      if (event.key === "Delete" || event.key === "Backspace") {
+        if (deleteSelectionRef.current()) event.preventDefault();
+        return;
+      }
       if ((key === "r" || key === "h" || key === "g") && activeScene?.fogEnabled) {
         event.preventDefault();
         const tool = key === "r" ? "reveal" : key === "h" ? "hide" : "drag";
@@ -2641,6 +2672,8 @@ export function VttTable({
           key={rollReveals[0].id}
           roll={rollReveals[0].result}
           roller={rollReveals[0].roller}
+          quick={diceSetting === "short" || rollReveals.length > 1}
+          pending={rollReveals.length - 1}
           onDone={dismissRollReveal}
         />
       ) : null}

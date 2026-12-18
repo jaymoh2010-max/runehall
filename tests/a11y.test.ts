@@ -201,7 +201,7 @@ describe("display preferences", () => {
   it("loads, applies, and persists contrast choices", async () => {
     const { store, root } = setup(JSON.stringify({ contrast: "high" }));
     const preferences = await import("../src/client/displayPreferences");
-    expect(preferences.getDisplayPreferences()).toEqual({ contrast: "high" });
+    expect(preferences.getDisplayPreferences()).toEqual({ contrast: "high", dice: "full" });
     preferences.applyDisplayPreferences();
     expect(root.dataset.contrast).toBe("high");
 
@@ -243,5 +243,24 @@ describe("display preferences", () => {
     expect(preferences.effectiveHighContrast("auto", true)).toBe(true);
     expect(preferences.effectiveHighContrast("auto", false)).toBe(false);
     expect(preferences.systemPrefersHighContrast()).toBe(false);
+  });
+
+  it("stores the dice tray setting beside contrast and gates reveals", async () => {
+    const { store } = setup(JSON.stringify({ contrast: "high", dice: "bogus" }));
+    const preferences = await import("../src/client/displayPreferences");
+    expect(preferences.getDisplayPreferences().dice).toBe("full");
+
+    preferences.setDiceAnimationSetting("mine");
+    const saved = JSON.parse(store.get("runehall:display:v1") ?? "{}");
+    expect(saved).toEqual({ contrast: "high", dice: "mine" });
+
+    preferences.setContrastSetting("normal");
+    expect(preferences.getDisplayPreferences()).toEqual({ contrast: "normal", dice: "mine" });
+
+    expect(preferences.shouldRevealRoll("full", false)).toBe(true);
+    expect(preferences.shouldRevealRoll("short", false)).toBe(true);
+    expect(preferences.shouldRevealRoll("mine", false)).toBe(false);
+    expect(preferences.shouldRevealRoll("mine", true)).toBe(true);
+    expect(preferences.shouldRevealRoll("off", true)).toBe(false);
   });
 });

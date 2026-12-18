@@ -35,7 +35,7 @@ import { useCampaignTable } from "../components/table/useCampaignTable";
 import { ChatPanel } from "../components/table/ChatPanel";
 import { SoundPanel } from "../components/table/SoundPanel";
 import { PlayerMap } from "../components/play/PlayerMap";
-import { PlayerSheetPanel } from "../components/play/PlayerSheetPanel";
+import { PlayerSheetPanel, type SheetRollOptions } from "../components/play/PlayerSheetPanel";
 import { JournalBody } from "../components/JournalBody";
 import { SessionScheduleCard } from "../components/campaign/SessionScheduleCard";
 import { HighContrastToggle } from "../components/HighContrastToggle";
@@ -342,7 +342,8 @@ function PlayerShell({
     requestId?: string | null,
     upgradeSuccess?: boolean,
     onResult?: (result: RollResult) => void,
-    meta?: DiceRollMeta
+    meta?: DiceRollMeta,
+    characterId?: string | null
   ) => {
     if (!online) {
       toast("Reconnect before rolling.", "error");
@@ -358,6 +359,7 @@ function PlayerShell({
         visibility: gmOnly ? "gm" : "all",
         requestId: requestId ?? null,
         upgradeSuccess: upgradeSuccess === true,
+        ...(characterId ? { characterId } : {}),
         ...(meta?.targetTokenIds?.length ? { targetTokenIds: meta.targetTokenIds } : {}),
         ...(meta?.rollKind ? { rollKind: meta.rollKind } : {}),
         ...(meta?.damage ? { damage: meta.damage } : {}),
@@ -378,9 +380,20 @@ function PlayerShell({
     );
   };
 
-  const rollFromSheet = (formula: string, label: string) => {
-    setTab("chat");
-    rollDice(formula, label, null, false);
+  // Sheet rolls stay on the Sheet tab (the result arrives as a toast and in
+  // chat) so a Strike can be followed by damage without switching tabs.
+  const rollFromSheet = (formula: string, label: string, options: SheetRollOptions = {}) => {
+    rollDice(
+      formula,
+      label,
+      null,
+      false,
+      null,
+      options.upgradeSuccess,
+      undefined,
+      options.meta,
+      activeCharacter?.id ?? null
+    );
   };
 
   const moveToken = (tokenId: string, x: number, y: number) => {
@@ -572,7 +585,8 @@ function PlayerShell({
                   null,
                   roll.upgradeSuccess,
                   undefined,
-                  favoriteRollMeta(roll)
+                  favoriteRollMeta(roll),
+                  activeCharacter?.id ?? null
                 )
               }
             />
