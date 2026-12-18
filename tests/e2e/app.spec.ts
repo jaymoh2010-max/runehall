@@ -830,6 +830,14 @@ test("player sees the core table without GM tools", async ({ page, browser }) =>
 
   await page.getByRole("button", { name: "My sheet", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Pathbuilder E2E Hero" })).toBeVisible();
+  const dockedSheet = page.locator(".pb-sheet-overlay");
+  const dockedBox = await dockedSheet.boundingBox();
+  const viewportSize = page.viewportSize();
+  expect(dockedBox).toBeTruthy();
+  expect(viewportSize).toBeTruthy();
+  expect(dockedBox!.x).toBeGreaterThan(0);
+  expect(dockedBox!.x + dockedBox!.width).toBeLessThanOrEqual(viewportSize!.width + 1);
+  await expect(page.locator(".scene-viewport")).toBeVisible();
   await page.getByRole("button", { name: "Feats", exact: true }).click();
   const overlayFeat = page.locator(".pb-feat-row").filter({ hasText: "Toughness" });
   await expect(overlayFeat).toBeVisible();
