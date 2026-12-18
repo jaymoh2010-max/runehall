@@ -7,16 +7,24 @@ import {
   MessageSquare,
   Send,
   Sparkles,
+  Star,
   Swords,
 } from "lucide-react";
 import type {
   ChatMessage,
+  DiceRollMeta,
+  FavoriteRoll,
   PublicUser,
   RollRequest,
   RollResult,
   PresenceUser,
   Token,
 } from "../../../shared/types";
+import {
+  FAVORITE_KIND_LABELS,
+  favoriteRollMeta,
+  type FavoriteCharacterGroup,
+} from "../../../shared/favorites";
 import { DEGREE_LABELS, applyRollMode, validateFormula, type RollMode } from "../../../shared/dice";
 import { filterChatMessages, rollResponsesForRequest, type ChatFilter } from "../../../shared/chat";
 import { formatTime } from "../../api";
@@ -35,7 +43,8 @@ interface ChatPanelProps {
     label: string,
     dc: number | null,
     gmOnly: boolean,
-    requestId?: string | null
+    requestId?: string | null,
+    options?: { upgradeSuccess?: boolean; meta?: DiceRollMeta }
   ) => void;
   onRequest: (formula: string, label: string, dc: number | null) => void;
   disabled?: boolean;
@@ -43,6 +52,8 @@ interface ChatPanelProps {
   campaignId?: string;
   /** Active-scene tokens offered as targets in the GM roll-card apply flow. */
   tokens?: Token[];
+  /** Characters whose starred abilities appear in the Favorites tab. */
+  favoriteCharacters?: FavoriteCharacterGroup[];
 }
 
 export function ChatPanel({
@@ -56,8 +67,9 @@ export function ChatPanel({
   disabled,
   campaignId,
   tokens = [],
+  favoriteCharacters = [],
 }: ChatPanelProps) {
-  const [tab, setTab] = useState<"chat" | "dice">("chat");
+  const [tab, setTab] = useState<"chat" | "dice" | "favorites">("chat");
   const [filter, setFilter] = useState<ChatFilter>("all");
   const [text, setText] = useState("");
   const [formula, setFormula] = useState("1d20+5");
@@ -136,6 +148,13 @@ export function ChatPanel({
           onClick={() => setTab("dice")}
         >
           <Dices size={14} /> Dice tray
+        </button>
+        <button
+          type="button"
+          className={tab === "favorites" ? "is-active" : ""}
+          onClick={() => setTab("favorites")}
+        >
+          <Star size={14} /> Favorites
         </button>
       </div>
 
@@ -269,6 +288,18 @@ export function ChatPanel({
             </div>
           ) : null}
         </div>
+      ) : tab === "favorites" ? (
+        <FavoriteTray
+          groups={favoriteCharacters}
+          disabled={disabled}
+          onRoll={(roll) => {
+            if (disabled) return;
+            onRoll(roll.formula, roll.label, null, false, null, {
+              upgradeSuccess: roll.upgradeSuccess,
+              meta: favoriteRollMeta(roll),
+            });
+          }}
+        />
       ) : (
         <div className="chat-log">
           <div className="chat-filters">
@@ -376,6 +407,86 @@ export function ChatPanel({
           onClose={() => setApplyMessage(null)}
         />
       ) : null}
+    </div>
+  );
+}
+
+function FavoriteTray({
+  groups,
+  disabled,
+  onRoll,
+}: {
+  groups: FavoriteCharacterGroup[];
+  disabled?: boolean;
+  onRoll: (roll: FavoriteRoll) => void;
+}) {
+  const visibleGroups = groups.filter((group) => group.favorites.length > 0);
+  const total = visibleGroups.reduce((count, group) => count + group.favorites.length, 0);
+  if (!total) {
+    return (
+      <div className="favorites-tray">
+        <div className="chat-empty">
+          <Star size={24} />
+          <p>No favorites yet. Star weapons, spells, and checks on your character sheet.</p>
+        </div>
+        <p className="tiny muted favorites-hint">
+          Open your character sheet and click the star beside a roll to add it here.
+        </p>
+      </div>
+    );
+  }
+  return (
+    <div className="favorites-tray">
+      <div className="dice-tray-head">
+        <div>
+          <h3>Favorites</h3>
+          <p className="tiny muted">
+            Roll your character&apos;s starred attacks, spells, and checks.
+          </p>
+        </div>
+        <Star size={17} className="gold-text" />
+      </div>
+      {visibleGroups.map((group) => (
+        <section
+          className="favorites-group"
+          key={group.characterId}
+          aria-label={`${group.characterName} favorites`}
+        >
+          {visibleGroups.length > 1 ? (
+            <h4 className="favorites-character">{group.characterName}</h4>
+          ) : null}
+          <div className="favorites-list">
+            {group.favorites.map((favorite) => (
+              <article className="favorite-card" key={favorite.id}>
+                <div className="favorite-card-head">
+                  <span className="favorite-kind">{FAVORITE_KIND_LABELS[favorite.kind]}</span>
+                  <strong>{favorite.name}</strong>
+                </div>
+                {favorite.detail ? <p className="favorite-detail">{favorite.detail}</p> : null}
+                <div className="favorite-rolls">
+                  {favorite.rolls.map((roll, index) => (
+                    <button
+                      key={`${roll.label}-${roll.formula}-${index}`}
+                      type="button"
+                      className="favorite-roll"
+                      disabled={disabled}
+                      title={`Roll ${roll.label} (${roll.formula})`}
+                      onClick={() => onRoll(roll)}
+                    >
+                      <Dices size={12} />
+                      <span>{roll.shortLabel}</span>
+                      <em className="mono">{roll.formula}</em>
+                    </button>
+                  ))}
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      ))}
+      <p className="tiny muted favorites-hint">
+        Star or unstar abilities on your character sheet to update this list.
+      </p>
     </div>
   );
 }

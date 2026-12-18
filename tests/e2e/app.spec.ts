@@ -1725,6 +1725,43 @@ test("GM places a token, chats, rolls, and opens the scenes manager", async ({ p
   await expect(page.getByRole("button", { name: "Upload audio" })).toBeVisible();
 });
 
+test("starred sheet rolls appear in the Favorites tab and roll from there", async ({ page }) => {
+  test.setTimeout(60_000);
+  await signIn(page, admin);
+  const campaignId = campaignPath.split("/").pop();
+  const list = await page.request.get(`/api/characters?campaignId=${campaignId}`);
+  const characters = (await list.json()) as { characters: { id: string; name: string }[] };
+  const hero = characters.characters.find((entry) => entry.name === "E2E Hero");
+  expect(hero).toBeTruthy();
+
+  await page.goto(`/characters/${hero!.id}`);
+  await expect(page.locator(".pb-sheet-page")).toBeVisible({ timeout: 15_000 });
+  const athleticsRow = page.locator(".pb-skill-row").filter({ hasText: "Athletics" });
+  await athleticsRow.getByRole("button", { name: "Add Athletics to favorites" }).click();
+  await expect(
+    athleticsRow.getByRole("button", { name: "Remove Athletics from favorites" })
+  ).toHaveAttribute("aria-pressed", "true");
+  const perceptionStat = page.locator(".pb-point-stat").filter({ hasText: "Perception" });
+  await perceptionStat.getByRole("button", { name: "Add Perception to favorites" }).click();
+  await expect(
+    perceptionStat.getByRole("button", { name: "Remove Perception from favorites" })
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText("Saved.").first()).toBeVisible({ timeout: 15_000 });
+
+  await page.goto(campaignPath);
+  await expect(page.locator(".core-connection")).toHaveClass(/is-online/, { timeout: 15_000 });
+  await page.getByRole("button", { name: "Favorites" }).click();
+  const tray = page.locator(".favorites-tray");
+  await expect(tray).toContainText("Athletics");
+  await expect(tray).toContainText("Perception");
+  await tray.locator(".favorite-card").filter({ hasText: "Athletics" }).getByRole("button").click();
+
+  await page.getByRole("button", { name: "Table talk" }).click();
+  const rollMessage = page.locator(".chat-roll").filter({ hasText: "Athletics check" });
+  await expect(rollMessage).toBeVisible({ timeout: 15_000 });
+  await expect(rollMessage.locator(".roll-card")).toContainText("1d20");
+});
+
 test("roll reveals are shared and queue in rolled order", async ({ page, browser }) => {
   test.setTimeout(60_000);
   await signIn(page, admin);

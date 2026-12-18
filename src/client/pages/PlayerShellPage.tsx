@@ -24,6 +24,7 @@ import type {
   Token,
 } from "../../shared/types";
 import { emptySchedule } from "../../shared/sessionSchedule";
+import { favoritesFromPlay, type FavoriteCharacterGroup } from "../../shared/favorites";
 import { PLAYER_POINTER_COLORS, pointerInitials } from "../../shared/pointer";
 import { api } from "../api";
 import { errorMessage, useSession, useToasts } from "../stores";
@@ -249,6 +250,18 @@ function PlayerShell({
   );
   const activeCharacter =
     characters.find((character) => character.id === selectedCharacterId) ?? myCharacters[0] ?? null;
+  const favoriteCharacters = useMemo<FavoriteCharacterGroup[]>(() => {
+    const favorites = favoritesFromPlay(activeCharacter?.data.play);
+    return activeCharacter && favorites.length
+      ? [
+          {
+            characterId: activeCharacter.id,
+            characterName: activeCharacter.name,
+            favorites,
+          },
+        ]
+      : [];
+  }, [activeCharacter]);
   const activeScene = scenes.find((scene) => scene.id === activeSceneId) ?? scenes[0] ?? null;
   const sceneTokens = activeScene ? tokens.filter((token) => token.sceneId === activeScene.id) : [];
   const selectedToken = sceneTokens.find((token) => token.id === selectedTokenId) ?? null;
@@ -561,9 +574,21 @@ function PlayerShell({
               user={user}
               isGm={false}
               onSend={sendChat}
-              onRoll={rollDice}
+              onRoll={(formula, label, dc, gmOnly, requestId, options) =>
+                rollDice(
+                  formula,
+                  label,
+                  dc,
+                  gmOnly,
+                  requestId,
+                  options?.upgradeSuccess,
+                  undefined,
+                  options?.meta
+                )
+              }
               onRequest={() => undefined}
               disabled={!online}
+              favoriteCharacters={favoriteCharacters}
             />
           </div>
         ) : null}
