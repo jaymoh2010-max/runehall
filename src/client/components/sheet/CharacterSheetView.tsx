@@ -509,6 +509,7 @@ export function CharacterSheetView({
   const currentUser = useSession((state) => state.user);
   const navigate = useNavigate();
   const [character, setCharacter] = useState<CharacterRecord | null>(null);
+  const sourcePackQuery = character?.campaignSourcePacks?.join(",") ?? "";
   const [draft, setDraft] = useState<CharacterDraft | null>(null);
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const onCloseRef = useRef(onClose);
@@ -1031,6 +1032,7 @@ export function CharacterSheetView({
         params.set("limit", String(itemLimit));
         if ((draft?.contentMode ?? "core") !== "expanded") params.set("core", "1");
         params.set("legacy", draft?.includeLegacy ? "1" : "0");
+        if (sourcePackQuery) params.set("sourcePacks", sourcePackQuery);
         const category = ITEM_CATEGORIES.find((entry) => entry.id === itemCategory);
         if (category?.type) params.set("type", category.type);
         if (category?.runeOnly) params.set("runeOnly", "1");
@@ -1062,6 +1064,7 @@ export function CharacterSheetView({
   }, [
     draft?.contentMode,
     draft?.includeLegacy,
+    sourcePackQuery,
     itemCategory,
     itemLevelFilter,
     itemLimit,
@@ -6905,6 +6908,7 @@ export function CharacterSheetView({
           onExpandedChange={() => undefined}
           contentModeLocked
           legacyDefault={draft.includeLegacy}
+          sourcePacks={character?.campaignSourcePacks}
           legacyLocked
           excludeIds={[
             ...sourceSpellIds(draft, classData),
@@ -6937,6 +6941,7 @@ export function CharacterSheetView({
           onExpandedChange={() => undefined}
           contentModeLocked
           legacyDefault={draft.includeLegacy}
+          sourcePacks={character?.campaignSourcePacks}
           legacyLocked
           requiredTrait={itemCast.item.name.startsWith("Cyrusian Wand") ? "illusion" : undefined}
           confirmLabel={itemCast.kind === "wand" ? "Cast from wand" : "Cast from scroll"}

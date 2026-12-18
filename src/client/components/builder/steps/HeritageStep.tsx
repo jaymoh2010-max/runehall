@@ -108,7 +108,7 @@ import { DeityPicker, EquipmentPicker, FeatPicker, SpellPicker } from "../picker
 import { ContentSourceToggle } from "../ContentSourceToggle";
 import { RunePicker } from "../RunePicker";
 import {
-  isCoreSource,
+  sourceAllowedByContent,
   rulesetContentMode,
   rulesetIncludesLegacy,
   rulesetLabel,
@@ -134,13 +134,13 @@ export function HeritageStep({
   contentModeLocked,
   legacyDefault,
   legacyLocked,
+  sourcePacks,
 }: BuilderProps) {
   const [query, setQuery] = useState("");
   const [legacy, setLegacy] = useState(legacyDefault);
   useEffect(() => {
     setLegacy(legacyDefault);
   }, [legacyDefault]);
-  const expanded = contentMode === "expanded";
   const ancestry = staticData.ancestries.find((a) => a.id === draft.ancestryId) ?? null;
   const all = ancestry
     ? staticData.heritages.filter(
@@ -151,8 +151,10 @@ export function HeritageStep({
       )
     : staticData.heritages;
   const visible = all.filter((heritage) => {
-    if (!legacy && !heritage.remaster) return false;
-    if (!expanded && heritage.id !== draft.heritageId && !isCoreSource(heritage.source))
+    if (
+      heritage.id !== draft.heritageId &&
+      !sourceAllowedByContent(heritage, contentMode, legacy, "character", sourcePacks)
+    )
       return false;
     const q = query.trim().toLowerCase();
     return !q || `${heritage.name} ${heritage.traits.join(" ")}`.toLowerCase().includes(q);

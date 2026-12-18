@@ -108,7 +108,7 @@ import { DeityPicker, EquipmentPicker, FeatPicker, SpellPicker } from "../picker
 import { ContentSourceToggle } from "../ContentSourceToggle";
 import { RunePicker } from "../RunePicker";
 import {
-  isCoreSource,
+  sourceAllowedByContent,
   rulesetContentMode,
   rulesetIncludesLegacy,
   rulesetLabel,
@@ -126,13 +126,13 @@ export function AncestryStep({
   contentModeLocked,
   legacyDefault,
   legacyLocked,
+  sourcePacks,
 }: BuilderProps) {
   const [query, setQuery] = useState("");
   const [legacy, setLegacy] = useState(legacyDefault);
   useEffect(() => {
     setLegacy(legacyDefault);
   }, [legacyDefault]);
-  const expanded = contentMode === "expanded";
   const selected = staticData.ancestries.find((a) => a.id === draft.ancestryId) ?? null;
   const hpLabel = (ancestry: Ancestry) =>
     ancestry.hpBySize
@@ -140,8 +140,10 @@ export function AncestryStep({
       : `${ancestry.hp} HP`;
   const speedLabel = (ancestry: Ancestry) => ancestry.speedNote || `${ancestry.speed} ft.`;
   const visible = staticData.ancestries.filter((ancestry) => {
-    if (!legacy && !ancestry.remaster) return false;
-    if (!expanded && ancestry.id !== draft.ancestryId && !isCoreSource(ancestry.source))
+    if (
+      ancestry.id !== draft.ancestryId &&
+      !sourceAllowedByContent(ancestry, contentMode, legacy, "character", sourcePacks)
+    )
       return false;
     const q = query.trim().toLowerCase();
     return !q || `${ancestry.name} ${ancestry.traits.join(" ")}`.toLowerCase().includes(q);

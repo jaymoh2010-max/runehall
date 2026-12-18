@@ -7863,7 +7863,8 @@ body.table-fullscreen-active {
   z-index: 7;
   transform: translate(34%, 34%) scale(0.68);
 }
-.scene-token.is-mount-target {
+.scene-token.is-mount-target,
+.scene-token.is-stack-target {
   box-shadow:
     0 0 0 4px rgba(126, 200, 148, 0.65),
     0 7px 22px rgba(0, 0, 0, 0.5);
@@ -7898,24 +7899,6 @@ body.table-fullscreen-active {
   color: var(--gold-bright);
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75);
   pointer-events: none;
-}
-.scene-token-name {
-  position: absolute;
-  left: 50%;
-  top: calc(100% + 3px);
-  transform: translateX(-50%);
-  white-space: nowrap;
-  background: rgba(8, 11, 16, 0.9);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 4px;
-  color: var(--text-2);
-  font-size: 11px;
-  line-height: 1.2;
-  padding: 1px 5px;
-  pointer-events: none;
-  max-width: 160px;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .token-hp {
   position: absolute;

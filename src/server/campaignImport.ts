@@ -1,12 +1,13 @@
 import { assignCampaignMemberColor, getMembership, getUserByUsername } from "./access";
 import fs from "node:fs";
 import path from "node:path";
-import { contextForDraft } from "./compendium";
+import { contextForCampaign } from "./campaignContext";
 import { db, transaction } from "./db";
 import { clearTurnUndo } from "./turnUndo";
 import { characterSummary, normalizeCharacterDraft } from "../shared/rules";
 import {
   normalizeCampaignRuleset,
+  normalizeCampaignSourcePacks,
   rulesetContentMode,
   rulesetIncludesLegacy,
 } from "../shared/content";
@@ -204,6 +205,7 @@ export function importCampaign(
   if (!name) throw new Error("The export does not contain a campaign name.");
   const description = longText(campaignData.description, "", 2000);
   const ruleset = normalizeCampaignRuleset(campaignData.ruleset);
+  const sourcePacks = normalizeCampaignSourcePacks(campaignData.sourcePacks);
   const freeArchetype = campaignData.freeArchetype === true;
   const automaticBonusProgression = campaignData.automaticBonusProgression === true;
   const playerItemGrant = campaignData.playerItemGrant === true;
@@ -233,8 +235,19 @@ export function importCampaign(
       const campaignId = newId("camp");
       const ts = now();
       db.prepare(
-        "INSERT INTO campaigns (id, name, description, gm_id, invite_code, ruleset, created_at, updated_at, last_played_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
-      ).run(campaignId, name, description, userId, uniqueInviteCode(), ruleset, ts, ts, ts);
+        "INSERT INTO campaigns (id, name, description, gm_id, invite_code, ruleset, source_packs, created_at, updated_at, last_played_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+      ).run(
+        campaignId,
+        name,
+        description,
+        userId,
+        uniqueInviteCode(),
+        ruleset,
+        JSON.stringify(sourcePacks),
+        ts,
+        ts,
+        ts
+      );
       db.prepare(
         "UPDATE campaigns SET free_archetype = ?, automatic_bonus_progression = ?, player_item_grant = ?, map_layers_enabled = ?, map_layers = ? WHERE id = ?"
       ).run(
@@ -486,10 +499,7 @@ export function importCampaign(
           );
           draft.contentMode = rulesetContentMode(ruleset);
           draft.includeLegacy = rulesetIncludesLegacy(ruleset);
-          const summary = characterSummary(
-            draft,
-            contextForDraft(draft, freeArchetype, automaticBonusProgression)
-          );
+          const summary = characterSummary(draft, contextForCampaign(campaignId, draft));
           const exportOwner = text(character.userId, "", 120);
           const mappedOwner = memberUserByExportId.get(exportOwner);
           const ownerId = mappedOwner ?? userId;

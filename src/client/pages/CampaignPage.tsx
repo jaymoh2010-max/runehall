@@ -28,6 +28,7 @@ import type {
   CampaignAsset,
   CampaignRuleset,
   CampaignSchedule,
+  CampaignSourcePack,
   CampaignSession,
   CampaignSummary,
   CampaignTable,
@@ -68,6 +69,7 @@ import {
 import { VttTable } from "../components/table/VttTable";
 import { InviteModal } from "../components/campaign/InviteModal";
 import { AwardTreasureModal } from "../components/campaign/AwardTreasureModal";
+import { CampaignSourcePackChoices } from "../components/campaign/CampaignSourcePackChoices";
 import { CorePartyPanel } from "../components/campaign/CorePartyPanel";
 import { SafetyPanel } from "../components/campaign/SafetyPanel";
 import { FirstRunChecklist } from "../components/campaign/FirstRunChecklist";
@@ -152,6 +154,7 @@ export function CampaignPage() {
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [settingsDescription, setSettingsDescription] = useState("");
   const [settingsRuleset, setSettingsRuleset] = useState<CampaignRuleset>("core");
+  const [settingsSourcePacks, setSettingsSourcePacks] = useState<CampaignSourcePack[]>([]);
   const [settingsFreeArchetype, setSettingsFreeArchetype] = useState(false);
   const [settingsAutomaticBonusProgression, setSettingsAutomaticBonusProgression] = useState(false);
   const [settingsPlayerItemGrant, setSettingsPlayerItemGrant] = useState(false);
@@ -168,6 +171,7 @@ export function CampaignPage() {
     set("name", setSettingsName, next.name);
     set("description", setSettingsDescription, next.description);
     set("ruleset", setSettingsRuleset, next.ruleset);
+    set("sourcePacks", setSettingsSourcePacks, next.sourcePacks ?? []);
     set("freeArchetype", setSettingsFreeArchetype, next.freeArchetype);
     set(
       "automaticBonusProgression",
@@ -676,6 +680,7 @@ export function CampaignPage() {
           name: settingsName,
           description: settingsDescription,
           ruleset: settingsRuleset,
+          sourcePacks: settingsSourcePacks,
           freeArchetype: settingsFreeArchetype,
           automaticBonusProgression: settingsAutomaticBonusProgression,
           playerItemGrant: settingsPlayerItemGrant,
@@ -695,6 +700,7 @@ export function CampaignPage() {
                 name: result.campaign.name,
                 description: result.campaign.description,
                 ruleset: result.campaign.ruleset,
+                sourcePacks: result.campaign.sourcePacks,
                 freeArchetype: result.campaign.freeArchetype,
                 automaticBonusProgression: result.campaign.automaticBonusProgression,
                 playerItemGrant: result.campaign.playerItemGrant,
@@ -1423,6 +1429,14 @@ export function CampaignPage() {
                     ))}
                   </Select>
                 </Field>
+                <CampaignSourcePackChoices
+                  value={settingsSourcePacks}
+                  disabled={!isGm}
+                  onChange={(value) => {
+                    markSettingDirty("sourcePacks");
+                    setSettingsSourcePacks(value);
+                  }}
+                />
                 <div>
                   <Checkbox
                     label="Free Archetype variant"

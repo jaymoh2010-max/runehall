@@ -108,7 +108,7 @@ import { DeityPicker, EquipmentPicker, FeatPicker, SpellPicker } from "../picker
 import { ContentSourceToggle } from "../ContentSourceToggle";
 import { RunePicker } from "../RunePicker";
 import {
-  isCoreSource,
+  sourceAllowedByContent,
   rulesetContentMode,
   rulesetIncludesLegacy,
   rulesetLabel,
@@ -128,16 +128,18 @@ export function BackgroundStep({
   contentModeLocked,
   legacyDefault,
   legacyLocked,
+  sourcePacks,
 }: BuilderProps) {
   const [query, setQuery] = useState("");
   const [legacy, setLegacy] = useState(legacyDefault);
   useEffect(() => {
     setLegacy(legacyDefault);
   }, [legacyDefault]);
-  const expanded = contentMode === "expanded";
   const visible = staticData.backgrounds.filter((background) => {
-    if (!legacy && !background.remaster) return false;
-    if (!expanded && background.id !== draft.backgroundId && !isCoreSource(background.source))
+    if (
+      background.id !== draft.backgroundId &&
+      !sourceAllowedByContent(background, contentMode, legacy, "character", sourcePacks)
+    )
       return false;
     const q = query.trim().toLowerCase();
     return (

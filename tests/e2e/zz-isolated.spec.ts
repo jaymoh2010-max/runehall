@@ -3,6 +3,114 @@ import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { io, type Socket } from "socket.io-client";
 
+test("campaign source packs can be combined and changed independently", async ({ page }) => {
+  const runId = Date.now().toString(36);
+  const registration = await page.request.post("/api/auth/register", {
+    data: {
+      username: `packs_gm_${runId}`,
+      displayName: "Source Packs GM",
+      password: "e2e-password-123",
+      bootstrapToken: "e2e-bootstrap-token",
+    },
+  });
+  expect(registration.ok(), await registration.text()).toBe(true);
+  await page.goto("/campaigns");
+  await page.getByRole("button", { name: "Create campaign", exact: true }).click();
+  await page.getByLabel("Campaign name").fill(`Source Packs ${runId}`);
+  const packs = page.getByRole("group", { name: "Additional source packs" });
+  await packs.getByRole("checkbox", { name: "Age of Ashes" }).check();
+  await packs.getByRole("checkbox", { name: "Lost Omens Firebrands" }).check();
+  await packs.getByRole("checkbox", { name: "Book of the Dead" }).check();
+  await page.getByRole("button", { name: "Open the hall" }).click();
+  await expect(page).toHaveURL(/\/campaigns\/[^/?]+\?tab=party/);
+  const campaignId = new URL(page.url()).pathname.split("/").pop();
+  const campaignUrl = `/api/campaigns/${campaignId}`;
+  const allPacks = ["age-of-ashes", "firebrands", "book-of-the-dead"];
+
+  const archiveResponse = await page.request.get(`${campaignUrl}/export`);
+  expect(archiveResponse.ok()).toBe(true);
+  const archive = await archiveResponse.json();
+  expect(archive.campaign.sourcePacks).toEqual(allPacks);
+  const imported = await page.request.post("/api/campaigns/import", { data: archive });
+  expect(imported.ok(), await imported.text()).toBe(true);
+  expect((await imported.json()).campaign.sourcePacks).toEqual(allPacks);
+
+  const created = await page.request.post("/api/characters", {
+    data: { name: "Source Pack Hero", campaignId },
+  });
+  expect(created.ok(), await created.text()).toBe(true);
+  const { character } = await created.json();
+  expect(character.campaignSourcePacks).toEqual(allPacks);
+  const characterUrl = `/api/characters/${character.id}`;
+  const builderUrl = `/characters/${character.id}/edit`;
+  await page.goto(builderUrl);
+  await page
+    .locator(".builder-steps")
+    .getByRole("button", { name: /^Ancestry/ })
+    .click();
+  await expect(page.locator(".ancestry-grid").getByText("Skeleton", { exact: true })).toBeVisible();
+  await page
+    .locator(".builder-steps")
+    .getByRole("button", { name: /^Background/ })
+    .click();
+  await expect(page.getByText("Dragon Scholar", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("Firebrand Follower", { exact: true }).first()).toBeVisible();
+
+  const draft = {
+    ...character.data,
+    ancestryId: "anc:58rL5sg2y4arW1i5", // Skeleton, Book of the Dead
+    backgroundId: "bg:GPI5kNu0xfom9kKa", // Dragon Scholar, Age of Ashes
+  };
+  const saved = await page.request.put(characterUrl, { data: { data: draft, force: true } });
+  expect(saved.ok(), await saved.text()).toBe(true);
+  const grantCloak = () =>
+    page.request.post(`${characterUrl}/items`, {
+      data: { itemId: "item:GvAGrcl14Ywcgm2I", mode: "grant" }, // Armored Cloak, Firebrands
+    });
+  const granted = await grantCloak();
+  expect(granted.ok(), await granted.text()).toBe(true);
+
+  const search = await page.request.get(
+    "/api/compendium/spells?core=1&legacy=0&sourcePacks=firebrands&q=Fashionista"
+  );
+  expect((await search.json()).items).toEqual(
+    expect.arrayContaining([expect.objectContaining({ id: "spell:W0YqtSVwfFImGgdK" })])
+  );
+  const withoutPack = await page.request.get(
+    "/api/compendium/spells?core=1&legacy=0&sourcePacks=age-of-ashes&q=Fashionista"
+  );
+  expect((await withoutPack.json()).items).toEqual([]);
+
+  await page.goto(`/campaigns/${campaignId}?tab=settings`);
+  await expect(packs.getByRole("checkbox", { name: "Lost Omens Firebrands" })).toBeChecked();
+  await packs.getByRole("checkbox", { name: "Lost Omens Firebrands" }).uncheck();
+  await page.getByRole("button", { name: "Save changes", exact: true }).click();
+  await expect(page.getByText("Campaign settings saved.", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(packs.getByRole("checkbox", { name: "Lost Omens Firebrands" })).not.toBeChecked();
+  await expect(packs.getByRole("checkbox", { name: "Age of Ashes" })).toBeChecked();
+  await expect(packs.getByRole("checkbox", { name: "Book of the Dead" })).toBeChecked();
+
+  expect((await grantCloak()).status()).toBe(400);
+  const afterRemoval = (await (await page.request.get(characterUrl)).json()).character;
+  expect(afterRemoval.data.equipment).toEqual(
+    expect.arrayContaining([expect.objectContaining({ itemId: "item:GvAGrcl14Ywcgm2I" })])
+  );
+  expect(afterRemoval.campaignSourcePacks).toEqual(["age-of-ashes", "book-of-the-dead"]);
+  await page.goto(builderUrl);
+  await page
+    .locator(".builder-steps")
+    .getByRole("button", { name: /^Ancestry/ })
+    .click();
+  await expect(page.locator(".ancestry-grid").getByText("Skeleton", { exact: true })).toBeVisible();
+  await page
+    .locator(".builder-steps")
+    .getByRole("button", { name: /^Background/ })
+    .click();
+  await expect(page.getByText("Dragon Scholar", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("Firebrand Follower", { exact: true })).toHaveCount(0);
+});
+
 // This file is intentionally self-contained. It registers its own GM and
 // creates its own campaign/characters through the API, so it can be run alone:
 //
@@ -782,15 +890,18 @@ test("advanced map layers do not leak fog-hidden tokens to players", async ({ pa
     .filter({ has: page.locator("strong", { hasText: /^Fog Hero$/ }) })
     .getByRole("button", { name: "Place" })
     .click();
-  await expect(page.locator(".scene-token").filter({ hasText: "Fog Hero" })).toHaveCount(1, {
+  await expect(page.locator('.scene-token[aria-label*="Fog Hero"]')).toHaveCount(1, {
     timeout: 15_000,
   });
+  await expect(page.locator(".scene-token-name")).toHaveCount(0);
+  await page.locator('.scene-token[aria-label*="Fog Hero"]').hover();
+  await expect(page.getByRole("tooltip")).toContainText("Fog Hero");
 
   await playerPage.goto(`/campaigns/${campaign.campaign.id}?tab=table`);
   await expect(playerPage.locator(".core-connection")).toHaveClass(/is-online/, {
     timeout: 15_000,
   });
-  await expect(playerPage.locator(".scene-token").filter({ hasText: "Fog Hero" })).toHaveCount(0);
+  await expect(playerPage.locator('.scene-token[aria-label*="Fog Hero"]')).toHaveCount(0);
 
   const tableResponse = await page.request.get(`/api/campaigns/${campaign.campaign.id}/table`);
   expect(tableResponse.ok(), await tableResponse.text()).toBe(true);
@@ -817,8 +928,270 @@ test("advanced map layers do not leak fog-hidden tokens to players", async ({ pa
   // The player already has the scene open. The scene update must not reveal the
   // GM-owned token through fog, even though dynamic LOS is now enabled.
   await playerPage.waitForTimeout(300);
-  await expect(playerPage.locator(".scene-token").filter({ hasText: "Fog Hero" })).toHaveCount(0);
+  await expect(playerPage.locator('.scene-token[aria-label*="Fog Hero"]')).toHaveCount(0);
   await playerContext.close();
+});
+
+test("player-facing fog is fully opaque in dynamic and manual reveal modes", async ({
+  browser,
+}) => {
+  test.setTimeout(90_000);
+  const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const gmContext = await browser.newContext();
+  const playerContext = await browser.newContext();
+  try {
+    const gm = gmContext.request;
+    const registeredGm = await gm.post("/api/auth/register", {
+      data: {
+        username: `fog_gm_${runId}`,
+        displayName: "Fog Opacity GM",
+        password: "e2e-password-123",
+        bootstrapToken: "e2e-bootstrap-token",
+      },
+    });
+    expect(registeredGm.ok(), await registeredGm.text()).toBe(true);
+    const campaignResponse = await gm.post("/api/campaigns", {
+      data: { name: `Fog Opacity ${runId}`, ruleset: "expanded" },
+    });
+    expect(campaignResponse.ok(), await campaignResponse.text()).toBe(true);
+    const campaign = (
+      (await campaignResponse.json()) as { campaign: { id: string; inviteCode: string } }
+    ).campaign;
+    const layers = await gm.patch(`/api/campaigns/${campaign.id}`, {
+      data: {
+        mapLayersEnabled: true,
+        mapLayers: { walls: true, props: true, lighting: true, collision: false },
+      },
+    });
+    expect(layers.ok(), await layers.text()).toBe(true);
+    const sceneResponse = await gm.post(`/api/campaigns/${campaign.id}/scenes`, {
+      data: {
+        name: "Fog Map",
+        imageUrl: "/maps/academy-little-fish.jpg",
+        width: 1400,
+        height: 1000,
+        gridSize: 70,
+        losEnabled: true,
+        activate: true,
+      },
+    });
+    expect(sceneResponse.ok(), await sceneResponse.text()).toBe(true);
+    const scene = ((await sceneResponse.json()) as { scene: { id: string } }).scene;
+
+    const player = playerContext.request;
+    const registeredPlayer = await player.post("/api/auth/register", {
+      data: {
+        username: `fog_player_${runId}`,
+        displayName: "Fog Opacity Player",
+        password: "e2e-password-123",
+      },
+    });
+    expect(registeredPlayer.ok(), await registeredPlayer.text()).toBe(true);
+    const joined = await player.post("/api/campaigns/join", {
+      data: { code: campaign.inviteCode },
+    });
+    expect(joined.ok(), await joined.text()).toBe(true);
+
+    const fogPixel = (target: import("@playwright/test").Page) =>
+      target.locator(".fog-canvas").evaluate((element) => {
+        const canvas = element as HTMLCanvasElement;
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("Fog canvas has no 2D context.");
+        const data = context.getImageData(
+          Math.floor(canvas.width / 2),
+          Math.floor(canvas.height / 2),
+          1,
+          1
+        ).data;
+        return [data[0], data[1], data[2], data[3]];
+      });
+
+    const playerPage = await playerContext.newPage();
+    await playerPage.goto(`/campaigns/${campaign.id}?tab=table`);
+    await expect(playerPage.locator(".core-connection")).toHaveClass(/is-online/, {
+      timeout: 15_000,
+    });
+    await expect.poll(() => fogPixel(playerPage)).toEqual([5, 7, 11, 255]);
+
+    const gmPage = await gmContext.newPage();
+    await gmPage.goto(`/campaigns/${campaign.id}?tab=table`);
+    await expect(gmPage.locator(".core-connection")).toHaveClass(/is-online/, {
+      timeout: 15_000,
+    });
+    await expect.poll(async () => (await fogPixel(gmPage))[3]).toBeLessThan(255);
+
+    const manual = await gm.patch(`/api/scenes/${scene.id}`, { data: { losEnabled: false } });
+    expect(manual.ok(), await manual.text()).toBe(true);
+    await expect.poll(() => fogPixel(playerPage)).toEqual([5, 7, 11, 255]);
+
+    const dynamic = await gm.patch(`/api/scenes/${scene.id}`, { data: { losEnabled: true } });
+    expect(dynamic.ok(), await dynamic.text()).toBe(true);
+    await playerPage.goto(`/play/${campaign.id}`);
+    await expect(playerPage.locator(".play-shell")).toBeVisible({ timeout: 15_000 });
+    await expect.poll(() => fogPixel(playerPage)).toEqual([5, 7, 11, 255]);
+  } finally {
+    await gmContext.close();
+    await playerContext.close();
+  }
+});
+
+test("GM can stack tokens on an occupied player square", async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const registeredGm = await page.request.post("/api/auth/register", {
+    data: {
+      username: `stack_gm_${runId}`,
+      displayName: "Stack GM",
+      password: "e2e-password-123",
+      bootstrapToken: "e2e-bootstrap-token",
+    },
+  });
+  expect(registeredGm.ok(), await registeredGm.text()).toBe(true);
+  const campaignResponse = await page.request.post("/api/campaigns", {
+    data: { name: `Token Stacking ${runId}` },
+  });
+  expect(campaignResponse.ok(), await campaignResponse.text()).toBe(true);
+  const campaign = (
+    (await campaignResponse.json()) as {
+      campaign: { id: string; inviteCode: string };
+    }
+  ).campaign;
+  // A 19×13 grid puts the scene center on an exact grid-cell center.
+  const sceneResponse = await page.request.post(`/api/campaigns/${campaign.id}/scenes`, {
+    data: {
+      name: "Stacking Court",
+      width: 1330,
+      height: 910,
+      gridSize: 70,
+      activate: true,
+    },
+  });
+  expect(sceneResponse.ok(), await sceneResponse.text()).toBe(true);
+  const scene = ((await sceneResponse.json()) as { scene: { id: string } }).scene;
+
+  const playerContext = await browser.newContext();
+  try {
+    const player = playerContext.request;
+    const registeredPlayer = await player.post("/api/auth/register", {
+      data: {
+        username: `stk_p_${runId}`,
+        displayName: "Stack Player",
+        password: "e2e-password-123",
+      },
+    });
+    expect(registeredPlayer.ok(), await registeredPlayer.text()).toBe(true);
+    const joined = await player.post("/api/campaigns/join", {
+      data: { code: campaign.inviteCode },
+    });
+    expect(joined.ok(), await joined.text()).toBe(true);
+    const heroName = `Stack Hero ${runId}`;
+    const heroResponse = await player.post("/api/characters", {
+      data: { name: heroName, campaignId: campaign.id },
+    });
+    expect(heroResponse.ok(), await heroResponse.text()).toBe(true);
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(`/campaigns/${campaign.id}`);
+    await expect(page.locator(".core-connection")).toHaveClass(/is-online/, {
+      timeout: 15_000,
+    });
+
+    await page.getByRole("button", { name: "Add token", exact: true }).click();
+    const addDialog = page.getByRole("dialog", { name: "Add a token" });
+    await expect(addDialog).toBeVisible();
+    const heroRow = addDialog.locator(".token-add-row").filter({ hasText: heroName });
+    await expect(heroRow).toBeVisible();
+    await heroRow.getByRole("button", { name: "Place" }).click();
+    const heroToken = page.locator(`.scene-token[aria-label*="${heroName}"]`);
+    await expect(heroToken).toBeVisible({ timeout: 15_000 });
+
+    await page.getByRole("button", { name: "Bestiary", exact: true }).click();
+    await page.getByPlaceholder(/Search creatures/).fill("Spider Swarm");
+    const monsterRow = page.locator(".vtt-bestiary-row").filter({ hasText: "Spider Swarm" });
+    await expect(monsterRow).toBeVisible({ timeout: 15_000 });
+    await monsterRow.getByRole("button", { name: "Add" }).click();
+    const spiderToken = page.locator('.scene-token[aria-label*="Spider Swarm"]');
+    await expect(spiderToken).toBeVisible({ timeout: 15_000 });
+    await page.getByRole("button", { name: "Close bestiary" }).click();
+
+    const tokenPositions = async () => {
+      const table = (await (
+        await page.request.get(`/api/campaigns/${campaign.id}/table`)
+      ).json()) as {
+        tokens: { id: string; name: string; x: number; y: number; sceneId: string }[];
+      };
+      const hero = table.tokens.find((entry) => entry.name === heroName);
+      const spider = table.tokens.find((entry) => entry.name === "Spider Swarm");
+      return { hero, spider };
+    };
+    const dragCenter = async (locator: typeof heroToken, dx: number, dy: number) => {
+      const box = await locator.boundingBox();
+      expect(box).toBeTruthy();
+      const x = box!.x + box!.width / 2;
+      const y = box!.y + box!.height / 2;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + dx, y + dy, { steps: 12 });
+      await page.mouse.up();
+    };
+
+    // Move the spider off the hero first so the drag back proves stacking works.
+    const initialSpiderBox = await spiderToken.boundingBox();
+    expect(initialSpiderBox).toBeTruthy();
+    await dragCenter(spiderToken, -140, 90);
+    await expect
+      .poll(async () => {
+        const { hero, spider } = await tokenPositions();
+        return Boolean(hero && spider && (hero.x !== spider.x || hero.y !== spider.y));
+      })
+      .toBe(true);
+    await expect
+      .poll(async () => {
+        const box = await spiderToken.boundingBox();
+        return box ? Math.abs(box.x - initialSpiderBox!.x) : 0;
+      })
+      .toBeGreaterThan(20);
+
+    const heroBox = await heroToken.boundingBox();
+    const spiderBox = await spiderToken.boundingBox();
+    expect(heroBox).toBeTruthy();
+    expect(spiderBox).toBeTruthy();
+    const spiderCenter = {
+      x: spiderBox!.x + spiderBox!.width / 2,
+      y: spiderBox!.y + spiderBox!.height / 2,
+    };
+    await page.mouse.move(spiderCenter.x, spiderCenter.y);
+    await page.mouse.down();
+    await page.mouse.move(heroBox!.x + heroBox!.width / 2, heroBox!.y + heroBox!.height / 2, {
+      steps: 12,
+    });
+    await page.mouse.up();
+    await expect
+      .poll(async () => {
+        const { hero, spider } = await tokenPositions();
+        return Boolean(hero && spider && hero.x === spider.x && hero.y === spider.y);
+      })
+      .toBe(true);
+
+    // Keyboard movement allows the GM to step back onto the occupied square too.
+    await spiderToken.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect
+      .poll(async () => {
+        const { hero, spider } = await tokenPositions();
+        return Boolean(hero && spider && spider.x > hero.x);
+      })
+      .toBe(true);
+    await page.keyboard.press("ArrowLeft");
+    await expect
+      .poll(async () => {
+        const { hero, spider } = await tokenPositions();
+        return Boolean(hero && spider && hero.x === spider.x && hero.y === spider.y);
+      })
+      .toBe(true);
+  } finally {
+    await playerContext.close();
+  }
 });
 
 test("sheet exposes recovery and turn-effect controls", async ({ page }) => {
@@ -1293,14 +1666,14 @@ test("GM undo restores a deleted token from the table", async ({ page }) => {
     .filter({ has: page.locator("strong", { hasText: new RegExp(`^${heroName}$`) }) })
     .getByRole("button", { name: "Place" })
     .click();
-  await page.locator(".scene-token").filter({ hasText: heroName }).click();
+  await page.locator(`.scene-token[aria-label*="${heroName}"]`).click();
   const panel = page.locator(".core-token-panel");
   await expect(panel).toBeVisible();
   await panel.getByRole("button", { name: "Delete token" }).click();
   await panel.getByRole("button", { name: "Confirm delete" }).click();
   await expect(page.locator(".undo-bar")).toContainText("token delete", { timeout: 15_000 });
   await page.locator(".undo-bar").getByRole("button", { name: "Undo", exact: true }).click();
-  await expect(page.locator(".scene-token").filter({ hasText: heroName })).toBeVisible({
+  await expect(page.locator(`.scene-token[aria-label*="${heroName}"]`)).toBeVisible({
     timeout: 15_000,
   });
   await expect(page.locator(".undo-bar")).toHaveCount(0);

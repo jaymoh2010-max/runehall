@@ -59,6 +59,11 @@ This is the short checklist for the friend hosting Runehall and for the GM runni
    - **Core Remastered** for a new group using Player Core / Player Core 2.
    - **Expanded Remastered** to include the wider local compendium.
    - **Legacy + Remastered** only if the table intentionally wants older content.
+   - Under **Additional source packs**, enable any combination of **Age of Ashes**,
+     **Lost Omens Firebrands**, and **Book of the Dead**. These add the shipped character options
+     from those sources, including their legacy entries, to your base ruleset. The GM can change
+     them later under **Campaign → Settings**. Disabling a pack preserves existing character
+     choices so players can review or replace them.
 3. Advancement is manual. The GM grants levels from **Party** when the story calls for it. There is
    no XP tracking mode, XP ledger, or automatic level-up.
 4. Open the invite dialog and copy the **campaign invite link**, QR code, or seven-character code.

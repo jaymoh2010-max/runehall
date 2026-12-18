@@ -1299,4 +1299,9 @@ export const migrations: Migration[] = [
     name: "account_recovery_email",
     sql: `ALTER TABLE users ADD COLUMN recovery_email TEXT;`,
   },
+  {
+    version: 73,
+    name: "campaign_source_packs",
+    sql: `ALTER TABLE campaigns ADD COLUMN source_packs TEXT NOT NULL DEFAULT '[]';`,
+  },
 ];
