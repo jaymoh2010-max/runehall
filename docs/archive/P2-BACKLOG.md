@@ -1,6 +1,6 @@
 # P2 backlog
 
-This is the working list for the P2 items in `docs/AUDIT.md` and
+This is the working list for the P2 items in `docs/archive/AUDIT.md` and
 `docs/RULES-AUDIT.md`. Keep it current when a P2 item ships or moves.
 
 ## Polish and maintainability
@@ -30,7 +30,7 @@ This is the working list for the P2 items in `docs/AUDIT.md` and
 
 ## Suggested next batches
 
-All P2 items are closed. Continue with `docs/P3-BACKLOG.md` for post-P2 work.
+All P2 items are closed. Continue with `docs/archive/P3-BACKLOG.md` for post-P2 work.
 
 Before starting a rules batch, check `git worktree list` and the open branches
 so two sessions do not edit the same sheet or rules files concurrently.
