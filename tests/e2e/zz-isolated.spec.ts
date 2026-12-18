@@ -1939,9 +1939,8 @@ test("a dying hero with a Hero Point gets an in-table Heroic Recovery prompt", a
   });
 
   const initiativeControls = page.locator(".initiative-gm-menu");
-  page.once("dialog", (dialog) => dialog.accept());
-  await initiativeControls.getByRole("button", { name: "GM", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Start combat" }).click();
+  await initiativeControls.getByRole("button", { name: "Combat", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Start combat", exact: true }).click();
   const startCombat = page.getByRole("dialog", { name: "Start combat" });
   await expect(startCombat).toBeVisible();
   await startCombat.getByRole("button", { name: /Prompt whole party|Start combat/ }).click();
@@ -1955,10 +1954,12 @@ test("a dying hero with a Hero Point gets an in-table Heroic Recovery prompt", a
   await expect(prompt).toBeVisible({ timeout: 15_000 });
   await expect(prompt).toContainText("Dying Hero is dying.");
   await expect(prompt).toContainText("DC 11");
-  await expect(page.getByRole("button", { name: "End turn" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Next turn", exact: true })).toHaveCount(0);
   await prompt.getByRole("button", { name: /Heroic Recovery/ }).click();
   await expect(prompt).toBeHidden({ timeout: 15_000 });
-  await expect(page.getByRole("button", { name: "End turn" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("button", { name: "Next turn", exact: true })).toBeVisible({
+    timeout: 15_000,
+  });
 
   const stabilized = await page.request.get(`/api/characters/${heroId}`);
   expect(stabilized.ok()).toBe(true);

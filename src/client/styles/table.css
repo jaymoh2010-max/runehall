@@ -1466,18 +1466,11 @@ body.table-fullscreen-active {
 .table-sustain-reminder .row {
   margin-left: 0;
 }
-.initiative-round-block {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  flex: 0 0 auto;
-  min-width: 190px;
-}
-.initiative-meta {
+.initiative-turn-controls {
   display: flex;
   align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+  gap: 6px;
+  flex: 0 0 auto;
 }
 .initiative-round {
   display: flex;
@@ -1485,6 +1478,8 @@ body.table-fullscreen-active {
   gap: 8px;
   color: var(--gold);
   flex: 0 0 auto;
+  min-width: 64px;
+  margin-right: 4px;
 }
 .initiative-round div {
   display: flex;
@@ -1552,15 +1547,6 @@ body.table-fullscreen-active {
 .initiative-chip strong {
   font-size: 0.76rem;
   color: var(--gold-bright);
-}
-.initiative-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 1px 4px;
-  border-radius: 999px;
-  border: 1px solid rgba(126, 158, 200, 0.22);
-  background: rgba(126, 158, 200, 0.06);
 }
 .initiative-empty {
   color: var(--muted-2);
