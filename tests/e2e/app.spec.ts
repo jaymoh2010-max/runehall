@@ -944,6 +944,7 @@ test("player sees the core table without GM tools", async ({ page, browser }) =>
   await adminPage.getByRole("button", { name: /Pathbuilder E2E Hero, character token/ }).click();
   const adminTokenPanel = adminPage.locator(".core-token-panel");
   await expect(adminTokenPanel).toBeVisible();
+  await adminTokenPanel.getByText("Token settings", { exact: true }).click();
   await adminTokenPanel.getByRole("button", { name: "Delete token" }).click();
   await adminTokenPanel.getByRole("button", { name: "Confirm delete" }).click();
   await expect(
@@ -2034,6 +2035,7 @@ test("GM prompts only selected players for initiative", async ({ page }) => {
     const quickPanel = page.locator(".core-token-panel");
     await expect(quickPanel).toBeVisible();
     await expect(quickPanel).toContainText(name);
+    await quickPanel.getByText("Token settings", { exact: true }).click();
     await quickPanel.getByRole("button", { name: "Delete token" }).click();
     await quickPanel.getByRole("button", { name: "Confirm delete" }).click();
     await expect(token).toHaveCount(0, { timeout: 15_000 });
@@ -2156,7 +2158,7 @@ test("GM adds an elite monster token from the bestiary", async ({ page }) => {
   const quickPanel = page.locator(".core-token-panel");
   await expect(quickPanel).toBeVisible();
   await expect(quickPanel).toContainText("Goblin Warrior (Elite)");
-  await expect(quickPanel.getByText("Monster statblock")).toBeVisible();
+  await quickPanel.getByText("Monster statblock", { exact: true }).click();
   await expect(quickPanel.locator(".monster-stat-grid")).toBeVisible({ timeout: 15_000 });
   await expect(quickPanel.getByLabel("Armor class")).toBeVisible();
   await expect(quickPanel.getByRole("button", { name: "Add to initiative" })).toBeVisible();
@@ -3951,6 +3953,7 @@ test("optional roll targeting and GM-confirmed roll-card apply with undo", async
   await page.keyboard.press("Enter");
   const tokenPanel = page.locator(".core-token-panel");
   await expect(tokenPanel).toBeVisible({ timeout: 15_000 });
+  await tokenPanel.getByText("Token settings", { exact: true }).click();
   await tokenPanel.getByRole("button", { name: "Delete token" }).click();
   await tokenPanel.getByRole("button", { name: "Confirm delete" }).click();
   await expect(page.locator(`.scene-token[aria-label*="${targetToken.name}"]`)).toHaveCount(0);

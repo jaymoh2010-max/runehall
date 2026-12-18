@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import {
   BookOpen,
   ChevronLeft,
@@ -62,6 +63,7 @@ export function CoreToolbar({
   myCharacters,
   onMyCharacterChange,
   onOpenMySheet,
+  tokenViewSwitch,
 }: {
   isGm: boolean;
   prepMode: boolean;
@@ -100,6 +102,7 @@ export function CoreToolbar({
   myCharacters: { id: string; name: string }[];
   onMyCharacterChange: (characterId: string) => void;
   onOpenMySheet: () => void;
+  tokenViewSwitch?: ReactNode;
 }) {
   return (
     <div className="vtt-toolbar core-toolbar">
@@ -286,6 +289,7 @@ export function CoreToolbar({
       </div>
 
       <div className="vtt-toolbar-right">
+        {tokenViewSwitch}
         {myCharacters.length > 1 ? (
           <Select
             value={myCharacterId ?? ""}
