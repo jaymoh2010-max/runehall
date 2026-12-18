@@ -802,6 +802,18 @@ test("player sees the core table without GM tools", async ({ page, browser }) =>
   await expect(page.getByRole("button", { name: "Place token", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "My sheet", exact: true })).toBeVisible();
 
+  const chatToggle = page
+    .locator(".core-toolbar")
+    .getByRole("button", { name: /^(Show|Hide) chat$/ });
+  if ((await chatToggle.getAttribute("aria-expanded")) === "false") await chatToggle.click();
+  await expect(chatToggle).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator(".vtt-right")).toBeVisible();
+  await chatToggle.click();
+  await expect(chatToggle).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator(".vtt-right")).toBeHidden();
+  await chatToggle.click();
+  await expect(page.locator(".vtt-right")).toBeVisible();
+
   await page.getByRole("button", { name: "Place token", exact: true }).click();
   const placeDialog = page.getByRole("dialog", { name: "Place your token" });
   await expect(placeDialog).toBeVisible();

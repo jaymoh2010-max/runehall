@@ -111,6 +111,7 @@ export function InitiativeBar({
   const setup = round === 0;
   const idle = !setup && entries.length === 0;
   const active = setup ? null : (entries[turnIndex] ?? null);
+  const isMyTurn = !isGm && !readOnly && active?.ownerId === myUserId;
   const activeIndex = active ? entries.findIndex((entry) => entry.id === active.id) : -1;
   const pendingEntries = entries.filter((entry) => entry.pending);
   const myPendingEntries = pendingEntries.filter((entry) => entry.ownerId === myUserId);
@@ -205,8 +206,13 @@ export function InitiativeBar({
         <div className="initiative-meta">
           {active ? (
             <span className="core-initiative-current tiny muted" title="Current combatant">
-              Current: <strong>{active.name}</strong>
+              {isMyTurn ? "Your turn:" : "Current:"} <strong>{active.name}</strong>
               {active.ownerId ? null : <span className="initiative-npc-badge">NPC</span>}
+            </span>
+          ) : null}
+          {!isGm && !readOnly ? (
+            <span className="sr-only" role="status">
+              {isMyTurn && active ? `Round ${round}. Your turn: ${active.name}.` : ""}
             </span>
           ) : null}
           {canEndTurn ? (

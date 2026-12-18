@@ -316,12 +316,25 @@ export function CoreToolbar({
         >
           <Users size={14} />
         </IconButton>
-        <IconButton
-          label={rightOpen ? "Hide chat" : "Show chat"}
-          onClick={() => onRightOpen(!rightOpen)}
-        >
-          <MessageSquare size={14} />
-        </IconButton>
+        {isGm ? (
+          <IconButton
+            label={rightOpen ? "Hide chat" : "Show chat"}
+            aria-expanded={rightOpen}
+            onClick={() => onRightOpen(!rightOpen)}
+          >
+            <MessageSquare size={14} />
+          </IconButton>
+        ) : (
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={<MessageSquare size={14} />}
+            aria-expanded={rightOpen}
+            onClick={() => onRightOpen(!rightOpen)}
+          >
+            {rightOpen ? "Hide chat" : "Show chat"}
+          </Button>
+        )}
         <Button
           size="sm"
           variant="ghost"

@@ -1,0 +1,41 @@
+.campaign-table-header {
+  display: contents;
+}
+
+@media (min-width: 1161px) {
+  .is-player-table .campaign-table-header:not(:has(> .campaign-callout)) {
+    display: flex;
+    flex: 0 0 auto;
+    background: var(--ink-2);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .is-player-table .campaign-table-header:not(:has(> .campaign-callout)) .campaign-top {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 4px 16px;
+    background: none;
+    border-bottom: 0;
+  }
+
+  .is-player-table .campaign-top-main,
+  .is-player-table .campaign-title-row,
+  .is-player-table .campaign-title-row > div:last-child {
+    min-width: 0;
+  }
+
+  .is-player-table .campaign-title-row h1 {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .is-player-table .campaign-table-header:not(:has(> .campaign-callout)) .campaign-tabs {
+    position: static;
+    flex: 0 0 auto;
+    padding: 0 12px;
+    background: none;
+    border-bottom: 0;
+    backdrop-filter: none;
+  }
+}
