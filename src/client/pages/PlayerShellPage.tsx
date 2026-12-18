@@ -17,8 +17,10 @@ import type {
   CampaignSchedule,
   CampaignSummary,
   CampaignTable,
+  DiceRollMeta,
   JournalEntry,
   PublicUser,
+  RollResult,
   Token,
 } from "../../shared/types";
 import { emptySchedule } from "../../shared/sessionSchedule";
@@ -36,6 +38,7 @@ import { SessionScheduleCard } from "../components/campaign/SessionScheduleCard"
 import { SafetyPanel } from "../components/campaign/SafetyPanel";
 import { HighContrastToggle } from "../components/HighContrastToggle";
 import { MapScreenReaderSummary } from "../components/table/MapScreenReaderSummary";
+import { ThrallSheet, type ThrallRollHandler } from "../components/table/ThrallSheet";
 import {
   Badge,
   Button,
@@ -332,7 +335,10 @@ function PlayerShell({
     label: string,
     dc: number | null,
     gmOnly: boolean,
-    requestId?: string | null
+    requestId?: string | null,
+    upgradeSuccess?: boolean,
+    onResult?: (result: RollResult) => void,
+    meta?: DiceRollMeta
   ) => {
     if (!online) {
       toast("Reconnect before rolling.", "error");
@@ -347,7 +353,10 @@ function PlayerShell({
         dc,
         visibility: gmOnly ? "gm" : "all",
         requestId: requestId ?? null,
-        upgradeSuccess: false,
+        upgradeSuccess: upgradeSuccess === true,
+        ...(meta?.targetTokenIds?.length ? { targetTokenIds: meta.targetTokenIds } : {}),
+        ...(meta?.rollKind ? { rollKind: meta.rollKind } : {}),
+        ...(meta?.damage ? { damage: meta.damage } : {}),
       },
       (message) => {
         if (!message) {
@@ -359,6 +368,7 @@ function PlayerShell({
             `${label}: ${message.data.total}${message.data.degree ? ` · ${message.data.degree.replace("-", " ")}` : ""}`,
             "success"
           );
+          onResult?.(message.data);
         }
       }
     );
@@ -633,6 +643,8 @@ function PlayerShell({
       {selectedToken && tokenSheetOpen && tab === "map" ? (
         <TokenSheet
           token={selectedToken}
+          canRoll={selectedToken.ownerId === user.id || initial.campaign.role === "gm"}
+          onRoll={rollDice}
           onClose={() => {
             setTokenSheetOpen(false);
             setSelectedTokenId(null);
@@ -651,10 +663,14 @@ function PlayerShell({
 
 function TokenSheet({
   token,
+  canRoll,
+  onRoll,
   onClose,
   onOpenCharacter,
 }: {
   token: Token;
+  canRoll: boolean;
+  onRoll: ThrallRollHandler;
   onClose: () => void;
   onOpenCharacter?: () => void;
 }) {
@@ -716,7 +732,9 @@ function TokenSheet({
       <div className="play-token-grab" />
       <div className="play-token-head">
         <div>
-          <span className="play-eyebrow">{token.characterId ? "Character" : "Token"}</span>
+          <span className="play-eyebrow">
+            {token.thrall ? "Temporary thrall" : token.characterId ? "Character" : "Token"}
+          </span>
           <h2>{token.name}</h2>
         </div>
         <button
@@ -728,43 +746,49 @@ function TokenSheet({
           <X size={18} />
         </button>
       </div>
-      <div className="play-token-hp">
-        <span>
-          HP {token.hpCurrent ?? "—"} / {token.hpMax ?? "—"}
-        </span>
-        <div className="play-hp-bar">
-          <span style={{ width: `${percent}%` }} />
-        </div>
-      </div>
-      <div className="play-token-facts">
-        <div>
-          <span>AC</span>
-          <strong>{token.ac ?? "—"}</strong>
-        </div>
-        <div>
-          <span>Size</span>
-          <strong>{token.size}</strong>
-        </div>
-        <div>
-          <span>Conditions</span>
-          <strong>{token.conditions.length ? token.conditions.length : "None"}</strong>
-        </div>
-      </div>
-      {token.conditions.length ? (
-        <div className="chip-row">
-          {token.conditions.map((condition, index) => (
-            <Badge tone="gold" key={`${condition.name}-${index}`}>
-              {condition.name}
-              {condition.value ? ` ${condition.value}` : ""}
-            </Badge>
-          ))}
-        </div>
-      ) : null}
-      {onOpenCharacter ? (
-        <Button variant="primary" size="lg" block onClick={onOpenCharacter}>
-          Open sheet
-        </Button>
-      ) : null}
+      {token.thrall ? (
+        <ThrallSheet token={token} canRoll={canRoll} onRoll={onRoll} />
+      ) : (
+        <>
+          <div className="play-token-hp">
+            <span>
+              HP {token.hpCurrent ?? "-"} / {token.hpMax ?? "-"}
+            </span>
+            <div className="play-hp-bar">
+              <span style={{ width: `${percent}%` }} />
+            </div>
+          </div>
+          <div className="play-token-facts">
+            <div>
+              <span>AC</span>
+              <strong>{token.ac ?? "-"}</strong>
+            </div>
+            <div>
+              <span>Size</span>
+              <strong>{token.size}</strong>
+            </div>
+            <div>
+              <span>Conditions</span>
+              <strong>{token.conditions.length ? token.conditions.length : "None"}</strong>
+            </div>
+          </div>
+          {token.conditions.length ? (
+            <div className="chip-row">
+              {token.conditions.map((condition, index) => (
+                <Badge tone="gold" key={`${condition.name}-${index}`}>
+                  {condition.name}
+                  {condition.value ? ` ${condition.value}` : ""}
+                </Badge>
+              ))}
+            </div>
+          ) : null}
+          {onOpenCharacter ? (
+            <Button variant="primary" size="lg" block onClick={onOpenCharacter}>
+              Open sheet
+            </Button>
+          ) : null}
+        </>
+      )}
     </div>
   );
 }

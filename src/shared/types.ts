@@ -1973,6 +1973,31 @@ export interface SceneProp {
   z: number;
 }
 
+export interface ThrallTokenData {
+  /** Necromancer whose spell attack modifier and level created this thrall. */
+  ownerCharacterId: string;
+  ownerName: string;
+  ownerUserId: string;
+  level: number;
+  spellAttack: number;
+  damageDice: number;
+  damageFormula: string;
+  /** Strike damage types the thrall can choose, e.g. physical or spirit/void. */
+  damageTypes: string[];
+  bonusSpiritDamage: number;
+  holyTrait: "holy" | "unholy" | null;
+  speed: number;
+  movementModes: ("climb" | "swim" | "fly")[];
+  grimFascination: "blood" | "bone" | "flesh" | "spirit" | null;
+  fatalMethod: "puppeteer" | "reaper" | null;
+  puppeteer: boolean;
+  maxPerCast: number;
+  size: "small" | "medium";
+  createdAt: number;
+  expiresAt: number;
+  sourceSpellId: string;
+}
+
 export interface Token {
   id: string;
   sceneId: string;
@@ -1985,6 +2010,8 @@ export interface Token {
   monsterId?: string | null;
   /** Companion workspace entry this table token is linked to. */
   companionId?: string | null;
+  /** Temporary Necromancer thrall sheet data, when this is a thrall token. */
+  thrall?: ThrallTokenData | null;
   ownerId: string | null;
   ownerName?: string;
   x: number;
@@ -2360,6 +2387,15 @@ export interface ClientToServerEvents {
   "token:create": (
     payload: { campaignId: string; sceneId: string; token: Partial<Token> },
     ack?: (token: Token | null) => void
+  ) => void;
+  "thrall:create": (
+    payload: {
+      campaignId: string;
+      characterId: string;
+      count?: number;
+      size?: "small" | "medium";
+    },
+    ack?: (result: { ok: boolean; tokens?: Token[]; error?: string }) => void
   ) => void;
   "token:update": (payload: { campaignId: string; token: Partial<Token> & { id: string } }) => void;
   "token:mount": (

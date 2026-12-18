@@ -159,6 +159,7 @@ import { psiAmpFor } from "../../../shared/psiAmps";
 import { ritualPrimaryCheckInfo, ritualPrimarySkillNames } from "../../../shared/ritual";
 import { classActionsFor } from "../../../shared/classActions";
 import { rememberItems } from "../../../shared/remember";
+import { CREATE_THRALL_SPELL_ID, thrallProfileForCharacter } from "../../../shared/thralls";
 import {
   beginSustainedSpell,
   endSustainedSpell,
@@ -705,6 +706,12 @@ export function CharacterSheetView({
   const staffEffectDetails = staffEffect ? staffEffectInfo(staffEffect) : null;
   const [ritualView, setRitualView] = useState<Spell | null>(null);
   const [pendingArea, setPendingArea] = useState<CastAreaRequest | null>(null);
+  const [pendingThrall, setPendingThrall] = useState<{
+    max: number;
+    count: number;
+    size: "small" | "medium";
+  } | null>(null);
+  const [thrallBusy, setThrallBusy] = useState(false);
   const [learnOpen, setLearnOpen] = useState(false);
   const characterRef = useRef<CharacterRecord | null>(null);
   const loadedCharacterIdRef = useRef<string | null>(null);
@@ -2565,6 +2572,59 @@ export function CharacterSheetView({
     );
   }, [context, derived?.animistApparitions?.repertoire, derived?.grantedSpells, draft, classData]);
 
+  const pendingThrallProfile = useMemo(() => {
+    if (!pendingThrall || !draft || !context || !derived || !character) return null;
+    return thrallProfileForCharacter({
+      draft,
+      context,
+      derived,
+      characterId: character.id,
+      characterName: character.name,
+      userId: character.userId,
+    });
+  }, [pendingThrall, character, context, derived, draft]);
+
+  const placeThralls = () => {
+    if (!pendingThrall || thrallBusy) return;
+    const current = characterRef.current ?? character;
+    if (!current?.campaignId) {
+      toast("Open a campaign table scene to place thralls.", "info");
+      return;
+    }
+    const socket = getSocket();
+    if (!socket.connected) {
+      toast("Reconnect before placing thralls.", "error");
+      return;
+    }
+    setThrallBusy(true);
+    let settled = false;
+    let timer = 0;
+    const finish = (result: { ok: boolean; tokens?: Token[]; error?: string } | null) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      setThrallBusy(false);
+      if (!result?.ok) {
+        toast(result?.error ?? "Could not place thralls on the map.", "error");
+        return;
+      }
+      const count = result.tokens?.length ?? pendingThrall.count;
+      setPendingThrall(null);
+      toast(`${count} thrall${count === 1 ? "" : "s"} placed on the map.`, "success");
+    };
+    timer = window.setTimeout(() => finish(null), 8_000);
+    socket.emit(
+      "thrall:create",
+      {
+        campaignId: current.campaignId,
+        characterId: current.id,
+        count: pendingThrall.count,
+        size: pendingThrall.size,
+      },
+      finish
+    );
+  };
+
   const featName = useCallback(
     (id: string | null | undefined) => (id ? (context?.feats[id]?.name ?? id) : ""),
     [context]
@@ -2725,6 +2785,31 @@ export function CharacterSheetView({
           content: `${currentDraft.name} casts ${spell.name} at rank ${effectiveRank}${downcast ? ` using a rank ${result.option.rank} slot` : ""}${amped ? " (amped)" : ""} (${result.option.label}).`,
           visibility: "all",
         });
+      }
+      if (spell.id === CREATE_THRALL_SPELL_ID) {
+        const currentCharacter = characterRef.current ?? character;
+        if (!currentCharacter?.campaignId) {
+          toast("Create Thrall cast. Open a campaign scene to place the thrall.", "info");
+          return;
+        }
+        const profile = thrallProfileForCharacter({
+          draft: result.draft,
+          context,
+          derived: computeCharacter(result.draft, context),
+          characterId: currentCharacter.id,
+          characterName: currentCharacter.name,
+          userId: currentCharacter.userId,
+        });
+        if (!profile) {
+          toast("Create Thrall is not available for this character.", "error");
+          return;
+        }
+        setPendingThrall({
+          max: profile.maxPerCast,
+          count: Math.min(2, profile.maxPerCast),
+          size: "medium",
+        });
+        return;
       }
       openAreaPlacement(spell, effectiveRank, group, amped);
     } finally {
@@ -7188,6 +7273,89 @@ export function CharacterSheetView({
             </p>
             <p className="tiny muted">
               Placing the area is optional. Skip to keep the cast without a map marker.
+            </p>
+          </div>
+        </Modal>
+      ) : null}
+      {pendingThrall && pendingThrallProfile && character?.campaignId ? (
+        <Modal
+          open
+          onClose={() => {
+            if (!thrallBusy) setPendingThrall(null);
+          }}
+          title="Place thralls on the map?"
+          subtitle={`Create Thrall · ${character.name}`}
+          elevated={mode === "overlay"}
+          footer={
+            <>
+              <Button variant="ghost" disabled={thrallBusy} onClick={() => setPendingThrall(null)}>
+                Skip
+              </Button>
+              <Button variant="primary" loading={thrallBusy} onClick={placeThralls}>
+                Place {pendingThrall.count} thrall{pendingThrall.count === 1 ? "" : "s"}
+              </Button>
+            </>
+          }
+        >
+          <div className="stack">
+            <p>
+              Create Thrall conjures two thralls in unoccupied squares within 30 feet, or one thrall
+              that you immediately Command.
+            </p>
+            <Field label="Thralls to create">
+              <Select
+                value={String(pendingThrall.count)}
+                disabled={thrallBusy}
+                onChange={(event) =>
+                  setPendingThrall((current) =>
+                    current
+                      ? {
+                          ...current,
+                          count: Math.max(
+                            1,
+                            Math.min(current.max, Math.round(Number(event.target.value) || 1))
+                          ),
+                        }
+                      : current
+                  )
+                }
+              >
+                <option value="1">1 thrall (and immediately Command it)</option>
+                <option value="2">2 thralls</option>
+                {pendingThrall.max >= 3 ? (
+                  <option value="3">3 thralls (Thrall Proliferation)</option>
+                ) : null}
+              </Select>
+            </Field>
+            <Field label="Thrall size">
+              <Select
+                value={pendingThrall.size}
+                disabled={thrallBusy}
+                onChange={(event) =>
+                  setPendingThrall((current) =>
+                    current
+                      ? {
+                          ...current,
+                          size: event.target.value === "small" ? "small" : "medium",
+                        }
+                      : current
+                  )
+                }
+              >
+                <option value="medium">Medium</option>
+                <option value="small">Small</option>
+              </Select>
+            </Field>
+            <p className="small">
+              Each thrall is a level -1 mindless undead with 1 HP, Speed{" "}
+              {pendingThrallProfile.speed} ft., and a temporary character sheet. Its Strike uses
+              your spell attack modifier ({signed(pendingThrallProfile.spellAttack)}) and deals{" "}
+              {pendingThrallProfile.damageFormula} damage.
+            </p>
+            <p className="tiny muted">
+              Thralls appear in unoccupied squares within 30 feet of {character.name}&apos;s token
+              on the active scene (or near the scene center if that token is not on the scene).
+              Select a thrall token to open its temporary sheet and roll from it.
             </p>
           </div>
         </Modal>
