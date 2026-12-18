@@ -1085,7 +1085,7 @@ hr {
   display: flex;
   align-items: center;
   gap: 18px;
-  padding: 0 14px;
+  padding: 0 20px;
   border-bottom: 2px solid var(--gold);
   background: #10151d;
 }
