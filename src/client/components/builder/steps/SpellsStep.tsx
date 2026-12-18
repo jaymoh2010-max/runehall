@@ -164,7 +164,15 @@ function spellTestId(value: string): string {
     .replace(/^-|-$/g, "");
 }
 
-export function SpellsStep({ draft, update, derived, context, setStep, openPicker }: BuilderProps) {
+export function SpellsStep({
+  draft,
+  update,
+  derived,
+  context,
+  setStep,
+  openPicker,
+  sourcePacks,
+}: BuilderProps) {
   const [prepRanks, setPrepRanks] = useState<Record<string, number>>({});
   const [prepOpen, setPrepOpen] = useState(false);
   const [studiousChoice, setStudiousChoice] = useState("");
@@ -1770,6 +1778,7 @@ export function SpellsStep({ draft, update, derived, context, setStep, openPicke
           onExpandedChange={() => undefined}
           contentModeLocked
           legacyDefault={draft.includeLegacy}
+          sourcePacks={sourcePacks}
           legacyLocked
           excludeIds={[
             ...draft.spells.cantrips,
@@ -1808,6 +1817,7 @@ export function SpellsStep({ draft, update, derived, context, setStep, openPicke
           onExpandedChange={() => undefined}
           contentModeLocked
           legacyDefault={draft.includeLegacy}
+          sourcePacks={sourcePacks}
           legacyLocked
           excludeIds={[
             ...draft.spells.cantrips,

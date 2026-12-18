@@ -15,7 +15,13 @@ import {
   UserPlus,
   Users,
 } from "lucide-react";
-import type { CampaignRuleset, CampaignSummary, CharacterRecord } from "../../shared/types";
+import type {
+  CampaignRuleset,
+  CampaignSourcePack,
+  CampaignSummary,
+  CharacterRecord,
+} from "../../shared/types";
+import { CampaignSourcePackChoices } from "../components/campaign/CampaignSourcePackChoices";
 import { CAMPAIGN_RULESET_OPTIONS, rulesetLabel } from "../../shared/content";
 import { api, copyText, formatDate } from "../api";
 import { errorMessage, useSession, useToasts } from "../stores";
@@ -85,6 +91,7 @@ export function DashboardPage() {
   const [campaignName, setCampaignName] = useState("");
   const [campaignDescription, setCampaignDescription] = useState("");
   const [campaignRuleset, setCampaignRuleset] = useState<CampaignRuleset>("core");
+  const [campaignSourcePacks, setCampaignSourcePacks] = useState<CampaignSourcePack[]>([]);
   const [campaignFreeArchetype, setCampaignFreeArchetype] = useState(false);
   const [campaignAutomaticBonusProgression, setCampaignAutomaticBonusProgression] = useState(false);
   const [invite, setInvite] = useState("");
@@ -220,6 +227,7 @@ export function DashboardPage() {
           name: campaignName,
           description: campaignDescription,
           ruleset: campaignRuleset,
+          sourcePacks: campaignSourcePacks,
           freeArchetype: campaignFreeArchetype,
           automaticBonusProgression: campaignAutomaticBonusProgression,
         },
@@ -228,6 +236,7 @@ export function DashboardPage() {
       setCampaignName("");
       setCampaignDescription("");
       setCampaignRuleset("core");
+      setCampaignSourcePacks([]);
       setCampaignFreeArchetype(false);
       setCampaignAutomaticBonusProgression(false);
       toast("Campaign created. Invite your players when you're ready.", "success");
@@ -759,6 +768,10 @@ export function DashboardPage() {
               ))}
             </Select>
           </Field>
+          <CampaignSourcePackChoices
+            value={campaignSourcePacks}
+            onChange={setCampaignSourcePacks}
+          />
           <div>
             <Checkbox
               label="Free Archetype variant"

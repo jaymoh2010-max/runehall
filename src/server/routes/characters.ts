@@ -22,6 +22,7 @@ import {
   characterContentViolations,
   itemAllowedByContent,
   normalizeCampaignRuleset,
+  normalizeCampaignSourcePacks,
   rulesetContentMode,
   rulesetIncludesLegacy,
 } from "../../shared/content";
@@ -1413,7 +1414,8 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
     const ruleset = campaign ? normalizeCampaignRuleset(campaign.ruleset) : null;
     const contentMode = ruleset ? rulesetContentMode(ruleset) : draft.contentMode;
     const includeLegacy = ruleset ? rulesetIncludesLegacy(ruleset) : draft.includeLegacy;
-    if (!itemAllowedByContent(item, contentMode, includeLegacy)) {
+    const sourcePacks = normalizeCampaignSourcePacks(parseJson(campaign?.source_packs, []));
+    if (!itemAllowedByContent(item, contentMode, includeLegacy, sourcePacks)) {
       return reply
         .code(400)
         .send({ error: "That item is not available under this campaign's ruleset." });
@@ -1545,7 +1547,12 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
       if (!item) return reply.code(404).send({ error: "That item is not in the compendium." });
       const ruleset = normalizeCampaignRuleset(campaign.ruleset);
       if (
-        !itemAllowedByContent(item, rulesetContentMode(ruleset), rulesetIncludesLegacy(ruleset))
+        !itemAllowedByContent(
+          item,
+          rulesetContentMode(ruleset),
+          rulesetIncludesLegacy(ruleset),
+          normalizeCampaignSourcePacks(parseJson(campaign.source_packs, []))
+        )
       ) {
         return reply
           .code(400)

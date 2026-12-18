@@ -3,6 +3,7 @@ import type { CharacterContext, CharacterDraft, Publication } from "../src/share
 import {
   characterContentViolationMessage,
   characterContentViolations,
+  normalizeCampaignSourcePacks,
 } from "../src/shared/content";
 
 function publication(name: string, source: string, remaster = true): Publication {
@@ -56,6 +57,42 @@ describe("campaign content rules", () => {
     const contextData = context({ feats: { "feat:old": legacyFeat as never } });
     expect(characterContentViolations(draft, contextData, "expanded", false)).toHaveLength(1);
     expect(characterContentViolations(draft, contextData, "expanded", true)).toEqual([]);
+  });
+
+  it("combines opted-in packs without admitting unrelated legacy options", () => {
+    const dragonScholar = publication(
+      "Dragon Scholar",
+      "Pathfinder Age of Ashes Player's Guide",
+      false
+    );
+    const armoredCloak = publication("Armored Cloak", "Pathfinder Lost Omens Firebrands", false);
+    const skeleton = publication("Skeleton", "Pathfinder Book of the Dead", false);
+    const unrelated = publication("Unrelated", "Pathfinder Secrets of Magic", false);
+    const sourcePacks = normalizeCampaignSourcePacks([
+      "firebrands",
+      "age-of-ashes",
+      "firebrands",
+      "book-of-the-dead",
+      "other",
+    ]);
+    expect(sourcePacks).toEqual(["age-of-ashes", "firebrands", "book-of-the-dead"]);
+    const build = context({
+      background: dragonScholar,
+      ancestry: skeleton,
+      equipment: { cloak: armoredCloak as never, unrelated: unrelated as never },
+      sourcePacks,
+    });
+    expect(characterContentViolations(draft, build, "core", false).map(({ name }) => name)).toEqual(
+      ["Unrelated"]
+    );
+    expect(
+      characterContentViolations(
+        draft,
+        { ...build, sourcePacks: ["firebrands"] },
+        "core",
+        false
+      ).map(({ name }) => name)
+    ).toEqual(["Skeleton", "Dragon Scholar", "Unrelated"]);
   });
 
   it("checks selected class options and deity sources", () => {

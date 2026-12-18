@@ -26,7 +26,8 @@ import type {
   RunesmithRune,
 } from "../shared/types";
 import type { DomainEntry } from "../shared/domains";
-import { isCoreSource } from "../shared/content";
+import { sourceAllowedByContent } from "../shared/content";
+import type { CampaignSourcePack } from "../shared/types";
 import { applyBackgroundGrantOverrides } from "../shared/backgroundGrants";
 import { selectedFeatGrantInstances } from "../shared/effects";
 import {
@@ -181,6 +182,7 @@ export interface SearchOptions {
   rarity?: string[];
   includeLegacy?: boolean;
   coreOnly?: boolean;
+  sourcePacks?: CampaignSourcePack[];
   recommended?: boolean;
   type?: string[];
   subcategory?: string[];
@@ -194,6 +196,16 @@ export interface SearchOptions {
 function matchesText(text: string, q: string | undefined): boolean {
   if (!q) return true;
   return text.toLowerCase().includes(q.toLowerCase());
+}
+
+function matchesCharacterSources(item: { source: string; remaster: boolean }, opts: SearchOptions) {
+  return sourceAllowedByContent(
+    item,
+    opts.coreOnly ? "core" : "expanded",
+    Boolean(opts.includeLegacy),
+    "character",
+    opts.sourcePacks
+  );
 }
 
 function searchScore(name: string, q: string | undefined): number {
@@ -239,8 +251,7 @@ export function searchFeats(opts: SearchOptions) {
   const traits = opts.traits?.filter(Boolean) ?? [];
   const rarities = opts.rarity?.filter(Boolean) ?? [];
   const filtered = feats.filter((feat) => {
-    if (!opts.includeLegacy && !feat.remaster) return false;
-    if (opts.coreOnly && !isCoreSource(feat.source)) return false;
+    if (!matchesCharacterSources(feat, opts)) return false;
     if (opts.recommended && (feat.rarity !== "common" || feat.playtest)) return false;
     if (opts.levelMin !== undefined && feat.level < opts.levelMin) return false;
     if (opts.levelMax !== undefined && feat.level > opts.levelMax) return false;
@@ -271,8 +282,7 @@ export function searchSpells(
     .filter(Boolean);
   const wantsFocus = Boolean(opts.traits?.includes("focus") || opts.allTraits?.includes("focus"));
   const filtered = spells.filter((spell) => {
-    if (!opts.includeLegacy && !spell.remaster) return false;
-    if (opts.coreOnly && !isCoreSource(spell.source)) return false;
+    if (!matchesCharacterSources(spell, opts)) return false;
     if (opts.recommended && (spell.rarity !== "common" || spell.playtest)) return false;
     if (opts.ritual !== undefined && Boolean(spell.ritual) !== opts.ritual) return false;
     // Focus spells belong in the focus picker, not ordinary, multiclass, or
@@ -316,8 +326,7 @@ export function searchEquipment(opts: SearchOptions) {
   const subcategories = opts.subcategory?.filter(Boolean) ?? [];
   const usages = opts.usage?.filter(Boolean) ?? [];
   const filtered = equipment.filter((item) => {
-    if (!opts.includeLegacy && !item.remaster) return false;
-    if (opts.coreOnly && !isCoreSource(item.source)) return false;
+    if (!matchesCharacterSources(item, opts)) return false;
     if (opts.recommended && (item.rarity !== "common" || item.playtest)) return false;
     if (types.length && !types.includes(item.type)) return false;
     if (subcategories.length) {
@@ -341,8 +350,7 @@ export function searchEquipment(opts: SearchOptions) {
 
 export function searchMonsters(opts: SearchOptions) {
   const filtered = monsters.filter((monster) => {
-    if (!opts.includeLegacy && !monster.remaster) return false;
-    if (opts.coreOnly && !isCoreSource(monster.source)) return false;
+    if (!matchesCharacterSources(monster, opts)) return false;
     if (opts.recommended && (monster.rarity !== "common" || monster.playtest)) return false;
     if (opts.levelMin !== undefined && monster.level < opts.levelMin) return false;
     if (opts.levelMax !== undefined && monster.level > opts.levelMax) return false;

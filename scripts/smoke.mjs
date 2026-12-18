@@ -339,9 +339,9 @@ async function main() {
   log("optional recovery email is private, validated, and removable");
 
   const healthDetail = await api("/api/admin/health", { cookie: gmCookie });
-  if (healthDetail.payload.schemaVersion !== 72) {
+  if (healthDetail.payload.schemaVersion !== 73) {
     throw new Error(
-      `Admin health schema version was ${healthDetail.payload.schemaVersion}, expected 72`
+      `Admin health schema version was ${healthDetail.payload.schemaVersion}, expected 73`
     );
   }
   if (healthDetail.payload.uploads?.status !== "ok") {

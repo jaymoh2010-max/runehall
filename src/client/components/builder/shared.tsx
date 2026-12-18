@@ -19,6 +19,7 @@ import type {
   Ancestry,
   Background,
   CampaignRuleset,
+  CampaignSourcePack,
   CharacterContext,
   CharacterDraft,
   ClassData,
@@ -126,6 +127,7 @@ export interface BuilderProps {
   context: CharacterContext;
   staticData: StaticData;
   campaignRuleset: CampaignRuleset | null;
+  sourcePacks?: readonly CampaignSourcePack[];
   contentMode: ContentMode;
   contentModeLocked: boolean;
   legacyDefault: boolean;

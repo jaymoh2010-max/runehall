@@ -24,7 +24,7 @@ import type {
   Token,
   ValidationIssue,
 } from "../shared/types";
-import { normalizeCampaignRuleset } from "../shared/content";
+import { normalizeCampaignRuleset, normalizeCampaignSourcePacks } from "../shared/content";
 import { normalizeMapLayers, SIMPLE_MAP_LAYERS } from "../shared/mapLayers";
 import { normalizeTokenTurnEffects } from "../shared/tokenTurnEffects";
 import { isAudioMood } from "../shared/audio";
@@ -96,6 +96,7 @@ export function serializeCampaignSummary(
     inviteCode: role === "gm" ? campaign.invite_code : "",
     role,
     ruleset: normalizeCampaignRuleset(campaign.ruleset),
+    sourcePacks: normalizeCampaignSourcePacks(parseJson(campaign.source_packs, [])),
     freeArchetype: Boolean(campaign.free_archetype),
     automaticBonusProgression: Boolean(campaign.automatic_bonus_progression),
     playerItemGrant: Boolean(campaign.player_item_grant),
@@ -245,11 +246,12 @@ export function serializeCharacter(
   const campaignRow = row.campaign_id
     ? (db
         .prepare(
-          "SELECT ruleset, free_archetype, automatic_bonus_progression, player_item_grant FROM campaigns WHERE id = ?"
+          "SELECT ruleset, source_packs, free_archetype, automatic_bonus_progression, player_item_grant FROM campaigns WHERE id = ?"
         )
         .get(row.campaign_id) as
         | {
             ruleset: string;
+            source_packs: string;
             free_archetype: number;
             automatic_bonus_progression: number;
             player_item_grant: number;
@@ -265,6 +267,7 @@ export function serializeCharacter(
     data: data as CharacterRecord["data"],
     summary: summary as CharacterRecord["summary"],
     campaignRuleset,
+    campaignSourcePacks: normalizeCampaignSourcePacks(parseJson(campaignRow?.source_packs, [])),
     campaignFreeArchetype: campaignRow ? Boolean(campaignRow.free_archetype) : null,
     campaignAutomaticBonusProgression: campaignRow
       ? Boolean(campaignRow.automatic_bonus_progression)
