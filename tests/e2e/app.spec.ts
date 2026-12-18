@@ -842,6 +842,21 @@ test("player sees the core table without GM tools", async ({ page, browser }) =>
   const mapBox = await page.locator(".scene-viewport").boundingBox();
   expect(mapBox).toBeTruthy();
   expect(mapBox!.x + mapBox!.width).toBeLessThanOrEqual(dockedBox!.x + 1);
+
+  const expandSheet = dockedSheet.getByRole("button", { name: "Full screen", exact: true });
+  await expect(expandSheet).toBeVisible();
+  await expandSheet.click();
+  await expect(dockedSheet).toHaveClass(/is-expanded/);
+  const expandedBox = await dockedSheet.boundingBox();
+  expect(expandedBox).toBeTruthy();
+  expect(expandedBox!.width).toBeGreaterThanOrEqual(viewportSize!.width - 1);
+  await expect(dockedSheet.locator(".pb-build")).toBeVisible();
+  await dockedSheet.getByRole("button", { name: "Exit full screen", exact: true }).click();
+  await expect(dockedSheet).not.toHaveClass(/is-expanded/);
+  const restoredBox = await dockedSheet.boundingBox();
+  expect(restoredBox).toBeTruthy();
+  expect(restoredBox!.width).toBeLessThan(viewportSize!.width / 2);
+
   await page.getByRole("button", { name: "Feats", exact: true }).click();
   const overlayFeat = page.locator(".pb-feat-row").filter({ hasText: "Toughness" });
   await expect(overlayFeat).toBeVisible();
