@@ -1,4 +1,5 @@
 import type { CharacterDraft, Spell, SustainedSpell } from "./types";
+import { summonCreatureTraits } from "./summons";
 
 export const SUSTAINED_SPELL_LIMIT = 12;
 
@@ -8,8 +9,14 @@ function clampRank(value: unknown): number {
 }
 
 /** True when the spell's printed text asks the caster to Sustain it. */
-export function spellNeedsSustain(spell: Pick<Spell, "description" | "duration">): boolean {
-  return /sustain/i.test(spell.description || "") || /sustain/i.test(spell.duration || "");
+export function spellNeedsSustain(
+  spell: Pick<Spell, "description" | "duration"> & { id?: string }
+): boolean {
+  return (
+    summonCreatureTraits(spell.id ?? "").length > 0 ||
+    /sustain/i.test(spell.description || "") ||
+    /sustain/i.test(spell.duration || "")
+  );
 }
 
 export function normalizeSustainedSpells(value: unknown): SustainedSpell[] {
@@ -57,7 +64,8 @@ export interface BeginSustainResult {
 export function beginSustainedSpell(
   draft: CharacterDraft,
   spell: Pick<Spell, "id" | "name" | "description" | "duration">,
-  rank: number
+  rank: number,
+  castId?: string
 ): BeginSustainResult {
   if (!spellNeedsSustain(spell)) {
     return { draft, added: false, reason: "not-sustained" };
@@ -71,7 +79,12 @@ export function beginSustainedSpell(
           ...draft.play,
           sustainedSpells: draft.play.sustainedSpells.map((entry) =>
             entry.spellId === spell.id
-              ? { ...entry, rank: clampRank(rank), duration: spell.duration || entry.duration }
+              ? {
+                  ...entry,
+                  id: castId ?? entry.id,
+                  rank: clampRank(rank),
+                  duration: spell.duration || entry.duration,
+                }
               : entry
           ),
         },
@@ -91,7 +104,7 @@ export function beginSustainedSpell(
         sustainedSpells: [
           ...draft.play.sustainedSpells,
           {
-            id: `sustained:${spell.id}`,
+            id: castId ?? `sustained:${spell.id}`,
             spellId: spell.id,
             name: spell.name,
             rank: clampRank(rank),

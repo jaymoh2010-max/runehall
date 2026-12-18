@@ -944,7 +944,7 @@ export async function registerCampaignRoutes(app: FastifyInstance): Promise<void
       db
         .prepare(
           `SELECT t.* FROM tokens t JOIN scenes s ON s.id = t.scene_id
-           WHERE s.campaign_id = ? ORDER BY t.sort_order ASC, t.created_at ASC`
+           WHERE s.campaign_id = ? AND t.summon IS NULL ORDER BY t.sort_order ASC, t.created_at ASC`
         )
         .all(id) as TokenRow[]
     ).map((token) => serializeArchivedToken(token));

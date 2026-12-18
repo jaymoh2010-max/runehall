@@ -2058,6 +2058,7 @@ export interface Token {
   companionId?: string | null;
   /** Temporary Necromancer thrall sheet data, when this is a thrall token. */
   thrall?: ThrallTokenData | null;
+  summoned?: boolean;
   ownerId: string | null;
   ownerName?: string;
   x: number;
@@ -2442,6 +2443,17 @@ export interface ClientToServerEvents {
       size?: "small" | "medium";
     },
     ack?: (result: { ok: boolean; tokens?: Token[]; error?: string }) => void
+  ) => void;
+  "summon:create": (
+    payload: {
+      campaignId: string;
+      characterId: string;
+      spellId: string;
+      castId: string;
+      monsterId: string;
+      rank: number;
+    },
+    ack: (result: { ok: boolean; error?: string }) => void
   ) => void;
   "token:update": (payload: { campaignId: string; token: Partial<Token> & { id: string } }) => void;
   "token:mount": (

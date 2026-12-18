@@ -8,7 +8,8 @@ import {
   getUser,
   memberPointerColor,
 } from "./access";
-import { monsters } from "./compendium";
+import { monsters, spells } from "./compendium";
+import { isEligibleSummon } from "../shared/summons";
 import { contextForCharacter } from "./campaignContext";
 import {
   db,
@@ -753,7 +754,8 @@ function createToken(
   io: TypedServer,
   campaignId: string,
   sceneId: string,
-  incoming: Partial<Token>
+  incoming: Partial<Token>,
+  summon?: { key: string; ownerId: string; monster: (typeof monsters)[number] }
 ): Token | null {
   const scene = sceneBelongs(sceneId, campaignId);
   if (!scene) {
@@ -775,7 +777,7 @@ function createToken(
     sendError(socket, "Choose either a character token or a companion token, not both.");
     return null;
   }
-  if (!isGm && !incomingCompanionId && !incomingCharacterId) {
+  if (!isGm && !incomingCompanionId && !incomingCharacterId && !summon) {
     sendError(socket, "Choose one of your characters.");
     return null;
   }
@@ -855,9 +857,11 @@ function createToken(
   }
   const companionName =
     companion && typeof companion.companion.name === "string" ? companion.companion.name : "";
-  const name = isGm
-    ? safeString(incoming.name, companionName || character?.name || "Token", 80)
-    : companionName || character?.name || "Token";
+  const name =
+    summon?.monster.name ??
+    (isGm
+      ? safeString(incoming.name, companionName || character?.name || "Token", 80)
+      : companionName || character?.name || "Token");
   const companionStats = companion
     ? companionTokenStats({
         hpMax: typeof companion.companion.hpMax === "number" ? companion.companion.hpMax : null,
@@ -870,28 +874,31 @@ function createToken(
     : null;
   // Companions take their footprint from the linked statblock so a Large
   // summon or mount is placed at its real size; a GM can still override it.
-  const defaultSize = companionStats?.size ?? 1;
+  const defaultSize = summon?.monster.sizeCells ?? companionStats?.size ?? 1;
   const size =
     isGm && incoming.size !== undefined && incoming.size !== null
       ? clamp(safeInt(incoming.size, defaultSize, 1, 6), 1, 6)
       : defaultSize;
   const x = clamp(Number(incoming.x) || scene.grid_size / 2, 0, scene.width);
   const y = clamp(Number(incoming.y) || scene.grid_size / 2, 0, scene.height);
-  let hpMax: number | null = isGm ? (incoming.hpMax ?? null) : null;
-  let hpCurrent: number | null = isGm ? (incoming.hpCurrent ?? hpMax) : null;
-  let ac: number | null = isGm ? (incoming.ac ?? null) : null;
+  let hpMax: number | null = summon?.monster.hp ?? (isGm ? (incoming.hpMax ?? null) : null);
+  let hpCurrent: number | null =
+    summon?.monster.hp ?? (isGm ? (incoming.hpCurrent ?? hpMax) : null);
+  let ac: number | null = summon?.monster.ac ?? (isGm ? (incoming.ac ?? null) : null);
   if (companionStats) {
     if (hpMax === null) hpMax = companionStats.hpMax;
     if (ac === null) ac = companionStats.ac;
     if (hpCurrent === null) hpCurrent = companionStats.hpCurrent ?? hpMax;
   }
-  let ownerId = companion
-    ? companion.ownerCharacter.user_id
-    : isGm
-      ? typeof incoming.ownerId === "string"
-        ? incoming.ownerId
-        : (character?.user_id ?? null)
-      : socket.data.user.id;
+  let ownerId =
+    summon?.ownerId ??
+    (companion
+      ? companion.ownerCharacter.user_id
+      : isGm
+        ? typeof incoming.ownerId === "string"
+          ? incoming.ownerId
+          : (character?.user_id ?? null)
+        : socket.data.user.id);
   if (ownerId) {
     if (!getMembership(campaignId, ownerId)) ownerId = null;
   }
@@ -930,20 +937,22 @@ function createToken(
         normalizeCharacterDraft(parseJson(character.data, {}), character.name).play
       )
     : normalizeTokenTurnEffects(incoming.turnEffects);
-  const monsterId = companion
-    ? typeof companion.companion.monsterId === "string"
-      ? safeString(companion.companion.monsterId, "", 120) || null
-      : null
-    : isGm
-      ? typeof incoming.monsterId === "string" && incoming.monsterId
-        ? safeString(incoming.monsterId, "", 120) || null
+  const monsterId =
+    summon?.monster.id ??
+    (companion
+      ? typeof companion.companion.monsterId === "string"
+        ? safeString(companion.companion.monsterId, "", 120) || null
         : null
-      : null;
+      : isGm
+        ? typeof incoming.monsterId === "string" && incoming.monsterId
+          ? safeString(incoming.monsterId, "", 120) || null
+          : null
+        : null);
   const companionId = companion ? incomingCompanionId : null;
   const beforeVisibilityState = loadSceneVisibilityState(sceneId);
   db.prepare(
-    `INSERT INTO tokens (id, scene_id, name, image_url, character_id, companion_id, monster_id, owner_id, x, y, size, vision_radius, light_radius, light_color, vision_mode, color, hp_current, hp_max, ac, initiative_bonus, group_id, group_name, conditions, turn_effects, hidden, locked, sort_order, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    `INSERT INTO tokens (id, scene_id, name, image_url, character_id, companion_id, monster_id, owner_id, x, y, size, vision_radius, light_radius, light_color, vision_mode, color, hp_current, hp_max, ac, initiative_bonus, group_id, group_name, conditions, turn_effects, hidden, locked, sort_order, created_at, updated_at, summon)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(
     id,
     sceneId,
@@ -973,7 +982,8 @@ function createToken(
     isGm && incoming.locked ? 1 : 0,
     Date.now(),
     ts,
-    ts
+    ts,
+    summon?.key ?? null
   );
   const row = tokenRow(id)!;
   const token = tokenWithOwner(row);
@@ -992,11 +1002,12 @@ function createToken(
   return token;
 }
 
-function thrallSpawnPositions(
+function nearbySpawnPositions(
   scene: SceneRow,
   tokens: TokenRow[],
   count: number,
-  caster: TokenRow | null
+  caster: TokenRow | null,
+  size = 1
 ): { x: number; y: number }[] | null {
   const grid = Math.max(1, scene.grid_size);
   const footprintScene = {
@@ -1020,21 +1031,23 @@ function thrallSpawnPositions(
   const originY = caster ? caster.y : scene.height / 2;
   const originCol = Math.floor((originX - scene.grid_offset_x) / grid);
   const originRow = Math.floor((originY - scene.grid_offset_y) / grid);
-  // Create Thrall has a 30-foot range; the grid maps five feet per square.
+  // These spells have a 30-foot range; the grid maps five feet per square.
   const rangeCells = 6;
-  const candidates: { x: number; y: number; key: string; distance: number }[] = [];
+  const candidates: { x: number; y: number; cells: string[]; distance: number }[] = [];
   for (let dc = -rangeCells; dc <= rangeCells; dc += 1) {
     for (let dr = -rangeCells; dr <= rangeCells; dr += 1) {
       const col = originCol + dc;
       const row = originRow + dr;
-      const key = `${col},${row}`;
-      if (occupied.has(key)) continue;
-      const x = scene.grid_offset_x + (col + 0.5) * grid;
-      const y = scene.grid_offset_y + (row + 0.5) * grid;
-      if (x < 0 || x > scene.width || y < 0 || y > scene.height) continue;
+      const half = (size * grid) / 2;
+      const x = scene.grid_offset_x + col * grid + half;
+      const y = scene.grid_offset_y + row * grid + half;
+      if (x - half < 0 || x + half > scene.width || y - half < 0 || y + half > scene.height)
+        continue;
       const distance = Math.hypot(x - originX, y - originY);
       if (distance > rangeCells * grid + 0.01) continue;
-      candidates.push({ x, y, key, distance });
+      const cells = tokenFootprintCells(footprintScene, { x, y, size });
+      if (cells.some((cell) => occupied.has(cell))) continue;
+      candidates.push({ x, y, cells, distance });
     }
   }
   candidates.sort(
@@ -1043,11 +1056,86 @@ function thrallSpawnPositions(
   const picked: { x: number; y: number }[] = [];
   for (const candidate of candidates) {
     if (picked.length >= count) break;
-    if (occupied.has(candidate.key)) continue;
-    occupied.add(candidate.key);
+    if (candidate.cells.some((cell) => occupied.has(cell))) continue;
+    for (const cell of candidate.cells) occupied.add(cell);
     picked.push({ x: candidate.x, y: candidate.y });
   }
   return picked.length === count ? picked : null;
+}
+
+function createSpellSummon(
+  socket: TypedSocket,
+  io: TypedServer,
+  {
+    campaignId,
+    characterId,
+    spellId,
+    castId,
+    monsterId,
+    rank,
+  }: {
+    campaignId: string;
+    characterId: string;
+    spellId: string;
+    castId: string;
+    monsterId: string;
+    rank: number;
+  }
+): { ok: boolean; error?: string } {
+  const fail = (error: string) => ({ ok: false, error });
+  const role = getCampaignRole(campaignId, socket.data.user.id);
+  const character = getCharacter(characterId);
+  if (
+    !role ||
+    !character ||
+    character.campaign_id !== campaignId ||
+    !canEditCharacter(character, socket.data.user.id)
+  ) {
+    return fail("You can only place summons for a character you control in this campaign.");
+  }
+  const draft = normalizeCharacterDraft(parseJson(character.data, {}), character.name);
+  const spell = spells.find((entry) => entry.id === spellId);
+  const active = draft.play.sustainedSpells.find((entry) => entry.spellId === spellId);
+  const cast = [...draft.spells.castLog].reverse().find((entry) => entry.spellId === spellId);
+  if (
+    !spell ||
+    rank < spell.rank ||
+    active?.rank !== rank ||
+    active.id !== castId ||
+    cast?.castRank !== rank
+  ) {
+    return fail("Cast and sustain this spell before placing a creature.");
+  }
+  const monster = monsters.find((entry) => entry.id === monsterId);
+  if (!monster || !isEligibleSummon(spellId, rank, monster)) {
+    return fail("That creature does not match the spell’s traits or rank.");
+  }
+  const key = JSON.stringify([characterId, spellId, castId]);
+  const existing = db.prepare("SELECT monster_id FROM tokens WHERE summon = ?").get(key) as
+    Pick<TokenRow, "monster_id"> | undefined;
+  if (existing?.monster_id === monsterId) return { ok: true };
+  if (existing) {
+    return fail("This sustained spell already has a creature on the table.");
+  }
+  const sceneId = ensureState(campaignId).active_scene_id;
+  const scene = sceneId ? sceneBelongs(sceneId, campaignId) : null;
+  if (!scene || (role !== "gm" && !scene.visible)) {
+    return fail("Open a visible scene before placing a summon.");
+  }
+  const rows = db.prepare("SELECT * FROM tokens WHERE scene_id = ?").all(scene.id) as TokenRow[];
+  const caster = rows.find(
+    (row) => row.character_id === characterId && (role === "gm" || !row.hidden)
+  );
+  if (!caster) return fail("Place your caster on the active scene first.");
+  const position = nearbySpawnPositions(scene, rows, 1, caster, monster.sizeCells)?.[0];
+  if (!position) return fail("There is no free space for that creature within 30 feet.");
+  return createToken(socket, io, campaignId, scene.id, position, {
+    key,
+    ownerId: character.user_id,
+    monster,
+  })
+    ? { ok: true }
+    : fail("The creature could not be placed.");
 }
 
 function createThrallTokens(
@@ -1119,7 +1207,7 @@ function createThrallTokens(
     existing.find((token) => token.character_id === character.id && !token.hidden) ??
     existing.find((token) => token.character_id === character.id) ??
     null;
-  const positions = thrallSpawnPositions(scene, existing, count, caster);
+  const positions = nearbySpawnPositions(scene, existing, count, caster);
   if (!positions) {
     return {
       ok: false,
@@ -2369,6 +2457,40 @@ function expireThralls(io: TypedServer, app: FastifyInstance): void {
   }
 }
 
+function removeEndedSummons(io: TypedServer, app: FastifyInstance): void {
+  const rows = db
+    .prepare(
+      `SELECT t.id, t.summon, t.owner_id, s.campaign_id FROM tokens t
+       JOIN scenes s ON s.id = t.scene_id WHERE t.summon IS NOT NULL`
+    )
+    .all() as { id: string; summon: string; owner_id: string | null; campaign_id: string }[];
+  const ended = new Map<string, string[]>();
+  for (const row of rows) {
+    const [characterId, spellId, castId] = parseJson<[string?, string?, string?]>(row.summon, []);
+    const character = characterId ? getCharacter(characterId) : null;
+    if (
+      character?.campaign_id === row.campaign_id &&
+      character.user_id === row.owner_id &&
+      getMembership(row.campaign_id, character.user_id) &&
+      normalizeCharacterDraft(
+        parseJson(character.data, {}),
+        character.name
+      ).play.sustainedSpells.some((entry) => entry.spellId === spellId && entry.id === castId)
+    )
+      continue;
+    const ids = ended.get(row.campaign_id) ?? [];
+    ids.push(row.id);
+    ended.set(row.campaign_id, ids);
+  }
+  for (const [campaignId, ids] of ended) {
+    for (let offset = 0; offset < ids.length; offset += 200) {
+      deleteCampaignTokens(io, app, campaignId, ids.slice(offset, offset + 200), {
+        automatic: true,
+      });
+    }
+  }
+}
+
 /** Advance the active marker, wrapping into the next round. */
 function advanceInitiativeTurn(io: TypedServer, campaignId: string, direction: 1 | -1): boolean {
   const state = ensureState(campaignId);
@@ -2483,8 +2605,9 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
   const sweepThralls = () => {
     try {
       expireThralls(io, app);
+      removeEndedSummons(io, app);
     } catch (error) {
-      app.log.error({ err: error }, "Could not expire thralls");
+      app.log.error({ err: error }, "Could not remove expired temporary tokens");
     }
   };
   app.addHook("onReady", async () => sweepThralls());
@@ -2817,6 +2940,10 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
       const result = createThrallTokens(socket, io, campaignId, characterId, count, size);
       if (!result.ok && result.error) sendError(socket, result.error);
       ack?.(result);
+    });
+
+    on("summon:create", (payload, ack) => {
+      ack?.(createSpellSummon(socket, io, payload));
     });
 
     on("token:update", ({ campaignId, token }) => {

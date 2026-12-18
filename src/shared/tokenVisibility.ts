@@ -7,10 +7,10 @@ import type { Token } from "./types";
  * and to temporary necromancer thralls.
  */
 export function canSeeCreatureStats(
-  token: Pick<Token, "characterId" | "thrall" | "companionId">,
+  token: Pick<Token, "characterId" | "thrall" | "companionId" | "summoned">,
   isGm: boolean
 ): boolean {
-  return isGm || Boolean(token.characterId) || Boolean(token.companionId) || Boolean(token.thrall);
+  return isGm || Boolean(token.characterId || token.companionId || token.thrall || token.summoned);
 }
 
 /** Strip creature defenses before a token payload reaches a player socket. */
