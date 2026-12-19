@@ -964,6 +964,30 @@
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
+.initiative-flag {
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 0.62rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.initiative-flag.is-delayed {
+  border-color: rgba(150, 160, 180, 0.45);
+  color: var(--muted);
+}
+.initiative-flag.is-readied {
+  border-color: rgba(143, 208, 164, 0.45);
+  color: #a6e3b9;
+}
+.initiative-chip:has(.is-delayed) .initiative-name {
+  opacity: 0.6;
+}
+.initiative-return {
+  min-height: 22px;
+  padding: 0 8px;
+}
 
 .core-audio {
   border-bottom: 1px solid var(--line);

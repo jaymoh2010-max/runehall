@@ -1770,6 +1770,10 @@ export interface EncounterCombatant {
   /** Reinforcement wave. Combatants in the same wave arrive together. */
   wave: number;
   sortOrder: number;
+  /** Compendium hazard id when this entry is a hazard rather than a creature. */
+  hazardId?: string | null;
+  /** Hazard complexity: simple hazards use the hazard XP table and take no turns. */
+  hazardComplexity?: "simple" | "complex" | null;
 }
 
 export interface Encounter {
@@ -2139,6 +2143,11 @@ export interface InitiativeEntry {
   delayed?: boolean;
   /** The combatant readied an action. */
   readied?: boolean;
+  /**
+   * The combatant returned from Delay and acts next. Its start- and
+   * end-of-turn automation already ran when it delayed, so this turn skips it.
+   */
+  resumedFromDelay?: boolean;
   /** Feet moved during the current turn. */
   movementUsed?: number;
   /** Diagonal steps taken during the current turn, for PF2e 5/10 diagonals. */
@@ -2638,6 +2647,21 @@ export interface ClientToServerEvents {
   ) => void;
   "initiative:undo-turn": (
     payload: { campaignId: string },
+    ack?: (result: { ok: boolean; error?: string }) => void
+  ) => void;
+  /** PF2e Delay: the active combatant leaves the order until it returns. */
+  "initiative:delay": (
+    payload: { campaignId: string; entryId: string },
+    ack?: (result: { ok: boolean; error?: string }) => void
+  ) => void;
+  /** Return a delayed combatant to act right after the current creature. */
+  "initiative:return": (
+    payload: { campaignId: string; entryId: string },
+    ack?: (result: { ok: boolean; error?: string }) => void
+  ) => void;
+  /** Mark or clear a readied action; it clears when that creature's turn starts. */
+  "initiative:ready": (
+    payload: { campaignId: string; entryId: string; readied: boolean },
     ack?: (result: { ok: boolean; error?: string }) => void
   ) => void;
   "initiative:end-round": (

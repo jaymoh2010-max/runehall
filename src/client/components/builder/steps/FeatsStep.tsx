@@ -42,6 +42,7 @@ import {
   heritageNotes,
 } from "../../../../shared/heritage";
 import type { BuilderProps } from "../shared";
+import { hasEvolutionExtra, isEvolutionFeat } from "../extraFeats";
 import { StepHeading, ValidationNote } from "../shared";
 
 function FeatOverrideEditor({
@@ -857,24 +858,32 @@ export function FeatsStep({
             </div>
             <Button
               size="sm"
-              variant={draft.feats.extras.length ? "ghost" : "primary"}
+              variant={hasEvolutionExtra(draft.feats.extras, context.feats) ? "ghost" : "primary"}
               onClick={() =>
                 openPicker({ kind: "feat", category: "class", level: 1, target: "extras" })
               }
             >
-              {draft.feats.extras.length ? "Change" : "Choose"}
+              {hasEvolutionExtra(draft.feats.extras, context.feats) ? "Change" : "Choose"}
             </Button>
           </div>
           <div className="chip-row" style={{ marginTop: 8 }}>
-            {draft.feats.extras.map((featId) => {
-              const feat = context.feats[featId];
-              return (
+            {draft.feats.extras
+              .filter((featId) => isEvolutionFeat(context.feats[featId]))
+              .map((featId) => (
                 <Tag key={featId} tone="gold">
-                  {feat?.name ?? "Evolution feat"}
+                  {context.feats[featId]?.name ?? "Evolution feat"}
                 </Tag>
-              );
-            })}
+              ))}
           </div>
+          {draft.feats.extras.some((featId) => !isEvolutionFeat(context.feats[featId])) ? (
+            <p className="tiny muted" style={{ marginTop: 6 }}>
+              Other bonus feats (kept when you change the evolution feat):{" "}
+              {draft.feats.extras
+                .filter((featId) => !isEvolutionFeat(context.feats[featId]))
+                .map((featId) => context.feats[featId]?.name ?? featId)
+                .join(", ")}
+            </p>
+          ) : null}
         </Card>
       ) : null}
       {derived.grantedFeats.length ? (

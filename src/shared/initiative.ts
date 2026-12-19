@@ -98,6 +98,66 @@ export function refreshInitiativeTurn(entry: InitiativeEntry): InitiativeEntry {
 }
 
 /**
+ * PF2e Delay: the active combatant leaves the order for now. Readying is
+ * dropped because a delayed creature has not taken its turn's actions.
+ */
+export function delayInitiativeEntry(
+  entries: InitiativeEntry[],
+  entryId: string
+): InitiativeEntry[] {
+  return entries.map((entry) =>
+    entry.id === entryId ? { ...entry, delayed: true, readied: false } : entry
+  );
+}
+
+/**
+ * Return a delayed combatant to the order right after the active creature, so
+ * it acts when that creature's turn ends. Its initiative permanently becomes
+ * the active creature's; tie-breaks for that score are renumbered in the
+ * current order so a later re-sort keeps the new position. Returns null when
+ * the entry is not delayed or is itself the active combatant.
+ */
+export function returnFromDelay(
+  entries: InitiativeEntry[],
+  turnIndex: number,
+  entryId: string
+): { entries: InitiativeEntry[]; turnIndex: number } | null {
+  const from = entries.findIndex((entry) => entry.id === entryId);
+  const active = entries[turnIndex];
+  if (from < 0 || !active || active.id === entryId || !entries[from].delayed) return null;
+  const returning: InitiativeEntry = {
+    ...entries[from],
+    delayed: false,
+    resumedFromDelay: true,
+    initiative: active.initiative,
+  };
+  const rest = entries.filter((_, index) => index !== from);
+  const activeIndex = rest.findIndex((entry) => entry.id === active.id);
+  rest.splice(activeIndex + 1, 0, returning);
+  let tieBreak = 0;
+  const ordered = rest.map((entry) =>
+    entry.initiative === active.initiative ? { ...entry, tieBreak: tieBreak++ } : entry
+  );
+  return { entries: ordered, turnIndex: activeIndex };
+}
+
+/**
+ * Flags that end when a combatant's turn begins: a readied action expires,
+ * and a creature still delaying when its original slot comes around has
+ * delayed a full round, so it simply takes this turn.
+ */
+export function beginInitiativeTurn(
+  entries: InitiativeEntry[],
+  index: number
+): { entries: InitiativeEntry[]; changed: boolean } {
+  const entry = entries[index];
+  if (!entry || (!entry.delayed && !entry.readied)) return { entries, changed: false };
+  const next = [...entries];
+  next[index] = { ...entry, delayed: false, readied: false };
+  return { entries: next, changed: true };
+}
+
+/**
  * PF2e: when a creature's initiative ties a foe's, the adversary acts first.
  * Unowned entries (GM-run creatures) are treated as the party's adversaries;
  * entries owned by a player (heroes, companions) sort after them on a tie.

@@ -13,6 +13,14 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 - **Retired / archive-only** — removed from the live UI. Some data still round-trips through campaign export/import or remains inert in old databases.
 - **Planned** — approved product scope. The sprint plan is in [SPRINT-PLAN.md](SPRINT-PLAN.md).
 
+## Sprint B part 2 (Delay/Ready, hazards) delivered (19 December 2026)
+
+- **Delay:** the active combatant's owner or the GM can **Delay**. End-of-turn effects resolve as the turn passes; a **Return** button on the delayed chip puts the creature right after the current one with that creature's initiative, and the resumed turn skips start- and end-of-turn automation that already ran. If the order comes around before it returns, the creature simply takes that turn (PF2e: a full-round delay forfeits the delayed turn).
+- **Ready:** a **Ready** marker on the active combatant shows a "Readied" badge and clears when that creature's next turn starts. The GM adjudicates the trigger; nothing is enforced.
+- **Hazards in encounters:** the encounter builder searches compendium hazards (migration 77 `encounter_hazards`). Simple hazards use the PF2e simple-hazard XP table and are not placed on launch; complex hazards use creature XP, launch as hidden tokens, and roll initiative with Stealth.
+- **Fixes:** the summoner's Evolution Feat picker no longer wipes imported Pathbuilder bonus feats in `feats.extras`; `summon:create` now creates the summon even when the client sends no ack.
+- **Coverage:** unit tests for Delay/Return/turn-start flags, hazard XP, and evolution-feat placement; smoke covers Ready, Delay, off-turn refusal, Return order and initiative, Ready clearing, hazard combatants, and the simple-hazard launch refusal.
+
 ## Sprint A (table feel) and Sprint B part 1 (combat correctness) delivered (18 December 2026)
 
 - **Dice:** rolls use a crypto RNG; `d%` and whitespace-tolerant formulas parse; fortune/misfortune are labelled. The dice reveal is non-modal and each user picks **All / Quick / Only mine / Off**, with Nat 20/1 badges and a `+N more` counter. Roll cards show per-die chips (dropped dice, natural 20/1).

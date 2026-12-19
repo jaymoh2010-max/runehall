@@ -95,17 +95,47 @@ export function creatureXp(creatureLevel: number, partyLevel: number): number {
   return CREATURE_XP_BY_LEVEL_DIFFERENCE[difference] ?? 40;
 }
 
-export function combatantXp(
-  combatant: Pick<EncounterCombatant, "level" | "count">,
-  partyLevel: number
+/**
+ * PF2e simple hazards are worth a fifth of a creature of the same level
+ * (GM Core table 10-2); complex hazards are worth the same as a creature.
+ */
+const SIMPLE_HAZARD_XP_BY_LEVEL_DIFFERENCE: Record<number, number> = {
+  [-4]: 2,
+  [-3]: 3,
+  [-2]: 4,
+  [-1]: 6,
+  0: 8,
+  1: 12,
+  2: 16,
+  3: 24,
+  4: 32,
+};
+
+/** XP a single hazard contributes against the encounter budget. */
+export function hazardXp(
+  hazardLevel: number,
+  partyLevel: number,
+  complexity: "simple" | "complex"
 ): number {
-  return creatureXp(combatant.level, partyLevel) * Math.max(1, Math.round(combatant.count));
+  if (complexity === "complex") return creatureXp(hazardLevel, partyLevel);
+  const difference = Math.round(hazardLevel) - clampPartyLevel(partyLevel);
+  if (difference <= -5) return 0;
+  if (difference <= -4) return SIMPLE_HAZARD_XP_BY_LEVEL_DIFFERENCE[-4];
+  if (difference >= 4) return SIMPLE_HAZARD_XP_BY_LEVEL_DIFFERENCE[4];
+  return SIMPLE_HAZARD_XP_BY_LEVEL_DIFFERENCE[difference] ?? 8;
 }
 
-export function encounterAwardXp(
-  combatants: Pick<EncounterCombatant, "level" | "count">[],
-  partyLevel: number
-): number {
+type XpCombatant = Pick<EncounterCombatant, "level" | "count"> &
+  Partial<Pick<EncounterCombatant, "hazardComplexity">>;
+
+export function combatantXp(combatant: XpCombatant, partyLevel: number): number {
+  const each = combatant.hazardComplexity
+    ? hazardXp(combatant.level, partyLevel, combatant.hazardComplexity)
+    : creatureXp(combatant.level, partyLevel);
+  return each * Math.max(1, Math.round(combatant.count));
+}
+
+export function encounterAwardXp(combatants: XpCombatant[], partyLevel: number): number {
   return combatants.reduce((total, combatant) => total + combatantXp(combatant, partyLevel), 0);
 }
 
@@ -137,7 +167,7 @@ export function classifyEncounter(totalXp: number, partySize: number): Encounter
 }
 
 export function encounterBudget(
-  combatants: Pick<EncounterCombatant, "level" | "count">[],
+  combatants: XpCombatant[],
   partyLevel: number,
   partySize: number
 ): EncounterBudget {

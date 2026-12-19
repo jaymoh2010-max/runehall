@@ -1321,4 +1321,11 @@ export const migrations: Migration[] = [
     // Private GM notes on a map token; never sent to player sockets.
     sql: `ALTER TABLE tokens ADD COLUMN gm_notes TEXT NOT NULL DEFAULT '';`,
   },
+  {
+    version: 77,
+    name: "encounter_hazards",
+    // Compendium hazards in the encounter builder; complexity drives hazard XP.
+    sql: `ALTER TABLE encounter_combatants ADD COLUMN hazard_id TEXT;
+          ALTER TABLE encounter_combatants ADD COLUMN hazard_complexity TEXT;`,
+  },
 ];

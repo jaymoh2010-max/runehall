@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { getCampaign, getCampaignRole, getCharacter } from "../access";
-import { monsters } from "../compendium";
+import { hazards, monsters } from "../compendium";
 import { emptyTokenTurnEffects, tokenTurnEffectsFromMonster } from "../../shared/tokenTurnEffects";
 import {
   db,
@@ -390,8 +390,8 @@ export async function registerEncounterRoutes(app: FastifyInstance): Promise<voi
     for (const combatant of combatants) {
       db.prepare(
         `INSERT INTO encounter_combatants
-          (id, encounter_id, monster_id, name, level, count, hp, ac, perception, notes, wave, sort_order, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          (id, encounter_id, monster_id, name, level, count, hp, ac, perception, notes, wave, sort_order, created_at, updated_at, hazard_id, hazard_complexity)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(
         newId("encm"),
         duplicateId,
@@ -406,7 +406,9 @@ export async function registerEncounterRoutes(app: FastifyInstance): Promise<voi
         Math.max(1, Math.round(combatant.wave ?? 1)),
         combatant.sort_order,
         ts,
-        ts
+        ts,
+        combatant.hazard_id ?? null,
+        combatant.hazard_complexity ?? null
       );
     }
     touchCampaign(id);
@@ -428,8 +430,21 @@ export async function registerEncounterRoutes(app: FastifyInstance): Promise<voi
     let hp: number | null = null;
     let ac: number | null = null;
     let perception: number | null = null;
+    let hazardId: string | null = null;
+    let hazardComplexity: "simple" | "complex" | null = null;
 
-    if (typeof body.monsterId === "string" && body.monsterId) {
+    if (typeof body.hazardId === "string" && body.hazardId) {
+      const hazard = hazards.find((entry) => entry.id === body.hazardId);
+      if (!hazard) return reply.code(404).send({ error: "Hazard not found in the compendium." });
+      hazardId = hazard.id;
+      hazardComplexity = hazard.complexity === "complex" ? "complex" : "simple";
+      name = safeString(body.name, hazard.name, 100);
+      level = hazard.level;
+      hp = hazard.hp || null;
+      ac = hazard.ac;
+      // A complex hazard rolls initiative with its Stealth modifier.
+      perception = hazard.stealth;
+    } else if (typeof body.monsterId === "string" && body.monsterId) {
       const monster = monsters.find((entry) => entry.id === body.monsterId);
       if (!monster) return reply.code(404).send({ error: "Monster not found in the bestiary." });
       // Elite/weak live in the name tag ("Goblin (Elite)"), which launched
@@ -457,8 +472,8 @@ export async function registerEncounterRoutes(app: FastifyInstance): Promise<voi
     const ts = now();
     db.prepare(
       `INSERT INTO encounter_combatants
-        (id, encounter_id, monster_id, name, level, count, hp, ac, perception, notes, wave, sort_order, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        (id, encounter_id, monster_id, name, level, count, hp, ac, perception, notes, wave, sort_order, created_at, updated_at, hazard_id, hazard_complexity)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       combatantId,
       encounterId,
@@ -473,7 +488,9 @@ export async function registerEncounterRoutes(app: FastifyInstance): Promise<voi
       wave,
       nextSortOrder("encounter_combatants", "encounter_id", encounterId),
       ts,
-      ts
+      ts,
+      hazardId,
+      hazardComplexity
     );
     db.prepare("UPDATE encounters SET updated_at = ? WHERE id = ?").run(ts, encounterId);
     touchCampaign(id);
@@ -652,9 +669,18 @@ export async function registerEncounterRoutes(app: FastifyInstance): Promise<voi
     if (!combatants.length) {
       return reply.code(400).send({ error: `Wave ${wave} has no combatants.` });
     }
+    // Simple hazards take no turns, so they are never placed or added to
+    // initiative; the GM runs them from the encounter notes.
+    const placeable = combatants.filter((combatant) => combatant.hazard_complexity !== "simple");
+    if (!placeable.length) {
+      return reply.code(400).send({
+        error:
+          "Simple hazards take no turns, so there is nothing to place. Add a creature or a complex hazard.",
+      });
+    }
     const hidden = body.hidden === true || body.visible === false;
     if (mode === "reinforce") {
-      const waveNames = new Set(combatants.map((combatant) => combatant.name));
+      const waveNames = new Set(placeable.map((combatant) => combatant.name));
       const launched = db
         .prepare("SELECT name, group_name FROM tokens WHERE encounter_id = ? AND scene_id = ?")
         .all(encounterId, scene.id) as { name: string; group_name: string | null }[];
@@ -666,7 +692,7 @@ export async function registerEncounterRoutes(app: FastifyInstance): Promise<voi
           .send({ error: "That wave is already on the table. Clear it before reinforcing again." });
       }
     }
-    const copies = combatants.reduce((total, combatant) => total + Math.max(1, combatant.count), 0);
+    const copies = placeable.reduce((total, combatant) => total + Math.max(1, combatant.count), 0);
     if (copies > 200) {
       return reply
         .code(400)
@@ -682,7 +708,7 @@ export async function registerEncounterRoutes(app: FastifyInstance): Promise<voi
         : scene.height / 2 - ((rows - 1) * spacing) / 2;
 
     const nameTotals = new Map<string, number>();
-    for (const combatant of combatants) {
+    for (const combatant of placeable) {
       nameTotals.set(
         combatant.name,
         (nameTotals.get(combatant.name) ?? 0) + Math.max(1, Math.min(50, combatant.count))
@@ -702,7 +728,7 @@ export async function registerEncounterRoutes(app: FastifyInstance): Promise<voi
         cleared = deleteLaunchedTokens(id, encounterId, scene.id);
       }
       let index = 0;
-      for (const combatant of combatants) {
+      for (const combatant of placeable) {
         const count = Math.max(1, Math.min(50, combatant.count));
         const groupId = newId("grp");
         const monster = combatant.monster_id
@@ -746,7 +772,7 @@ export async function registerEncounterRoutes(app: FastifyInstance): Promise<voi
             x,
             y,
             clamp(combatant.monster_id ? monsterSize(combatant.monster_id) : 1, 1, 6),
-            "#a34a4a",
+            combatant.hazard_complexity ? "#8a6d3b" : "#a34a4a",
             combatant.hp,
             combatant.hp,
             combatant.ac,
@@ -754,7 +780,8 @@ export async function registerEncounterRoutes(app: FastifyInstance): Promise<voi
             groupId,
             combatant.name,
             JSON.stringify(turnEffects),
-            hidden ? 1 : 0,
+            // Hazards start hidden: players should not see a trap on the map.
+            hidden || combatant.hazard_complexity ? 1 : 0,
             Date.now(),
             ts,
             ts

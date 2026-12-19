@@ -399,7 +399,13 @@ Uploaded prop art and a larger asset library are deferred.
 - Secret (blind) checks, Hero Point rerolls (server-spent, once per roll), damage/crit follow-up buttons on attack cards, per-die chips on roll cards.
 - Recall Knowledge DCs on GM monster panels, elite/weak per encounter combatant, private GM token notes (migration 76), and a right-click token menu.
 - **Manual boundary:** follow-ups and rerolls are explicit clicks; nothing applies damage, consumes actions, or decides hits on its own.
-- **Remaining for part 2:** Delay/Ready in the initiative tracker (the entry flags exist; no logic or UI yet) and hazards with hazard XP in the encounter builder.
+- **Status:** promoted to GitHub `master` on 19 December 2026; GitLab `master` follows through MR 15.
+
+## Sprint B part 2 - Delay, Ready, and hazards (delivered 19 December 2026)
+
+- PF2e Delay with Return (after the current creature, taking its initiative) and Ready as a turn-scoped marker; both are explicit clicks and nothing is enforced.
+- Compendium hazards in the encounter builder with simple/complex XP; simple hazards are not placed, complex hazards launch hidden and roll Stealth for initiative. Migration 77.
+- Evolution Feat picker keeps imported bonus feats; `summon:create` no longer depends on an ack callback.
 - **Status:** delivered on `dev`; pending explicit promotion to `master`.
 
 ## Parallel tracks
