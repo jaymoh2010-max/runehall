@@ -43,6 +43,7 @@ import { emitSceneTokenChanges } from "../tokenBroadcasts";
 import { clamp, now, safeInt, safeString } from "../util";
 import { normalizeAmbientLight, normalizePartyVisionScope } from "../../shared/lighting";
 import { filterInitiativeForPlayers } from "../../shared/initiative";
+import { messageForViewer } from "../../shared/chat";
 import { normalizeMapLayers, SIMPLE_MAP_LAYERS } from "../../shared/mapLayers";
 import { normalizeWalls } from "../../shared/walls";
 import { normalizeSceneLights } from "../../shared/sceneLights";
@@ -227,7 +228,9 @@ export async function registerTableRoutes(app: FastifyInstance): Promise<void> {
       undoTurnLabel: undo?.label ?? null,
       undoTurnKind: undo?.kind ?? null,
       undoLabel: generalUndo?.label ?? null,
-      messages: messageRows.reverse().map(serializeMessage),
+      messages: messageRows
+        .reverse()
+        .map((row) => messageForViewer(serializeMessage(row), role === "gm")),
       journal: journalRows.map(serializeJournal),
       audioTracks: audioRows.map(serializeAudioTrack),
       audioState: serializeAudioState(campaign),

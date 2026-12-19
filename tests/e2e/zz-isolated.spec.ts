@@ -2015,6 +2015,21 @@ test("GM undo restores a deleted token from the table", async ({ page }) => {
     timeout: 15_000,
   });
   await expect(page.locator(".undo-bar")).toHaveCount(0);
+
+  // The right-click token menu offers the same delete behind a confirm.
+  await page.keyboard.press("Escape");
+  await page.locator(`.scene-token[aria-label*="${heroName}"]`).click({ button: "right" });
+  const tokenMenu = page.getByRole("menu", { name: `${heroName} actions` });
+  await expect(tokenMenu).toBeVisible();
+  await expect(tokenMenu.getByRole("menuitem", { name: "Hide from players" })).toBeVisible();
+  await expect(tokenMenu.getByRole("menuitem", { name: "Open character sheet" })).toBeVisible();
+  await tokenMenu.getByRole("menuitem", { name: "Delete token…" }).click();
+  await expect(tokenMenu).toHaveCount(0);
+  const confirmDelete = page.getByRole("dialog", { name: "Delete token?" });
+  await confirmDelete.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.locator(`.scene-token[aria-label*="${heroName}"]`)).toHaveCount(0, {
+    timeout: 15_000,
+  });
 });
 
 test("a player without a character gets a create CTA", async ({ page, browser }) => {

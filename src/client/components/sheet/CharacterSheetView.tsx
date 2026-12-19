@@ -203,6 +203,7 @@ import {
   buildSkillFavorite,
   buildSpellFavorite,
   buildWeaponFavorite,
+  attackRollMeta,
   damageRollMeta,
   refreshFavorite,
   sheetActionChecks,
@@ -228,6 +229,7 @@ import { LongRestModal } from "../LongRestModal";
 import { AfflictionPicker } from "./AfflictionPicker";
 import { CompanionWorkspace } from "./CompanionWorkspace";
 import { RollTargetPicker } from "../table/RollTargetPicker";
+import { rollMetaPayload, rollOutcomeText } from "../table/rollHelpers";
 import { TurnEffectsEditor } from "../table/TurnEffectsEditor";
 
 const CharacterBuilderPage = lazy(() =>
@@ -1350,10 +1352,15 @@ export function CharacterSheetView({
       }
       const targetEligible =
         meta?.rollKind === "attack" || meta?.rollKind === "damage" || meta?.rollKind === "heal";
-      const rollMeta: DiceRollMeta | undefined =
+      const targetedMeta: DiceRollMeta | undefined =
         meta && targetEligible && activeRollTargetId
           ? { ...meta, targetTokenIds: [activeRollTargetId] }
           : meta;
+      // Every sheet roll names its character so the card can offer a Hero
+      // Point reroll and the GM can see whose roll it was.
+      const rollMeta: DiceRollMeta | undefined = character?.id
+        ? { ...(targetedMeta ?? {}), characterId: character.id }
+        : targetedMeta;
       if (onRoll) {
         onRoll(formula, label, dc, gmOnly, null, upgradeSuccess, rollMeta);
         if (mode === "overlay") requestClose();
@@ -1386,12 +1393,10 @@ export function CharacterSheetView({
           label,
           dc,
           visibility: gmOnly ? "gm" : "all",
-          characterId: character.id,
           requestId: null,
           upgradeSuccess,
-          ...(rollMeta?.targetTokenIds?.length ? { targetTokenIds: rollMeta.targetTokenIds } : {}),
-          ...(rollMeta?.rollKind ? { rollKind: rollMeta.rollKind } : {}),
-          ...(rollMeta?.damage ? { damage: rollMeta.damage } : {}),
+          ...rollMetaPayload(rollMeta),
+          characterId: character.id,
         },
         (message) => {
           if (!message) {
@@ -1399,16 +1404,14 @@ export function CharacterSheetView({
             return;
           }
           if (message.data && "total" in message.data) {
+            toast(rollOutcomeText(label, message.data), "success");
+            if (message.data.concealed) return;
             setLastRoll({
               label,
               total: message.data.total,
               breakdown: message.data.breakdown ?? formula,
             });
             revealRoll(message.data);
-            toast(
-              `${label}: ${message.data.total}${message.data.degree ? ` · ${message.data.degree.replace("-", " ")}` : ""}`,
-              "success"
-            );
           }
         }
       );
@@ -2124,7 +2127,7 @@ export function CharacterSheetView({
       }
       if (note) toast(note, "info");
     }
-    postRoll(formula, label, undefined, undefined, false, { rollKind: "attack" });
+    postRoll(formula, label, undefined, undefined, false, attackRollMeta(attack));
   };
 
   const openGive = async (entry: CharacterEquipment) => {

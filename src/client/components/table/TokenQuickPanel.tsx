@@ -706,6 +706,7 @@ export function TokenQuickPanel({
           monster={monster}
           tokenName={token.name}
           conditions={token.conditions}
+          isGm={isGm}
           secret={secretRolls}
           onSecretChange={onSecretChange}
           onRoll={onRoll}

@@ -15,6 +15,7 @@ import type {
   DerivedSkill,
   DiceRollMeta,
   FavoriteRoll,
+  RollFollowUps,
   SaveKey,
   Spell,
 } from "../../../shared/types";
@@ -43,6 +44,39 @@ export function damageRollMeta(
   const damage: NonNullable<DiceRollMeta["damage"]> = { ...extra };
   if (damageType) damage.damageType = damageType;
   return Object.keys(damage).length ? { rollKind: "damage", damage } : { rollKind: "damage" };
+}
+
+/**
+ * Damage and critical damage a weapon attack card can offer as follow-up
+ * rolls. Extra damage (sneak attack, runes) stays a separate sheet roll.
+ */
+export function attackFollowUp(attack: DerivedAttack): RollFollowUps {
+  const nonlethal = attack.traits.includes("nonlethal");
+  const base = damageRollMeta(attack.damageType, nonlethal ? { nonlethal: true } : {});
+  const followUp: RollFollowUps = {
+    damage: {
+      formula: attack.damageFormula,
+      label: `${attack.name} damage`,
+      ...(base.damage ? { damage: base.damage } : {}),
+    },
+  };
+  if (attack.criticalFormula) {
+    const crit = damageRollMeta(attack.damageType, {
+      critical: true,
+      ...(nonlethal ? { nonlethal: true } : {}),
+    });
+    followUp.critical = {
+      formula: attack.criticalFormula,
+      label: `${attack.name} critical damage`,
+      ...(crit.damage ? { damage: crit.damage } : {}),
+    };
+  }
+  return followUp;
+}
+
+/** Roll metadata for a weapon attack, including its damage follow-ups. */
+export function attackRollMeta(attack: DerivedAttack): DiceRollMeta {
+  return { rollKind: "attack", followUp: attackFollowUp(attack) };
 }
 
 export function spellPartRollMeta(part: SpellRollPart): DiceRollMeta {

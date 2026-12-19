@@ -300,7 +300,12 @@ export function useCampaignTable({
     const onScenesReordered = (nextScenes: Scene[]) => setScenes(nextScenes);
     const onChatMessage = (message: ChatMessage) => {
       setMessages((current) => applyChatMessage(current, message));
-      if (message.type === "roll" && message.data && "total" in message.data) {
+      if (
+        message.type === "roll" &&
+        message.data &&
+        "total" in message.data &&
+        !message.data.concealed
+      ) {
         onRollRevealedRef.current?.({
           messageId: message.id,
           result: message.data,

@@ -36,6 +36,7 @@ import { ChatPanel } from "../components/table/ChatPanel";
 import { SoundPanel } from "../components/table/SoundPanel";
 import { PlayerMap } from "../components/play/PlayerMap";
 import { PlayerSheetPanel, type SheetRollOptions } from "../components/play/PlayerSheetPanel";
+import { rollMetaPayload, rollOutcomeText } from "../components/table/rollHelpers";
 import { JournalBody } from "../components/JournalBody";
 import { SessionScheduleCard } from "../components/campaign/SessionScheduleCard";
 import { HighContrastToggle } from "../components/HighContrastToggle";
@@ -359,10 +360,8 @@ function PlayerShell({
         visibility: gmOnly ? "gm" : "all",
         requestId: requestId ?? null,
         upgradeSuccess: upgradeSuccess === true,
+        ...rollMetaPayload(meta),
         ...(characterId ? { characterId } : {}),
-        ...(meta?.targetTokenIds?.length ? { targetTokenIds: meta.targetTokenIds } : {}),
-        ...(meta?.rollKind ? { rollKind: meta.rollKind } : {}),
-        ...(meta?.damage ? { damage: meta.damage } : {}),
       },
       (message) => {
         if (!message) {
@@ -370,11 +369,8 @@ function PlayerShell({
           return;
         }
         if (message.data && "total" in message.data) {
-          toast(
-            `${label}: ${message.data.total}${message.data.degree ? ` · ${message.data.degree.replace("-", " ")}` : ""}`,
-            "success"
-          );
-          onResult?.(message.data);
+          toast(rollOutcomeText(label, message.data), "success");
+          if (!message.data.concealed) onResult?.(message.data);
         }
       }
     );
@@ -615,6 +611,7 @@ function PlayerShell({
               }
               onRequest={() => undefined}
               disabled={!online}
+              campaignId={initial.campaign.id}
             />
           </div>
         ) : null}

@@ -2312,6 +2312,31 @@ export interface RollResult {
   rollKind?: RollKind;
   /** Optional damage metadata captured from the sheet/token roll. */
   damage?: RollDamageInfo;
+  /**
+   * A secret check (PF2e secret trait): only the GM sees the result. The
+   * roller sees that they rolled, not the dice or total.
+   */
+  blind?: boolean;
+  /** Set on the copy sent to a viewer who may not see this roll's result. */
+  concealed?: boolean;
+  /** Follow-up rolls offered on the card (an attack's damage and crit damage). */
+  followUp?: RollFollowUps;
+  /** The roller asked for a success upgrade (Evasion etc.); kept for rerolls. */
+  upgradeSuccess?: boolean;
+  /** This roll is a Hero Point reroll of the given roll message. */
+  rerollOf?: string;
+}
+
+/** A roll the card can offer next, prepared by the sheet that made the roll. */
+export interface RollFollowUp {
+  formula: string;
+  label: string;
+  damage?: RollDamageInfo;
+}
+
+export interface RollFollowUps {
+  damage?: RollFollowUp;
+  critical?: RollFollowUp;
 }
 
 export type RollKind = "attack" | "damage" | "heal" | "check" | "other";
@@ -2337,6 +2362,12 @@ export interface DiceRollMeta {
   targetTokenIds?: string[];
   rollKind?: RollKind;
   damage?: RollDamageInfo;
+  /** Character sheet that produced the roll (enables Hero Point rerolls). */
+  characterId?: string;
+  /** Secret check: only the GM sees the result. */
+  blind?: boolean;
+  /** Damage and critical damage the roll card may offer after an attack. */
+  followUp?: RollFollowUps;
 }
 
 export type RollApplyEffect =
@@ -2550,8 +2581,17 @@ export interface ClientToServerEvents {
       rollKind?: RollKind;
       /** Optional damage metadata captured from the sheet/token roll. */
       damage?: RollDamageInfo;
+      /** Secret check: only the GM sees the result (implies GM visibility). */
+      blind?: boolean;
+      /** Damage and critical damage the card may offer after an attack. */
+      followUp?: RollFollowUps;
     },
     ack?: (message: ChatMessage | null) => void
+  ) => void;
+  /** Spend a Hero Point to reroll a check from a character's roll card. */
+  "dice:reroll": (
+    payload: { campaignId: string; messageId: string },
+    ack?: (result: { ok: true; message: ChatMessage } | { ok: false; error: string }) => void
   ) => void;
   "roll:apply": (
     payload: {

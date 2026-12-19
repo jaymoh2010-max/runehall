@@ -2961,6 +2961,7 @@ async function main() {
     "chat:message",
     (message) => message.type === "roll" && message.content === "Smoke Secret"
   );
+  // Deliberately no ack callback: the roll must still post without one.
   gmSocket.emit("dice:roll", {
     campaignId: campaign.id,
     formula: "1d20+7",
@@ -3024,6 +3025,68 @@ async function main() {
   if (sessionHero?.summary?.heroPoints !== 1) {
     throw new Error("Starting a session did not restore the Hero Point");
   }
+
+  // Secret (blind) check: the GM gets the result, the roller a concealed copy.
+  const blindGmPromise = waitForEvent(
+    gmSocket,
+    "chat:message",
+    (message) => message.type === "roll" && message.content === "Smoke Blind Recall"
+  );
+  const blindAck = await emitAck(playerSocket, "dice:roll", {
+    campaignId: campaign.id,
+    formula: "1d20+5",
+    label: "Smoke Blind Recall",
+    dc: 15,
+    blind: true,
+    characterId: character.id,
+  });
+  const blindGm = await blindGmPromise;
+  if (!blindAck?.data?.concealed || blindAck.data.total !== 0 || blindAck.data.terms.length) {
+    throw new Error("Blind roll leaked its result to the roller");
+  }
+  if (blindGm.data?.concealed || !blindGm.data?.blind || blindGm.visibility !== "gm") {
+    throw new Error("GM did not receive the full blind roll");
+  }
+  const blindPlayerTable = await api(`/api/campaigns/${campaign.id}/table`, {
+    cookie: playerCookie,
+  });
+  const blindHistory = blindPlayerTable.payload.messages.find((entry) => entry.id === blindGm.id);
+  if (!blindHistory?.data?.concealed || blindHistory.data.total !== 0) {
+    throw new Error("Blind roll leaked through the player's table snapshot");
+  }
+  log("secret checks reach the GM and stay hidden from the roller");
+
+  // Hero Point reroll: spends the point, posts a linked reroll, only once.
+  const heroRoll = await emitAck(playerSocket, "dice:roll", {
+    campaignId: campaign.id,
+    formula: "1d20+5",
+    label: "Smoke Athletics",
+    characterId: character.id,
+  });
+  const reroll = await emitAck(playerSocket, "dice:reroll", {
+    campaignId: campaign.id,
+    messageId: heroRoll.id,
+  });
+  if (!reroll?.ok || reroll.message.data?.rerollOf !== heroRoll.id) {
+    throw new Error(`Hero Point reroll failed: ${JSON.stringify(reroll)}`);
+  }
+  const rerolledHero = (await api(`/api/characters/${character.id}`, { cookie: playerCookie }))
+    .payload.character;
+  if (rerolledHero.data.play.heroPoints !== 0) {
+    throw new Error("Hero Point reroll did not spend the Hero Point");
+  }
+  const secondReroll = await emitAck(playerSocket, "dice:reroll", {
+    campaignId: campaign.id,
+    messageId: heroRoll.id,
+  });
+  if (secondReroll?.ok !== false) throw new Error("A roll could be rerolled twice");
+  const rerollOfReroll = await emitAck(playerSocket, "dice:reroll", {
+    campaignId: campaign.id,
+    messageId: reroll.message.id,
+  });
+  if (rerollOfReroll?.ok !== false) throw new Error("A Hero Point reroll could be rerolled");
+  log("Hero Point rerolls spend a point and apply once");
+
   const endedSession = await api(`/api/campaigns/${campaign.id}/sessions/end`, {
     method: "POST",
     cookie: gmCookie,

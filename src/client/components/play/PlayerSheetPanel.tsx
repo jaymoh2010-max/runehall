@@ -13,6 +13,7 @@ import type {
 } from "../../../shared/types";
 import { computeCharacter, signed } from "../../../shared/rules";
 import { applyAttackPenalty } from "../../../shared/dice";
+import { attackRollMeta } from "../sheet/sheetFavorites";
 
 /** Context carried with a play-sheet roll so roll cards and GM apply work. */
 export interface SheetRollOptions {
@@ -298,7 +299,7 @@ export function PlayerSheetPanel({
                 <div className="play-attack-actions">
                   {(() => {
                     const [second, third] = attackPenalties(attack);
-                    const attackMeta: DiceRollMeta = { rollKind: "attack" };
+                    const attackMeta: DiceRollMeta = attackRollMeta(attack);
                     return (
                       <>
                         <button
