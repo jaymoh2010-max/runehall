@@ -427,7 +427,13 @@ Uploaded prop art and a larger asset library are deferred.
 ## Sprint D - Design tokens (delivered 19 December 2026)
 
 - Type scale (`--fs-NN`), named stacking layers (`--z-*`), and `--accent*` in place of `--gold*`, all with no visible change beyond about 0.5px of font-size snapping.
-- **Follow-up:** add Playwright screenshot baselines, then adopt CSS `@layer` (see `docs/DESIGN-TOKENS.md`).
+- **Follow-up:** add Playwright screenshot baselines, then adopt CSS `@layer` (done in Sprint F).
+- **Status:** delivered on `dev`; pending explicit promotion to `master`.
+
+## Sprint F - Visual baselines and cascade layers (delivered 19 December 2026)
+
+- `npm run visual`: 14 per-platform screenshot baselines for CSS refactors.
+- `@layer tokens, app, overrides` with all existing CSS in `app`; verified pixel-identical against the baselines.
 - **Status:** delivered on `dev`; pending explicit promotion to `master`.
 
 ## Parallel tracks

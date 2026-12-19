@@ -1,0 +1,19 @@
+/*
+ * Cascade layer order for the whole app. Later layers win regardless of
+ * selector specificity:
+ *
+ *   tokens     design tokens (styles.tokens.css)
+ *   app        every existing stylesheet, in its original order, so the
+ *              cascade inside it (including !important) is unchanged
+ *   overrides  reserved for deliberate, targeted fixes; prefer it to raising
+ *              specificity or adding !important
+ *
+ * Lazily loaded stylesheets join `app` through the wrappers in styles/layers/.
+ * Font @font-face files stay unlayered; layers don't affect them.
+ */
+@layer tokens, app, overrides;
+
+@import "./styles.tokens.css" layer(tokens);
+@import "./styles.css" layer(app);
+@import "./styles.pages.css" layer(app);
+@import "./styles.a11y.css" layer(app);

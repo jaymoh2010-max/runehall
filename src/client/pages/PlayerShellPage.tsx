@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import "../styles.play-header.css";
+import "../styles/layers/play-header.css";
 import {
   ArrowLeft,
   BookOpen,

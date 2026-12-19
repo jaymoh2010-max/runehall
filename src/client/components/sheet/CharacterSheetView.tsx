@@ -1,8 +1,6 @@
 // Sheet styles load with the sheet chunk, not the app entry. Keep this order:
 // base sheet rules, then overlay overrides, then the vitals dashboard layout.
-import "../../styles/pathbuilder-sheet.css";
-import "../../styles.sheet-overlay.css";
-import "../../styles.sheet-dashboard.css";
+import "../../styles/layers/sheet.css";
 import {
   lazy,
   Suspense,

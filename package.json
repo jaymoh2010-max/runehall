@@ -37,6 +37,8 @@
     "smoke": "npm run build && node scripts/smoke.mjs",
     "e2e": "npm run build && playwright test",
     "e2e:headed": "npm run build && playwright test --headed",
+    "visual": "npm run build && playwright test -c playwright.visual.config.ts",
+    "visual:update": "npm run build && playwright test -c playwright.visual.config.ts --update-snapshots",
     "check": "npm run typecheck && npm run lint && npm run format:check && npm test && npm run build && npm run check:bundle",
     "check:bundle": "node scripts/check-bundle.mjs",
     "benchmark": "tsx scripts/benchmark.ts",

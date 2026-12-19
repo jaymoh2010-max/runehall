@@ -13,13 +13,19 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 - **Retired / archive-only** — removed from the live UI. Some data still round-trips through campaign export/import or remains inert in old databases.
 - **Planned** — approved product scope. The sprint plan is in [SPRINT-PLAN.md](SPRINT-PLAN.md).
 
+## Sprint F (visual baselines and cascade layers) delivered (19 December 2026)
+
+- **Visual baselines:** `npm run visual` compares 14 Playwright screenshots against per-platform baselines: public pages, dashboard, four sheet tabs, builder, library, GM table, a modal, phone sheet, and high contrast. It uses fixed seed data, masks dates, and pins random invite codes. It is a separate config, not part of `npm run e2e`.
+- **Cascade layers:** `styles.layers.css` declares `@layer tokens, app, overrides`. Tokens moved to `styles.tokens.css` in the lowest layer, and every existing stylesheet sits in `app` in its original order. Lazily loaded stylesheets join `app` through wrappers in `styles/layers/`, and `overrides` is reserved for targeted fixes.
+- **Verified unchanged:** all 14 screenshots matched the pre-layer baselines pixel for pixel (`VISUAL_MAX_DIFF_PIXELS=0`). The app already needs browsers newer than `@layer` support because it uses `:has()`, container queries, and `color-mix()`.
+
 ## Sprint D (design tokens) delivered (19 December 2026)
 
 - **Type scale:** 639 of 642 rem font sizes now use a 23-step `--fs-NN` scale. Each moved by at most 0.03rem (about half a pixel); distinct font-size values dropped from 87 to 48, and most of the remainder are responsive `clamp()` headings and deliberate `px` sizes.
 - **Stacking:** every z-index of 20 or above (30 declarations) uses a named layer token (`--z-sticky` through `--z-skip-link`) with its exact previous value. Local values below 20 stay literal.
 - **Accent:** `--gold*` is renamed `--accent*` everywhere (250 references, including the high-contrast overrides); the color was always orange. Fixed the undo bar label, which used an undefined `--gold-1`.
 - **Docs:** `docs/DESIGN-TOKENS.md` describes the tokens and the stacking table.
-- **Not done:** CSS `@layer` adoption is deferred until visual regression baselines exist. Layering flips specificity and `!important` precedence across about 19k lines of import-order-dependent CSS (reasons in `docs/DESIGN-TOKENS.md`).
+- **Deferred, then done in Sprint F:** CSS `@layer` adoption waited for visual regression baselines.
 
 ## Sprint E (concurrency and performance) delivered (19 December 2026)
 

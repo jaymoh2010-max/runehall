@@ -1,4 +1,4 @@
-import "../../styles.quick-roll-dock.css";
+import "../../styles/layers/quick-roll-dock.css";
 import { useEffect, useState } from "react";
 import { ChevronDown, ChevronUp, Dices, Star } from "lucide-react";
 import type { FavoriteCharacterGroup } from "../../../shared/favorites";
