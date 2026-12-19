@@ -4,6 +4,9 @@ import {
   applyMonsterTemplate,
   monsterDamageFormula,
   monsterTemplateFromName,
+  monsterTemplateName,
+  parseMonsterTemplate,
+  stripMonsterTemplateTag,
 } from "../src/shared/monsterTemplates";
 import type { Monster } from "../src/shared/types";
 
@@ -234,5 +237,22 @@ describe("monster templates", () => {
     expect(monsterDamageFormula("1d6+2 slashing")).toBe("1d6+2");
     expect(monsterDamageFormula("2d8 fire")).toBe("2d8");
     expect(monsterDamageFormula("5")).toBe("5");
+  });
+});
+
+describe("template name tags", () => {
+  it("swaps the tag instead of stacking it", () => {
+    expect(monsterTemplateName("Goblin Warrior", "elite")).toBe("Goblin Warrior (Elite)");
+    expect(monsterTemplateName("Goblin Warrior (Elite)", "weak")).toBe("Goblin Warrior (Weak)");
+    expect(monsterTemplateName("Goblin Warrior (Weak)", "standard")).toBe("Goblin Warrior");
+    expect(stripMonsterTemplateTag("Ogre (elite) ")).toBe("Ogre");
+    expect(monsterTemplateFromName(monsterTemplateName("Ogre", "weak"))).toBe("weak");
+  });
+
+  it("treats unknown input as standard", () => {
+    expect(parseMonsterTemplate("elite")).toBe("elite");
+    expect(parseMonsterTemplate("weak")).toBe("weak");
+    expect(parseMonsterTemplate("mythic")).toBe("standard");
+    expect(parseMonsterTemplate(undefined)).toBe("standard");
   });
 });

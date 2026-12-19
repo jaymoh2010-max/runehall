@@ -366,8 +366,8 @@ export async function registerTableRoutes(app: FastifyInstance): Promise<void> {
       const tokenId = tokenIds.get(token.id)!;
       const mountedOnId = token.mounted_on_id ? (tokenIds.get(token.mounted_on_id) ?? null) : null;
       db.prepare(
-        `INSERT INTO tokens (id, scene_id, name, image_url, character_id, companion_id, monster_id, owner_id, x, y, size, vision_radius, light_radius, light_color, vision_mode, color, hp_current, hp_max, ac, initiative_bonus, group_id, group_name, mounted_on_id, conditions, turn_effects, hidden, locked, sort_order, created_at, updated_at, thrall)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO tokens (id, scene_id, name, image_url, character_id, companion_id, monster_id, owner_id, x, y, size, vision_radius, light_radius, light_color, vision_mode, color, hp_current, hp_max, ac, initiative_bonus, group_id, group_name, mounted_on_id, conditions, turn_effects, hidden, locked, sort_order, created_at, updated_at, thrall, gm_notes)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(
         tokenId,
         sceneId,
@@ -399,7 +399,8 @@ export async function registerTableRoutes(app: FastifyInstance): Promise<void> {
         token.sort_order,
         ts,
         ts,
-        token.thrall ?? null
+        token.thrall ?? null,
+        token.gm_notes ?? ""
       );
       const created = db.prepare("SELECT * FROM tokens WHERE id = ?").get(tokenId) as TokenRow;
       duplicatedTokens.push(serializeToken(created));

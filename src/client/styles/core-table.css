@@ -582,6 +582,13 @@
   border-radius: 7px;
   background: rgba(255, 255, 255, 0.015);
 }
+.core-token-notes textarea {
+  width: 100%;
+  min-height: 64px;
+  resize: vertical;
+  font: inherit;
+  font-size: 0.8rem;
+}
 .core-token-error {
   flex-basis: 100%;
   color: var(--red, #e07a5f);

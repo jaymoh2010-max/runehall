@@ -2059,6 +2059,8 @@ export interface Token {
   /** Temporary Necromancer thrall sheet data, when this is a thrall token. */
   thrall?: ThrallTokenData | null;
   summoned?: boolean;
+  /** Private GM notes. Present only in GM payloads. */
+  gmNotes?: string;
   ownerId: string | null;
   ownerName?: string;
   x: number;

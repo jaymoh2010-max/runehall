@@ -3095,6 +3095,7 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
         }
         if (token.hidden !== undefined) add("hidden", token.hidden ? 1 : 0);
         if (token.locked !== undefined) add("locked", token.locked ? 1 : 0);
+        if (token.gmNotes !== undefined) add("gm_notes", sanitizeUserText(token.gmNotes, 4000));
         if (token.ownerId !== undefined) {
           const ownerId =
             token.ownerId && getMembership(campaignId, token.ownerId) ? token.ownerId : null;
