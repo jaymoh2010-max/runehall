@@ -2148,12 +2148,13 @@ test("prompted player initiative rolls show their dice to the table", async ({ p
 
   // The last prompted roll starts round one automatically.
   await expect(page.locator(".initiative-round strong")).toHaveText("1", { timeout: 15_000 });
-  page.once("dialog", (dialog) => dialog.accept());
   await page
     .locator(".initiative-gm-menu")
-    .getByRole("button", { name: "GM", exact: true })
+    .getByRole("button", { name: "Combat", exact: true })
     .click();
-  await page.getByRole("menuitem", { name: "End combat" }).click();
+  await page.getByRole("menuitem", { name: "End combat", exact: true }).click();
+  const endCombatDialog = page.getByRole("dialog", { name: "End combat?" });
+  await endCombatDialog.getByRole("button", { name: "End combat", exact: true }).click();
   await expect(page.locator(".initiative-chip")).toHaveCount(0);
 
   if (addedPlayer) {
