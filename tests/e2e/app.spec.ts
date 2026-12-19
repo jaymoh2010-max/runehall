@@ -2087,6 +2087,87 @@ test("GM prompts only selected players for initiative", async ({ page }) => {
   if (addedPlayer) await deleteToken(playerToken, "Pathbuilder E2E Hero");
 });
 
+test("prompted player initiative rolls show their dice to the table", async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  await signIn(page, admin);
+  await page.goto(campaignPath);
+  await expect(page.locator(".core-connection")).toHaveClass(/is-online/, { timeout: 15_000 });
+
+  const playerToken = page.getByRole("button", { name: /Pathbuilder E2E Hero, character token/ });
+  let addedPlayer = false;
+  if (!(await playerToken.count())) {
+    addedPlayer = true;
+    await page.getByRole("button", { name: "Add token", exact: true }).click();
+    const addToken = page.getByRole("dialog", { name: "Add a token" });
+    await expect(addToken).toBeVisible();
+    await addToken
+      .locator(".token-add-row")
+      .filter({ has: page.locator("strong", { hasText: /^Pathbuilder E2E Hero$/ }) })
+      .getByRole("button", { name: "Place" })
+      .click();
+    await expect(addToken).toBeHidden();
+    await expect(playerToken).toBeVisible({ timeout: 15_000 });
+  }
+
+  const playerContext = await browser.newContext();
+  const playerPage = await playerContext.newPage();
+  await signIn(playerPage, importer);
+  await playerPage.goto(campaignPath);
+  await expect(playerPage.locator(".core-connection")).toHaveClass(/is-online/, {
+    timeout: 15_000,
+  });
+
+  await page.getByRole("button", { name: "Start combat", exact: true }).click();
+  const combatStart = page.getByRole("dialog", { name: "Start combat" });
+  await expect(combatStart).toBeVisible();
+  await combatStart.getByRole("button", { name: "Clear" }).click();
+  await combatStart
+    .locator(".combat-prompt-row")
+    .filter({ hasText: "E2E Importer" })
+    .getByRole("checkbox")
+    .check();
+  await combatStart.getByRole("button", { name: "Prompt selected" }).click();
+  await expect(combatStart).toBeHidden({ timeout: 15_000 });
+
+  await playerPage
+    .getByRole("button", { name: "Roll Pathbuilder E2E Hero", exact: true })
+    .click({ timeout: 15_000 });
+
+  // The prompted roll is a normal public roll: both tables get the dice reveal.
+  const playerReveal = playerPage.locator(".dice-roll-overlay");
+  await expect(playerReveal).toContainText("Initiative (Pathbuilder E2E Hero)", {
+    timeout: 15_000,
+  });
+  await expect(playerReveal).toContainText("E2E Importer rolls");
+  const gmReveal = page.locator(".dice-roll-overlay");
+  await expect(gmReveal).toContainText("Initiative (Pathbuilder E2E Hero)", { timeout: 15_000 });
+  await expect(gmReveal).toContainText("E2E Importer rolls");
+  await page.getByRole("button", { name: "Dismiss roll" }).click();
+  await expect(gmReveal).toHaveCount(0);
+  await playerContext.close();
+
+  // The last prompted roll starts round one automatically.
+  await expect(page.locator(".initiative-round strong")).toHaveText("1", { timeout: 15_000 });
+  await page
+    .locator(".initiative-gm-menu")
+    .getByRole("button", { name: "Combat", exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: "End combat", exact: true }).click();
+  const endCombatDialog = page.getByRole("dialog", { name: "End combat?" });
+  await endCombatDialog.getByRole("button", { name: "End combat", exact: true }).click();
+  await expect(page.locator(".initiative-chip")).toHaveCount(0);
+
+  if (addedPlayer) {
+    await playerToken.first().click();
+    const quickPanel = page.locator(".core-token-panel");
+    await expect(quickPanel).toBeVisible();
+    await quickPanel.getByText("Token settings", { exact: true }).click();
+    await quickPanel.getByRole("button", { name: "Delete token" }).click();
+    await quickPanel.getByRole("button", { name: "Confirm delete" }).click();
+    await expect(playerToken).toHaveCount(0, { timeout: 15_000 });
+  }
+});
+
 test("drawing tools add and erase shared map annotations", async ({ page }) => {
   test.setTimeout(60_000);
   await signIn(page, admin);
@@ -2419,6 +2500,54 @@ test("builder completes a level-1 Fighter and reaches the sheet", async ({ page 
   await page.getByTitle("Choose portrait").click();
   const portraitDialog = page.getByRole("dialog", { name: "Choose a portrait" });
   await expect(portraitDialog).toBeVisible();
+
+  // Upload a wide image and crop a small square from its corner, then zoom out past its edges.
+  const wideImage = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 800;
+    canvas.height = 400;
+    const context = canvas.getContext("2d")!;
+    context.fillStyle = "#2a6";
+    context.fillRect(0, 0, 800, 400);
+    context.fillStyle = "#c33";
+    context.fillRect(600, 0, 200, 200);
+    return canvas.toDataURL("image/png").split(",")[1];
+  });
+  const [chooser] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    portraitDialog.getByRole("button", { name: "Upload & crop" }).first().click(),
+  ]);
+  await chooser.setFiles({
+    name: "wide.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(wideImage, "base64"),
+  });
+  const cropBox = portraitDialog.getByRole("group", { name: /Crop area/ });
+  await expect(cropBox).toBeVisible();
+  await expect(portraitDialog.getByText("crop 400px")).toBeVisible();
+  const stage = portraitDialog.locator(".portrait-crop-stage");
+  const handle = portraitDialog.locator(".portrait-crop-handle.is-se");
+  const handleBox = (await handle.boundingBox())!;
+  const stageBox = (await stage.boundingBox())!;
+  // Shrink from the bottom-right corner, then drag the square into the top-right corner.
+  await page.mouse.move(handleBox.x + handleBox.width / 2, handleBox.y + handleBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(handleBox.x - stageBox.width * 0.2, handleBox.y - stageBox.height * 0.4, {
+    steps: 5,
+  });
+  await page.mouse.up();
+  const smallBox = (await cropBox.boundingBox())!;
+  expect(smallBox.width).toBeLessThan(stageBox.width * 0.4);
+  await page.mouse.move(smallBox.x + smallBox.width / 2, smallBox.y + smallBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(stageBox.x + stageBox.width + 50, stageBox.y - 50, { steps: 5 });
+  await page.mouse.up();
+  const cornerBox = (await cropBox.boundingBox())!;
+  expect(cornerBox.x + cornerBox.width).toBeCloseTo(stageBox.x + stageBox.width, -1);
+  await portraitDialog.getByRole("button", { name: "Fit whole image" }).click();
+  await expect(portraitDialog.getByText("crop 800px")).toBeVisible();
+  await portraitDialog.getByRole("button", { name: "Back to library" }).click();
+
   await portraitDialog.getByLabel("Filter portraits by ancestry").selectOption("Orc");
   await portraitDialog.getByLabel("Filter portraits by role").selectOption("divine");
   const orcPortrait = portraitDialog

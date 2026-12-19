@@ -1,4 +1,5 @@
-import type { InitiativeEntry } from "./types";
+import type { InitiativeEntry, RollResult } from "./types";
+import { rollFormula, signed } from "./dice";
 import { conditionBaseName, conditionNumericValue } from "./tokens";
 
 export const ACTIONS_PER_TURN = 3;
@@ -117,6 +118,32 @@ export function compareInitiative(a: InitiativeEntry, b: InitiativeEntry): numbe
 
 export function sortInitiativeEntries(entries: InitiativeEntry[]): InitiativeEntry[] {
   return [...entries].sort(compareInitiative);
+}
+
+/**
+ * Roll a pending initiative entry as a full `1d20+bonus` check so the result
+ * carries the same breakdown as any other roll and can be posted as a roll
+ * card. Returns the resolved entry without mutating the input.
+ */
+export function rollInitiativeForEntry(
+  entry: InitiativeEntry,
+  bonus: number,
+  rng?: () => number
+): { entry: InitiativeEntry; roll: RollResult } {
+  const safeBonus = Number.isFinite(bonus) ? Math.round(bonus) : 0;
+  const roll = rollFormula(`1d20${signed(safeBonus)}`, {
+    label: `Initiative (${entry.name})`.slice(0, 120),
+    ...(rng ? { rng } : {}),
+  });
+  return {
+    entry: {
+      ...entry,
+      perception: safeBonus,
+      initiative: roll.total,
+      pending: false,
+    },
+    roll,
+  };
 }
 
 /**

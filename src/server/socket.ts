@@ -56,6 +56,7 @@ import { sceneFogCells } from "../shared/fog";
 import {
   filterInitiativeForPlayers,
   renameInitiativeEntries,
+  rollInitiativeForEntry,
   sortInitiativeEntries,
 } from "../shared/initiative";
 import {
@@ -360,46 +361,6 @@ function sanitizeRollFollowUp(raw: unknown): RollFollowUps | undefined {
     result[key] = { formula, label, ...(damage ? { damage } : {}) };
   }
   return result.damage || result.critical ? result : undefined;
-}
-
-/**
- * Store a roll message and deliver it: public rolls go to the table, GM-only
- * rolls to the GM room plus the roller, and secret (blind) rolls reach the
- * roller only as a concealed copy. Returns the roller's copy for the ack.
- */
-function postRollMessage(
-  io: TypedServer,
-  socket: TypedSocket,
-  campaignId: string,
-  data: RollResult,
-  visibility: "all" | "gm",
-  rollerIsGm: boolean
-): ChatMessage {
-  const id = newId("msg");
-  const content = data.label || data.formula;
-  db.prepare(
-    "INSERT INTO messages (id, campaign_id, scene_id, user_id, author_name, type, content, data, visibility, created_at) VALUES (?, ?, NULL, ?, ?, 'roll', ?, ?, ?, ?)"
-  ).run(
-    id,
-    campaignId,
-    socket.data.user.id,
-    socket.data.user.displayName,
-    content,
-    JSON.stringify(data),
-    visibility,
-    now()
-  );
-  const row = db.prepare("SELECT * FROM messages WHERE id = ?").get(id) as MessageRow;
-  const message = serializeMessage(row);
-  const rollerCopy = messageForViewer(message, rollerIsGm);
-  if (visibility === "gm") {
-    io.to(gmRoom(campaignId)).emit("chat:message", message);
-    if (!rollerIsGm) socket.emit("chat:message", rollerCopy);
-  } else {
-    io.to(room(campaignId)).emit("chat:message", message);
-  }
-  touchCampaign(campaignId);
-  return rollerCopy;
 }
 
 function resolveRollTargets(
@@ -1422,13 +1383,63 @@ function beginCombat(io: TypedServer, campaignId: string): void {
   }
 }
 
+/**
+ * Persist a roll as a chat roll card and broadcast it. Every client turns a
+ * `roll` chat message into both the chat card and the shared dice reveal, so
+ * any server-side roll a player should see must go through here.
+ *
+ * GM-only rolls go to the GM room plus a player author; a secret (blind)
+ * roll reaches a player author only as a concealed copy. Returns the
+ * author's copy, which is what the author's ack should carry.
+ */
+function postRollMessage(
+  io: TypedServer,
+  campaignId: string,
+  author: { id: string; displayName: string },
+  result: RollResult,
+  extra: Record<string, unknown>,
+  visibility: "gm" | "all",
+  authorSocket?: TypedSocket
+): ChatMessage {
+  const id = newId("msg");
+  const content = result.label || result.formula;
+  db.prepare(
+    "INSERT INTO messages (id, campaign_id, scene_id, user_id, author_name, type, content, data, visibility, created_at) VALUES (?, ?, NULL, ?, ?, 'roll', ?, ?, ?, ?)"
+  ).run(
+    id,
+    campaignId,
+    author.id,
+    author.displayName,
+    content,
+    JSON.stringify({ ...result, ...extra }),
+    visibility,
+    now()
+  );
+  const row = db.prepare("SELECT * FROM messages WHERE id = ?").get(id) as MessageRow;
+  const message = serializeMessage(row);
+  const authorIsGm = getCampaignRole(campaignId, author.id) === "gm";
+  const authorCopy = messageForViewer(message, authorIsGm);
+  if (visibility === "gm") {
+    io.to(gmRoom(campaignId)).emit("chat:message", message);
+    // A GM author already gets it through the GM room.
+    if (!authorIsGm) {
+      if (authorSocket) authorSocket.emit("chat:message", authorCopy);
+      else io.to(campaignUserRoom(campaignId, author.id)).emit("chat:message", authorCopy);
+    }
+  } else {
+    io.to(room(campaignId)).emit("chat:message", message);
+  }
+  return authorCopy;
+}
+
 function submitInitiativeRoll(
   io: TypedServer,
   campaignId: string,
   entryId: string,
-  userId: string,
+  user: { id: string; displayName: string },
   role: "gm" | "player" | null
 ): { ok: boolean; initiative?: number; error?: string } {
+  const userId = user.id;
   const state = ensureState(campaignId);
   if (state.round !== 0) {
     return { ok: false, error: "Combat is already underway." };
@@ -1441,13 +1452,17 @@ function submitInitiativeRoll(
   if (role !== "gm" && entry.ownerId !== userId) {
     return { ok: false, error: "You can only roll initiative for your own token." };
   }
-  const bonus = initiativeBonusForEntry(entry);
-  const rolled = rollFormula("1d20", {}).d20 ?? 10;
-  entry.perception = bonus;
-  entry.initiative = rolled + bonus;
-  entry.pending = false;
+  const { entry: rolledEntry, roll } = rollInitiativeForEntry(
+    entry,
+    initiativeBonusForEntry(entry)
+  );
+  Object.assign(entry, rolledEntry);
   const sorted = sortInitiative(entries);
   const stillPending = sorted.some((candidate) => candidate.pending);
+  // Show the roll like any other check: chat roll card plus the shared dice
+  // reveal for the GM and every player at the table.
+  const characterId = (entry.tokenId && tokenRow(entry.tokenId)?.character_id) || null;
+  postRollMessage(io, campaignId, user, roll, { characterId, rollKind: "check" }, "all");
   db.prepare(
     "UPDATE campaign_state SET initiative = ?, round = ?, turn_index = 0, updated_at = ? WHERE campaign_id = ?"
   ).run(JSON.stringify(sorted), stillPending ? 0 : 1, now(), campaignId);
@@ -4222,24 +4237,28 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
           // A secret (blind) check is always GM-visible; the roller gets a
           // concealed copy without the dice, total, or degree.
           const isBlind = blind === true;
-          const vis = isBlind || visibility === "gm" ? "gm" : "all";
           const followUps =
             metadata.rollKind === "attack" ? sanitizeRollFollowUp(followUp) : undefined;
-          const data: RollResult = {
-            ...result,
-            characterId: safeString(characterId, "", 120) || null,
-            requestId: safeString(requestId, "", 80) || null,
-            ...(targets.length ? { targets } : {}),
-            ...(metadata.rollKind ? { rollKind: metadata.rollKind } : {}),
-            ...(metadata.damage ? { damage: metadata.damage } : {}),
-            ...(isBlind ? { blind: true } : {}),
-            ...(followUps ? { followUp: followUps } : {}),
-            ...(upgradeSuccess === true ? { upgradeSuccess: true } : {}),
-          };
-          // Post before acking: `ack?.(post())` would skip the post when the
-          // client sends no ack callback.
-          const rollerCopy = postRollMessage(io, socket, campaignId, data, vis, role === "gm");
-          ack?.(rollerCopy);
+          const message = postRollMessage(
+            io,
+            campaignId,
+            socket.data.user,
+            result,
+            {
+              characterId: safeString(characterId, "", 120) || null,
+              requestId: safeString(requestId, "", 80) || null,
+              ...(targets.length ? { targets } : {}),
+              ...(metadata.rollKind ? { rollKind: metadata.rollKind } : {}),
+              ...(metadata.damage ? { damage: metadata.damage } : {}),
+              ...(isBlind ? { blind: true } : {}),
+              ...(followUps ? { followUp: followUps } : {}),
+              ...(upgradeSuccess === true ? { upgradeSuccess: true } : {}),
+            },
+            isBlind || visibility === "gm" ? "gm" : "all",
+            socket
+          );
+          touchCampaign(campaignId);
+          ack?.(message);
         } catch (error) {
           sendError(
             socket,
@@ -4251,7 +4270,6 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
     );
 
     on("dice:reroll", ({ campaignId, messageId }, ack) => {
-      const role = getCampaignRole(campaignId, socket.data.user.id);
       const plan = heroPointReroll(app, campaignId, socket.data.user.id, messageId);
       if (!plan.ok) {
         sendError(socket, plan.error);
@@ -4260,12 +4278,14 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
       }
       const message = postRollMessage(
         io,
-        socket,
         campaignId,
+        socket.data.user,
         plan.data,
+        {},
         plan.visibility,
-        role === "gm"
+        socket
       );
+      touchCampaign(campaignId);
       ack?.({ ok: true, message });
     });
 
@@ -4378,7 +4398,7 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
         ack?.({ ok: false, error: "You're not a member of that campaign." });
         return;
       }
-      const result = submitInitiativeRoll(io, campaignId, entryId, socket.data.user.id, role);
+      const result = submitInitiativeRoll(io, campaignId, entryId, socket.data.user, role);
       if (result.ok) touchCampaign(campaignId);
       else if (result.error) sendError(socket, result.error);
       ack?.(result);
