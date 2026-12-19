@@ -1,6 +1,6 @@
 # Design tokens
 
-The tokens live in the `:root` block at the top of `src/client/styles.css`. High-contrast mode overrides the color tokens in `src/client/styles.a11y.css`.
+The tokens live in `src/client/styles.tokens.css`, in the `tokens` cascade layer. High-contrast mode overrides the color tokens in `src/client/styles.a11y.css`.
 
 ## Color
 
@@ -37,4 +37,14 @@ Values below 20 order siblings inside a single component and stay literal. Anyth
 
 ## Cascade layers
 
-The stylesheets are not in `@layer` yet. All app CSS is unlayered, and overrides depend on import order, including lazily loaded chunk CSS. Moving files into layers would make layer order win over specificity, and it reverses the precedence of `!important` (32 uses, 16 of them in print). Without visual regression tests, that change can't be verified safely. Add Playwright screenshot baselines first, then layer files from the outside in (reset, then tokens, then components, then pages, then overrides).
+`src/client/styles.layers.css` is the single stylesheet entry. It declares `@layer tokens, app, overrides;`:
+
+- `tokens`: `styles.tokens.css`, the `:root` design tokens. Because it's the lowest layer, any app rule that sets a token wins without extra specificity; high contrast is one example.
+- `app`: every existing stylesheet in its original order. The cascade inside a single layer, including `!important`, works exactly as it did unlayered, so this move changed nothing visually. Lazily loaded stylesheets join `app` through small wrappers in `src/client/styles/layers/`. Import a wrapper, never a raw stylesheet, or the raw file ends up unlayered and beats every layer.
+- `overrides`: reserved. Put a deliberate, targeted fix here instead of raising specificity or adding `!important`. Note that `!important` reverses layer order: an important declaration in `app` beats one in `overrides`.
+
+Splitting `app` further (reset, components, pages) is possible. Each move can change which rule wins, so check it with the visual baselines.
+
+## Visual baselines
+
+`npm run visual` builds the app and compares 14 screenshots against `tests/visual/__screenshots__/<platform>/`: public pages, the dashboard, four sheet tabs, the builder, the library, the GM table, a modal, the phone sheet, and high contrast. Baselines depend on the OS font renderer, so they are stored per platform and aren't part of `npm run e2e`. Run it before and after any CSS refactor. Use `VISUAL_MAX_DIFF_PIXELS=0` for an exact match and `npm run visual:update` to accept intended changes.

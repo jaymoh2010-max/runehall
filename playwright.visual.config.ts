@@ -21,8 +21,9 @@ export default defineConfig({
     toHaveScreenshot: {
       animations: "disabled",
       caret: "hide",
-      // Allow a handful of anti-aliasing pixels; real CSS regressions move far more.
-      maxDiffPixels: 60,
+      // Allow a handful of anti-aliasing pixels; real CSS regressions move far
+      // more. Set VISUAL_MAX_DIFF_PIXELS=0 to demand an exact match.
+      maxDiffPixels: Number(process.env.VISUAL_MAX_DIFF_PIXELS ?? 60),
     },
   },
   use: {

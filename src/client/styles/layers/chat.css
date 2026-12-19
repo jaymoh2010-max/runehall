@@ -1,0 +1,2 @@
+/* Chat panel styles in the app layer. */
+@import "../../styles.chat.css" layer(app);

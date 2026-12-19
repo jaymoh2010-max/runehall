@@ -1,0 +1,4 @@
+/* Character sheet styles, loaded with the sheet chunk, in the app layer. */
+@import "../pathbuilder-sheet.css" layer(app);
+@import "../../styles.sheet-overlay.css" layer(app);
+@import "../../styles.sheet-dashboard.css" layer(app);

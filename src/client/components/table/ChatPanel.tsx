@@ -1,4 +1,4 @@
-import "../../styles.chat.css";
+import "../../styles/layers/chat.css";
 import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import {
   ArrowDown,
