@@ -20,7 +20,7 @@
 }
 .join-side-copy > p {
   color: var(--muted);
-  font-size: 1.02rem;
+  font-size: var(--fs-100);
   line-height: 1.7;
   margin-top: 16px;
   max-width: 470px;
@@ -34,7 +34,7 @@
   background: linear-gradient(145deg, rgba(232, 93, 22, 0.16), rgba(232, 93, 22, 0.03));
   display: grid;
   place-items: center;
-  color: var(--gold-bright);
+  color: var(--accent-bright);
 }
 .join-invite-meta {
   display: flex;
@@ -47,14 +47,14 @@
   align-items: center;
   gap: 5px;
   color: var(--muted);
-  font-size: 0.78rem;
+  font-size: var(--fs-80);
   border: 1px solid var(--line);
   border-radius: 999px;
   padding: 5px 9px;
   background: rgba(255, 255, 255, 0.02);
 }
 .join-invite-meta svg {
-  color: var(--gold-deep);
+  color: var(--accent-deep);
 }
 .join-main {
   align-items: center;
@@ -63,7 +63,7 @@
   width: min(510px, 100%);
 }
 .join-card h2 {
-  font-size: 1.65rem;
+  font-size: var(--fs-165);
   margin-top: 7px;
 }
 .join-auth-actions {
@@ -113,7 +113,7 @@
   border-radius: 8px;
   border: 1px solid rgba(232, 93, 22, 0.25);
   background: rgba(232, 93, 22, 0.07);
-  color: var(--gold);
+  color: var(--accent);
 }
 .join-choice > span:nth-child(2) {
   display: flex;
@@ -124,14 +124,14 @@
 }
 .join-choice strong {
   color: var(--text);
-  font-size: 0.88rem;
+  font-size: var(--fs-88);
 }
 .join-choice small {
   color: var(--muted);
-  font-size: 0.74rem;
+  font-size: var(--fs-76);
 }
 .join-choice > svg:last-child {
-  color: var(--gold);
+  color: var(--accent);
   flex: 0 0 auto;
 }
 .join-new-form {
@@ -173,13 +173,13 @@
 .join-character-row strong {
   display: block;
   color: var(--text);
-  font-size: 0.85rem;
+  font-size: var(--fs-84);
 }
 .join-character-row .tiny {
   display: block;
 }
 .join-character-row > svg {
-  color: var(--gold-deep);
+  color: var(--accent-deep);
   flex: 0 0 auto;
 }
 .join-solo-row {
@@ -191,7 +191,7 @@
   padding-top: 11px;
   border-top: 1px solid var(--line);
   color: var(--muted-2);
-  font-size: 0.74rem;
+  font-size: var(--fs-76);
 }
 .join-footer-links {
   display: flex;
@@ -255,14 +255,14 @@
   border-radius: 9px;
   border: 1px solid rgba(232, 93, 22, 0.3);
   background: rgba(232, 93, 22, 0.08);
-  color: var(--gold-bright);
+  color: var(--accent-bright);
 }
 .invite-modal-hero h3 {
-  font-size: 1rem;
+  font-size: var(--fs-100);
 }
 .invite-modal-hero p {
   color: var(--muted);
-  font-size: 0.82rem;
+  font-size: var(--fs-84);
   margin-top: 2px;
   line-height: 1.5;
 }
@@ -278,7 +278,7 @@
 }
 .invite-field-row .input {
   flex: 1;
-  font-size: 0.82rem;
+  font-size: var(--fs-84);
 }
 .invite-field-row .btn {
   flex: 0 0 auto;
@@ -286,7 +286,7 @@
 .invite-code-input {
   font-family: var(--font-head);
   letter-spacing: 0.14em;
-  color: var(--gold-bright);
+  color: var(--accent-bright);
 }
 .invite-lan-list {
   display: flex;
@@ -297,8 +297,8 @@
 .invite-lan-list button {
   border: 0;
   background: transparent;
-  color: var(--gold);
-  font-size: 0.72rem;
+  color: var(--accent);
+  font-size: var(--fs-72);
   padding: 1px 0;
   cursor: pointer;
   display: inline-flex;
@@ -311,7 +311,7 @@
 }
 .invite-note {
   color: var(--muted-2);
-  font-size: 0.75rem;
+  font-size: var(--fs-76);
   line-height: 1.45;
 }
 .invite-qr-card {
@@ -344,10 +344,10 @@
   align-items: center;
   gap: 5px;
   color: var(--muted);
-  font-size: 0.78rem;
+  font-size: var(--fs-80);
 }
 .invite-code-line strong {
-  color: var(--gold-bright);
+  color: var(--accent-bright);
   font-family: var(--font-head);
   letter-spacing: 0.1em;
 }

@@ -61,7 +61,7 @@
     right: 0;
     bottom: 62px;
     width: min(340px, 90vw);
-    z-index: 22;
+    z-index: calc(var(--z-sticky) + 2);
     box-shadow: -16px 0 50px rgba(0, 0, 0, 0.42);
   }
   .vtt:not(.right-collapsed) .vtt-right {
@@ -197,7 +197,7 @@
   }
   .builder-step-label {
     display: inline;
-    font-size: 0.74rem;
+    font-size: var(--fs-76);
   }
   .builder-step-icon {
     display: none;
@@ -321,7 +321,7 @@
   }
   .party-rail-label {
     padding-bottom: 2px;
-    font-size: 0.47rem;
+    font-size: var(--fs-50);
   }
   .party-rail-list {
     gap: 3px;
@@ -338,7 +338,7 @@
   .party-avatar-level {
     min-width: 13px;
     height: 13px;
-    font-size: 0.48rem;
+    font-size: var(--fs-50);
   }
   .party-token-dot {
     width: 6px;

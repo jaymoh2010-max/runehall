@@ -13,6 +13,14 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 - **Retired / archive-only** — removed from the live UI. Some data still round-trips through campaign export/import or remains inert in old databases.
 - **Planned** — approved product scope. The sprint plan is in [SPRINT-PLAN.md](SPRINT-PLAN.md).
 
+## Sprint D (design tokens) delivered (19 December 2026)
+
+- **Type scale:** 639 of 642 rem font sizes now use a 23-step `--fs-NN` scale. Each moved by at most 0.03rem (about half a pixel); distinct font-size values dropped from 87 to 48, and most of the remainder are responsive `clamp()` headings and deliberate `px` sizes.
+- **Stacking:** every z-index of 20 or above (30 declarations) uses a named layer token (`--z-sticky` through `--z-skip-link`) with its exact previous value. Local values below 20 stay literal.
+- **Accent:** `--gold*` is renamed `--accent*` everywhere (250 references, including the high-contrast overrides); the color was always orange. Fixed the undo bar label, which used an undefined `--gold-1`.
+- **Docs:** `docs/DESIGN-TOKENS.md` describes the tokens and the stacking table.
+- **Not done:** CSS `@layer` adoption is deferred until visual regression baselines exist. Layering flips specificity and `!important` precedence across about 19k lines of import-order-dependent CSS (reasons in `docs/DESIGN-TOKENS.md`).
+
 ## Sprint E (concurrency and performance) delivered (19 December 2026)
 
 - **Initiative revision guard:** the GM's initiative broadcast and table snapshot carry a content-hash `version` (`shared/staleEdits.ts`, no migration). `initiative:update` echoes it as `baseVersion`; a mismatch is refused with a toast and the current order is re-sent, so a stale GM view can't undo a player's Delay or a turn advance. Clients that send no version are still accepted.

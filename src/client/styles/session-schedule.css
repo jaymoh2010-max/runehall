@@ -20,8 +20,8 @@
   align-items: center;
   gap: 5px;
   margin-bottom: 3px;
-  color: var(--gold);
-  font-size: 0.68rem;
+  color: var(--accent);
+  font-size: var(--fs-68);
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
@@ -29,7 +29,7 @@
   display: block;
   color: var(--parchment);
   font-family: var(--font-head);
-  font-size: 1.08rem;
+  font-size: var(--fs-110);
 }
 .session-schedule-controls {
   display: flex;

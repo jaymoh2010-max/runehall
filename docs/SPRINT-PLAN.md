@@ -424,6 +424,12 @@ Uploaded prop art and a larger asset library are deferred.
 - **Follow-up:** split the sheet component body into per-tab components; split `socket.ts` by event family.
 - **Status:** delivered on `dev`; pending explicit promotion to `master`.
 
+## Sprint D - Design tokens (delivered 19 December 2026)
+
+- Type scale (`--fs-NN`), named stacking layers (`--z-*`), and `--accent*` in place of `--gold*`, all with no visible change beyond about 0.5px of font-size snapping.
+- **Follow-up:** add Playwright screenshot baselines, then adopt CSS `@layer` (see `docs/DESIGN-TOKENS.md`).
+- **Status:** delivered on `dev`; pending explicit promotion to `master`.
+
 ## Parallel tracks
 
 ### Legal & privacy

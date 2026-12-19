@@ -9,10 +9,10 @@
   align-items: center;
   gap: 6px;
   color: var(--muted);
-  font-size: 0.82rem;
+  font-size: var(--fs-84);
 }
 .back-link:hover {
-  color: var(--gold-bright);
+  color: var(--accent-bright);
   text-decoration: none;
 }
 .sheet-section {
@@ -27,7 +27,7 @@
   margin-bottom: 13px;
 }
 .sheet-section-head h2 {
-  font-size: 1.08rem;
+  font-size: var(--fs-110);
 }
 .roll-card {
   display: grid;
@@ -50,7 +50,7 @@
   cursor: default;
 }
 .roll-card > span:first-child {
-  font-size: 0.73rem;
+  font-size: var(--fs-72);
   color: var(--muted);
   text-transform: uppercase;
   letter-spacing: 0.07em;
@@ -58,12 +58,12 @@
 .roll-card strong {
   grid-row: span 2;
   font-family: var(--font-head);
-  font-size: 1.2rem;
+  font-size: var(--fs-120);
   color: var(--parchment);
   align-self: center;
 }
 .roll-card svg {
-  color: var(--gold-deep);
+  color: var(--accent-deep);
   align-self: end;
   justify-self: end;
 }
@@ -87,13 +87,13 @@
   padding: 6px 4px;
   text-align: left;
   cursor: pointer;
-  font-size: 0.83rem;
+  font-size: var(--fs-84);
 }
 .skill-sheet-row:hover {
   background: rgba(255, 255, 255, 0.025);
 }
 .skill-sheet-row strong {
-  color: var(--gold-bright);
+  color: var(--accent-bright);
   font-variant-numeric: tabular-nums;
 }
 .skill-sheet-row svg {
@@ -121,7 +121,7 @@
   background: var(--violet);
 }
 .rank-dot.rank-4 {
-  background: var(--gold);
+  background: var(--accent);
   box-shadow: 0 0 6px rgba(232, 93, 22, 0.5);
 }
 .attack-actions {
@@ -130,8 +130,8 @@
   flex-wrap: wrap;
 }
 .spell-group h4 {
-  color: var(--gold);
-  font-size: 0.76rem;
+  color: var(--accent);
+  font-size: var(--fs-76);
   letter-spacing: 0.1em;
   text-transform: uppercase;
   margin-bottom: 4px;
@@ -142,15 +142,15 @@
   gap: 12px;
 }
 .sheet-notes h4 {
-  color: var(--gold);
-  font-size: 0.73rem;
+  color: var(--accent);
+  font-size: var(--fs-72);
   letter-spacing: 0.1em;
   text-transform: uppercase;
   margin-bottom: 3px;
 }
 .sheet-notes p {
   color: var(--text-2);
-  font-size: 0.88rem;
+  font-size: var(--fs-88);
   line-height: 1.55;
 }
 .hp-controls {
@@ -189,12 +189,12 @@
   justify-content: space-between;
   align-items: baseline;
   gap: 14px;
-  font-size: 0.84rem;
+  font-size: var(--fs-84);
 }
 .rest-preview li > span {
   color: var(--muted);
 }
 .rest-preview li > strong {
   text-align: right;
-  color: var(--gold-bright);
+  color: var(--accent-bright);
 }

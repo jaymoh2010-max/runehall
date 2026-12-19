@@ -60,7 +60,7 @@
   background: rgba(9, 13, 19, 0.82);
   color: var(--text-2);
   padding: 6px 10px;
-  font-size: 0.72rem;
+  font-size: var(--fs-72);
   backdrop-filter: blur(8px);
 }
 .play-panel-scroll {
@@ -79,7 +79,7 @@
 }
 .play-panel-head h2 {
   margin: 3px 0 0;
-  font-size: 1.4rem;
+  font-size: var(--fs-140);
 }
 .play-tabs {
   flex: 0 0 auto;
@@ -99,11 +99,11 @@
   align-items: center;
   justify-content: center;
   gap: 3px;
-  font-size: 0.68rem;
+  font-size: var(--fs-68);
   letter-spacing: 0.02em;
 }
 .play-tabs button.is-active {
-  color: var(--gold-bright);
+  color: var(--accent-bright);
 }
 .play-tabs button:active {
   background: rgba(255, 255, 255, 0.04);
@@ -123,12 +123,12 @@
 }
 .play-sheet-head h2 {
   margin: 2px 0 3px;
-  font-size: 1.45rem;
+  font-size: var(--fs-145);
 }
 .play-sheet-head p {
   margin: 0;
   color: var(--muted);
-  font-size: 0.82rem;
+  font-size: var(--fs-84);
 }
 .play-sheet-link {
   flex: none;
@@ -136,8 +136,8 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  color: var(--gold);
-  font-size: 0.78rem;
+  color: var(--accent);
+  font-size: var(--fs-80);
 }
 .play-vitals {
   display: grid;
@@ -155,14 +155,14 @@
 }
 .play-vital span {
   color: var(--muted);
-  font-size: 0.72rem;
+  font-size: var(--fs-72);
   display: inline-flex;
   align-items: center;
   gap: 5px;
 }
 .play-vital strong {
   font-family: var(--font-head);
-  font-size: 1.25rem;
+  font-size: var(--fs-125);
   font-variant-numeric: tabular-nums;
 }
 .play-vital.is-hp {
@@ -193,7 +193,7 @@
 }
 .play-sheet-section-head h2 {
   margin: 0;
-  font-size: 0.95rem;
+  font-size: var(--fs-92);
 }
 .play-save-grid {
   display: grid;
@@ -216,11 +216,11 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 0.85rem;
+  font-size: var(--fs-84);
   text-align: left;
 }
 .play-touch-button strong {
-  color: var(--gold-bright);
+  color: var(--accent-bright);
   font-variant-numeric: tabular-nums;
 }
 .play-touch-button:active {
@@ -258,12 +258,12 @@
   gap: 6px;
 }
 .play-attack-title .action-cost {
-  color: var(--gold-bright);
-  font-size: 0.66rem;
+  color: var(--accent-bright);
+  font-size: var(--fs-68);
 }
 .play-attack span {
   color: var(--muted);
-  font-size: 0.72rem;
+  font-size: var(--fs-72);
 }
 .play-attack {
   flex-wrap: wrap;
@@ -301,8 +301,8 @@ button.play-vital-roll:active {
 .play-text-toggle {
   border: 0;
   background: none;
-  color: var(--gold-bright);
-  font-size: 0.78rem;
+  color: var(--accent-bright);
+  font-size: var(--fs-80);
   min-height: 32px;
   padding: 0 4px;
   cursor: pointer;
@@ -318,7 +318,7 @@ button.play-vital-roll:active {
 }
 .play-temp-hp {
   color: var(--blue, #7fb2ff);
-  font-size: 0.75rem;
+  font-size: var(--fs-76);
 }
 .play-hp-controls {
   display: grid;
@@ -382,7 +382,7 @@ button.play-vital-roll:active {
   grid-template-columns: 64px minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
-  font-size: 0.8rem;
+  font-size: var(--fs-80);
 }
 .play-slot-pips {
   display: flex;
@@ -397,8 +397,8 @@ button.play-vital-roll:active {
   background: transparent;
 }
 .play-slot-pips button.is-filled {
-  background: var(--gold-bright);
-  border-color: var(--gold-bright);
+  background: var(--accent-bright);
+  border-color: var(--accent-bright);
 }
 .play-slot-pips button.is-used {
   background: transparent;
@@ -447,7 +447,7 @@ button.play-vital-roll:active {
   align-items: center;
   gap: 10px;
   color: var(--muted);
-  font-size: 0.78rem;
+  font-size: var(--fs-80);
 }
 .play-character-picker select {
   flex: 1;
@@ -463,7 +463,7 @@ button.play-vital-roll:active {
   left: 0;
   right: 0;
   bottom: calc(58px + env(safe-area-inset-bottom));
-  z-index: 30;
+  z-index: var(--z-popover);
   max-height: 62dvh;
   overflow-y: auto;
   display: flex;
@@ -490,7 +490,7 @@ button.play-vital-roll:active {
 }
 .play-token-head h2 {
   margin: 2px 0 0;
-  font-size: 1.25rem;
+  font-size: var(--fs-125);
 }
 .play-icon-button {
   width: 44px;
@@ -508,7 +508,7 @@ button.play-vital-roll:active {
   flex-direction: column;
   gap: 5px;
   color: var(--muted);
-  font-size: 0.8rem;
+  font-size: var(--fs-80);
 }
 .play-token-facts {
   display: grid;
@@ -525,13 +525,13 @@ button.play-vital-roll:active {
 }
 .play-token-facts span {
   color: var(--muted);
-  font-size: 0.68rem;
+  font-size: var(--fs-68);
   text-transform: uppercase;
   letter-spacing: 0.05em;
 }
 .play-token-facts strong {
   color: var(--text-2);
-  font-size: 0.92rem;
+  font-size: var(--fs-92);
 }
 .play-chat-panel {
   padding: 0;
@@ -567,7 +567,7 @@ button.play-vital-roll:active {
 }
 .play-handout header span {
   color: var(--muted);
-  font-size: 0.72rem;
+  font-size: var(--fs-72);
 }
 .play-picker {
   min-height: 100vh;
@@ -615,10 +615,10 @@ button.play-vital-roll:active {
 }
 .play-picker-card span {
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: var(--fs-76);
 }
 .play-picker-card svg {
-  color: var(--gold);
+  color: var(--accent);
 }
 @media (max-width: 380px) {
   .play-skill-grid {

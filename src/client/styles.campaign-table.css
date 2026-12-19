@@ -61,8 +61,8 @@
 
 .vtt-pin-list button[aria-pressed="true"],
 .vtt-pins-view-switch button[aria-pressed="true"] {
-  color: var(--gold-bright);
-  border-color: var(--gold-deep);
+  color: var(--accent-bright);
+  border-color: var(--accent-deep);
 }
 
 .vtt-pin-panel {
@@ -141,9 +141,9 @@
   height: 16px;
   padding: 0 4px;
   border-radius: 999px;
-  background: var(--gold-bright);
+  background: var(--accent-bright);
   color: #10131a;
-  font-size: 0.62rem;
+  font-size: var(--fs-64);
   font-weight: 700;
   line-height: 16px;
   text-align: center;
@@ -157,14 +157,14 @@
   border-radius: 6px;
   background: none;
   color: var(--muted);
-  font-size: 0.74rem;
+  font-size: var(--fs-76);
   cursor: pointer;
 }
 
 .core-token-more:hover,
 .core-token-more:focus-visible {
-  color: var(--gold-bright);
-  border-color: var(--gold-deep);
+  color: var(--accent-bright);
+  border-color: var(--accent-deep);
 }
 
 @media (max-width: 1199px) {
@@ -197,8 +197,8 @@
 
 .gm-table-mode button[aria-pressed="true"],
 .scene-edit-group button[aria-pressed="true"] {
-  border-color: var(--gold-deep);
-  color: var(--gold-bright);
+  border-color: var(--accent-deep);
+  color: var(--accent-bright);
 }
 
 @media (min-width: 1161px) {

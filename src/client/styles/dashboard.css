@@ -26,7 +26,7 @@
   place-items: center;
   border: 1px solid rgba(232, 93, 22, 0.3);
   background: linear-gradient(145deg, rgba(232, 93, 22, 0.14), rgba(232, 93, 22, 0.02));
-  color: var(--gold-bright);
+  color: var(--accent-bright);
 }
 .campaign-meta {
   min-width: 0;
@@ -45,16 +45,16 @@
   text-decoration: none;
 }
 .campaign-card-copy:hover h2 {
-  color: var(--gold-bright);
+  color: var(--accent-bright);
 }
 .campaign-meta h2 {
-  font-size: 1.2rem;
+  font-size: var(--fs-120);
   margin-top: 5px;
   line-height: 1.2;
 }
 .campaign-meta p {
   color: var(--muted);
-  font-size: 0.82rem;
+  font-size: var(--fs-84);
   margin-top: 4px;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -67,7 +67,7 @@
   gap: 12px;
   padding: 0 18px 14px;
   color: var(--muted-2);
-  font-size: 0.73rem;
+  font-size: var(--fs-72);
 }
 .campaign-card-stats span {
   display: inline-flex;
@@ -112,11 +112,11 @@
   text-decoration: none;
 }
 .character-card-copy h3 {
-  font-size: 0.98rem;
+  font-size: var(--fs-100);
 }
 .character-card-copy p {
   color: var(--muted);
-  font-size: 0.8rem;
+  font-size: var(--fs-80);
   margin-top: 1px;
 }
 .character-card-actions {
@@ -133,5 +133,5 @@
   padding-top: 16px;
   border-top: 1px solid var(--line);
   color: var(--muted-2);
-  font-size: 0.74rem;
+  font-size: var(--fs-76);
 }

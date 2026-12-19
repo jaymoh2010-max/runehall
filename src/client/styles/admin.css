@@ -58,7 +58,7 @@
 }
 .admin-mode small {
   color: var(--muted);
-  font-size: 0.76rem;
+  font-size: var(--fs-76);
   line-height: 1.4;
 }
 .admin-mode-icon {
@@ -69,7 +69,7 @@
   flex: none;
   border-radius: 7px;
   background: rgba(232, 93, 22, 0.1);
-  color: var(--gold-bright);
+  color: var(--accent-bright);
 }
 .admin-invite-form {
   display: grid;
@@ -94,13 +94,13 @@
   gap: 8px;
   border: 0;
   background: none;
-  color: var(--gold-bright);
+  color: var(--accent-bright);
   cursor: pointer;
   padding: 0;
 }
 .admin-new-code code {
   font-family: var(--font-head);
-  font-size: 1.1rem;
+  font-size: var(--fs-110);
   letter-spacing: 0.14em;
 }
 .admin-invite-list {
@@ -165,7 +165,7 @@
 .admin-invite-code code {
   font-family: var(--font-head);
   letter-spacing: 0.12em;
-  color: var(--gold-bright);
+  color: var(--accent-bright);
 }
 .admin-invite-actions {
   display: flex;
@@ -180,7 +180,7 @@
 .admin-audit-filter .input {
   width: 190px;
   height: 32px;
-  font-size: 0.8rem;
+  font-size: var(--fs-80);
 }
 .admin-audit-actions {
   display: flex;
@@ -212,7 +212,7 @@
   gap: 10px;
   padding: 7px 0;
   border-bottom: 1px solid rgba(255, 255, 255, 0.04);
-  font-size: 0.78rem;
+  font-size: var(--fs-80);
   align-items: baseline;
 }
 .admin-audit-time,
@@ -221,9 +221,9 @@
   font-variant-numeric: tabular-nums;
 }
 .admin-audit-action {
-  color: var(--gold-bright);
+  color: var(--accent-bright);
   font-family: var(--font-mono, monospace);
-  font-size: 0.74rem;
+  font-size: var(--fs-76);
 }
 .admin-audit-actor {
   color: var(--text);
@@ -255,7 +255,7 @@
   gap: 12px;
 }
 .account-note svg {
-  color: var(--gold);
+  color: var(--accent);
   flex: none;
   margin-top: 2px;
 }

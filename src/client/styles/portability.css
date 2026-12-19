@@ -25,7 +25,7 @@
   background: rgba(255, 255, 255, 0.025);
 }
 .move-campaign-current strong {
-  font-size: 1.02rem;
+  font-size: var(--fs-100);
 }
 .move-campaign-route {
   display: flex;
@@ -48,7 +48,7 @@
 }
 .move-campaign-review p {
   margin: 0;
-  font-size: 0.9rem;
+  font-size: var(--fs-92);
 }
 .move-campaign-empty {
   display: flex;
