@@ -442,6 +442,12 @@ Uploaded prop art and a larger asset library are deferred.
 - **Follow-up:** the Play tab and header could follow once their shared state is grouped.
 - **Status:** delivered on `dev`; pending explicit promotion to `master`.
 
+## Sprint H - Socket server split (delivered 19 December 2026)
+
+- Token, scene, chat/dice, and initiative handlers moved from `socket.ts` to `src/server/socket/*Handlers.ts`, each taking an explicit `SocketHandlerContext`; `socket.ts` is about 2.9k lines (from 4.9k).
+- **Follow-up:** shared helpers (roll posting, initiative broadcast, token lookups) could move out of `socket.ts` into their own modules, removing the import cycle between `socket.ts` and the handler modules.
+- **Status:** delivered on `dev`; pending explicit promotion to `master`.
+
 ## Parallel tracks
 
 ### Legal & privacy
