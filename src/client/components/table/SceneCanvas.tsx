@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useImperativeHandle,
   useMemo,
   useRef,
   useState,
@@ -10,6 +11,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactElement,
+  type Ref,
 } from "react";
 import { Maximize, Minus, Move, Plus, Ruler } from "lucide-react";
 import type {
@@ -71,7 +73,12 @@ interface DragPath {
   unreachable: boolean;
 }
 
+export interface SceneCanvasHandle {
+  locateToken: (token: Pick<Token, "x" | "y">) => void;
+}
+
 interface SceneCanvasProps {
+  ref?: Ref<SceneCanvasHandle>;
   scene: Scene;
   tokens: Token[];
   characters: CharacterRecord[];
@@ -84,6 +91,8 @@ interface SceneCanvasProps {
   onKeyboardSelectToken?: (id: string) => void;
   onSelectTokens: (ids: string[], additive?: boolean) => void;
   onOpenCharacter?: (id: string) => void;
+  /** Right-click on a token: open its action menu at the pointer. */
+  onTokenContextMenu?: (tokenId: string, clientX: number, clientY: number) => void;
   onMoveToken: (tokenId: string, x: number, y: number) => void;
   /** GM-only: change a token's square footprint without opening the editor. */
   onResizeToken?: (tokenId: string, size: number) => void;
@@ -139,6 +148,7 @@ interface Pan {
 }
 
 export function SceneCanvas({
+  ref,
   scene,
   tokens,
   characters,
@@ -150,6 +160,7 @@ export function SceneCanvas({
   onKeyboardSelectToken,
   onSelectTokens,
   onOpenCharacter,
+  onTokenContextMenu,
   onMoveToken,
   onResizeToken,
   onMountToken,
@@ -554,6 +565,24 @@ export function SceneCanvas({
     setZoom(nextZoom);
     setPan(nextPan);
   }, [scene.width, scene.height]);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      locateToken(token) {
+        const viewport = viewportRef.current;
+        if (!viewport) return;
+        const zoom = zoomRef.current;
+        const nextPan = {
+          x: viewport.clientWidth / 2 - token.x * zoom,
+          y: viewport.clientHeight / 2 - token.y * zoom,
+        };
+        panRef.current = nextPan;
+        setPan(nextPan);
+      },
+    }),
+    []
+  );
 
   const applyZoom = useCallback(
     (factor: number, anchorX?: number, anchorY?: number) => {
@@ -2135,10 +2164,10 @@ export function SceneCanvas({
               }
               footer={
                 isGm
-                  ? "Right-click to edit"
+                  ? "Right-click for token actions"
                   : character
-                    ? "Double-click for the character sheet"
-                    : undefined
+                    ? "Double-click for the character sheet · right-click for actions"
+                    : "Right-click for actions"
               }
               disabled={Boolean(dragging) || Boolean(tokenResize) || fogHidden}
             >
@@ -2161,6 +2190,15 @@ export function SceneCanvas({
                 onPointerUp={fogHidden ? undefined : (event) => onTokenPointerUp(event, token)}
                 onPointerCancel={
                   fogHidden ? undefined : (event) => onTokenPointerCancel(event, token)
+                }
+                onContextMenu={
+                  fogHidden || !onTokenContextMenu || pointerMode || drawingTool
+                    ? undefined
+                    : (event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        onTokenContextMenu(token.id, event.clientX, event.clientY);
+                      }
                 }
                 onDoubleClick={
                   fogHidden || !token.characterId

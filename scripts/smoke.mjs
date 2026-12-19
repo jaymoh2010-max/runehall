@@ -340,9 +340,9 @@ async function main() {
   log("optional recovery email is private, validated, and removable");
 
   const healthDetail = await api("/api/admin/health", { cookie: gmCookie });
-  if (healthDetail.payload.schemaVersion !== 74) {
+  if (healthDetail.payload.schemaVersion !== 76) {
     throw new Error(
-      `Admin health schema version was ${healthDetail.payload.schemaVersion}, expected 74`
+      `Admin health schema version was ${healthDetail.payload.schemaVersion}, expected 76`
     );
   }
   if (healthDetail.payload.uploads?.status !== "ok") {
@@ -2961,6 +2961,7 @@ async function main() {
     "chat:message",
     (message) => message.type === "roll" && message.content === "Smoke Secret"
   );
+  // Deliberately no ack callback: the roll must still post without one.
   gmSocket.emit("dice:roll", {
     campaignId: campaign.id,
     formula: "1d20+7",
@@ -3024,6 +3025,171 @@ async function main() {
   if (sessionHero?.summary?.heroPoints !== 1) {
     throw new Error("Starting a session did not restore the Hero Point");
   }
+
+  // Secret (blind) check: the GM gets the result, the roller a concealed copy.
+  const blindGmPromise = waitForEvent(
+    gmSocket,
+    "chat:message",
+    (message) => message.type === "roll" && message.content === "Smoke Blind Recall"
+  );
+  const blindAck = await emitAck(playerSocket, "dice:roll", {
+    campaignId: campaign.id,
+    formula: "1d20+5",
+    label: "Smoke Blind Recall",
+    dc: 15,
+    blind: true,
+    characterId: character.id,
+  });
+  const blindGm = await blindGmPromise;
+  if (!blindAck?.data?.concealed || blindAck.data.total !== 0 || blindAck.data.terms.length) {
+    throw new Error("Blind roll leaked its result to the roller");
+  }
+  if (blindGm.data?.concealed || !blindGm.data?.blind || blindGm.visibility !== "gm") {
+    throw new Error("GM did not receive the full blind roll");
+  }
+  const blindPlayerTable = await api(`/api/campaigns/${campaign.id}/table`, {
+    cookie: playerCookie,
+  });
+  const blindHistory = blindPlayerTable.payload.messages.find((entry) => entry.id === blindGm.id);
+  if (!blindHistory?.data?.concealed || blindHistory.data.total !== 0) {
+    throw new Error("Blind roll leaked through the player's table snapshot");
+  }
+  log("secret checks reach the GM and stay hidden from the roller");
+
+  // Hero Point reroll: spends the point, posts a linked reroll, only once.
+  const heroRoll = await emitAck(playerSocket, "dice:roll", {
+    campaignId: campaign.id,
+    formula: "1d20+5",
+    label: "Smoke Athletics",
+    characterId: character.id,
+  });
+  const reroll = await emitAck(playerSocket, "dice:reroll", {
+    campaignId: campaign.id,
+    messageId: heroRoll.id,
+  });
+  if (!reroll?.ok || reroll.message.data?.rerollOf !== heroRoll.id) {
+    throw new Error(`Hero Point reroll failed: ${JSON.stringify(reroll)}`);
+  }
+  const rerolledHero = (await api(`/api/characters/${character.id}`, { cookie: playerCookie }))
+    .payload.character;
+  if (rerolledHero.data.play.heroPoints !== 0) {
+    throw new Error("Hero Point reroll did not spend the Hero Point");
+  }
+  const secondReroll = await emitAck(playerSocket, "dice:reroll", {
+    campaignId: campaign.id,
+    messageId: heroRoll.id,
+  });
+  if (secondReroll?.ok !== false) throw new Error("A roll could be rerolled twice");
+  const rerollOfReroll = await emitAck(playerSocket, "dice:reroll", {
+    campaignId: campaign.id,
+    messageId: reroll.message.id,
+  });
+  if (rerollOfReroll?.ok !== false) throw new Error("A Hero Point reroll could be rerolled");
+  log("Hero Point rerolls spend a point and apply once");
+
+  // Encounter builder: elite/weak recompute the combatant from the bestiary.
+  const templateEncounter = (
+    await api(`/api/campaigns/${campaign.id}/encounters`, {
+      method: "POST",
+      cookie: gmCookie,
+      body: { name: "Smoke Templates" },
+    })
+  ).payload.encounter;
+  const templateMonster = (
+    await api("/api/compendium/monsters?q=Apothecary&limit=1", { cookie: gmCookie })
+  ).payload.items[0];
+  const eliteCombatant = (
+    await api(`/api/campaigns/${campaign.id}/encounters/${templateEncounter.id}/combatants`, {
+      method: "POST",
+      cookie: gmCookie,
+      body: { monsterId: templateMonster.id, template: "elite" },
+    })
+  ).payload.combatant;
+  if (
+    eliteCombatant.name !== `${templateMonster.name} (Elite)` ||
+    eliteCombatant.ac !== templateMonster.ac + 2 ||
+    eliteCombatant.hp <= templateMonster.hp ||
+    eliteCombatant.level <= templateMonster.level
+  ) {
+    throw new Error(`Elite combatant was not adjusted: ${JSON.stringify(eliteCombatant)}`);
+  }
+  const weakCombatant = (
+    await api(
+      `/api/campaigns/${campaign.id}/encounters/${templateEncounter.id}/combatants/${eliteCombatant.id}`,
+      { method: "PATCH", cookie: gmCookie, body: { template: "weak", count: 2 } }
+    )
+  ).payload.combatant;
+  if (
+    weakCombatant.name !== `${templateMonster.name} (Weak)` ||
+    weakCombatant.ac !== templateMonster.ac - 2 ||
+    weakCombatant.hp >= templateMonster.hp ||
+    weakCombatant.count !== 2
+  ) {
+    throw new Error(`Weak combatant was not adjusted: ${JSON.stringify(weakCombatant)}`);
+  }
+  await api(`/api/campaigns/${campaign.id}/encounters/${templateEncounter.id}`, {
+    method: "DELETE",
+    cookie: gmCookie,
+  });
+  log("encounter combatants switch between elite, weak, and standard");
+
+  // GM token notes stay out of every player payload.
+  const notedToken = await emitAck(gmSocket, "token:create", {
+    campaignId: campaign.id,
+    sceneId: scene.id,
+    token: { name: "Smoke Noted Guard", x: 140, y: 140, size: 1, hidden: false },
+  });
+  if (!notedToken?.id) throw new Error("Could not create the noted token");
+  const playerNoteUpdate = waitForEvent(
+    playerSocket,
+    "token:updated",
+    (token) => token.id === notedToken.id
+  );
+  const gmNoteUpdate = waitForEvent(
+    gmSocket,
+    "token:updated",
+    (token) => token.id === notedToken.id && token.gmNotes === "Flees at 10 HP."
+  );
+  gmSocket.emit("token:update", {
+    campaignId: campaign.id,
+    token: { id: notedToken.id, gmNotes: "Flees at 10 HP." },
+  });
+  const [playerNoted] = await Promise.all([playerNoteUpdate, gmNoteUpdate]);
+  if ("gmNotes" in playerNoted) throw new Error("Player received GM token notes live");
+  const notedPlayerTable = await api(`/api/campaigns/${campaign.id}/table`, {
+    cookie: playerCookie,
+  });
+  const notedGmTable = await api(`/api/campaigns/${campaign.id}/table`, { cookie: gmCookie });
+  const playerSnapshotToken = notedPlayerTable.payload.tokens.find(
+    (token) => token.id === notedToken.id
+  );
+  if (!playerSnapshotToken || "gmNotes" in playerSnapshotToken) {
+    throw new Error("Player table snapshot leaked GM token notes");
+  }
+  if (
+    notedGmTable.payload.tokens.find((token) => token.id === notedToken.id)?.gmNotes !==
+    "Flees at 10 HP."
+  ) {
+    throw new Error("GM token notes were not saved");
+  }
+  const playerNoteAttempt = waitForEvent(playerSocket, "error:toast", () => true, 2000).catch(
+    () => null
+  );
+  playerSocket.emit("token:update", {
+    campaignId: campaign.id,
+    token: { id: notedToken.id, gmNotes: "Player edit" },
+  });
+  await playerNoteAttempt;
+  const afterPlayerEdit = await api(`/api/campaigns/${campaign.id}/table`, { cookie: gmCookie });
+  if (
+    afterPlayerEdit.payload.tokens.find((token) => token.id === notedToken.id)?.gmNotes !==
+    "Flees at 10 HP."
+  ) {
+    throw new Error("A player could change GM token notes");
+  }
+  gmSocket.emit("token:delete", { campaignId: campaign.id, tokenId: notedToken.id });
+  log("GM token notes stay private to the GM");
+
   const endedSession = await api(`/api/campaigns/${campaign.id}/sessions/end`, {
     method: "POST",
     cookie: gmCookie,
@@ -3575,6 +3741,14 @@ async function main() {
       payload.data?.play?.fastHealing === startHealAmount,
     15_000
   );
+  const initiativeRollCardPromise = waitForEvent(
+    gmSocket,
+    "chat:message",
+    (message) =>
+      message.type === "roll" &&
+      typeof message.content === "string" &&
+      message.content.startsWith("Initiative (")
+  );
   const submitted = await emitAck(playerSocket, "initiative:submit", {
     campaignId: campaign.id,
     entryId: pendingEntry.id,
@@ -3583,6 +3757,16 @@ async function main() {
   if (!submitted?.ok || typeof submitted.initiative !== "number") {
     throw new Error("Player initiative submission did not produce a roll");
   }
+  const initiativeRollCard = await initiativeRollCardPromise;
+  if (
+    initiativeRollCard.visibility !== "all" ||
+    initiativeRollCard.data?.total !== submitted.initiative ||
+    typeof initiativeRollCard.data?.d20 !== "number" ||
+    !/^1d20[+-]\d+$/.test(initiativeRollCard.data?.formula ?? "")
+  ) {
+    throw new Error("Prompted initiative roll was not shared as a public roll card");
+  }
+  log("prompted initiative rolls post a public roll card");
   await startHealPromise;
   const clearedStartHeal = JSON.parse(JSON.stringify(startHealDraft));
   clearedStartHeal.play.fastHealing = 0;
@@ -4658,6 +4842,229 @@ async function main() {
     "Grave Spells consumes one living thrall and expired thralls disappear for connected players"
   );
   thrallPlayerSocket.close();
+
+  // Companion and summon tokens: a player's own Large summon lands at its real
+  // size with statblock stats they can see, and table damage survives the next
+  // sheet save instead of being reset from the stale roster.
+  const companionPlayerSocket = await connectSocket(playerCookie);
+  await emitAck(companionPlayerSocket, "campaign:join", { campaignId: campaign.id });
+  const rangerInitial = (
+    await api("/api/characters", {
+      method: "POST",
+      cookie: playerCookie,
+      body: { name: "Smoke Summoner", campaignId: campaign.id },
+    })
+  ).payload.character;
+  const blackBearId = "mon:xxP5FJotshmUQNtY";
+  const ranger = (
+    await api(`/api/characters/${rangerInitial.id}`, {
+      method: "PUT",
+      cookie: playerCookie,
+      body: {
+        expectedRevision: rangerInitial.revision,
+        data: {
+          ...rangerInitial.data,
+          companions: [
+            {
+              id: "comp_smoke_bear",
+              name: "Summoned Bear",
+              kind: "summon",
+              level: 2,
+              hpCurrent: null,
+              hpMax: null,
+              ac: null,
+              monsterId: blackBearId,
+              commands: "",
+              notes: "",
+            },
+          ],
+        },
+      },
+    })
+  ).payload.character;
+  const bearToken = await emitAck(companionPlayerSocket, "token:create", {
+    campaignId: campaign.id,
+    sceneId: thrallScene.id,
+    token: { companionId: "comp_smoke_bear", x: 600, y: 320 },
+  });
+  if (
+    !bearToken ||
+    bearToken.size !== 2 ||
+    bearToken.hpMax !== 32 ||
+    bearToken.hpCurrent !== 32 ||
+    bearToken.ac !== 18 ||
+    bearToken.monsterId !== blackBearId
+  ) {
+    throw new Error(`Companion token did not use its statblock: ${JSON.stringify(bearToken)}`);
+  }
+  const playerBearTable = await api(`/api/campaigns/${campaign.id}/table`, {
+    cookie: playerCookie,
+  });
+  const playerBear = playerBearTable.payload.tokens.find((token) => token.id === bearToken.id);
+  if (playerBear?.hpCurrent !== 32 || playerBear.hpMax !== 32 || playerBear.ac !== 18) {
+    throw new Error("Players could not see their own companion token's HP and AC");
+  }
+  const bearDamage = await emitAck(companionPlayerSocket, "token:damage", {
+    campaignId: campaign.id,
+    tokenId: bearToken.id,
+    amount: 10,
+    damageType: "slashing",
+  });
+  if (bearDamage?.applied !== 10) {
+    throw new Error(`Companion damage was not applied: ${JSON.stringify(bearDamage)}`);
+  }
+  const rangerAfterDamage = (await api(`/api/characters/${ranger.id}`, { cookie: playerCookie }))
+    .payload.character;
+  if (rangerAfterDamage.data.companions[0]?.hpCurrent !== 22) {
+    throw new Error("Companion token damage was not written back to the owner's roster");
+  }
+  await api(`/api/characters/${ranger.id}`, {
+    method: "PUT",
+    cookie: playerCookie,
+    body: {
+      expectedRevision: rangerAfterDamage.revision,
+      data: {
+        ...rangerAfterDamage.data,
+        details: { ...rangerAfterDamage.data.details, notes: "x" },
+      },
+    },
+  });
+  const bearAfterSave = (
+    await api(`/api/campaigns/${campaign.id}/table`, { cookie: gmCookie })
+  ).payload.tokens.find((token) => token.id === bearToken.id);
+  if (bearAfterSave?.hpCurrent !== 22) {
+    throw new Error(
+      `An unrelated sheet save reset companion token HP to ${bearAfterSave?.hpCurrent}`
+    );
+  }
+  // A roll-card effect that hits the owner and the companion together must
+  // keep both, and a single undo must restore the roster and the token.
+  const summonerToken = await emitAck(gmSocket, "token:create", {
+    campaignId: campaign.id,
+    sceneId: thrallScene.id,
+    token: { name: "Smoke Summoner", characterId: ranger.id, x: 700, y: 320, size: 1 },
+  });
+  const blastRoll = await emitAck(gmSocket, "dice:roll", {
+    campaignId: campaign.id,
+    formula: "1d4",
+    label: "Smoke companion blast",
+    rollKind: "damage",
+    targetTokenIds: [bearToken.id, summonerToken.id],
+  });
+  const summonerBefore = (await api(`/api/characters/${ranger.id}`, { cookie: gmCookie })).payload
+    .character;
+  const blast = await emitAck(gmSocket, "roll:apply", {
+    campaignId: campaign.id,
+    messageId: blastRoll.id,
+    tokenIds: [bearToken.id, summonerToken.id],
+    effect: { kind: "damage", amount: 1 },
+  });
+  if (!blast?.ok || !blast.undoLabel) {
+    throw new Error(`Roll-card damage on a companion failed: ${JSON.stringify(blast)}`);
+  }
+  const summonerAfterBlast = (await api(`/api/characters/${ranger.id}`, { cookie: gmCookie }))
+    .payload.character;
+  const bearAfterBlast = (
+    await api(`/api/campaigns/${campaign.id}/table`, { cookie: gmCookie })
+  ).payload.tokens.find((token) => token.id === bearToken.id);
+  if (
+    summonerAfterBlast.data.companions[0]?.hpCurrent !== 21 ||
+    bearAfterBlast?.hpCurrent !== 21 ||
+    summonerAfterBlast.data.play.hp === summonerBefore.data.play.hp
+  ) {
+    throw new Error("Roll-card damage on owner and companion lost one of the HP changes");
+  }
+  const blastUndo = await emitAck(gmSocket, "campaign:undo", { campaignId: campaign.id });
+  if (!blastUndo?.ok) {
+    throw new Error(`Could not undo roll-card damage on a companion: ${JSON.stringify(blastUndo)}`);
+  }
+  const summonerAfterUndo = (await api(`/api/characters/${ranger.id}`, { cookie: gmCookie }))
+    .payload.character;
+  const bearAfterUndo = (
+    await api(`/api/campaigns/${campaign.id}/table`, { cookie: gmCookie })
+  ).payload.tokens.find((token) => token.id === bearToken.id);
+  if (
+    summonerAfterUndo.data.companions[0]?.hpCurrent !== 22 ||
+    bearAfterUndo?.hpCurrent !== 22 ||
+    summonerAfterUndo.data.play.hp !== summonerBefore.data.play.hp
+  ) {
+    throw new Error("Undo did not restore both the companion roster and its token");
+  }
+  const summonSpellId = "spell:4YnON9JHYqtLzccu";
+  const summonCastId = "summon:smoke-animal";
+  const summonSheet = (
+    await api(`/api/characters/${ranger.id}`, {
+      method: "PUT",
+      cookie: playerCookie,
+      body: {
+        expectedRevision: summonerAfterUndo.revision,
+        data: {
+          ...summonerAfterUndo.data,
+          play: {
+            ...summonerAfterUndo.data.play,
+            sustainedSpells: [
+              { id: summonCastId, spellId: summonSpellId, name: "Summon Animal", rank: 1 },
+            ],
+          },
+          spells: {
+            ...summonerAfterUndo.data.spells,
+            castLog: [{ spellId: summonSpellId, resource: "slot", rank: 1, castRank: 1 }],
+          },
+        },
+      },
+    })
+  ).payload.character;
+  const summonRequest = {
+    campaignId: campaign.id,
+    characterId: ranger.id,
+    spellId: summonSpellId,
+    castId: summonCastId,
+    rank: 1,
+    monsterId: blackBearId,
+  };
+  const overRank = await emitAck(companionPlayerSocket, "summon:create", summonRequest);
+  if (overRank?.ok || !overRank?.error?.includes("traits or rank")) {
+    throw new Error(
+      `Summon Animal accepted a creature above its level cap: ${JSON.stringify(overRank)}`
+    );
+  }
+  const eagleRequest = { ...summonRequest, monsterId: "mon:WBPEvEqIGvxeQKlp" };
+  const placed = await emitAck(companionPlayerSocket, "summon:create", eagleRequest);
+  if (!placed?.ok)
+    throw new Error(`Summon Animal failed to place an eagle: ${JSON.stringify(placed)}`);
+  const retry = await emitAck(companionPlayerSocket, "summon:create", eagleRequest);
+  const summonedTokens = (
+    await api(`/api/campaigns/${campaign.id}/table`, { cookie: playerCookie })
+  ).payload.tokens.filter((token) => token.summoned);
+  const eagle = summonedTokens[0];
+  if (
+    !retry?.ok ||
+    summonedTokens.length !== 1 ||
+    eagle.name !== "Eagle" ||
+    eagle.ownerId !== player.id ||
+    !eagle.hpMax ||
+    !eagle.ac ||
+    Math.hypot(eagle.x - summonerToken.x, eagle.y - summonerToken.y) > thrallScene.gridSize * 6
+  ) {
+    throw new Error(`Unexpected spell summon snapshot: ${JSON.stringify(summonedTokens)}`);
+  }
+  const summonRemoved = waitForEvent(
+    companionPlayerSocket,
+    "token:deleted",
+    ({ tokenId }) => tokenId === eagle.id
+  );
+  await api(`/api/characters/${ranger.id}`, {
+    method: "PUT",
+    cookie: playerCookie,
+    body: {
+      expectedRevision: summonSheet.revision,
+      data: { ...summonSheet.data, play: { ...summonSheet.data.play, sustainedSpells: [] } },
+    },
+  });
+  await summonRemoved;
+  log("spell summons enforce rank, place an owned creature once, and disappear when sustain ends");
+  companionPlayerSocket.close();
+  log("companion summons use statblock size and stats, stay visible, and keep table damage");
 
   // Movement, speed limits, and wall/prop collision are table judgement calls now.
 

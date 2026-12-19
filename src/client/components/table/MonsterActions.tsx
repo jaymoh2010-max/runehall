@@ -1,4 +1,5 @@
-import { Dices, Lock, Skull, Sparkles, Swords } from "lucide-react";
+import { BookOpen, Dices, Lock, Skull, Sparkles, Swords } from "lucide-react";
+import { recallKnowledgeFor } from "../../../shared/recallKnowledge";
 import type {
   Monster,
   MonsterAbility,
@@ -28,6 +29,25 @@ const SAVE_SHORT: Record<SaveKey, string> = {
   will: "Will",
 };
 
+/** GM reference: Recall Knowledge DC, identifying skills, and Lore DCs. */
+function RecallKnowledgeLine({ monster }: { monster: Monster }) {
+  const info = recallKnowledgeFor(monster);
+  return (
+    <p
+      className="monster-recall tiny"
+      title={`Applicable Lore: DC ${info.loreDc.broad} (broad) or DC ${info.loreDc.specific} (specific)`}
+    >
+      <BookOpen size={11} aria-hidden="true" /> Recall Knowledge <strong>DC {info.dc}</strong>
+      {info.rarity ? <span className="muted"> ({info.rarity})</span> : null}
+      {info.skills.length ? <span> · {info.skills.join(" or ")}</span> : null}
+      <span className="muted">
+        {" "}
+        · Lore DC {info.loreDc.broad}/{info.loreDc.specific}
+      </span>
+    </p>
+  );
+}
+
 export function MonsterActions({
   monster,
   tokenName,
@@ -36,10 +56,13 @@ export function MonsterActions({
   onSecretChange,
   onRoll,
   onChat,
+  isGm = false,
 }: {
   monster: Monster;
   tokenName: string;
   conditions?: TokenCondition[];
+  /** Shows GM-only reference data such as Recall Knowledge DCs. */
+  isGm?: boolean;
   secret: boolean;
   onSecretChange: (value: boolean) => void;
   onRoll: (formula: string, label: string, dc: number | null, gmOnly: boolean) => void;
@@ -111,12 +134,15 @@ export function MonsterActions({
         <label className="monster-secret" title="Keep these rolls out of the player chat">
           <input
             type="checkbox"
+            aria-label="GM only"
             checked={secret}
             onChange={(event) => onSecretChange(event.target.checked)}
           />
-          <Lock size={11} /> GM only
+          {secret ? <Lock size={11} /> : null} {secret ? "GM only" : "Public"}
         </label>
       </div>
+      {isGm ? <RecallKnowledgeLine monster={monster} /> : null}
+      <p className="tiny muted">Untargeted rolls</p>
       {conditionNames.length ? (
         <p
           className="monster-condition-note tiny muted"

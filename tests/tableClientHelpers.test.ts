@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { actionCostGlyphs } from "../src/shared/actionCost";
 import {
   tokenFootprintCells,
   tokenVisibleInFog,
@@ -127,6 +128,32 @@ describe("fog token interaction", () => {
   });
 });
 
+describe("action cost icons", () => {
+  it("turns action counts, ranges, reactions, and free actions into icon parts", () => {
+    expect(actionCostGlyphs("2 actions")).toEqual([{ kind: "actions", count: 2 }]);
+    expect(actionCostGlyphs("1 to 3 actions")).toEqual([
+      { kind: "actions", count: 1 },
+      { kind: "joiner", text: "–" },
+      { kind: "actions", count: 3 },
+    ]);
+    expect(actionCostGlyphs("1 or 2 actions")[1]).toEqual({ kind: "joiner", text: "/" });
+    expect(actionCostGlyphs("Reaction")).toEqual([{ kind: "reaction" }]);
+    expect(actionCostGlyphs("Free action")).toEqual([{ kind: "free" }]);
+    expect(actionCostGlyphs("Reaction or 1 action")).toEqual([
+      { kind: "reaction" },
+      { kind: "joiner", text: "/" },
+      { kind: "actions", count: 1 },
+    ]);
+  });
+
+  it("leaves durations, passives, and unusual counts as text only", () => {
+    expect(actionCostGlyphs("1 minute")).toEqual([]);
+    expect(actionCostGlyphs("Passive")).toEqual([]);
+    expect(actionCostGlyphs("Ability")).toEqual([]);
+    expect(actionCostGlyphs("4 actions")).toEqual([]);
+  });
+});
+
 describe("monster action cost text", () => {
   it("formats numeric, ranged, and glyph action counts", () => {
     expect(formatActionCost(1)).toBe("1 action");
@@ -211,8 +238,9 @@ describe("monster condition modifiers", () => {
 });
 
 describe("roll presentation helpers", () => {
-  it("only appends advantage/disadvantage when it changed the formula", () => {
-    expect(formatRollLabel("Check", "1d20+5", "advantage")).toBe("Check (advantage)");
+  it("only appends fortune/misfortune when it changed the formula", () => {
+    expect(formatRollLabel("Check", "1d20+5", "advantage")).toBe("Check (fortune)");
+    expect(formatRollLabel("Check", "1d20+5", "disadvantage")).toBe("Check (misfortune)");
     expect(formatRollLabel("Check", "2d20kh1+5", "advantage")).toBe("Check");
     expect(formatRollLabel("Damage", "2d6", "disadvantage")).toBe("Damage");
     expect(formatRollLabel("Check", "1d20+5", "normal")).toBe("Check");

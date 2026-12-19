@@ -262,7 +262,7 @@ export function CompanionWorkspace({
             hpCurrent: companion.hpCurrent,
             hpMax: companion.hpMax,
             ac: companion.ac,
-            size: 1,
+            // Size comes from the linked statblock on the server.
           },
         },
         (created) => finish(created)

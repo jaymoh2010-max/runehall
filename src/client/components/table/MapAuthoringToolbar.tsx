@@ -3,7 +3,6 @@ import {
   DoorOpen,
   Eye,
   EyeOff,
-  Hammer,
   Layers,
   Lock,
   RotateCw,
@@ -15,7 +14,9 @@ import {
   ZoomOut,
 } from "lucide-react";
 import type { SceneProp, WallKind } from "../../../shared/types";
-import { IconButton } from "../ui";
+import { Button, IconButton } from "../ui";
+
+export type PrepTool = "fog" | "walls" | "props";
 
 export function MapAuthoringToolbar({
   wallsEnabled,
@@ -27,7 +28,9 @@ export function MapAuthoringToolbar({
   propMode,
   pendingPropName,
   selectedProp,
-  previewMode,
+  tool,
+  onTool,
+  onSceneSettings,
   onWallTool,
   onWallHidden,
   onClearWalls,
@@ -50,7 +53,9 @@ export function MapAuthoringToolbar({
   propMode: boolean;
   pendingPropName: string;
   selectedProp: SceneProp | null;
-  previewMode: boolean;
+  tool: PrepTool;
+  onTool: (tool: PrepTool) => void;
+  onSceneSettings: () => void;
   onWallTool: (kind: WallKind) => void;
   onWallHidden: (next: boolean) => void;
   onClearWalls: () => void;
@@ -67,132 +72,126 @@ export function MapAuthoringToolbar({
   return (
     <div
       className="scene-edit-tools"
-      role="toolbar"
-      aria-label="Map authoring tools"
+      role="group"
+      aria-label="Map preparation tools"
       onPointerDown={(event) => event.stopPropagation()}
       onContextMenu={(event) => event.stopPropagation()}
     >
-      <div className="scene-edit-group">
-        <IconButton
-          label="Preview as player"
-          className={previewMode ? "is-active" : ""}
-          aria-pressed={previewMode}
-          onClick={onPreview}
-        >
-          <ScanEye size={15} />
-        </IconButton>
+      <div className="scene-edit-group" role="group" aria-label="Preparation tools">
+        <Button size="sm" aria-pressed={tool === "fog"} onClick={() => onTool("fog")}>
+          Fog
+        </Button>
+        {wallsEnabled ? (
+          <Button size="sm" aria-pressed={tool === "walls"} onClick={() => onTool("walls")}>
+            Walls
+          </Button>
+        ) : null}
+        {propsEnabled ? (
+          <Button size="sm" aria-pressed={tool === "props"} onClick={() => onTool("props")}>
+            Props
+          </Button>
+        ) : null}
+        <Button size="sm" onClick={onSceneSettings}>
+          Lighting &amp; scene settings
+        </Button>
+        <Button size="sm" icon={<ScanEye size={15} />} onClick={onPreview}>
+          Preview as player
+        </Button>
       </div>
-      {wallsEnabled || propsEnabled ? (
-        <details className="action-disclosure scene-authoring-menu">
-          <summary
-            className={`btn btn-secondary btn-sm${wallMode || propMode ? " is-active" : ""}`}
+      {wallsEnabled && tool === "walls" ? (
+        <div className="scene-edit-group">
+          <IconButton
+            label="Draw walls"
+            className={wallMode && wallKind === "wall" ? "is-active" : ""}
+            aria-pressed={wallMode && wallKind === "wall"}
+            onClick={() => onWallTool("wall")}
           >
-            <Hammer size={14} /> Edit map
-          </summary>
-          <div className="action-disclosure-panel">
-            {wallsEnabled ? (
-              <div className="scene-edit-group">
-                <IconButton
-                  label="Draw walls"
-                  className={wallMode && wallKind === "wall" ? "is-active" : ""}
-                  aria-pressed={wallMode && wallKind === "wall"}
-                  onClick={() => onWallTool("wall")}
-                >
-                  <Square size={15} />
-                </IconButton>
-                <IconButton
-                  label="Draw doors"
-                  className={wallMode && wallKind === "door" ? "is-active" : ""}
-                  aria-pressed={wallMode && wallKind === "door"}
-                  onClick={() => onWallTool("door")}
-                >
-                  <DoorOpen size={15} />
-                </IconButton>
-                <IconButton
-                  label="Hidden walls"
-                  className={wallHidden ? "is-active" : ""}
-                  aria-pressed={wallHidden}
-                  onClick={() => onWallHidden(!wallHidden)}
-                >
-                  {wallHidden ? <EyeOff size={15} /> : <Eye size={15} />}
-                </IconButton>
-                <IconButton
-                  label="Clear all walls"
-                  disabled={wallCount === 0}
-                  onClick={onClearWalls}
-                >
-                  <Trash2 size={14} />
-                </IconButton>
-              </div>
-            ) : null}
+            <Square size={15} />
+          </IconButton>
+          <IconButton
+            label="Draw doors"
+            className={wallMode && wallKind === "door" ? "is-active" : ""}
+            aria-pressed={wallMode && wallKind === "door"}
+            onClick={() => onWallTool("door")}
+          >
+            <DoorOpen size={15} />
+          </IconButton>
+          <IconButton
+            label="Hidden walls"
+            className={wallHidden ? "is-active" : ""}
+            aria-pressed={wallHidden}
+            onClick={() => onWallHidden(!wallHidden)}
+          >
+            {wallHidden ? <EyeOff size={15} /> : <Eye size={15} />}
+          </IconButton>
+          <IconButton label="Clear all walls" disabled={wallCount === 0} onClick={onClearWalls}>
+            <Trash2 size={14} />
+          </IconButton>
+        </div>
+      ) : null}
 
-            {propsEnabled ? (
-              <div className="scene-edit-group">
-                <IconButton
-                  label="Prop palette"
-                  className={propMode ? "is-active" : ""}
-                  aria-pressed={propMode}
-                  onClick={onOpenPropPalette}
-                >
-                  <Box size={15} />
-                </IconButton>
-                {pendingPropName ? (
-                  <button
-                    type="button"
-                    className={`scene-edit-prop-name ${propMode ? "is-active" : ""}`}
-                    onClick={() => onPropMode(!propMode)}
-                    title="Stop placing this prop"
-                  >
-                    {pendingPropName}
-                  </button>
-                ) : null}
-              </div>
-            ) : null}
+      {propsEnabled && tool === "props" ? (
+        <div className="scene-edit-group">
+          <IconButton
+            label="Prop palette"
+            className={propMode ? "is-active" : ""}
+            aria-pressed={propMode}
+            onClick={onOpenPropPalette}
+          >
+            <Box size={15} />
+          </IconButton>
+          {pendingPropName ? (
+            <button
+              type="button"
+              className={`scene-edit-prop-name ${propMode ? "is-active" : ""}`}
+              onClick={() => onPropMode(!propMode)}
+              title="Stop placing this prop"
+            >
+              {pendingPropName}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
 
-            {selectedProp ? (
-              <div className="scene-edit-group">
-                <IconButton label="Rotate prop" onClick={onRotateProp}>
-                  <RotateCw size={15} />
-                </IconButton>
-                <IconButton label="Grow prop" onClick={() => onScaleProp(1.25)}>
-                  <ZoomIn size={15} />
-                </IconButton>
-                <IconButton label="Shrink prop" onClick={() => onScaleProp(0.8)}>
-                  <ZoomOut size={15} />
-                </IconButton>
-                <IconButton
-                  label={selectedProp.locked ? "Unlock prop" : "Lock prop"}
-                  className={selectedProp.locked ? "is-active" : ""}
-                  aria-pressed={selectedProp.locked}
-                  onClick={onTogglePropLock}
-                >
-                  {selectedProp.locked ? <Lock size={14} /> : <Unlock size={14} />}
-                </IconButton>
-                <IconButton
-                  label={selectedProp.visible ? "Hide prop" : "Show prop"}
-                  className={selectedProp.visible ? "" : "is-active"}
-                  aria-pressed={!selectedProp.visible}
-                  onClick={onTogglePropVisible}
-                >
-                  {selectedProp.visible ? <Eye size={14} /> : <EyeOff size={14} />}
-                </IconButton>
-                <IconButton
-                  label={
-                    selectedProp.layer === "overhead" ? "Move prop to ground" : "Move prop overhead"
-                  }
-                  className={selectedProp.layer === "overhead" ? "is-active" : ""}
-                  aria-pressed={selectedProp.layer === "overhead"}
-                  onClick={onTogglePropLayer}
-                >
-                  <Layers size={14} />
-                </IconButton>
-                <IconButton label="Delete prop" onClick={onDeleteProp}>
-                  <Trash2 size={14} />
-                </IconButton>
-              </div>
-            ) : null}
-          </div>
-        </details>
+      {selectedProp && tool === "props" ? (
+        <div className="scene-edit-group">
+          <IconButton label="Rotate prop" onClick={onRotateProp}>
+            <RotateCw size={15} />
+          </IconButton>
+          <IconButton label="Grow prop" onClick={() => onScaleProp(1.25)}>
+            <ZoomIn size={15} />
+          </IconButton>
+          <IconButton label="Shrink prop" onClick={() => onScaleProp(0.8)}>
+            <ZoomOut size={15} />
+          </IconButton>
+          <IconButton
+            label={selectedProp.locked ? "Unlock prop" : "Lock prop"}
+            className={selectedProp.locked ? "is-active" : ""}
+            aria-pressed={selectedProp.locked}
+            onClick={onTogglePropLock}
+          >
+            {selectedProp.locked ? <Lock size={14} /> : <Unlock size={14} />}
+          </IconButton>
+          <IconButton
+            label={selectedProp.visible ? "Hide prop" : "Show prop"}
+            className={selectedProp.visible ? "" : "is-active"}
+            aria-pressed={!selectedProp.visible}
+            onClick={onTogglePropVisible}
+          >
+            {selectedProp.visible ? <Eye size={14} /> : <EyeOff size={14} />}
+          </IconButton>
+          <IconButton
+            label={selectedProp.layer === "overhead" ? "Move prop to ground" : "Move prop overhead"}
+            className={selectedProp.layer === "overhead" ? "is-active" : ""}
+            aria-pressed={selectedProp.layer === "overhead"}
+            onClick={onTogglePropLayer}
+          >
+            <Layers size={14} />
+          </IconButton>
+          <IconButton label="Delete prop" onClick={onDeleteProp}>
+            <Trash2 size={14} />
+          </IconButton>
+        </div>
       ) : null}
     </div>
   );

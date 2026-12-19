@@ -205,11 +205,6 @@ hr {
   flex-direction: column;
   gap: 12px;
 }
-.stack-sm {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
 .grow {
   flex: 1;
   min-width: 0;
@@ -525,10 +520,6 @@ hr {
   background-repeat: no-repeat;
   padding-right: 30px;
 }
-.input-sm {
-  padding: 7px 9px;
-  font-size: 0.88rem;
-}
 .input[type="date"],
 .input[type="datetime-local"],
 .input[type="time"],
@@ -706,9 +697,6 @@ hr {
   border-radius: var(--radius);
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.017), transparent 60%), var(--panel);
   box-shadow: var(--shadow-soft);
-}
-.card-pad {
-  padding: 20px;
 }
 .card-hover {
   transition: 0.18s ease;
@@ -1447,9 +1435,6 @@ hr {
   margin: 0 auto;
   padding: 34px 26px 60px;
 }
-.page-narrow {
-  width: min(960px, 100%);
-}
 .page-head {
   display: flex;
   align-items: flex-end;
@@ -1495,9 +1480,6 @@ hr {
 }
 .panel-body {
   padding: 16px;
-}
-.panel-pad {
-  padding: 20px;
 }
 
 .chip-row {

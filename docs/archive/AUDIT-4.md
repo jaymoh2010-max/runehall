@@ -1,6 +1,6 @@
 # Runehall audit 4 - gaps after the P2 hardening pass
 
-> **Historical snapshot.** See [STATUS.md](STATUS.md) for the current live/partial/retired matrix and [SPRINT-PLAN.md](SPRINT-PLAN.md) for scheduled work.
+> **Historical snapshot.** See [STATUS.md](../STATUS.md) for the current live/partial/retired matrix and [SPRINT-PLAN.md](../SPRINT-PLAN.md) for scheduled work.
 
 Audit date: 2026-11-27
 

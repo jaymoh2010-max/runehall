@@ -5,6 +5,7 @@ import {
   describeRoll,
   getDegreeOfSuccess,
   rollFormula,
+  secureRandom,
   validateFormula,
 } from "../src/shared/dice";
 
@@ -101,5 +102,33 @@ describe("dice engine", () => {
     expect(validateFormula("1d20kh0").ok).toBe(false);
     expect(validateFormula("2d20kh5").ok).toBe(false);
     expect(() => rollFormula("1d20+")).toThrow();
+  });
+
+  it("treats whitespace as a separator instead of gluing tokens together", () => {
+    expect(validateFormula("1d6 6").ok).toBe(false);
+    expect(validateFormula("1 d20").ok).toBe(false);
+    expect(rollFormula(" 1d20 +  5 ", { rng: () => 0.5 }).total).toBe(16);
+    expect(rollFormula("2d20 kh1+3", { rng: sequence([0.1, 0.99]) }).total).toBe(23);
+  });
+
+  it("reads d% as a d100", () => {
+    const result = rollFormula("d%", { rng: () => 0.999 });
+    expect(result.terms[0].sides).toBe(100);
+    expect(result.total).toBe(100);
+  });
+
+  it("rolls with a uniform cryptographic default", () => {
+    const counts = new Array(20).fill(0);
+    for (let i = 0; i < 4000; i++) {
+      const value = secureRandom();
+      expect(value).toBeGreaterThanOrEqual(0);
+      expect(value).toBeLessThan(1);
+      counts[rollFormula("1d20").total - 1] += 1;
+    }
+    // Every face appears and no face is wildly over-represented (expected 200).
+    for (const count of counts) {
+      expect(count).toBeGreaterThan(100);
+      expect(count).toBeLessThan(320);
+    }
   });
 });

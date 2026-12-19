@@ -5,7 +5,6 @@ import {
   canEditCharacter,
   getCampaign,
   getCampaignRole,
-  getMembership,
   getUser,
 } from "../access";
 import { campaignMemberCount, campaignCharacterCount } from "../access";
@@ -36,15 +35,15 @@ import {
   hiddenTokenIdsForPlayer,
   loadSceneVisibilityState,
   sceneLayersFor,
-  sceneVisible,
   visibleTokenIdsForState,
 } from "../tokenEvents";
 import { broadcastCampaignInitiative, type TypedServer } from "../socket";
 import { serializeCampaignSchedule } from "../campaignSchedule";
 import { emitSceneTokenChanges } from "../tokenBroadcasts";
-import { clamp, now, parseJson, safeInt, safeString } from "../util";
+import { clamp, now, safeInt, safeString } from "../util";
 import { normalizeAmbientLight, normalizePartyVisionScope } from "../../shared/lighting";
 import { filterInitiativeForPlayers } from "../../shared/initiative";
+import { messageForViewer } from "../../shared/chat";
 import { normalizeMapLayers, SIMPLE_MAP_LAYERS } from "../../shared/mapLayers";
 import { normalizeWalls } from "../../shared/walls";
 import { normalizeSceneLights } from "../../shared/sceneLights";
@@ -229,7 +228,9 @@ export async function registerTableRoutes(app: FastifyInstance): Promise<void> {
       undoTurnLabel: undo?.label ?? null,
       undoTurnKind: undo?.kind ?? null,
       undoLabel: generalUndo?.label ?? null,
-      messages: messageRows.reverse().map(serializeMessage),
+      messages: messageRows
+        .reverse()
+        .map((row) => messageForViewer(serializeMessage(row), role === "gm")),
       journal: journalRows.map(serializeJournal),
       audioTracks: audioRows.map(serializeAudioTrack),
       audioState: serializeAudioState(campaign),
@@ -352,7 +353,7 @@ export async function registerTableRoutes(app: FastifyInstance): Promise<void> {
       ts
     );
     const sourceTokens = db
-      .prepare("SELECT * FROM tokens WHERE scene_id = ?")
+      .prepare("SELECT * FROM tokens WHERE scene_id = ? AND summon IS NULL")
       .all(id) as TokenRow[];
     const tokenIds = new Map(
       sourceTokens.map((token) => [
@@ -365,8 +366,8 @@ export async function registerTableRoutes(app: FastifyInstance): Promise<void> {
       const tokenId = tokenIds.get(token.id)!;
       const mountedOnId = token.mounted_on_id ? (tokenIds.get(token.mounted_on_id) ?? null) : null;
       db.prepare(
-        `INSERT INTO tokens (id, scene_id, name, image_url, character_id, companion_id, monster_id, owner_id, x, y, size, vision_radius, light_radius, light_color, vision_mode, color, hp_current, hp_max, ac, initiative_bonus, group_id, group_name, mounted_on_id, conditions, turn_effects, hidden, locked, sort_order, created_at, updated_at, thrall)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO tokens (id, scene_id, name, image_url, character_id, companion_id, monster_id, owner_id, x, y, size, vision_radius, light_radius, light_color, vision_mode, color, hp_current, hp_max, ac, initiative_bonus, group_id, group_name, mounted_on_id, conditions, turn_effects, hidden, locked, sort_order, created_at, updated_at, thrall, gm_notes)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(
         tokenId,
         sceneId,
@@ -398,7 +399,8 @@ export async function registerTableRoutes(app: FastifyInstance): Promise<void> {
         token.sort_order,
         ts,
         ts,
-        token.thrall ?? null
+        token.thrall ?? null,
+        token.gm_notes ?? ""
       );
       const created = db.prepare("SELECT * FROM tokens WHERE id = ?").get(tokenId) as TokenRow;
       duplicatedTokens.push(serializeToken(created));

@@ -750,7 +750,7 @@ Acceptance:
 - Campaign simulation:
   - Party long rest sets pending only for prepared casters.
   - Applying preparations clears it.
-- Docs: update `README.md` and `docs/ROADMAP.md` so they no longer claim a rest flow that is absent, and describe the new daily loop.
+- Docs: update `README.md` and `docs/archive/ROADMAP.md` so they no longer claim a rest flow that is absent, and describe the new daily loop.
 
 Gate: `npm run check`, `npm run smoke`, `npm run e2e`, and `npm run simulate:campaign`.
 

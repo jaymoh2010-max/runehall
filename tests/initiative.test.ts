@@ -6,6 +6,7 @@ import {
   normalizeInitiativeResources,
   refreshInitiativeTurn,
   renameInitiativeEntries,
+  rollInitiativeForEntry,
   setInitiativeActions,
   setInitiativeReaction,
   sortInitiativeEntries,
@@ -44,6 +45,49 @@ describe("initiative ordering", () => {
   it("uses Perception as the default tie break", () => {
     const sorted = sortInitiativeEntries([entry("Lower", 15, 0, 2), entry("Higher", 15, 0, 7)]);
     expect(sorted.map((item) => item.name)).toEqual(["Higher", "Lower"]);
+  });
+
+  it("puts foes ahead of player-owned combatants on a tie, before Perception", () => {
+    const hero = { ...entry("Hero", 15, 0, 12), ownerId: "user_1" };
+    const goblin = entry("Goblin", 15, 0, 2);
+    const fast = { ...entry("Fast hero", 18, 0, 1), ownerId: "user_2" };
+    const sorted = sortInitiativeEntries([hero, goblin, fast]);
+    expect(sorted.map((item) => item.name)).toEqual(["Fast hero", "Goblin", "Hero"]);
+  });
+
+  it("still honors a manual tie break over the foes-first default", () => {
+    const hero = { ...entry("Hero", 15, -1), ownerId: "user_1" };
+    const goblin = entry("Goblin", 15, 0);
+    expect(sortInitiativeEntries([goblin, hero]).map((item) => item.name)).toEqual([
+      "Hero",
+      "Goblin",
+    ]);
+  });
+});
+
+describe("prompted initiative rolls", () => {
+  it("rolls a full d20 check so the result can be shown as a roll card", () => {
+    const pending: InitiativeEntry = { ...entry("Valeros", 0, undefined, 0), pending: true };
+    const { entry: rolled, roll } = rollInitiativeForEntry(pending, 7, () => 0.5);
+
+    expect(roll.formula).toBe("1d20+7");
+    expect(roll.label).toBe("Initiative (Valeros)");
+    expect(roll.d20).toBeGreaterThanOrEqual(1);
+    expect(roll.d20).toBeLessThanOrEqual(20);
+    expect(roll.total).toBe((roll.d20 ?? 0) + 7);
+    expect(roll.breakdown).toContain("7");
+    expect(roll.terms.length).toBeGreaterThan(0);
+
+    expect(rolled.initiative).toBe(roll.total);
+    expect(rolled.perception).toBe(7);
+    expect(rolled.pending).toBe(false);
+    expect(pending.pending).toBe(true);
+  });
+
+  it("formats negative initiative bonuses", () => {
+    const { roll } = rollInitiativeForEntry(entry("Goblin", 0), -2, () => 0);
+    expect(roll.formula).toBe("1d20-2");
+    expect(roll.total).toBe((roll.d20 ?? 0) - 2);
   });
 });
 

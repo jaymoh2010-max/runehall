@@ -56,7 +56,7 @@ import {
   uploadsDir,
 } from "./util";
 import { checkUploadQuota } from "./uploadQuota";
-import { collectUploadUrls, remapMessageRequestId } from "../shared/campaignArchive";
+import { collectUploadUrls } from "../shared/campaignArchive";
 import {
   MAX_EMBEDDED_ASSET_BYTES,
   MAX_EMBEDDED_TOTAL_BYTES,
@@ -658,8 +658,8 @@ export function importCampaign(
         }
         db.prepare(
           `INSERT INTO tokens
-          (id, scene_id, name, image_url, character_id, companion_id, monster_id, owner_id, x, y, size, vision_radius, light_radius, light_color, vision_mode, color, hp_current, hp_max, ac, initiative_bonus, group_id, group_name, conditions, turn_effects, hidden, locked, sort_order, created_at, updated_at, thrall)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          (id, scene_id, name, image_url, character_id, companion_id, monster_id, owner_id, x, y, size, vision_radius, light_radius, light_color, vision_mode, color, hp_current, hp_max, ac, initiative_bonus, group_id, group_name, conditions, turn_effects, hidden, locked, sort_order, created_at, updated_at, thrall, gm_notes)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         ).run(
           tokenId,
           sceneId,
@@ -694,7 +694,8 @@ export function importCampaign(
           numberValue(token.sortOrder, 0),
           ts,
           ts,
-          thrall ? JSON.stringify(thrall) : null
+          thrall ? JSON.stringify(thrall) : null,
+          longText(token.gmNotes, "", 4000)
         );
         tokenMap.set(oldId, tokenId);
         const oldMount = text(token.mountedOnId, "", 120);

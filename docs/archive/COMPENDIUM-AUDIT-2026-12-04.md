@@ -149,4 +149,4 @@ or the difference is a naming convention rather than a stat error:
 - Foundry VTT PF2e source: <https://github.com/foundryvtt/pf2e>
 - Current source commit: `fd0fd918a6b49c0812430db7c5a4662942709c4b`
 - Archives of Nethys equipment index: <https://2e.aonprd.com/Equipment.aspx>
-- Previous audit: `docs/COMPENDIUM-AUDIT-2026-11-26.md`
+- Previous audit: `docs/archive/COMPENDIUM-AUDIT-2026-11-26.md`

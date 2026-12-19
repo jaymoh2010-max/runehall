@@ -192,7 +192,9 @@ test("high contrast preference persists and 200% zoom stays usable", async ({ pa
 
   await page.goto(`/campaigns/${campaign.id}`);
   await expect(page.locator(".scene-viewport")).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("button", { name: "Prep", exact: true }).click();
   await expect(page.getByRole("button", { name: "Reveal", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Play", exact: true }).click();
   await expect(page.getByRole("button", { name: "Measure", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Add token", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Add a token" });

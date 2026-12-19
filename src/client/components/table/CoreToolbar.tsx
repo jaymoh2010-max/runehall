@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import {
   BookOpen,
   ChevronLeft,
@@ -26,6 +27,9 @@ import { FOG_BRUSH_SIZES, fogBrushLabel, type FogBrushShape, type FogTool } from
 
 export function CoreToolbar({
   isGm,
+  prepMode,
+  showFogTools,
+  onPrepMode,
   activeSceneName,
   onPreviousScene,
   onNextScene,
@@ -33,6 +37,8 @@ export function CoreToolbar({
   onAddToken,
   onStartCombat,
   combatSetup,
+  combatRound,
+  onFocusInitiative,
   bestiaryOpen,
   onToggleBestiary,
   onOpenEncounters,
@@ -59,8 +65,13 @@ export function CoreToolbar({
   myCharacters,
   onMyCharacterChange,
   onOpenMySheet,
+  tokenViewSwitch,
+  chatUnread = 0,
 }: {
   isGm: boolean;
+  prepMode: boolean;
+  showFogTools: boolean;
+  onPrepMode: (next: boolean) => void;
   activeSceneName: string;
   onPreviousScene?: () => void;
   onNextScene?: () => void;
@@ -68,6 +79,9 @@ export function CoreToolbar({
   onAddToken: () => void;
   onStartCombat: () => void;
   combatSetup: boolean;
+  /** The current round while combat is running, otherwise null. */
+  combatRound: number | null;
+  onFocusInitiative: () => void;
   bestiaryOpen: boolean;
   onToggleBestiary: () => void;
   onOpenEncounters: () => void;
@@ -94,12 +108,30 @@ export function CoreToolbar({
   myCharacters: { id: string; name: string }[];
   onMyCharacterChange: (characterId: string) => void;
   onOpenMySheet: () => void;
+  tokenViewSwitch?: ReactNode;
+  /** Messages that arrived while chat was hidden. */
+  chatUnread?: number;
 }) {
+  const chatBadge =
+    !rightOpen && chatUnread > 0 ? (
+      <span className="core-chat-unread">
+        <span aria-hidden="true">{chatUnread > 99 ? "99+" : chatUnread}</span>
+        <span className="sr-only">, {chatUnread} new</span>
+      </span>
+    ) : null;
   return (
     <div className="vtt-toolbar core-toolbar">
       <div className="vtt-toolbar-left">
         {isGm ? (
           <>
+            <div className="gm-table-mode" role="group" aria-label="GM table mode">
+              <Button size="sm" aria-pressed={!prepMode} onClick={() => onPrepMode(false)}>
+                Play
+              </Button>
+              <Button size="sm" aria-pressed={prepMode} onClick={() => onPrepMode(true)}>
+                Prep
+              </Button>
+            </div>
             <IconButton
               label="Previous scene"
               onClick={onPreviousScene}
@@ -152,28 +184,51 @@ export function CoreToolbar({
             >
               Encounters
             </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              className={combatSetup ? "is-active" : ""}
-              icon={<Swords size={14} />}
-              onClick={onStartCombat}
-              title="Start combat and call for player initiative"
-            >
-              {combatSetup ? "Combat setup" : "Start combat"}
-            </Button>
+            {combatRound ? (
+              <Button
+                size="sm"
+                variant="secondary"
+                className="core-combat-round is-active"
+                icon={<Swords size={14} />}
+                onClick={onFocusInitiative}
+                title="Combat is running. Jump to the initiative bar"
+              >
+                Round {combatRound}
+              </Button>
+            ) : (
+              <Button
+                size="sm"
+                variant={prepMode ? "ghost" : "secondary"}
+                className={combatSetup ? "is-active" : ""}
+                icon={<Swords size={14} />}
+                onClick={combatSetup ? onFocusInitiative : onStartCombat}
+                title={
+                  combatSetup
+                    ? "Combat setup is open. Jump to the initiative bar"
+                    : "Start combat and call for player initiative"
+                }
+              >
+                {combatSetup ? "Combat setup" : "Start combat"}
+              </Button>
+            )}
           </>
+        ) : combatRound ? (
+          <span className="core-combat-round-pill" title="Combat is running">
+            <Swords size={13} aria-hidden="true" />
+            Round {combatRound}
+          </span>
         ) : null}
       </div>
 
       <div className="vtt-toolbar-center">
-        {isGm ? (
+        {isGm && showFogTools ? (
           <>
             <div className="toolbar-sep" />
             <Button
               size="sm"
               variant="ghost"
               className={fogTool === "reveal" ? "is-active" : ""}
+              aria-pressed={fogTool === "reveal"}
               icon={<Eye size={14} />}
               onClick={() => onFogTool(fogTool === "reveal" ? null : "reveal")}
               title="Reveal fog (R)"
@@ -184,6 +239,7 @@ export function CoreToolbar({
               size="sm"
               variant="ghost"
               className={fogTool === "hide" ? "is-active" : ""}
+              aria-pressed={fogTool === "hide"}
               icon={<EyeOff size={14} />}
               onClick={() => onFogTool(fogTool === "hide" ? null : "hide")}
               title="Hide fog (H)"
@@ -194,6 +250,7 @@ export function CoreToolbar({
               size="sm"
               variant="ghost"
               className={fogTool === "drag" ? "is-active" : ""}
+              aria-pressed={fogTool === "drag"}
               icon={<RectangleHorizontal size={14} />}
               onClick={() => onFogTool(fogTool === "drag" ? null : "drag")}
               title="Drag to reveal an area (G)"
@@ -269,6 +326,7 @@ export function CoreToolbar({
       </div>
 
       <div className="vtt-toolbar-right">
+        {tokenViewSwitch}
         {myCharacters.length > 1 ? (
           <Select
             value={myCharacterId ?? ""}
@@ -316,12 +374,31 @@ export function CoreToolbar({
         >
           <Users size={14} />
         </IconButton>
-        <IconButton
-          label={rightOpen ? "Hide chat" : "Show chat"}
-          onClick={() => onRightOpen(!rightOpen)}
-        >
-          <MessageSquare size={14} />
-        </IconButton>
+        {isGm ? (
+          <IconButton
+            label={
+              rightOpen ? "Hide chat" : chatBadge ? `Show chat, ${chatUnread} new` : "Show chat"
+            }
+            aria-expanded={rightOpen}
+            onClick={() => onRightOpen(!rightOpen)}
+            className="core-chat-toggle"
+          >
+            <MessageSquare size={14} />
+            {chatBadge}
+          </IconButton>
+        ) : (
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={<MessageSquare size={14} />}
+            aria-expanded={rightOpen}
+            onClick={() => onRightOpen(!rightOpen)}
+            className="core-chat-toggle"
+          >
+            {rightOpen ? "Hide chat" : "Show chat"}
+            {chatBadge}
+          </Button>
+        )}
         <Button
           size="sm"
           variant="ghost"

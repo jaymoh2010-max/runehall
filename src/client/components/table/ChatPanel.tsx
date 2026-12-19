@@ -1,8 +1,11 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import "../../styles.chat.css";
+import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import {
+  ArrowDown,
   Dices,
   EyeOff,
   Loader2,
+  Lock,
   Megaphone,
   MessageSquare,
   Send,
@@ -18,19 +21,31 @@ import type {
   RollRequest,
   RollResult,
   PresenceUser,
+  RollFollowUp,
   Token,
 } from "../../../shared/types";
+import { FAVORITE_KIND_LABELS, type FavoriteCharacterGroup } from "../../../shared/favorites";
 import {
-  FAVORITE_KIND_LABELS,
-  favoriteRollMeta,
-  type FavoriteCharacterGroup,
-} from "../../../shared/favorites";
-import { DEGREE_LABELS, applyRollMode, validateFormula, type RollMode } from "../../../shared/dice";
+  DEGREE_LABELS,
+  ROLL_MODE_LABELS,
+  applyRollMode,
+  validateFormula,
+  type RollMode,
+} from "../../../shared/dice";
+import { DiceAnimationSelect } from "../DiceRollOverlay";
 import { filterChatMessages, rollResponsesForRequest, type ChatFilter } from "../../../shared/chat";
 import { formatTime } from "../../api";
-import { formatRollLabel } from "./rollHelpers";
+import {
+  attackFollowUps,
+  canHeroPointReroll,
+  dieKeptFlags,
+  formatRollLabel,
+  rollOutcomeText,
+} from "./rollHelpers";
+import { getSocket } from "../../socket";
+import { useToasts } from "../../stores";
 import { RollApplyModal } from "./RollApplyModal";
-import { Avatar, Badge, Button, Input, Tag } from "../ui";
+import { ActionCost, Avatar, Badge, Button, Input, Tag } from "../ui";
 
 interface ChatPanelProps {
   messages: ChatMessage[];
@@ -52,9 +67,6 @@ interface ChatPanelProps {
   campaignId?: string;
   /** Active-scene tokens offered as targets in the GM roll-card apply flow. */
   tokens?: Token[];
-  /** Characters whose starred abilities appear in the Favorites tab. */
-  favoriteCharacters?: FavoriteCharacterGroup[];
-  showFavorites?: boolean;
 }
 
 export function ChatPanel({
@@ -68,10 +80,8 @@ export function ChatPanel({
   disabled,
   campaignId,
   tokens = [],
-  favoriteCharacters = [],
-  showFavorites = true,
 }: ChatPanelProps) {
-  const [tab, setTab] = useState<"chat" | "dice" | "favorites">("chat");
+  const [tab, setTab] = useState<"chat" | "dice">("chat");
   const [filter, setFilter] = useState<ChatFilter>("all");
   const [text, setText] = useState("");
   const [formula, setFormula] = useState("1d20+5");
@@ -80,19 +90,54 @@ export function ChatPanel({
   const [rollMode, setRollMode] = useState<RollMode>("normal");
   const [chatGmOnly, setChatGmOnly] = useState(false);
   const [rollGmOnly, setRollGmOnly] = useState(isGm);
+  // Players only: a PF2e secret check whose result only the GM sees.
+  const [rollBlind, setRollBlind] = useState(false);
   const [rollError, setRollError] = useState("");
   const [activeRequestId, setActiveRequestId] = useState<string | null>(null);
   const [applyMessage, setApplyMessage] = useState<ChatMessage | null>(null);
+  const pushToast = useToasts((state) => state.push);
   const listRef = useRef<HTMLDivElement>(null);
   const filteredMessages = filterChatMessages(messages, filter);
   const effectiveFormula = applyRollMode(formula.trim(), rollMode);
   const rollLabel = formatRollLabel(label, formula, rollMode);
 
-  useEffect(() => {
+  // Follow new activity only while the reader is already at the bottom, so
+  // scrolling back through an encounter is not interrupted by incoming rolls.
+  const followRef = useRef(true);
+  const seenCountRef = useRef(filteredMessages.length);
+  const [unseen, setUnseen] = useState(0);
+  const lastMessage = filteredMessages[filteredMessages.length - 1];
+
+  const scrollToLatest = () => {
+    const element = listRef.current;
+    if (element) element.scrollTop = element.scrollHeight;
+    followRef.current = true;
+    setUnseen(0);
+  };
+
+  const onMessagesScroll = () => {
     const element = listRef.current;
     if (!element) return;
-    element.scrollTop = element.scrollHeight;
-  }, [filteredMessages.length, tab, filter]);
+    const nearBottom = element.scrollHeight - element.scrollTop - element.clientHeight < 48;
+    followRef.current = nearBottom;
+    if (nearBottom) setUnseen(0);
+  };
+
+  useLayoutEffect(() => {
+    // Switching views always lands on the newest activity.
+    seenCountRef.current = filteredMessages.length;
+    scrollToLatest();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, filter]);
+
+  useLayoutEffect(() => {
+    const count = filteredMessages.length;
+    const added = count - seenCountRef.current;
+    seenCountRef.current = count;
+    if (added <= 0) return;
+    if (followRef.current || lastMessage?.userId === user.id) scrollToLatest();
+    else setUnseen((current) => current + added);
+  }, [filteredMessages.length, lastMessage?.userId, user.id]);
 
   const send = (event: FormEvent) => {
     event.preventDefault();
@@ -115,8 +160,57 @@ export function ChatPanel({
 
   const roll = () => {
     if (disabled || !validate()) return;
-    onRoll(effectiveFormula, rollLabel, dc.trim() ? Number(dc) : null, rollGmOnly, activeRequestId);
+    const blind = !isGm && rollBlind;
+    onRoll(
+      effectiveFormula,
+      rollLabel,
+      dc.trim() ? Number(dc) : null,
+      rollGmOnly || blind,
+      activeRequestId,
+      blind ? { meta: { blind: true } } : undefined
+    );
     setActiveRequestId(null);
+  };
+
+  // Rolls that already have a Hero Point reroll cannot be rerolled again.
+  const rerolledIds = new Set(
+    messages
+      .map((message) =>
+        message.type === "roll" && message.data && "total" in message.data
+          ? (message.data.rerollOf ?? null)
+          : null
+      )
+      .filter((id): id is string => Boolean(id))
+  );
+
+  const rerollWithHeroPoint = (message: ChatMessage) => {
+    if (!campaignId || disabled) return;
+    getSocket().emit("dice:reroll", { campaignId, messageId: message.id }, (result) => {
+      if (!result) return;
+      if (!result.ok) {
+        pushToast(result.error, "error");
+        return;
+      }
+      const data = result.message.data;
+      if (data && "total" in data) pushToast(rollOutcomeText(data.label, data), "success");
+    });
+  };
+
+  // Damage or crit damage offered by an attack card; keeps the attack's
+  // targets, character, and privacy.
+  const rollFollowUp = (message: ChatMessage, followUp: RollFollowUp) => {
+    if (disabled || !message.data || !("total" in message.data)) return;
+    const source = message.data;
+    onRoll(followUp.formula, followUp.label, null, message.visibility === "gm", null, {
+      meta: {
+        rollKind: "damage",
+        ...(followUp.damage ? { damage: followUp.damage } : {}),
+        ...(source.characterId ? { characterId: source.characterId } : {}),
+        ...(source.targets?.length
+          ? { targetTokenIds: source.targets.map((target) => target.tokenId) }
+          : {}),
+      },
+    });
   };
 
   const requestRoll = () => {
@@ -151,15 +245,6 @@ export function ChatPanel({
         >
           <Dices size={14} /> Dice tray
         </button>
-        {showFavorites ? (
-          <button
-            type="button"
-            className={tab === "favorites" ? "is-active" : ""}
-            onClick={() => setTab("favorites")}
-          >
-            <Star size={14} /> Favorites
-          </button>
-        ) : null}
       </div>
 
       {tab === "dice" ? (
@@ -195,7 +280,7 @@ export function ChatPanel({
                 className={rollMode === mode ? "is-active" : ""}
                 onClick={() => setRollMode(mode)}
               >
-                {mode === "normal" ? "Normal" : mode === "advantage" ? "Advantage" : "Disadvantage"}
+                {ROLL_MODE_LABELS[mode]}
               </button>
             ))}
           </div>
@@ -206,10 +291,11 @@ export function ChatPanel({
                   Rolls as <span className="mono">{effectiveFormula}</span>
                 </>
               ) : (
-                "Advantage and disadvantage apply to a single d20 check."
+                "Fortune and misfortune apply to a single d20 check."
               )}
             </p>
           ) : null}
+          <DiceAnimationSelect className="dice-tray-setting" />
           <div className="quick-dice">
             {[4, 6, 8, 10, 12, 20].map((sides) => (
               <button key={sides} type="button" onClick={() => setFormula(`1d${sides}`)}>
@@ -245,6 +331,20 @@ export function ChatPanel({
             <EyeOff size={14} />
             <span>{isGm ? "Secret GM roll" : "Whisper roll to GM"}</span>
           </label>
+          {!isGm ? (
+            <label
+              className={`gm-toggle-row ${rollBlind ? "is-on" : ""}`}
+              title="For secret checks such as Recall Knowledge, Seek, or Sense Motive: the GM sees the result, you do not."
+            >
+              <input
+                type="checkbox"
+                checked={rollBlind}
+                onChange={(event) => setRollBlind(event.target.checked)}
+              />
+              <Lock size={14} />
+              <span>Secret check (only the GM sees the result)</span>
+            </label>
+          ) : null}
           <div className="dice-presets">
             <button
               type="button"
@@ -292,18 +392,6 @@ export function ChatPanel({
             </div>
           ) : null}
         </div>
-      ) : tab === "favorites" ? (
-        <FavoriteTray
-          groups={favoriteCharacters}
-          disabled={disabled}
-          onRoll={(roll) => {
-            if (disabled) return;
-            onRoll(roll.formula, roll.label, null, false, null, {
-              upgradeSuccess: roll.upgradeSuccess,
-              meta: favoriteRollMeta(roll),
-            });
-          }}
-        />
       ) : (
         <div className="chat-log">
           <div className="chat-filters">
@@ -326,7 +414,7 @@ export function ChatPanel({
               </button>
             ))}
           </div>
-          <div className="chat-messages" ref={listRef}>
+          <div className="chat-messages" ref={listRef} onScroll={onMessagesScroll}>
             {filteredMessages.length === 0 ? (
               <div className="chat-empty">
                 <MessageSquare size={24} />
@@ -337,17 +425,29 @@ export function ChatPanel({
                 </p>
               </div>
             ) : null}
-            {filteredMessages.map((message) => (
-              <ChatMessageRow
-                key={message.id}
-                message={message}
-                self={message.userId === user.id}
-                responses={rollResponsesForRequest(messages, message.id)}
-                onUseRequest={applyRequest}
-                onApplyRoll={isGm && campaignId ? (target) => setApplyMessage(target) : undefined}
-              />
-            ))}
+            {filteredMessages.map((message) => {
+              const self = message.userId === user.id;
+              const canAct = !disabled && (self || isGm);
+              return (
+                <ChatMessageRow
+                  key={message.id}
+                  message={message}
+                  self={self}
+                  responses={rollResponsesForRequest(messages, message.id)}
+                  onUseRequest={applyRequest}
+                  onApplyRoll={isGm && campaignId ? (target) => setApplyMessage(target) : undefined}
+                  rerolled={rerolledIds.has(message.id)}
+                  onReroll={canAct && campaignId ? rerollWithHeroPoint : undefined}
+                  onFollowUp={canAct ? rollFollowUp : undefined}
+                />
+              );
+            })}
           </div>
+          {unseen > 0 ? (
+            <button type="button" className="chat-new-activity" onClick={scrollToLatest}>
+              <ArrowDown size={13} /> {unseen === 1 ? "1 new message" : `${unseen} new messages`}
+            </button>
+          ) : null}
         </div>
       )}
 
@@ -459,6 +559,10 @@ export function FavoriteTray({
                 <div className="row">
                   <span className="tag tag-gold">{FAVORITE_KIND_LABELS[favorite.kind]}</span>
                   <strong>{favorite.name}</strong>
+                  {favorite.actionCost || favorite.kind === "weapon" ? (
+                    // Favorites saved before action costs were stored are still Strikes.
+                    <ActionCost label={favorite.actionCost ?? "1 action"} />
+                  ) : null}
                 </div>
                 {favorite.detail ? <p className="tiny muted">{favorite.detail}</p> : null}
                 <div className="chip-row">
@@ -496,12 +600,18 @@ function ChatMessageRow({
   responses,
   onUseRequest,
   onApplyRoll,
+  rerolled = false,
+  onReroll,
+  onFollowUp,
 }: {
   message: ChatMessage;
   self: boolean;
   responses: ChatMessage[];
   onUseRequest: (request: RollRequest, requestId: string) => void;
   onApplyRoll?: (message: ChatMessage) => void;
+  rerolled?: boolean;
+  onReroll?: (message: ChatMessage) => void;
+  onFollowUp?: (message: ChatMessage, followUp: RollFollowUp) => void;
 }) {
   const data = message.data;
   if (message.type === "request" && data && !("total" in data)) {
@@ -529,13 +639,25 @@ function ChatMessageRow({
           <Avatar name={message.authorName} size={23} />
           <strong>{message.authorName}</strong>
           <span className="tiny muted">{formatTime(message.createdAt)}</span>
-          {message.visibility === "gm" ? (
+          {data.blind ? (
+            <Badge tone="violet">
+              <Lock size={10} /> secret check
+            </Badge>
+          ) : message.visibility === "gm" ? (
             <Badge tone="gold">
               <EyeOff size={10} /> private
             </Badge>
           ) : null}
         </div>
-        <RollCard data={data} onApply={onApplyRoll ? () => onApplyRoll(message) : undefined} />
+        <RollCard
+          data={data}
+          rerolled={rerolled}
+          onApply={onApplyRoll && !data.concealed ? () => onApplyRoll(message) : undefined}
+          onReroll={
+            onReroll && canHeroPointReroll(data) && !rerolled ? () => onReroll(message) : undefined
+          }
+          onFollowUp={onFollowUp ? (followUp) => onFollowUp(message, followUp) : undefined}
+        />
       </div>
     );
   }
@@ -613,7 +735,7 @@ function RequestCard({
             return (
               <span key={message.id} className="roll-request-response">
                 <strong>{message.authorName}</strong>
-                <span>{result.total}</span>
+                <span>{result.concealed ? "secret" : result.total}</span>
                 {result.degree ? (
                   <span className="tiny muted">{DEGREE_LABELS[result.degree]}</span>
                 ) : null}
@@ -626,15 +748,78 @@ function RequestCard({
   );
 }
 
-export function RollCard({ data, onApply }: { data: RollResult; onApply?: () => void }) {
+function RollDiceChips({ data }: { data: RollResult }) {
+  const chips = data.terms.flatMap((term, termIndex) => {
+    const kept = dieKeptFlags(term);
+    return term.results.map((value, dieIndex) => ({
+      key: `${termIndex}-${dieIndex}`,
+      sides: term.sides,
+      value,
+      dropped: !kept[dieIndex],
+      nat: term.sides === 20 && kept[dieIndex] && (value === 20 || value === 1) ? value : null,
+    }));
+  });
+  if (!chips.length || chips.length > 24) return null;
+  return (
+    <div className="roll-card-dice" aria-hidden="true">
+      {chips.map((chip) => (
+        <span
+          key={chip.key}
+          className={`roll-die-chip${chip.dropped ? " is-dropped" : ""}${
+            chip.nat === 20 ? " is-nat20" : chip.nat === 1 ? " is-nat1" : ""
+          }`}
+          title={`d${chip.sides}: ${chip.value}${chip.dropped ? " (dropped)" : ""}`}
+        >
+          <small>d{chip.sides}</small>
+          {chip.value}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+export function RollCard({
+  data,
+  onApply,
+  rerolled = false,
+  onReroll,
+  onFollowUp,
+}: {
+  data: RollResult;
+  onApply?: () => void;
+  /** A Hero Point reroll replaced this result. */
+  rerolled?: boolean;
+  onReroll?: () => void;
+  onFollowUp?: (followUp: RollFollowUp) => void;
+}) {
+  if (data.concealed) {
+    return (
+      <div className="roll-card neutral is-concealed">
+        <div className="roll-card-head">
+          <span>{data.label || "Secret check"}</span>
+        </div>
+        <div className="roll-card-main">
+          <Lock size={15} />
+          <span className="tiny muted">Rolled secretly. The GM has the result.</span>
+        </div>
+      </div>
+    );
+  }
   const tone =
     data.degree === "critical-success" || data.degree === "success"
       ? "success"
       : data.degree === "failure" || data.degree === "critical-failure"
         ? "failure"
         : "neutral";
+  const natural =
+    data.d20 !== null && data.terms.filter((term) => term.sides === 20).length === 1
+      ? data.d20 === 20 || data.d20 === 1
+        ? data.d20
+        : null
+      : null;
+  const followUps = onFollowUp ? attackFollowUps(data) : [];
   return (
-    <div className={`roll-card ${tone} ${data.degree ?? ""}`}>
+    <div className={`roll-card ${tone} ${data.degree ?? ""}${rerolled ? " is-rerolled" : ""}`}>
       <div className="roll-card-head">
         <span>{data.label || "Roll"}</span>
         <span className="mono tiny muted">{data.formula}</span>
@@ -646,24 +831,64 @@ export function RollCard({ data, onApply }: { data: RollResult; onApply?: () => 
             {DEGREE_LABELS[data.degree]}
           </Badge>
         ) : null}
+        {natural ? (
+          <span title={natural === 20 ? "Natural 20" : "Natural 1"}>
+            <Badge tone={natural === 20 ? "green" : "red"}>Nat {natural}</Badge>
+          </span>
+        ) : null}
         {data.degreeUpgraded ? (
           <span title="A class feature upgraded this success">
             <Badge tone="gold">Upgraded</Badge>
           </span>
         ) : null}
+        {data.rerollOf ? (
+          <span title="Rerolled with a Hero Point; this result is used">
+            <Badge tone="violet">Hero Point</Badge>
+          </span>
+        ) : null}
         {data.dc !== null ? <span className="tiny muted">vs DC {data.dc}</span> : null}
       </div>
+      <RollDiceChips data={data} />
       <div className="roll-card-breakdown">{data.breakdown}</div>
+      {rerolled ? (
+        <div className="roll-card-note tiny muted">
+          Rerolled with a Hero Point; use the new result.
+        </div>
+      ) : null}
       {data.targets?.length ? (
         <div className="roll-card-targets">
           Target: {data.targets.map((target) => target.name).join(", ")}
         </div>
       ) : null}
-      {onApply ? (
+      {onApply || onReroll || followUps.length ? (
         <div className="roll-card-actions">
-          <Button size="sm" variant="secondary" onClick={onApply}>
-            Apply…
-          </Button>
+          {followUps.map((followUp) => (
+            <Button
+              key={`${followUp.label}:${followUp.formula}`}
+              size="sm"
+              variant="secondary"
+              icon={<Dices size={13} />}
+              onClick={() => onFollowUp?.(followUp)}
+              title={followUp.formula}
+            >
+              {followUp.damage?.critical ? "Roll critical damage" : "Roll damage"}
+            </Button>
+          ))}
+          {onReroll ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={onReroll}
+              title="Spend 1 Hero Point to reroll this check and use the new result"
+            >
+              Reroll (Hero Point)
+            </Button>
+          ) : null}
+          {onApply ? (
+            <Button size="sm" variant="secondary" onClick={onApply}>
+              Apply…
+            </Button>
+          ) : null}
         </div>
       ) : null}
     </div>

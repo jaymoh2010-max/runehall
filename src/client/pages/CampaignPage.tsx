@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import "../styles.campaign-table.css";
 import {
   Copy,
   Crown,
@@ -1038,106 +1039,123 @@ export function CampaignPage() {
   };
 
   return (
-    <div className={`campaign-page ${tab === "table" ? "is-table" : ""}`}>
-      <div className="campaign-top">
-        <div className="campaign-top-main">
-          <Link to="/campaigns" className="back-link">
-            <LayoutGrid size={14} /> All campaigns
-          </Link>
-          <div className="campaign-title-row">
-            <div className="campaign-title-emblem">
-              <Swords size={22} />
-            </div>
-            <div>
-              <PageEyebrow>{isGm ? "Game Master's table" : "Player's table"}</PageEyebrow>
-              <h1>{campaign.name}</h1>
-              <p>{campaign.description || "A story in progress."}</p>
-              <div className="chip-row" style={{ marginTop: 7 }}>
-                <Tag tone="gold">{rulesetLabel(campaign.ruleset)}</Tag>
+    <div
+      className={`campaign-page ${tab === "table" ? "is-table" : ""} ${!isGm && tab === "table" ? "is-player-table" : ""}`}
+    >
+      <div className="campaign-table-header">
+        <div className="campaign-top">
+          <div className="campaign-top-main">
+            <Link to="/campaigns" className="back-link">
+              <LayoutGrid size={14} /> All campaigns
+            </Link>
+            <div className="campaign-title-row">
+              <div className="campaign-title-emblem">
+                <Swords size={22} />
+              </div>
+              <div>
+                <PageEyebrow>{isGm ? "Game Master's table" : "Player's table"}</PageEyebrow>
+                <h1>{campaign.name}</h1>
+                <p>{campaign.description || "A story in progress."}</p>
+                <div className="chip-row" style={{ marginTop: 7 }}>
+                  <Tag tone="gold">{rulesetLabel(campaign.ruleset)}</Tag>
+                </div>
               </div>
             </div>
           </div>
+          <div className="campaign-top-actions">
+            <Link
+              className="btn btn-ghost btn-md campaign-phone-view"
+              to={`/play/${campaign.id}`}
+              title="Open the phone-first player view"
+              aria-label="Phone view"
+            >
+              <Smartphone size={15} />
+              <span className="phone-view-label">Phone view</span>
+            </Link>
+            {isGm && campaign.inviteCode ? (
+              <button
+                type="button"
+                className="invite-chip large"
+                onClick={() => setInviteOpen(true)}
+              >
+                <UserPlus size={14} /> Invite players <strong>{campaign.inviteCode}</strong>{" "}
+                <Copy size={13} />
+              </button>
+            ) : null}
+            <div className="campaign-member-stack">
+              {members.slice(0, 5).map((member) => (
+                <Avatar
+                  key={member.id}
+                  name={member.displayName}
+                  src={member.avatarUrl}
+                  size={30}
+                />
+              ))}
+              {members.length > 5 ? (
+                <span className="avatar-more">+{members.length - 5}</span>
+              ) : null}
+            </div>
+          </div>
         </div>
-        <div className="campaign-top-actions">
-          <Link
-            className="btn btn-ghost btn-md campaign-phone-view"
-            to={`/play/${campaign.id}`}
-            title="Open the phone-first player view"
-            aria-label="Phone view"
-          >
-            <Smartphone size={15} />
-            <span className="phone-view-label">Phone view</span>
-          </Link>
-          {isGm && campaign.inviteCode ? (
-            <button type="button" className="invite-chip large" onClick={() => setInviteOpen(true)}>
-              <UserPlus size={14} /> Invite players <strong>{campaign.inviteCode}</strong>{" "}
-              <Copy size={13} />
+
+        {isGm ? (
+          <UndoBar campaignId={campaign.id} label={undoLabel} onClear={() => setUndoLabel(null)} />
+        ) : null}
+
+        {!isGm && !characters.some((character) => character.userId === user?.id) ? (
+          <div className="campaign-callout is-bar">
+            <div>
+              <strong>You don&apos;t have a character in this campaign yet.</strong>
+              <p>
+                Create a hero to join the party, or ask the GM to approve an imported character.
+              </p>
+            </div>
+            <Button
+              variant="primary"
+              icon={<FilePlus2 size={15} />}
+              loading={characterCreating}
+              disabled={characterCreating}
+              onClick={() => void createCharacter()}
+            >
+              Create a character
+            </Button>
+          </div>
+        ) : null}
+
+        <nav className="campaign-tabs" aria-label="Campaign sections">
+          {primaryTabs.map((entry) => (
+            <button
+              key={entry.id}
+              type="button"
+              className={tab === entry.id ? "is-active" : ""}
+              aria-current={tab === entry.id ? "page" : undefined}
+              onClick={() => setTab(entry.id)}
+            >
+              {entry.icon}
+              <span>{entry.label}</span>
+              {entry.id === "party" ? <span className="tab-count">{characters.length}</span> : null}
+              {entry.id === "journal" ? (
+                <span className="tab-count">{tableData.journal.length}</span>
+              ) : null}
+            </button>
+          ))}
+
+          {settingsTab ? (
+            <button
+              type="button"
+              className={`campaign-tab-settings ${tab === settingsTab.id ? "is-active" : ""}`}
+              aria-current={tab === settingsTab.id ? "page" : undefined}
+              onClick={() => setTab(settingsTab.id)}
+            >
+              {settingsTab.icon}
+              <span>{settingsTab.label}</span>
+              {isGm && joinRequests.length ? (
+                <span className="tab-count">{joinRequests.length}</span>
+              ) : null}
             </button>
           ) : null}
-          <div className="campaign-member-stack">
-            {members.slice(0, 5).map((member) => (
-              <Avatar key={member.id} name={member.displayName} src={member.avatarUrl} size={30} />
-            ))}
-            {members.length > 5 ? <span className="avatar-more">+{members.length - 5}</span> : null}
-          </div>
-        </div>
+        </nav>
       </div>
-
-      {isGm ? (
-        <UndoBar campaignId={campaign.id} label={undoLabel} onClear={() => setUndoLabel(null)} />
-      ) : null}
-
-      {!isGm && !characters.some((character) => character.userId === user?.id) ? (
-        <div className="campaign-callout is-bar">
-          <div>
-            <strong>You don&apos;t have a character in this campaign yet.</strong>
-            <p>Create a hero to join the party, or ask the GM to approve an imported character.</p>
-          </div>
-          <Button
-            variant="primary"
-            icon={<FilePlus2 size={15} />}
-            loading={characterCreating}
-            disabled={characterCreating}
-            onClick={() => void createCharacter()}
-          >
-            Create a character
-          </Button>
-        </div>
-      ) : null}
-
-      <nav className="campaign-tabs" aria-label="Campaign sections">
-        {primaryTabs.map((entry) => (
-          <button
-            key={entry.id}
-            type="button"
-            className={tab === entry.id ? "is-active" : ""}
-            aria-current={tab === entry.id ? "page" : undefined}
-            onClick={() => setTab(entry.id)}
-          >
-            {entry.icon}
-            <span>{entry.label}</span>
-            {entry.id === "party" ? <span className="tab-count">{characters.length}</span> : null}
-            {entry.id === "journal" ? (
-              <span className="tab-count">{tableData.journal.length}</span>
-            ) : null}
-          </button>
-        ))}
-
-        {settingsTab ? (
-          <button
-            type="button"
-            className={`campaign-tab-settings ${tab === settingsTab.id ? "is-active" : ""}`}
-            aria-current={tab === settingsTab.id ? "page" : undefined}
-            onClick={() => setTab(settingsTab.id)}
-          >
-            {settingsTab.icon}
-            <span>{settingsTab.label}</span>
-            {isGm && joinRequests.length ? (
-              <span className="tab-count">{joinRequests.length}</span>
-            ) : null}
-          </button>
-        ) : null}
-      </nav>
 
       <div className="campaign-table" style={{ display: tab === "table" ? undefined : "none" }}>
         {tableMounted ? (

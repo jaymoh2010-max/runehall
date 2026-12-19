@@ -1,5 +1,6 @@
 import { applyAttackPenalty, signed } from "../../../shared/dice";
 import { actionSkillChecks } from "../../../shared/actionChecks";
+import { formatActionCost } from "../../../shared/actionCost";
 import type { ClassAction } from "../../../shared/classActions";
 import { titleCase } from "../../../shared/rules";
 import { spellAttackMode, spellRollParts, type SpellRollPart } from "../../../shared/spellcasting";
@@ -14,6 +15,7 @@ import type {
   DerivedSkill,
   DiceRollMeta,
   FavoriteRoll,
+  RollFollowUps,
   SaveKey,
   Spell,
 } from "../../../shared/types";
@@ -26,6 +28,15 @@ const SAVE_LABELS: Record<SaveKey, string> = {
 
 const SAVE_KEYS: SaveKey[] = ["fortitude", "reflex", "will"];
 
+/** Readable action cost for a favorite, omitted when the source has no action cost. */
+function favoriteActionCost(
+  actions: string | number | null | undefined,
+  actionType?: string | null
+): { actionCost?: string } {
+  const text = formatActionCost(actions, actionType);
+  return text === "Ability" || text === "Passive" ? {} : { actionCost: text };
+}
+
 export function damageRollMeta(
   damageType: string | undefined,
   extra: NonNullable<DiceRollMeta["damage"]> = {}
@@ -33,6 +44,39 @@ export function damageRollMeta(
   const damage: NonNullable<DiceRollMeta["damage"]> = { ...extra };
   if (damageType) damage.damageType = damageType;
   return Object.keys(damage).length ? { rollKind: "damage", damage } : { rollKind: "damage" };
+}
+
+/**
+ * Damage and critical damage a weapon attack card can offer as follow-up
+ * rolls. Extra damage (sneak attack, runes) stays a separate sheet roll.
+ */
+export function attackFollowUp(attack: DerivedAttack): RollFollowUps {
+  const nonlethal = attack.traits.includes("nonlethal");
+  const base = damageRollMeta(attack.damageType, nonlethal ? { nonlethal: true } : {});
+  const followUp: RollFollowUps = {
+    damage: {
+      formula: attack.damageFormula,
+      label: `${attack.name} damage`,
+      ...(base.damage ? { damage: base.damage } : {}),
+    },
+  };
+  if (attack.criticalFormula) {
+    const crit = damageRollMeta(attack.damageType, {
+      critical: true,
+      ...(nonlethal ? { nonlethal: true } : {}),
+    });
+    followUp.critical = {
+      formula: attack.criticalFormula,
+      label: `${attack.name} critical damage`,
+      ...(crit.damage ? { damage: crit.damage } : {}),
+    };
+  }
+  return followUp;
+}
+
+/** Roll metadata for a weapon attack, including its damage follow-ups. */
+export function attackRollMeta(attack: DerivedAttack): DiceRollMeta {
+  return { rollKind: "attack", followUp: attackFollowUp(attack) };
 }
 
 export function spellPartRollMeta(part: SpellRollPart): DiceRollMeta {
@@ -144,6 +188,7 @@ export function buildWeaponFavorite(attack: DerivedAttack): CharacterFavorite {
     name: attack.name,
     detail: `${signed(attack.attackBonus)} to hit · ${attack.damageFormula} ${attack.damageType}`,
     rolls,
+    ...favoriteActionCost(1),
   };
 }
 
@@ -357,6 +402,7 @@ export function buildSpellFavorite({
     castRank: rank,
     ...(amped ? { amped: true } : {}),
     ...(strike ? { strikeId: strike.id } : {}),
+    ...favoriteActionCost(spell.actions, spell.actionType),
   };
 }
 
@@ -393,6 +439,7 @@ export function buildClassActionFavorite(ability: ClassAction): CharacterFavorit
     name: ability.name,
     detail: ability.summary,
     rolls,
+    ...favoriteActionCost(ability.actionCost),
   };
 }
 
@@ -461,6 +508,7 @@ export function buildActionFavorite(
         { rollKind: "check" }
       )
     ),
+    ...favoriteActionCost(action.actions, action.actionType),
   };
 }
 

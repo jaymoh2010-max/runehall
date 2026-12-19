@@ -3,87 +3,43 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
   ArrowRight,
-  Backpack,
   BookOpen,
   Check,
   CheckCircle2,
   ChevronDown,
-  ChevronUp,
   CircleAlert,
-  Coins,
-  Dice5,
-  Download,
-  Dna,
   FileUp,
-  FlaskConical,
-  Loader2,
-  Minus,
-  Plus,
   RefreshCw,
   ScrollText,
-  Shield,
-  Sparkles,
-  Swords,
   Trash2,
   TrendingUp,
   UserRound,
-  Users,
 } from "lucide-react";
 import {
   ABILITIES,
-  ABILITY_DESCRIPTIONS,
-  ABILITY_LABELS,
   ABILITY_SHORT,
-  PROFICIENCY_NAMES,
-  SIZES,
-  SKILLS,
-  SKILL_BY_ID,
-  VISION_LABELS,
-  type AbilityKey,
   type Ancestry,
   type Background,
-  type CampaignRuleset,
   type CharacterContext,
   type CharacterDraft,
   type CharacterRecord,
   type ClassData,
-  type ContentMode,
-  type Deity,
-  type DerivedCharacter,
-  type Equipment,
   type Feat,
   type Heritage,
   type RunesmithRune,
-  type SkillId,
-  type Spell,
 } from "../../shared/types";
 import {
-  abilityMod,
   addKnownSpellAtRank,
   animistApparitionSlots,
-  applicableChoiceGroups,
   casterInfo,
-  classKeyOptions,
   computeCharacter,
-  deitySkillOptions,
-  emptyCharacterDraft,
   featSlotsFor,
-  flexibleBoosts,
-  grantedTrainedSkills,
   knownSpellRanks,
   normalizeCharacterDraft,
-  requiredExtraSkills,
-  selectedChoiceOptions,
-  selectedDeitySkill,
   signed,
-  skillRankCap,
-  spellRepertoireLimits,
   spellSlotsFor,
   sourceSpellIds,
   startingWealthCp,
-  titleCase,
-  traitLabel,
-  weaponDamageLabel,
   withSourceSpellIds,
   setFeatPrerequisiteOverride,
 } from "../../shared/rules";
@@ -100,15 +56,11 @@ import {
   Field,
   Input,
   Modal,
-  PageEyebrow,
   ProgressBar,
-  RichText,
   Select,
   Spinner,
   Stat,
-  Tag,
   Textarea,
-  Toggle,
 } from "../components/ui";
 import {
   DeityPicker,
@@ -116,8 +68,6 @@ import {
   FeatPicker,
   SpellPicker,
 } from "../components/builder/pickers";
-import { ContentSourceToggle } from "../components/builder/ContentSourceToggle";
-import { RunePicker } from "../components/builder/RunePicker";
 import { PortraitPicker } from "../components/PortraitPicker";
 import {
   STEPS,
@@ -137,18 +87,12 @@ import { SpellsStep } from "../components/builder/steps/SpellsStep";
 import { GearStep } from "../components/builder/steps/GearStep";
 import { DetailsStep } from "../components/builder/steps/DetailsStep";
 import { ReviewStep } from "../components/builder/steps/ReviewStep";
-import {
-  isCoreSource,
-  rulesetContentMode,
-  rulesetIncludesLegacy,
-  rulesetLabel,
-} from "../../shared/content";
+import { rulesetContentMode, rulesetIncludesLegacy, rulesetLabel } from "../../shared/content";
 import {
   buildLevelUpWizardSteps,
   levelUpCurrentHp,
   type LevelUpChoice,
 } from "../../shared/levelup";
-import { summarizeRunes } from "../../shared/runes";
 import { heritageFeatTraits } from "../../shared/heritage";
 
 type LevelUpTask = Omit<LevelUpChoice, "step"> & {

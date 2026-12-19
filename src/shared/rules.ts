@@ -1,12 +1,10 @@
 import {
   ABILITIES,
   ABILITY_LABELS,
-  SAVE_ABILITY,
   SKILLS,
   SKILL_BY_ID,
   type AbilityKey,
   type Ancestry,
-  type Background,
   type CasterProgression,
   type CharacterContext,
   type CharacterCustomItem,
@@ -24,7 +22,6 @@ import {
   type FeatureSummary,
   type MathBreakdown,
   type MathPart,
-  type ProficiencyRank,
   type PrerequisiteOverrideSummary,
   type SaveKey,
   type Severity,
@@ -113,12 +110,6 @@ export const STARTING_WEALTH_CP = [
 export function startingWealthCp(level: number): number {
   const safe = Math.max(1, Math.min(20, Math.floor(level || 1)));
   return STARTING_WEALTH_CP[safe] ?? 1_500;
-}
-
-/** Currency needed to bring an existing character up to the new-character benchmark. */
-export function replacementWealthGrantCp(level: number, committedCp: number): number {
-  const committed = Math.max(0, Math.round(Number.isFinite(committedCp) ? committedCp : 0));
-  return Math.max(0, startingWealthCp(level) - committed);
 }
 
 const FULL_CASTER_CLASSES = new Set([
@@ -1581,15 +1572,6 @@ export function removeKnownSpellAtRank(
   };
 }
 
-/** Whether a spontaneous spell is known at this rank. */
-export function knowsSpellAtRank(
-  draft: Pick<CharacterDraft, "spells">,
-  spell: Pick<Spell, "id" | "rank">,
-  rank: number
-): boolean {
-  return knownSpellRanks(draft, spell).includes(rank);
-}
-
 /** Ordinary prepared slots available at one rank, excluding the divine font. */
 export function ordinaryPreparedLimitAt(
   draft: CharacterDraft,
@@ -2456,10 +2438,6 @@ export function flexibleBoosts(ancestry: Ancestry | null | undefined) {
   return (ancestry?.boosts ?? []).filter((entry) => !entry.fixed);
 }
 
-export function fixedBoosts(ancestry: Ancestry | null | undefined) {
-  return (ancestry?.boosts ?? []).filter((entry) => entry.fixed);
-}
-
 export function selectedChoiceOptions(
   draft: CharacterDraft,
   classData: ClassData | null | undefined
@@ -2474,17 +2452,6 @@ export function selectedChoiceOptions(
     }
   }
   return out;
-}
-
-export function choiceOptionsById(
-  classData: ClassData | null | undefined
-): Map<string, ClassChoiceOption> {
-  const map = new Map<string, ClassChoiceOption>();
-  if (!classData) return map;
-  for (const group of classData.choiceGroups) {
-    for (const option of group.options) map.set(option.id, option);
-  }
-  return map;
 }
 
 export function applicableChoiceGroups(
@@ -3117,6 +3084,64 @@ function featBaseName(name: string): string {
     .trim();
 }
 
+/** Lowercased names that named prerequisites are checked against. */
+interface PrerequisiteNameIndex {
+  draft: CharacterDraft;
+  context: CharacterContext;
+  /** Selected and granted feats, features and chosen class options, with base names. */
+  owned: Set<string>;
+  knownFeats: Set<string>;
+  /** First class feature for each name, matching the original find() order. */
+  classFeatureLevels: Map<string, number>;
+  classOptions: Set<string>;
+  spells: Set<string>;
+}
+
+// Feat pickers check every candidate feat against the same derived character,
+// so the name sets are built once per derived snapshot instead of per call.
+const prerequisiteNameIndexes = new WeakMap<DerivedCharacter, PrerequisiteNameIndex>();
+
+function prerequisiteNameIndex(
+  draft: CharacterDraft,
+  context: CharacterContext,
+  derived: DerivedCharacter
+): PrerequisiteNameIndex {
+  const cached = prerequisiteNameIndexes.get(derived);
+  if (cached && cached.draft === draft && cached.context === context) return cached;
+  const owned = new Set<string>();
+  for (const items of [
+    derived.selectedFeats,
+    derived.grantedFeats,
+    derived.features,
+    selectedChoiceOptions(draft, context.classData),
+  ] as { name: string }[][]) {
+    for (const item of items) {
+      owned.add(lowerName(item.name));
+      owned.add(featBaseName(item.name));
+    }
+  }
+  const classFeatureLevels = new Map<string, number>();
+  for (const feature of context.classData?.features ?? []) {
+    const key = lowerName(feature.name);
+    if (!classFeatureLevels.has(key)) classFeatureLevels.set(key, feature.level);
+  }
+  const index: PrerequisiteNameIndex = {
+    draft,
+    context,
+    owned,
+    knownFeats: new Set(context.featNames ?? []),
+    classFeatureLevels,
+    classOptions: new Set(
+      (context.classData?.choiceGroups ?? []).flatMap((group) =>
+        group.options.map((option) => lowerName(option.name))
+      )
+    ),
+    spells: new Set(Object.values(context.spells).map((spell) => lowerName(spell.name))),
+  };
+  prerequisiteNameIndexes.set(derived, index);
+  return index;
+}
+
 function namedPrerequisite(
   text: string,
   draft: CharacterDraft,
@@ -3125,36 +3150,14 @@ function namedPrerequisite(
 ): PrerequisiteStatus {
   const name = lowerName(text);
   const baseName = featBaseName(text);
-  const namesWithBase = (items: { name: string }[]) =>
-    new Set(items.flatMap((item) => [lowerName(item.name), featBaseName(item.name)]));
-  const selectedFeatNames = namesWithBase(derived.selectedFeats);
-  const grantedFeatNames = namesWithBase(derived.grantedFeats);
-  const featureNames = namesWithBase(derived.features);
-  const selectedOptions = selectedChoiceOptions(draft, context.classData);
-  const selectedOptionNames = namesWithBase(selectedOptions);
+  const index = prerequisiteNameIndex(draft, context, derived);
 
-  if (
-    selectedFeatNames.has(name) ||
-    selectedFeatNames.has(baseName) ||
-    grantedFeatNames.has(name) ||
-    grantedFeatNames.has(baseName) ||
-    featureNames.has(name) ||
-    featureNames.has(baseName) ||
-    selectedOptionNames.has(name) ||
-    selectedOptionNames.has(baseName)
-  ) {
-    return "met";
-  }
-  if (context.featNames?.includes(name)) return "unmet";
+  if (index.owned.has(name) || index.owned.has(baseName)) return "met";
+  if (index.knownFeats.has(name)) return "unmet";
 
-  const classFeature = context.classData?.features.find(
-    (feature) => lowerName(feature.name) === name
-  );
-  if (classFeature) return classFeature.level <= draft.level ? "met" : "unmet";
-  const classOption = context.classData?.choiceGroups
-    .flatMap((group) => group.options)
-    .find((option) => lowerName(option.name) === name);
-  if (classOption) return "unmet";
+  const classFeatureLevel = index.classFeatureLevels.get(name);
+  if (classFeatureLevel !== undefined) return classFeatureLevel <= draft.level ? "met" : "unmet";
+  if (index.classOptions.has(name)) return "unmet";
   if (name.endsWith(" dedication")) return "unmet";
 
   if (name.endsWith(" heritage")) {
@@ -3165,7 +3168,7 @@ function namedPrerequisite(
   if (context.heritage && lowerName(context.heritage.name) === name) return "met";
   if (context.deity && lowerName(context.deity.name) === name) return "met";
 
-  const spellNames = new Set(Object.values(context.spells).map((spell) => lowerName(spell.name)));
+  const spellNames = index.spells;
   if (spellNames.has(name)) return "met";
 
   if (name === "champion's aura" || name === "champion's reaction") {
@@ -3586,15 +3589,6 @@ export function spellRepertoireLimits(
   };
 }
 
-// ---------------------------------------------------------------------------
-// Ability scores
-// ---------------------------------------------------------------------------
-export interface BoostApplication {
-  source: string;
-  ability: AbilityKey;
-  amount: number;
-}
-
 export function baseAbilityScores(
   draft: CharacterDraft,
   context: CharacterContext,
@@ -3718,7 +3712,6 @@ export const WEAPON_GROUPS = [
   "spear",
   "sword",
 ] as const;
-export type WeaponGroup = (typeof WEAPON_GROUPS)[number];
 const WEAPON_GROUP_SET = new Set<string>(WEAPON_GROUPS);
 
 function fighterWeaponGroupFor(draft: CharacterDraft, context: CharacterContext): string | null {
@@ -7131,14 +7124,6 @@ export function weaponDamageLabel(weapon: Equipment["weapon"] | null | undefined
   if (!weapon) return "";
   if (weapon.damage.dice <= 0 || !/^d\d+$/.test(weapon.damage.die)) return "No direct damage";
   return `${weapon.damage.dice}${weapon.damage.die} ${weapon.damage.type}`;
-}
-
-export function abilityLabel(ability: AbilityKey): string {
-  return ABILITY_LABELS[ability];
-}
-
-export function saveAbility(save: SaveKey): AbilityKey {
-  return SAVE_ABILITY[save];
 }
 
 // ---------------------------------------------------------------------------

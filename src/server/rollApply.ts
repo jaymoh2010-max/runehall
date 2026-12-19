@@ -4,6 +4,7 @@ import { contextForCharacter } from "./campaignContext";
 import { monsters } from "./compendium";
 import { db, transaction, type CharacterRow, type TokenRow } from "./db";
 import { syncCharacterDraft } from "./routes/characters";
+import { writeCompanionHpFromToken, type CompanionSheetUpdate } from "./companionSync";
 import { emitTokenUpdatedFromApp } from "./tokenBroadcasts";
 import { offerUndo, type CharacterUndoSnapshot, type TokenEffectUndoSnapshot } from "./undo";
 import { applyConditionChanges } from "../shared/conditions";
@@ -382,24 +383,62 @@ function applyRollEffect(input: {
   const ts = now();
   const characterSnapshots: CharacterUndoSnapshot[] = [];
   const tokenSnapshots: TokenEffectUndoSnapshot[] = [];
+  const companionSyncs: CompanionSheetUpdate[] = [];
+  // Companion tokens mirror a roster entry on their owner's sheet; write their
+  // new HP back so the next sheet save does not restore the old value.
+  const mirrorCompanionPlans = () => {
+    for (const plan of plans) {
+      if (plan.kind !== "token" || !plan.changed || !plan.token.companion_id) continue;
+      const updated = db.prepare("SELECT * FROM tokens WHERE id = ?").get(plan.token.id) as
+        TokenRow | undefined;
+      if (!updated) continue;
+      const mirrored = writeCompanionHpFromToken(campaignId, updated, { updateSiblings: false });
+      if (!mirrored) continue;
+      const existing = companionSyncs.findIndex(
+        (entry) => entry.character.id === mirrored.character.id
+      );
+      // Keep the first pre-effect row so undo restores the original roster.
+      if (existing >= 0) {
+        companionSyncs[existing] = { ...mirrored, before: companionSyncs[existing]!.before };
+      } else companionSyncs.push(mirrored);
+    }
+  };
   const changedAny = transaction(() => {
     let changed = false;
-    for (const plan of plans) {
+    // Token effects land first so companion HP can be written back to the
+    // owner's roster before any owner sheet in this same effect is saved.
+    const ordered = [
+      ...plans.filter((plan) => plan.kind === "token"),
+      ...plans.filter((plan) => plan.kind === "character"),
+    ];
+    let mirroredCompanions = false;
+    for (const plan of ordered) {
+      if (plan.kind === "character" && !mirroredCompanions) {
+        mirroredCompanions = true;
+        mirrorCompanionPlans();
+      }
       if (!plan.changed) continue;
       changed = true;
       if (plan.kind === "character") {
+        // The plan was built from the pre-effect sheet. Keep the roster that
+        // the companion write-back just saved instead of its stale copy.
+        const fresh = companionSyncs.find((entry) => entry.character.id === plan.character.id);
+        const nextDraft = fresh
+          ? { ...plan.nextDraft, companions: fresh.draft.companions }
+          : plan.nextDraft;
         db.prepare(
           "UPDATE characters SET data = ?, summary = ?, updated_at = ?, revision = revision + 1 WHERE id = ?"
-        ).run(JSON.stringify(plan.nextDraft), JSON.stringify(plan.summary), ts, plan.character.id);
+        ).run(JSON.stringify(nextDraft), JSON.stringify(plan.summary), ts, plan.character.id);
+        const updated = getCharacter(plan.character.id);
         characterSnapshots.push({
           id: plan.character.id,
           name: plan.character.name,
           data: plan.character.data,
           summary: plan.character.summary,
-          afterRevision: Number(plan.character.revision) + 1,
+          afterRevision: Number(updated?.revision ?? Number(plan.character.revision) + 1),
         });
-        const updated = getCharacter(plan.character.id);
-        if (updated) syncCharacterDraft(app, updated, plan.nextDraft, plan.summary);
+        if (updated) syncCharacterDraft(app, updated, nextDraft, plan.summary);
+        if (fresh) companionSyncs.splice(companionSyncs.indexOf(fresh), 1);
       } else {
         db.prepare(
           "UPDATE tokens SET hp_current = ?, conditions = ?, updated_at = ? WHERE id = ?"
@@ -420,8 +459,28 @@ function applyRollEffect(input: {
         }
       }
     }
+    if (!mirroredCompanions) mirrorCompanionPlans();
+    // Owners touched only through their companion still need an undo snapshot
+    // so undoing the effect restores the roster HP as well as the token.
+    for (const mirrored of companionSyncs) {
+      characterSnapshots.push({
+        id: mirrored.character.id,
+        name: mirrored.character.name,
+        data: mirrored.before.data,
+        summary: mirrored.before.summary,
+        afterRevision: Number(mirrored.character.revision),
+      });
+    }
     return changed;
   });
+
+  for (const mirrored of companionSyncs) {
+    try {
+      syncCharacterDraft(app, mirrored.character, mirrored.draft, mirrored.summary);
+    } catch {
+      // The table effect already landed; a broadcast failure must not hide it.
+    }
+  }
 
   if (!changedAny) {
     return { ok: true, preview: previews };

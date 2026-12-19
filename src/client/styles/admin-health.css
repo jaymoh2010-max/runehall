@@ -1,0 +1,46 @@
+/* Admin server health */
+.server-health {
+  margin-bottom: 16px;
+}
+.server-health h2 {
+  margin: 4px 0;
+}
+.server-health-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 12px 0;
+}
+.server-health-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.server-health-grid > div {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: rgba(255, 255, 255, 0.012);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.server-health-grid span {
+  color: var(--muted);
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.server-health-grid strong {
+  color: var(--text-2);
+  font-size: 0.82rem;
+  font-weight: 500;
+}
+.server-health-note {
+  margin-top: 10px;
+}
+@media (max-width: 760px) {
+  .server-health-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

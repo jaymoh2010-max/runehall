@@ -6,7 +6,6 @@ import {
   db,
   transaction,
   type CampaignRow,
-  type CharacterRow,
   type EncounterCombatantRow,
   type EncounterRow,
   type SceneRow,
@@ -25,6 +24,11 @@ import { emitSceneTokenChanges, type TokenChange } from "../tokenBroadcasts";
 import type { EncounterLaunchMode, InitiativeEntry } from "../../shared/types";
 import { rollFormula } from "../../shared/dice";
 import { sortInitiativeEntries } from "../../shared/initiative";
+import {
+  applyMonsterTemplate,
+  monsterTemplateName,
+  parseMonsterTemplate,
+} from "../../shared/monsterTemplates";
 import { clamp, newId, now, parseJson, safeInt, safeString, sanitizeUserText } from "../util";
 
 function gmRequires(
@@ -428,12 +432,16 @@ export async function registerEncounterRoutes(app: FastifyInstance): Promise<voi
     if (typeof body.monsterId === "string" && body.monsterId) {
       const monster = monsters.find((entry) => entry.id === body.monsterId);
       if (!monster) return reply.code(404).send({ error: "Monster not found in the bestiary." });
+      // Elite/weak live in the name tag ("Goblin (Elite)"), which launched
+      // tokens keep so their statblock actions use the adjusted numbers.
+      const template = parseMonsterTemplate(body.template);
+      const stats = applyMonsterTemplate(monster, template);
       monsterId = monster.id;
-      name = safeString(body.name, monster.name, 100);
-      level = monster.level;
-      hp = monster.hp;
-      ac = monster.ac;
-      perception = monster.perception;
+      name = monsterTemplateName(safeString(body.name, monster.name, 90), template);
+      level = stats.level;
+      hp = stats.hp;
+      ac = stats.ac;
+      perception = stats.perception;
     } else {
       if (!safeString(body.name, "", 100)) {
         return reply.code(400).send({ error: "Give the combatant a name." });
@@ -494,27 +502,39 @@ export async function registerEncounterRoutes(app: FastifyInstance): Promise<voi
         body.count === undefined
           ? existing.count
           : clamp(safeInt(body.count, existing.count, 1, 50), 1, 50);
-      const name =
+      let name =
         body.name === undefined ? existing.name : safeString(body.name, existing.name, 100);
+      // Switching elite/weak recomputes the statblock numbers from the base
+      // bestiary creature; explicit fields in the same request still win.
+      const baseMonster =
+        body.template !== undefined && existing.monster_id
+          ? (monsters.find((entry) => entry.id === existing.monster_id) ?? null)
+          : null;
+      const templated = baseMonster
+        ? applyMonsterTemplate(baseMonster, parseMonsterTemplate(body.template))
+        : null;
+      if (baseMonster) {
+        name = monsterTemplateName(name.slice(0, 90), parseMonsterTemplate(body.template));
+      }
       const level =
         body.level === undefined
-          ? existing.level
+          ? (templated?.level ?? existing.level)
           : clamp(safeInt(body.level, existing.level, -1, 30), -1, 30);
       const hp =
         body.hp === undefined
-          ? existing.hp
+          ? (templated?.hp ?? existing.hp)
           : body.hp === null
             ? null
             : safeInt(body.hp, 0, 0, 1_000_000);
       const ac =
         body.ac === undefined
-          ? existing.ac
+          ? (templated?.ac ?? existing.ac)
           : body.ac === null
             ? null
             : safeInt(body.ac, 0, -100, 1000);
       const perception =
         body.perception === undefined
-          ? existing.perception
+          ? (templated?.perception ?? existing.perception)
           : body.perception === null
             ? null
             : safeInt(body.perception, 0, -100, 1000);

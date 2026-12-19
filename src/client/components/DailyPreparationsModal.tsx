@@ -240,7 +240,7 @@ export function DailyPreparationsModal({
       open={open}
       onClose={onClose}
       title="Daily preparations"
-      subtitle="Choose the spells and cantrips you have prepared for the day. Long rest restores HP, spell slots, and focus; this workflow sets today's prepared copies."
+      subtitle="Choose the spells and cantrips you have prepared for the day. A full night's rest heals Constitution modifier × level HP (minimum 1) and refreshes spell slots and focus; this workflow sets today's prepared copies."
       elevated={elevated}
       footer={
         <>

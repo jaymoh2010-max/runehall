@@ -78,10 +78,6 @@ export function safeInt(value: unknown, fallback = 0, min = -1_000_000, max = 1_
   return Math.max(min, Math.min(max, Math.round(num)));
 }
 
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
-}
-
 export function inviteCode(): string {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   let code = "";

@@ -1,6 +1,6 @@
 # Runehall - review and execution roadmap
 
-> **Historical snapshot.** Many sprint checkboxes describe surfaces that are not currently exposed in the live client. See [STATUS.md](STATUS.md) for the current live/partial/retired matrix and [SPRINT-PLAN.md](SPRINT-PLAN.md) for the active plan.
+> **Historical snapshot.** Many sprint checkboxes describe surfaces that are not currently exposed in the live client. See [STATUS.md](../STATUS.md) for the current live/partial/retired matrix and [SPRINT-PLAN.md](../SPRINT-PLAN.md) for the active plan.
 
 > **Product reset.** The current core is the table plus the character sheet:
 > maps, tokens, fog, dice/chat, soundtrack, manual initiative, compendium/bestiary,

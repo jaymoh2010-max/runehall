@@ -350,17 +350,34 @@ test("GM creates a campaign and builds a character through the lazy routes", asy
   await expect(page.getByText("Initiative").first()).toBeVisible();
 
   await expect(page.locator(".pb-sheet-page")).toBeVisible();
+  const overviewTab = page.getByRole("button", { name: "Play", exact: true });
+  await expect(overviewTab).toHaveAttribute("aria-current", "true");
+  await expect(page.getByRole("heading", { name: "Strikes" })).toBeVisible();
+  await page.getByRole("button", { name: "Conditions", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Status", exact: true })).toHaveAttribute(
+    "aria-current",
+    "true"
+  );
+  // The build summary and level plan live with feats now.
+  await page.getByRole("button", { name: "Feats & Features", exact: true }).click();
   await expect(page.getByText("Character plan")).toBeVisible();
   await expect(page.locator(".pb-plan-level-head").filter({ hasText: "Level 1" })).toBeVisible();
   await page.getByRole("button", { name: "Show all 20 levels" }).click();
   await expect(page.locator(".pb-plan-level-head").filter({ hasText: "Level 20" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Weapons", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Gear", exact: true })).toBeVisible();
+  await overviewTab.click();
+  await expect(page.getByRole("button", { name: "Inventory", exact: true })).toBeVisible();
+  // Every rollable stat in the vitals band carries a dice mark.
+  await expect(
+    page.getByRole("button", { name: "Roll Fortitude save" }).locator(".pb-roll-mark")
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Roll a STR check" }).locator(".pb-roll-mark")
+  ).toBeVisible();
   const athleticsRow = page.locator(".pb-skill-row").filter({ hasText: "Athletics" });
   await athleticsRow.getByRole("button", { name: "Roll Athletics" }).click();
   await expect(page.getByText(/Athletics:/)).toBeVisible({ timeout: 15_000 });
 
-  await page.getByRole("button", { name: "Gear", exact: true }).click();
+  await page.getByRole("button", { name: "Inventory", exact: true }).click();
   await expect(page.getByPlaceholder("Search the item database")).toBeVisible();
   await page.getByPlaceholder("Search the item database").fill("Backpack");
   const backpackRow = page.locator(".pb-item-row").filter({ hasText: "Backpack" }).first();
@@ -418,13 +435,13 @@ test("GM creates a campaign and builds a character through the lazy routes", asy
     .click();
   await expect(kitDialog).toBeHidden();
 
-  await page.getByRole("button", { name: "Actions", exact: true }).click();
+  await page.getByRole("button", { name: "Play", exact: true }).click();
   await page.getByPlaceholder("Search actions").fill("Stride");
   const strideRow = page.locator(".pb-action-row").filter({ hasText: "Stride" }).first();
   await expect(strideRow).toBeVisible({ timeout: 15_000 });
   await expect(strideRow.locator(".action-cost")).toHaveText("1 action");
 
-  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("button", { name: "Notes & Bio", exact: true }).click();
   await page.getByLabel("Notes").fill("E2E sheet notes");
   await page.getByRole("button", { name: "Save details" }).click();
   await expect(page.getByText("Saved.")).toBeVisible({ timeout: 15_000 });
@@ -450,7 +467,8 @@ test("sheet keeps local edits when another save wins the revision race", async (
 
   await page.goto(`/characters/${hero!.id}`);
   await expect(page.locator(".pb-sheet-page")).toBeVisible({ timeout: 15_000 });
-  await page.getByRole("button", { name: "Show the math" }).click();
+  await page.getByRole("button", { name: "More sheet tools" }).click();
+  await page.getByRole("menuitem", { name: "Show the math" }).click();
   const mathDialog = page.getByRole("dialog", { name: "Show the math" });
   await expect(mathDialog).toBeVisible();
   await expect(mathDialog.getByRole("heading", { name: "Vitals" })).toBeVisible();
@@ -472,7 +490,7 @@ test("sheet keeps local edits when another save wins the revision race", async (
   });
   expect(serverSave.ok()).toBe(true);
 
-  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("button", { name: "Notes & Bio", exact: true }).click();
   await page.getByLabel("Notes").fill("Local note");
   await page.getByRole("button", { name: "Save details" }).click();
 
@@ -498,7 +516,7 @@ test("sheet item browser filters by category, subtype, and level", async ({ page
   expect(hero).toBeTruthy();
 
   await page.goto(`/characters/${hero!.id}`);
-  await page.getByRole("button", { name: "Gear", exact: true }).click();
+  await page.getByRole("button", { name: "Inventory", exact: true }).click();
   const categories = page.getByRole("group", { name: "Item categories" });
   await categories.getByRole("button", { name: "Weapons", exact: true }).click();
   const subcategories = page.getByRole("group", { name: "Item subcategories" });
@@ -799,8 +817,21 @@ test("player sees the core table without GM tools", async ({ page, browser }) =>
   await expect(page.getByRole("button", { name: "Add token", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Bestiary", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Scenes", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Prep", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Place token", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "My sheet", exact: true })).toBeVisible();
+
+  const chatToggle = page
+    .locator(".core-toolbar")
+    .getByRole("button", { name: /^(Show|Hide) chat$/ });
+  if ((await chatToggle.getAttribute("aria-expanded")) === "false") await chatToggle.click();
+  await expect(chatToggle).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator(".vtt-right")).toBeVisible();
+  await chatToggle.click();
+  await expect(chatToggle).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator(".vtt-right")).toBeHidden();
+  await chatToggle.click();
+  await expect(page.locator(".vtt-right")).toBeVisible();
 
   await page.getByRole("button", { name: "Place token", exact: true }).click();
   const placeDialog = page.getByRole("dialog", { name: "Place your token" });
@@ -850,14 +881,15 @@ test("player sees the core table without GM tools", async ({ page, browser }) =>
   const expandedBox = await dockedSheet.boundingBox();
   expect(expandedBox).toBeTruthy();
   expect(expandedBox!.width).toBeGreaterThanOrEqual(viewportSize!.width - 1);
-  await expect(dockedSheet.locator(".pb-build")).toBeVisible();
+  await expect(dockedSheet.locator(".pb-band")).toBeVisible();
+  await expect(dockedSheet.getByRole("button", { name: "Roll Perception" })).toBeVisible();
   await dockedSheet.getByRole("button", { name: "Exit full screen", exact: true }).click();
   await expect(dockedSheet).not.toHaveClass(/is-expanded/);
   const restoredBox = await dockedSheet.boundingBox();
   expect(restoredBox).toBeTruthy();
   expect(restoredBox!.width).toBeLessThan(viewportSize!.width / 2);
 
-  await page.getByRole("button", { name: "Feats", exact: true }).click();
+  await page.getByRole("button", { name: "Feats & Features", exact: true }).click();
   const overlayFeat = page.locator(".pb-feat-row").filter({ hasText: "Toughness" });
   await expect(overlayFeat).toBeVisible();
   await overlayFeat.getByRole("link").click();
@@ -872,7 +904,8 @@ test("player sees the core table without GM tools", async ({ page, browser }) =>
   await closeSheet.click();
   await expect(page.getByRole("heading", { name: "The First Step" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Dice tray", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Favorites", exact: true })).toBeVisible();
+  // Starred rolls live on the map's quick-roll bar, not in a chat tab.
+  await expect(page.getByRole("button", { name: "Favorites", exact: true })).toHaveCount(0);
 
   await page.goto(campaignPath + "?tab=party");
   await expect(page.getByRole("heading", { name: "Who's at the table?" })).toBeVisible();
@@ -899,7 +932,7 @@ test("player sees the core table without GM tools", async ({ page, browser }) =>
   await page.goto(`/characters/${gmHero!.id}`);
   await expect(page.getByLabel("Current hit points")).toBeDisabled();
   await expect(page.getByRole("button", { name: "Edit build" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("button", { name: "Notes & Bio", exact: true }).click();
   await expect(page.getByText("This sheet is read-only.")).toBeVisible();
   await page.getByRole("button", { name: "Roll Perception" }).click();
   await expect(
@@ -922,6 +955,7 @@ test("player sees the core table without GM tools", async ({ page, browser }) =>
   await adminPage.getByRole("button", { name: /Pathbuilder E2E Hero, character token/ }).click();
   const adminTokenPanel = adminPage.locator(".core-token-panel");
   await expect(adminTokenPanel).toBeVisible();
+  await adminTokenPanel.getByText("Token settings", { exact: true }).click();
   await adminTokenPanel.getByRole("button", { name: "Delete token" }).click();
   await adminTokenPanel.getByRole("button", { name: "Confirm delete" }).click();
   await expect(
@@ -1028,7 +1062,7 @@ test("players buy and grant themselves gear with a private GM chat notice", asyn
   const playerPage = await playerContext.newPage();
   await signIn(playerPage, importer);
   await playerPage.goto(`/characters/${hero!.id}`);
-  await playerPage.getByRole("button", { name: "Gear", exact: true }).click();
+  await playerPage.getByRole("button", { name: "Inventory", exact: true }).click();
   await playerPage.getByPlaceholder("Search the item database").fill("Backpack");
   const row = playerPage.locator(".pb-item-row").filter({ hasText: "Backpack" }).first();
   await expect(row).toBeVisible({ timeout: 15_000 });
@@ -1196,7 +1230,7 @@ test("players add and remove custom inventory items", async ({ page }) => {
   expect(hero).toBeTruthy();
 
   await page.goto(`/characters/${hero!.id}`);
-  await page.getByRole("button", { name: "Gear", exact: true }).click();
+  await page.getByRole("button", { name: "Inventory", exact: true }).click();
   await page.getByRole("button", { name: "Add custom item" }).click();
   const addDialog = page.getByRole("dialog", { name: "Add custom item" });
   await expect(addDialog).toBeVisible();
@@ -1213,7 +1247,7 @@ test("players add and remove custom inventory items", async ({ page }) => {
   await viewDialog.locator(".modal-foot").getByRole("button", { name: "Close" }).click();
 
   await page.reload();
-  await page.getByRole("button", { name: "Gear", exact: true }).click();
+  await page.getByRole("button", { name: "Inventory", exact: true }).click();
   await expect(page.locator(".pb-inventory-group").filter({ hasText: "Custom" })).toContainText(
     "Family compass"
   );
@@ -1245,7 +1279,7 @@ test("players adjust, sell, and drop inventory stacks and track afflictions", as
   expect(hero).toBeTruthy();
 
   await page.goto(`/characters/${hero!.id}`);
-  await page.getByRole("button", { name: "Gear", exact: true }).click();
+  await page.getByRole("button", { name: "Inventory", exact: true }).click();
   await page.getByPlaceholder("Search the item database").fill("Rope");
   const searchRow = page.locator(".pb-item-row").filter({ hasText: "Rope" }).first();
   await expect(searchRow).toBeVisible({ timeout: 15_000 });
@@ -1357,7 +1391,7 @@ test("bomb attacks consume their inventory stack", async ({ page }) => {
   expect(saved.ok()).toBe(true);
 
   await page.goto(`/characters/${character.id}`);
-  await page.getByRole("button", { name: "Weapons", exact: true }).click();
+  await page.getByRole("button", { name: "Play", exact: true }).click();
   const row = page.locator(".pb-weapon-row").filter({ hasText: "Alchemist's Fire (Lesser)" });
   await expect(row).toBeVisible({ timeout: 15_000 });
   await expect(row.locator(".pb-item-title .action-cost")).toHaveText("1 action");
@@ -1419,7 +1453,7 @@ test("etches and detaches equipment runes from the sheet", async ({ page }) => {
   expect(saved.ok()).toBe(true);
 
   await page.goto(`/characters/${character.id}`);
-  await page.getByRole("button", { name: "Gear", exact: true }).click();
+  await page.getByRole("button", { name: "Inventory", exact: true }).click();
   const swordRow = page.locator(".pb-inventory-row").filter({ hasText: "Longsword" });
   await swordRow.getByRole("button", { name: "Runes for Longsword" }).click();
   const dialog = page.getByRole("dialog", { name: "Runes for Longsword" });
@@ -1494,7 +1528,7 @@ test("thaumaturge sheet exposes Fling Magic damage rolls", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "E2E Fling Magic" })).toBeVisible({
     timeout: 15_000,
   });
-  await page.getByRole("button", { name: "Actions", exact: true }).click();
+  await page.getByRole("button", { name: "Play", exact: true }).click();
   const card = page.locator(".pb-class-action").filter({ hasText: "Fling Magic" });
   await expect(card).toBeVisible();
   await expect(card.locator(".action-cost")).toHaveText("2 actions");
@@ -1548,6 +1582,8 @@ test("GM places a token, chats, rolls, and opens the scenes manager", async ({ p
 
   const fogSize = page.getByLabel("Fog brush size");
   await expect(fogSize).toBeHidden();
+  await expect(page.getByRole("button", { name: "Reveal", exact: true })).toBeHidden();
+  await page.getByRole("button", { name: "Prep", exact: true }).click();
   await page.getByRole("button", { name: "Reveal", exact: true }).click();
   await expect(fogSize).toHaveValue("3");
   await page.getByRole("button", { name: "Circular fog brush" }).click();
@@ -1637,8 +1673,26 @@ test("GM places a token, chats, rolls, and opens the scenes manager", async ({ p
   });
 
   const initiativeControls = page.locator(".initiative-gm-menu");
-  await initiativeControls.getByRole("button", { name: "GM", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Roll initiative" }).click();
+  const openCombatMenu = () =>
+    initiativeControls.getByRole("button", { name: "Combat", exact: true }).click();
+  const confirmDialog = async (title: string, action: string) => {
+    const dialog = page.getByRole("dialog", { name: title });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: action, exact: true }).click();
+    await expect(dialog).toBeHidden();
+  };
+  await openCombatMenu();
+  // The menu takes keyboard focus and supports arrow navigation.
+  await expect(page.getByRole("menuitem", { name: "Start combat", exact: true })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByRole("menuitem", { name: "Roll initiative", exact: true })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu", { name: "Combat controls" })).toHaveCount(0);
+  await expect(
+    initiativeControls.getByRole("button", { name: "Combat", exact: true })
+  ).toBeFocused();
+  await openCombatMenu();
+  await page.getByRole("menuitem", { name: "Roll initiative", exact: true }).click();
   await expect(page.locator(".initiative-chip.is-active")).toBeVisible({ timeout: 15_000 });
   const heroInitiative = page.locator(".core-initiative-row").filter({
     has: page.locator(".initiative-name", { hasText: /^E2E Hero$/ }),
@@ -1653,32 +1707,40 @@ test("GM places a token, chats, rolls, and opens the scenes manager", async ({ p
   await expect(sustainReminder).toBeHidden({ timeout: 15_000 });
   await expect(page.locator(".action-pip")).toHaveCount(0);
   const roundBefore = Number((await page.locator(".initiative-round strong").textContent()) ?? "0");
-  await initiativeControls.getByRole("button", { name: "GM", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Round " + roundBefore, exact: true })
+  ).toBeVisible();
+  await openCombatMenu();
   await page.getByRole("menuitem", { name: /End round/ }).click();
   await expect(page.locator(".initiative-round strong")).toHaveText(String(roundBefore + 1));
 
-  page.once("dialog", (dialog) => dialog.accept());
-  await initiativeControls.getByRole("button", { name: "GM", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Start combat" }).click();
+  await openCombatMenu();
+  await page.getByRole("menuitem", { name: "Restart combat", exact: true }).click();
+  await confirmDialog("Restart combat?", "Restart combat");
   const combatStart = page.getByRole("dialog", { name: "Start combat" });
   await expect(combatStart).toBeVisible();
   await combatStart.getByRole("button", { name: /Prompt whole party|Start combat/ }).click();
   await expect(page.locator(".combat-setup-bar")).toContainText("Combat setup");
   await page.getByRole("button", { name: "Begin combat" }).click();
   await expect(page.locator(".initiative-round strong")).toHaveText("1");
-  await page.getByRole("button", { name: "End turn" }).click();
+  await page.getByRole("button", { name: "Next turn", exact: true }).click();
   await expect(page.locator(".initiative-round strong")).toHaveText("2");
 
-  await initiativeControls.getByRole("button", { name: "GM", exact: true }).click();
-  const undoEndTurn = page.getByRole("menuitem", { name: /Undo end turn · E2E Hero/ });
+  const undoEndTurn = page.getByRole("button", { name: /Undo end turn · E2E Hero/ });
   await expect(undoEndTurn).toBeEnabled();
-  page.once("dialog", (dialog) => dialog.accept());
   await undoEndTurn.click();
+  await confirmDialog("Undo the last end of turn?", "Undo");
   await expect(page.locator(".initiative-round strong")).toHaveText("1");
 
-  page.once("dialog", (dialog) => dialog.accept());
-  await initiativeControls.getByRole("button", { name: "GM", exact: true }).click();
-  await page.getByRole("menuitem", { name: "End combat" }).click();
+  // Cancelling the in-app confirm leaves combat running.
+  await openCombatMenu();
+  await page.getByRole("menuitem", { name: "End combat", exact: true }).click();
+  await confirmDialog("End combat?", "Cancel");
+  await expect(page.locator(".initiative-chip").first()).toBeVisible();
+
+  await openCombatMenu();
+  await page.getByRole("menuitem", { name: "End combat", exact: true }).click();
+  await confirmDialog("End combat?", "End combat");
   await expect(page.locator(".initiative-chip")).toHaveCount(0);
   await expect(page.locator(".initiative-round")).toHaveCount(0);
 
@@ -1760,7 +1822,7 @@ test("GM places a token, chats, rolls, and opens the scenes manager", async ({ p
   await expect(page.getByRole("button", { name: "Upload audio" })).toBeVisible();
 });
 
-test("starred sheet rolls appear in the Favorites tab and roll from there", async ({ page }) => {
+test("starred sheet rolls appear on Play and the quick-roll bar", async ({ page }) => {
   test.setTimeout(60_000);
   await signIn(page, admin);
   const campaignId = campaignPath.split("/").pop();
@@ -1776,22 +1838,27 @@ test("starred sheet rolls appear in the Favorites tab and roll from there", asyn
   await expect(
     athleticsRow.getByRole("button", { name: "Remove Athletics from favorites" })
   ).toHaveAttribute("aria-pressed", "true");
-  const fortitudeRow = page.locator(".pb-save-row").filter({ hasText: "Fortitude" });
+  const fortitudeRow = page.locator(".pb-plaque").filter({ hasText: "Fortitude" });
   await fortitudeRow.getByRole("button", { name: "Add Fortitude to favorites" }).click();
   await expect(
     fortitudeRow.getByRole("button", { name: "Remove Fortitude from favorites" })
   ).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByText("Saved.").first()).toBeVisible({ timeout: 15_000 });
+  // The Play tab gathers everything starred at the top.
+  const starred = page.getByRole("region", { name: "Starred rolls" });
+  await expect(starred).toContainText("Athletics");
+  await expect(starred).toContainText("Fortitude");
 
   await page.goto(campaignPath);
   await expect(page.locator(".core-connection")).toHaveClass(/is-online/, { timeout: 15_000 });
-  await page.getByRole("button", { name: "Favorites" }).click();
-  const tray = page.locator(".favorites-tray");
-  await expect(tray).toContainText("Athletics");
-  await expect(tray).toContainText("Fortitude");
-  await tray.locator(".favorite-card").filter({ hasText: "Athletics" }).getByRole("button").click();
+  const dock = page.getByRole("region", { name: "Quick rolls" });
+  await expect(dock).toContainText("Athletics");
+  await expect(dock).toContainText("Fortitude");
+  // Plain checks cost no actions, so their chips carry no action-cost icon.
+  const athleticsChip = dock.locator(".quick-dock-item").filter({ hasText: "Athletics" });
+  await expect(athleticsChip.locator(".action-cost")).toHaveCount(0);
+  await athleticsChip.getByRole("button").click();
 
-  await page.getByRole("button", { name: "Table talk" }).click();
   const rollMessage = page.locator(".chat-roll").filter({ hasText: "Athletics check" });
   await expect(rollMessage).toBeVisible({ timeout: 15_000 });
   await expect(rollMessage.locator(".roll-card")).toContainText("1d20");
@@ -1997,12 +2064,13 @@ test("GM prompts only selected players for initiative", async ({ page }) => {
   expect(rolledPlayer?.initiative ?? 0).toBeGreaterThanOrEqual(1 + playerBonus);
   expect(rolledPlayer?.initiative ?? 0).toBeLessThanOrEqual(20 + playerBonus);
 
-  page.once("dialog", (dialog) => dialog.accept());
   await page
     .locator(".initiative-gm-menu")
-    .getByRole("button", { name: "GM", exact: true })
+    .getByRole("button", { name: "Combat", exact: true })
     .click();
-  await page.getByRole("menuitem", { name: "End combat" }).click();
+  await page.getByRole("menuitem", { name: "End combat", exact: true }).click();
+  const endCombatDialog = page.getByRole("dialog", { name: "End combat?" });
+  await endCombatDialog.getByRole("button", { name: "End combat", exact: true }).click();
   await expect(page.locator(".initiative-chip")).toHaveCount(0);
 
   const deleteToken = async (token: typeof airToken, name: string) => {
@@ -2010,12 +2078,94 @@ test("GM prompts only selected players for initiative", async ({ page }) => {
     const quickPanel = page.locator(".core-token-panel");
     await expect(quickPanel).toBeVisible();
     await expect(quickPanel).toContainText(name);
+    await quickPanel.getByText("Token settings", { exact: true }).click();
     await quickPanel.getByRole("button", { name: "Delete token" }).click();
     await quickPanel.getByRole("button", { name: "Confirm delete" }).click();
     await expect(token).toHaveCount(0, { timeout: 15_000 });
   };
   if (addedAir) await deleteToken(airToken, "Air Scamp");
   if (addedPlayer) await deleteToken(playerToken, "Pathbuilder E2E Hero");
+});
+
+test("prompted player initiative rolls show their dice to the table", async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  await signIn(page, admin);
+  await page.goto(campaignPath);
+  await expect(page.locator(".core-connection")).toHaveClass(/is-online/, { timeout: 15_000 });
+
+  const playerToken = page.getByRole("button", { name: /Pathbuilder E2E Hero, character token/ });
+  let addedPlayer = false;
+  if (!(await playerToken.count())) {
+    addedPlayer = true;
+    await page.getByRole("button", { name: "Add token", exact: true }).click();
+    const addToken = page.getByRole("dialog", { name: "Add a token" });
+    await expect(addToken).toBeVisible();
+    await addToken
+      .locator(".token-add-row")
+      .filter({ has: page.locator("strong", { hasText: /^Pathbuilder E2E Hero$/ }) })
+      .getByRole("button", { name: "Place" })
+      .click();
+    await expect(addToken).toBeHidden();
+    await expect(playerToken).toBeVisible({ timeout: 15_000 });
+  }
+
+  const playerContext = await browser.newContext();
+  const playerPage = await playerContext.newPage();
+  await signIn(playerPage, importer);
+  await playerPage.goto(campaignPath);
+  await expect(playerPage.locator(".core-connection")).toHaveClass(/is-online/, {
+    timeout: 15_000,
+  });
+
+  await page.getByRole("button", { name: "Start combat", exact: true }).click();
+  const combatStart = page.getByRole("dialog", { name: "Start combat" });
+  await expect(combatStart).toBeVisible();
+  await combatStart.getByRole("button", { name: "Clear" }).click();
+  await combatStart
+    .locator(".combat-prompt-row")
+    .filter({ hasText: "E2E Importer" })
+    .getByRole("checkbox")
+    .check();
+  await combatStart.getByRole("button", { name: "Prompt selected" }).click();
+  await expect(combatStart).toBeHidden({ timeout: 15_000 });
+
+  await playerPage
+    .getByRole("button", { name: "Roll Pathbuilder E2E Hero", exact: true })
+    .click({ timeout: 15_000 });
+
+  // The prompted roll is a normal public roll: both tables get the dice reveal.
+  const playerReveal = playerPage.locator(".dice-roll-overlay");
+  await expect(playerReveal).toContainText("Initiative (Pathbuilder E2E Hero)", {
+    timeout: 15_000,
+  });
+  await expect(playerReveal).toContainText("E2E Importer rolls");
+  const gmReveal = page.locator(".dice-roll-overlay");
+  await expect(gmReveal).toContainText("Initiative (Pathbuilder E2E Hero)", { timeout: 15_000 });
+  await expect(gmReveal).toContainText("E2E Importer rolls");
+  await page.getByRole("button", { name: "Dismiss roll" }).click();
+  await expect(gmReveal).toHaveCount(0);
+  await playerContext.close();
+
+  // The last prompted roll starts round one automatically.
+  await expect(page.locator(".initiative-round strong")).toHaveText("1", { timeout: 15_000 });
+  await page
+    .locator(".initiative-gm-menu")
+    .getByRole("button", { name: "Combat", exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: "End combat", exact: true }).click();
+  const endCombatDialog = page.getByRole("dialog", { name: "End combat?" });
+  await endCombatDialog.getByRole("button", { name: "End combat", exact: true }).click();
+  await expect(page.locator(".initiative-chip")).toHaveCount(0);
+
+  if (addedPlayer) {
+    await playerToken.first().click();
+    const quickPanel = page.locator(".core-token-panel");
+    await expect(quickPanel).toBeVisible();
+    await quickPanel.getByText("Token settings", { exact: true }).click();
+    await quickPanel.getByRole("button", { name: "Delete token" }).click();
+    await quickPanel.getByRole("button", { name: "Confirm delete" }).click();
+    await expect(playerToken).toHaveCount(0, { timeout: 15_000 });
+  }
 });
 
 test("drawing tools add and erase shared map annotations", async ({ page }) => {
@@ -2132,7 +2282,7 @@ test("GM adds an elite monster token from the bestiary", async ({ page }) => {
   const quickPanel = page.locator(".core-token-panel");
   await expect(quickPanel).toBeVisible();
   await expect(quickPanel).toContainText("Goblin Warrior (Elite)");
-  await expect(quickPanel.getByText("Monster statblock")).toBeVisible();
+  await quickPanel.getByText("Monster statblock", { exact: true }).click();
   await expect(quickPanel.locator(".monster-stat-grid")).toBeVisible({ timeout: 15_000 });
   await expect(quickPanel.getByLabel("Armor class")).toBeVisible();
   await expect(quickPanel.getByRole("button", { name: "Add to initiative" })).toBeVisible();
@@ -2182,17 +2332,17 @@ test("GM rolls monster strikes and spells from the token panel", async ({ page }
   ).toHaveText("2 actions");
 
   await actions.getByRole("button", { name: "2nd", exact: true }).first().click();
-  const strikeRoll = page.getByRole("dialog", { name: /Air Scamp: Jaws attack \(2nd\) roll/ });
+  const strikeRoll = page.getByRole("region", { name: /Air Scamp: Jaws attack \(2nd\) roll/ });
   await expect(strikeRoll).toBeVisible();
   await expect(strikeRoll).toBeHidden({ timeout: 8_000 });
 
   await actions.getByRole("button", { name: "Spell attack +9" }).click();
-  const spellRoll = page.getByRole("dialog", { name: /Air Scamp: Spell attack roll/ });
+  const spellRoll = page.getByRole("region", { name: /Air Scamp: Spell attack roll/ });
   await expect(spellRoll).toBeVisible();
   await expect(spellRoll).toBeHidden({ timeout: 8_000 });
 
   await actions.getByRole("button", { name: "2d6 bludgeoning", exact: true }).click();
-  const damageRoll = page.getByRole("dialog", {
+  const damageRoll = page.getByRole("region", {
     name: /Air Scamp: Gust of Wind damage \(bludgeoning\) roll/,
   });
   await expect(damageRoll).toBeVisible();
@@ -2200,7 +2350,7 @@ test("GM rolls monster strikes and spells from the token panel", async ({ page }
 
   await actions.getByRole("checkbox", { name: "GM only" }).check();
   await actions.getByRole("button", { name: "+9", exact: true }).first().click();
-  const secretRoll = page.getByRole("dialog", { name: /Air Scamp: Jaws attack roll/ });
+  const secretRoll = page.getByRole("region", { name: /Air Scamp: Jaws attack roll/ });
   await expect(secretRoll).toBeVisible();
   await expect(secretRoll).toBeHidden({ timeout: 8_000 });
 });
@@ -2350,6 +2500,54 @@ test("builder completes a level-1 Fighter and reaches the sheet", async ({ page 
   await page.getByTitle("Choose portrait").click();
   const portraitDialog = page.getByRole("dialog", { name: "Choose a portrait" });
   await expect(portraitDialog).toBeVisible();
+
+  // Upload a wide image and crop a small square from its corner, then zoom out past its edges.
+  const wideImage = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 800;
+    canvas.height = 400;
+    const context = canvas.getContext("2d")!;
+    context.fillStyle = "#2a6";
+    context.fillRect(0, 0, 800, 400);
+    context.fillStyle = "#c33";
+    context.fillRect(600, 0, 200, 200);
+    return canvas.toDataURL("image/png").split(",")[1];
+  });
+  const [chooser] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    portraitDialog.getByRole("button", { name: "Upload & crop" }).first().click(),
+  ]);
+  await chooser.setFiles({
+    name: "wide.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(wideImage, "base64"),
+  });
+  const cropBox = portraitDialog.getByRole("group", { name: /Crop area/ });
+  await expect(cropBox).toBeVisible();
+  await expect(portraitDialog.getByText("crop 400px")).toBeVisible();
+  const stage = portraitDialog.locator(".portrait-crop-stage");
+  const handle = portraitDialog.locator(".portrait-crop-handle.is-se");
+  const handleBox = (await handle.boundingBox())!;
+  const stageBox = (await stage.boundingBox())!;
+  // Shrink from the bottom-right corner, then drag the square into the top-right corner.
+  await page.mouse.move(handleBox.x + handleBox.width / 2, handleBox.y + handleBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(handleBox.x - stageBox.width * 0.2, handleBox.y - stageBox.height * 0.4, {
+    steps: 5,
+  });
+  await page.mouse.up();
+  const smallBox = (await cropBox.boundingBox())!;
+  expect(smallBox.width).toBeLessThan(stageBox.width * 0.4);
+  await page.mouse.move(smallBox.x + smallBox.width / 2, smallBox.y + smallBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(stageBox.x + stageBox.width + 50, stageBox.y - 50, { steps: 5 });
+  await page.mouse.up();
+  const cornerBox = (await cropBox.boundingBox())!;
+  expect(cornerBox.x + cornerBox.width).toBeCloseTo(stageBox.x + stageBox.width, -1);
+  await portraitDialog.getByRole("button", { name: "Fit whole image" }).click();
+  await expect(portraitDialog.getByText("crop 800px")).toBeVisible();
+  await portraitDialog.getByRole("button", { name: "Back to library" }).click();
+
   await portraitDialog.getByLabel("Filter portraits by ancestry").selectOption("Orc");
   await portraitDialog.getByLabel("Filter portraits by role").selectOption("divine");
   const orcPortrait = portraitDialog
@@ -2380,7 +2578,7 @@ test("details edits surface an unsaved state and save explicitly", async ({ page
   test.setTimeout(60_000);
   await signIn(page, admin);
   await page.goto(fighterSheetPath);
-  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("button", { name: "Notes & Bio", exact: true }).click();
   const notes = page.getByLabel("Notes");
   await notes.fill("Details regression note");
   await expect(page.locator(".pb-save")).toHaveText("Unsaved details");
@@ -2388,7 +2586,7 @@ test("details edits surface an unsaved state and save explicitly", async ({ page
   await expect(page.locator(".pb-save")).toHaveText("Saved", { timeout: 15_000 });
 
   await page.reload();
-  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("button", { name: "Notes & Bio", exact: true }).click();
   await expect(page.getByLabel("Notes")).toHaveValue("Details regression note");
 });
 
@@ -2458,7 +2656,7 @@ test("builder tracks commander tactics and prepares the daily folio", async ({ p
   await page.getByRole("link", { name: "Open character sheet" }).click();
   await expect(page).toHaveURL(/\/characters\/[^/]+$/, { timeout: 15_000 });
   await expect(page.getByRole("heading", { name: "E2E Commander" })).toBeVisible();
-  await page.getByRole("button", { name: "Actions", exact: true }).click();
+  await page.getByRole("button", { name: "Play", exact: true }).click();
   const prepared = page.locator(".pb-subsection").filter({ hasText: "Prepared tactics" });
   await expect(prepared).toContainText("3/3");
   await expect(prepared).toContainText("Alley-Oop");
@@ -2518,7 +2716,7 @@ test("builder tracks the Runesmith repertoire and invokes etched runes", async (
   await goToStep(page, "Review");
   await page.getByRole("link", { name: "Open character sheet" }).click();
   await expect(page).toHaveURL(/\/characters\/[^/]+$/, { timeout: 15_000 });
-  await page.getByRole("button", { name: "Actions", exact: true }).click();
+  await page.getByRole("button", { name: "Play", exact: true }).click();
   const etched = page.locator(".pb-subsection").filter({ hasText: "Etched runes" });
   await expect(etched).toContainText("Atryl, Rune of Fire");
   await expect(etched).toContainText("My longsword");
@@ -2972,7 +3170,7 @@ test("builder learns a spontaneous spell at more than one rank", async ({ page }
   await expect(page.getByText(/Cast Fireball at rank 3 using a rank 4 slot/)).toBeVisible({
     timeout: 15_000,
   });
-  await page.getByRole("button", { name: "Gear", exact: true }).click();
+  await page.getByRole("button", { name: "Inventory", exact: true }).click();
   const scrollRow = page
     .locator(".pb-inventory-row")
     .filter({ hasText: "Scroll of 3rd-rank Spell" });
@@ -3071,7 +3269,7 @@ test("builder learns a spontaneous spell at more than one rank", async ({ page }
   await expect(page.getByRole("heading", { name: "E2E Ranked Sorcerer" })).toBeVisible({
     timeout: 15_000,
   });
-  await page.getByRole("button", { name: "Gear", exact: true }).click();
+  await page.getByRole("button", { name: "Inventory", exact: true }).click();
   const savedWandRow = page
     .locator(".pb-inventory-row")
     .filter({ hasText: "Magic Wand (3rd-Rank Spell)" });
@@ -3457,7 +3655,8 @@ test("builder completes a level-1 Wizard using granted curriculum spells", async
   await expect(page.getByText(/Learned Grease for 1 gp/)).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole("link", { name: /Grease/ }).first()).toBeVisible();
 
-  await page.getByRole("button", { name: "Long rest" }).click();
+  await page.getByRole("button", { name: "More sheet tools" }).click();
+  await page.getByRole("menuitem", { name: "Long rest" }).click();
   const restDialog = page.getByRole("dialog", { name: "Take a long rest" });
   await expect(restDialog).toBeVisible();
   await restDialog.getByRole("button", { name: "Take long rest" }).click();
@@ -3927,6 +4126,7 @@ test("optional roll targeting and GM-confirmed roll-card apply with undo", async
   await page.keyboard.press("Enter");
   const tokenPanel = page.locator(".core-token-panel");
   await expect(tokenPanel).toBeVisible({ timeout: 15_000 });
+  await tokenPanel.getByText("Token settings", { exact: true }).click();
   await tokenPanel.getByRole("button", { name: "Delete token" }).click();
   await tokenPanel.getByRole("button", { name: "Confirm delete" }).click();
   await expect(page.locator(`.scene-token[aria-label*="${targetToken.name}"]`)).toHaveCount(0);
@@ -4025,21 +4225,13 @@ test("key pages give every visible control an accessible name", async ({ page })
 
   await page.goto(`/characters/${hero!.id}`);
   await page.waitForTimeout(900);
-  for (const tab of [
-    "Weapons",
-    "Defense",
-    "Gear",
-    "Spells",
-    "Feats",
-    "Actions",
-    "Details",
-    "Status",
-  ]) {
+  for (const tab of ["Play", "Inventory", "Spells", "Feats & Features", "Notes & Bio", "Status"]) {
     await page.getByRole("button", { name: tab, exact: true }).click();
     await page.waitForTimeout(250);
     await scan(`sheet ${tab} tab`);
   }
-  await page.getByRole("button", { name: "Long rest" }).click();
+  await page.getByRole("button", { name: "More sheet tools" }).click();
+  await page.getByRole("menuitem", { name: "Long rest" }).click();
   await expect(page.getByRole("dialog", { name: "Take a long rest" })).toBeVisible();
   await scan("long rest dialog");
   await page

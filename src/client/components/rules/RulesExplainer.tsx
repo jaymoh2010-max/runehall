@@ -34,6 +34,8 @@ const HOTKEYS: { key: string; action: string; scope: "Table" | "GM" | "Player" |
   { key: "R", action: "Reveal fog brush", scope: "GM" },
   { key: "H", action: "Hide fog brush", scope: "GM" },
   { key: "G", action: "Drag to reveal an area", scope: "GM" },
+  { key: "Delete", action: "Delete the selected token(s) after a confirm", scope: "GM" },
+  { key: "Ctrl + Z", action: "Undo the last table action (when offered)", scope: "GM" },
   { key: "Escape", action: "Clear selection and active map tools", scope: "Table" },
 ];
 
