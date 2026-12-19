@@ -19,6 +19,38 @@ function databaseHasContent(filePath: string): boolean {
 const databaseExistedAtStart = databaseHasContent(databasePath);
 const sqlite = new DatabaseSync(databasePath);
 
+/**
+ * Compiled statements, keyed by SQL text. Call sites prepare inline on every
+ * request; reusing the compiled statement skips SQLite's parse/plan step.
+ * node:sqlite is synchronous, so a statement is never used by two callers at
+ * once. A few call sites build SQL dynamically (column lists), so the cache is
+ * bounded and evicts the least recently used entry.
+ */
+const STATEMENT_CACHE_LIMIT = 400;
+const statementCache = new Map<string, ReturnType<typeof sqlite.prepare>>();
+
+function cachedStatement(query: string): ReturnType<typeof sqlite.prepare> {
+  const cached = statementCache.get(query);
+  if (cached) {
+    // Refresh recency: Map iteration order is insertion order.
+    statementCache.delete(query);
+    statementCache.set(query, cached);
+    return cached;
+  }
+  const statement = sqlite.prepare(query);
+  statementCache.set(query, statement);
+  if (statementCache.size > STATEMENT_CACHE_LIMIT) {
+    const oldest = statementCache.keys().next().value;
+    if (oldest !== undefined) statementCache.delete(oldest);
+  }
+  return statement;
+}
+
+/** Test/diagnostic hook: number of compiled statements currently cached. */
+export function statementCacheSize(): number {
+  return statementCache.size;
+}
+
 // node:sqlite's generated types are intentionally conservative about row
 // shapes. The repository uses explicit row interfaces below, so keep a thin
 // wrapper that preserves those casts at the call sites.
@@ -27,7 +59,7 @@ export const db = {
     sqlite.exec(sql);
   },
   prepare(query: string) {
-    const statement = sqlite.prepare(query);
+    const statement = cachedStatement(query);
     return {
       get: (...params: unknown[]): any => statement.get(...(params as never[])) as any,
       all: (...params: unknown[]): any[] => statement.all(...(params as never[])) as any[],
@@ -428,15 +460,28 @@ export interface UploadedAssetRow {
   created_at: number;
 }
 
+let transactionDepth = 0;
+
+/**
+ * Run `fn` atomically. Nested calls use savepoints, so a helper that opens a
+ * transaction can be called from inside another one: an inner failure rolls
+ * back only the inner work (and rethrows), and nothing commits until the
+ * outermost call finishes.
+ */
 export function transaction<T>(fn: () => T): T {
-  db.exec("BEGIN");
+  const depth = transactionDepth;
+  const savepoint = `rh_tx_${depth}`;
+  db.exec(depth === 0 ? "BEGIN" : `SAVEPOINT ${savepoint}`);
+  transactionDepth = depth + 1;
   try {
     const result = fn();
-    db.exec("COMMIT");
+    db.exec(depth === 0 ? "COMMIT" : `RELEASE ${savepoint}`);
     return result;
   } catch (error) {
-    db.exec("ROLLBACK");
+    db.exec(depth === 0 ? "ROLLBACK" : `ROLLBACK TO ${savepoint}; RELEASE ${savepoint}`);
     throw error;
+  } finally {
+    transactionDepth = depth;
   }
 }
 

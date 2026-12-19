@@ -43,6 +43,7 @@ import { emitSceneTokenChanges } from "../tokenBroadcasts";
 import { clamp, now, safeInt, safeString } from "../util";
 import { normalizeAmbientLight, normalizePartyVisionScope } from "../../shared/lighting";
 import { filterInitiativeForPlayers } from "../../shared/initiative";
+import { initiativeVersion } from "../../shared/staleEdits";
 import { messageForViewer } from "../../shared/chat";
 import { normalizeMapLayers, SIMPLE_MAP_LAYERS } from "../../shared/mapLayers";
 import { normalizeWalls } from "../../shared/walls";
@@ -227,6 +228,9 @@ export async function registerTableRoutes(app: FastifyInstance): Promise<void> {
       canUndoTurn: Boolean(undo),
       undoTurnLabel: undo?.label ?? null,
       undoTurnKind: undo?.kind ?? null,
+      ...(role === "gm"
+        ? { initiativeVersion: initiativeVersion(state.initiative, state.round, state.turn_index) }
+        : {}),
       undoLabel: generalUndo?.label ?? null,
       messages: messageRows
         .reverse()

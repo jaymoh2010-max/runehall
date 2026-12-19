@@ -415,6 +415,15 @@ Uploaded prop art and a larger asset library are deferred.
 - Spell-row and cast-option helpers shared with the full sheet (`sheet/sheetSpells.ts`).
 - **Status:** delivered on `dev`; pending explicit promotion to `master`.
 
+## Sprint E - Concurrency and performance (delivered 19 December 2026)
+
+- Version-checked `initiative:update` and expectation-checked token HP/condition edits (refuse and resync instead of last write wins).
+- Bounded prepared-statement cache; reentrant `transaction()` with savepoints.
+- Campaign scene states loaded once per initiative broadcast and shared across players; parsed vision memoized per scene row.
+- First `CharacterSheetView.tsx` split (`sheetParts.tsx`).
+- **Follow-up:** split the sheet component body into per-tab components; split `socket.ts` by event family.
+- **Status:** delivered on `dev`; pending explicit promotion to `master`.
+
 ## Parallel tracks
 
 ### Legal & privacy

@@ -2369,6 +2369,45 @@ async function main() {
   if (resistedRow?.hpCurrent !== 12) {
     throw new Error("Resistant monster token did not lose the reduced damage");
   }
+  // An HP edit made from a stale view (the GM saw 20 before the damage) is
+  // refused and the editor gets the current token back.
+  const staleToast = waitForEvent(gmSocket, "error:toast", (payload) =>
+    /changed while you were editing/.test(payload.message)
+  );
+  const staleResync = waitForEvent(
+    gmSocket,
+    "token:updated",
+    (updated) => updated.id === resistantToken.id && updated.hpCurrent === 12
+  );
+  gmSocket.emit("token:update", {
+    campaignId: campaign.id,
+    token: { id: resistantToken.id, hpCurrent: 19 },
+    expected: { hpCurrent: 20 },
+  });
+  await Promise.all([staleToast, staleResync]);
+  const staleCheckTable = await api(`/api/campaigns/${campaign.id}/table`, { cookie: gmCookie });
+  if (
+    staleCheckTable.payload.tokens.find((entry) => entry.id === resistantToken.id)?.hpCurrent !== 12
+  ) {
+    throw new Error("A stale HP edit overwrote newer damage");
+  }
+  const freshEdit = waitForEvent(
+    gmSocket,
+    "token:updated",
+    (updated) => updated.id === resistantToken.id && updated.hpCurrent === 11
+  );
+  gmSocket.emit("token:update", {
+    campaignId: campaign.id,
+    token: { id: resistantToken.id, hpCurrent: 11 },
+    expected: { hpCurrent: 12 },
+  });
+  await freshEdit;
+  gmSocket.emit("token:update", {
+    campaignId: campaign.id,
+    token: { id: resistantToken.id, hpCurrent: 12 },
+  });
+  await delay(150);
+  log("stale token HP edits are refused; current edits apply");
   gmSocket.emit("token:update", {
     campaignId: campaign.id,
     token: {
@@ -3931,7 +3970,10 @@ async function main() {
     round: 1,
     turnIndex: 1,
   });
-  await delaySetupPromise;
+  const delaySetupState = await delaySetupPromise;
+  if (typeof delaySetupState.version !== "string") {
+    throw new Error("The GM initiative broadcast did not include a version");
+  }
   const readyResult = await emitAck(playerSocket, "initiative:ready", {
     campaignId: campaign.id,
     entryId: "dly_p",
@@ -3954,6 +3996,27 @@ async function main() {
   if (delayedState.entries.find((item) => item.id === "dly_p")?.readied) {
     throw new Error("Delaying kept the readied action");
   }
+  // A GM edit based on the order from before the player's Delay is refused,
+  // so it can't silently undo the Delay.
+  const staleOrderToast = waitForEvent(gmSocket, "error:toast", (payload) =>
+    /initiative order changed/.test(payload.message)
+  );
+  gmSocket.emit("initiative:update", {
+    campaignId: campaign.id,
+    entries: delayEntries,
+    round: 1,
+    turnIndex: 1,
+    baseVersion: delaySetupState.version,
+  });
+  await staleOrderToast;
+  const afterStaleOrder = await api(`/api/campaigns/${campaign.id}/table`, { cookie: gmCookie });
+  if (
+    afterStaleOrder.payload.turnIndex !== 2 ||
+    afterStaleOrder.payload.initiativeVersion !== delayedState.version
+  ) {
+    throw new Error("A stale initiative edit overwrote the player's Delay");
+  }
+  log("stale initiative edits are refused instead of overwriting newer turns");
   const notActiveDelay = await emitAck(playerSocket, "initiative:delay", {
     campaignId: campaign.id,
     entryId: "dly_p",

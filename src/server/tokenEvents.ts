@@ -45,15 +45,22 @@ export function campaignMapLayers(campaignId: string): MapLayerSettings {
   );
 }
 
+type CampaignLayerRow = { map_layers_enabled: number; map_layers: string } | undefined;
+
+function campaignLayerRow(campaignId: string): CampaignLayerRow {
+  return db
+    .prepare("SELECT map_layers_enabled, map_layers FROM campaigns WHERE id = ?")
+    .get(campaignId) as CampaignLayerRow;
+}
+
 function effectiveLayers(
   campaignId: string,
   scene: SceneRow,
-  layers?: MapLayerSettings
+  layers?: MapLayerSettings,
+  campaignRow?: CampaignLayerRow
 ): MapLayerSettings {
   if (layers) return layers;
-  const row = db
-    .prepare("SELECT map_layers_enabled, map_layers FROM campaigns WHERE id = ?")
-    .get(campaignId) as { map_layers_enabled: number; map_layers: string } | undefined;
+  const row = campaignRow ?? campaignLayerRow(campaignId);
   if (!row) return SIMPLE_MAP_LAYERS;
   return effectiveMapLayers(
     row.map_layers_enabled === undefined ? true : Number(row.map_layers_enabled) !== 0,
@@ -68,7 +75,31 @@ export function sceneLayersFor(campaignId: string, scene: SceneRow): MapLayerSet
   return effectiveLayers(campaignId, scene);
 }
 
+/**
+ * Parsed vision inputs per scene row. Rows are fresh objects per query, so a
+ * WeakMap entry lives exactly as long as one loaded state, which is what lets
+ * one broadcast reuse the parsed fog/walls/lights for every player.
+ */
+const sceneVisionCache = new WeakMap<SceneRow, PlayerVisionScene>();
+const visionTokensCache = new WeakMap<TokenRow[], ReturnType<typeof visionToken>[]>();
+
 function sceneVision(scene: SceneRow): PlayerVisionScene {
+  const cached = sceneVisionCache.get(scene);
+  if (cached) return cached;
+  const parsed = parseSceneVision(scene);
+  sceneVisionCache.set(scene, parsed);
+  return parsed;
+}
+
+function visionTokens(rows: TokenRow[]): ReturnType<typeof visionToken>[] {
+  const cached = visionTokensCache.get(rows);
+  if (cached) return cached;
+  const mapped = rows.map(visionToken);
+  visionTokensCache.set(rows, mapped);
+  return mapped;
+}
+
+function parseSceneVision(scene: SceneRow): PlayerVisionScene {
   return {
     width: scene.width,
     height: scene.height,
@@ -119,26 +150,41 @@ export function loadSceneVisibilityState(
   };
 }
 
+/**
+ * Every scene in a campaign with its tokens, in two queries total (not one
+ * token query per scene) and one campaign map-layer lookup.
+ */
 export function loadCampaignSceneStates(campaignId: string): SceneVisibilityState[] {
   const scenes = db
     .prepare("SELECT * FROM scenes WHERE campaign_id = ? ORDER BY sort_order ASC, created_at ASC")
     .all(campaignId) as SceneRow[];
-  return scenes.map((scene) => {
-    const tokens = db
-      .prepare("SELECT * FROM tokens WHERE scene_id = ? ORDER BY sort_order ASC, created_at ASC")
-      .all(scene.id) as TokenRow[];
-    return {
-      scene,
-      tokens,
-      layers: effectiveLayers(campaignId, scene),
-    };
-  });
+  if (!scenes.length) return [];
+  const tokenRows = db
+    .prepare(
+      `SELECT tokens.* FROM tokens
+       JOIN scenes ON scenes.id = tokens.scene_id
+       WHERE scenes.campaign_id = ?
+       ORDER BY tokens.sort_order ASC, tokens.created_at ASC`
+    )
+    .all(campaignId) as TokenRow[];
+  const tokensByScene = new Map<string, TokenRow[]>();
+  for (const row of tokenRows) {
+    const list = tokensByScene.get(row.scene_id);
+    if (list) list.push(row);
+    else tokensByScene.set(row.scene_id, [row]);
+  }
+  const campaignRow = campaignLayerRow(campaignId);
+  return scenes.map((scene) => ({
+    scene,
+    tokens: tokensByScene.get(scene.id) ?? [],
+    layers: effectiveLayers(campaignId, scene, undefined, campaignRow),
+  }));
 }
 
 export function visibleTokenIdsForState(state: SceneVisibilityState, userId: string): Set<string> {
   return playerVisibleTokenIds(
     sceneVision(state.scene),
-    state.tokens.map(visionToken),
+    visionTokens(state.tokens),
     state.layers,
     userId
   );
@@ -259,21 +305,23 @@ export function tokenVisibleToPlayers(token: Pick<Token, "sceneId" | "x" | "y" |
  * fog/LOS/lighting view. A player still sees their own token in fog, matching
  * the table snapshot.
  */
-export function hiddenTokenIdsForPlayer(campaignId: string, userId: string): Set<string> {
-  const scenes = db
-    .prepare("SELECT * FROM scenes WHERE campaign_id = ? ORDER BY sort_order ASC, created_at ASC")
-    .all(campaignId) as SceneRow[];
+/**
+ * Token ids a player can't see anywhere in the campaign. Pass `states` from
+ * `loadCampaignSceneStates` when checking several players, so the scenes and
+ * tokens are loaded and parsed once instead of once per player.
+ */
+export function hiddenTokenIdsForPlayer(
+  campaignId: string,
+  userId: string,
+  states: SceneVisibilityState[] = loadCampaignSceneStates(campaignId)
+): Set<string> {
   const hidden = new Set<string>();
-  for (const scene of scenes) {
-    const rows = db.prepare("SELECT * FROM tokens WHERE scene_id = ?").all(scene.id) as TokenRow[];
-    const state: SceneVisibilityState = {
-      scene,
-      tokens: rows,
-      layers: effectiveLayers(campaignId, scene),
-    };
-    const visible = visibleTokenIdsForState(state, userId);
-    for (const row of rows) {
-      if (Number(row.hidden) !== 0 || Number(scene.visible) === 0 || !visible.has(row.id)) {
+  for (const state of states) {
+    const sceneHidden = Number(state.scene.visible) === 0;
+    // A GM-only scene hides everything; skip the vision pass entirely.
+    const visible = sceneHidden ? null : visibleTokenIdsForState(state, userId);
+    for (const row of state.tokens) {
+      if (sceneHidden || Number(row.hidden) !== 0 || !visible!.has(row.id)) {
         hidden.add(row.id);
       }
     }

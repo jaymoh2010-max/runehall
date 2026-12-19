@@ -328,18 +328,13 @@ function applyTableEffect(
   }
   const ts = now();
   if (snapshot.characters.length) {
-    db.exec("BEGIN");
-    try {
+    transaction(() => {
       for (const row of snapshot.characters) {
         db.prepare(
           "UPDATE characters SET data = ?, summary = ?, updated_at = ?, revision = revision + 1 WHERE id = ?"
         ).run(row.data, row.summary, ts, row.id);
       }
-      db.exec("COMMIT");
-    } catch (error) {
-      db.exec("ROLLBACK");
-      throw error;
-    }
+    });
     for (const row of snapshot.characters) {
       const current = currentCharacterById.get(row.id);
       if (!current) continue;
@@ -411,18 +406,13 @@ function applyCharacters(
     }
   }
   const ts = now();
-  db.exec("BEGIN");
-  try {
+  transaction(() => {
     for (const row of snapshot.rows) {
       db.prepare(
         "UPDATE characters SET data = ?, summary = ?, updated_at = ?, revision = revision + 1 WHERE id = ?"
       ).run(row.data, row.summary, ts, row.id);
     }
-    db.exec("COMMIT");
-  } catch (error) {
-    db.exec("ROLLBACK");
-    throw error;
-  }
+  });
   for (const row of snapshot.rows) {
     const updated = currentById.get(row.id);
     if (!updated) continue;
