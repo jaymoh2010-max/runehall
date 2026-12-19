@@ -436,6 +436,12 @@ Uploaded prop art and a larger asset library are deferred.
 - `@layer tokens, app, overrides` with all existing CSS in `app`; verified pixel-identical against the baselines.
 - **Status:** delivered on `dev`; pending explicit promotion to `master`.
 
+## Sprint G - Character sheet tab split (delivered 19 December 2026)
+
+- Inventory, Spells, Feats, Details, and Status tabs moved to typed components in `sheet/tabs/`; `CharacterSheetView.tsx` is about 6.0k lines (from 8.4k before Sprint C).
+- **Follow-up:** the Play tab and header could follow once their shared state is grouped.
+- **Status:** delivered on `dev`; pending explicit promotion to `master`.
+
 ## Parallel tracks
 
 ### Legal & privacy
