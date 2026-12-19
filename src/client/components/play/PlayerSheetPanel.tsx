@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ExternalLink, Eye, Heart, Shield, Sparkles } from "lucide-react";
 import type {
@@ -38,6 +38,13 @@ function damageMeta(attack: DerivedAttack, critical = false): DiceRollMeta {
 import { api, formatDate } from "../../api";
 import { ActionCost, Badge, EmptyState, Spinner, Tag } from "../ui";
 import { FavoriteTray } from "../table/ChatPanel";
+import {
+  PhoneConditions,
+  PhoneHpControls,
+  PhoneSpells,
+  usePhoneSheetSave,
+} from "./PlayerSheetControls";
+import { contextSignature } from "./phoneSheet";
 
 const SAVE_LABELS: Record<SaveKey, string> = {
   fortitude: "Fortitude",
@@ -51,7 +58,7 @@ function hpPercent(derived: DerivedCharacter): number {
 }
 
 export function PlayerSheetPanel({
-  character,
+  character: liveCharacter,
   onRoll,
   favorites,
   campaignUrl,
@@ -72,12 +79,17 @@ export function PlayerSheetPanel({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [showAllSkills, setShowAllSkills] = useState(false);
+  const { record: character, saving, save } = usePhoneSheetSave(liveCharacter);
 
-  const revisionKey = character
-    ? `${character.id}:${character.revision}:${character.updatedAt}`
-    : "";
+  // Play-state edits (HP, conditions) don't change the context, so only a
+  // build change or a different character refetches it.
+  const characterId = character?.id ?? null;
+  const signature = character ? contextSignature(character.data) : "";
+  const draftRef = useRef(character?.data ?? null);
+  draftRef.current = character?.data ?? null;
   useEffect(() => {
-    if (!character) {
+    const draft = draftRef.current;
+    if (!characterId || !draft) {
       setContext(null);
       setLoading(false);
       setError("");
@@ -86,12 +98,12 @@ export function PlayerSheetPanel({
     let cancelled = false;
     setLoading(true);
     setError("");
-    api<{ context: CharacterContext }>(`/api/characters/${character.id}/context`, {
+    api<{ context: CharacterContext }>(`/api/characters/${characterId}/context`, {
       method: "POST",
-      body: { draft: character.data },
+      body: { draft },
     })
       .then((result) => {
-        if (!cancelled) setContext({ characterId: character.id, value: result.context });
+        if (!cancelled) setContext({ characterId, value: result.context });
       })
       .catch((err) => {
         if (!cancelled) {
@@ -105,7 +117,10 @@ export function PlayerSheetPanel({
     return () => {
       cancelled = true;
     };
-  }, [character, revisionKey]);
+    // `signature` stands in for the build-relevant parts of the draft, which
+    // is read through a ref so play-state edits don't refetch.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [characterId, signature]);
 
   const activeContext = character && context?.characterId === character.id ? context.value : null;
   const derived = useMemo(
@@ -164,9 +179,13 @@ export function PlayerSheetPanel({
             {(derived?.currentHp ?? summary?.currentHp ?? 0).toLocaleString()} /{" "}
             {(derived?.maxHp ?? summary?.hp ?? 0).toLocaleString()}
           </strong>
+          {derived && derived.tempHp > 0 ? (
+            <span className="play-temp-hp">+{derived.tempHp} temporary</span>
+          ) : null}
           <div className="play-hp-bar">
             <span style={{ width: `${derived ? hpPercent(derived) : 100}%` }} />
           </div>
+          {derived ? <PhoneHpControls derived={derived} saving={saving} save={save} /> : null}
         </div>
         <div className="play-vital">
           <span>
@@ -230,7 +249,9 @@ export function PlayerSheetPanel({
         </div>
       </section>
 
-      {conditions.length ? (
+      {derived ? (
+        <PhoneConditions draft={character.data} derived={derived} saving={saving} save={save} />
+      ) : conditions.length ? (
         <section className="play-sheet-section">
           <div className="play-sheet-section-head">
             <h2>Conditions</h2>
@@ -378,7 +399,17 @@ export function PlayerSheetPanel({
         </section>
       ) : null}
 
-      {summary?.spellDc !== null && summary?.spellDc !== undefined ? (
+      {derived && activeContext ? (
+        <PhoneSpells
+          record={character}
+          context={activeContext}
+          derived={derived}
+          saving={saving}
+          save={save}
+          onRoll={onRoll}
+          online={online}
+        />
+      ) : summary?.spellDc !== null && summary?.spellDc !== undefined ? (
         <section className="play-sheet-section">
           <div className="play-sheet-section-head">
             <h2>Spellcasting</h2>
@@ -391,8 +422,8 @@ export function PlayerSheetPanel({
       ) : null}
 
       <p className="tiny muted play-sheet-note">
-        This is the read-only play sheet. Use <strong>Full sheet</strong> for editing, inventory,
-        and the builder.
+        Track HP, conditions, and spells here. Use <strong>Full sheet</strong> for inventory, area
+        placement, summons, and the builder.
         {character.updatedAt ? ` Saved ${formatDate(character.updatedAt)}.` : ""}
       </p>
     </div>

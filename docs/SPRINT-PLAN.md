@@ -408,6 +408,13 @@ Uploaded prop art and a larger asset library are deferred.
 - Evolution Feat picker keeps imported bonus feats; `summon:create` no longer depends on an ack callback.
 - **Status:** delivered on `dev`; pending explicit promotion to `master`.
 
+## Sprint C - Phone sheet v2 (delivered 19 December 2026)
+
+- Interactive HP (damage, heal, temporary HP), conditions (add, raise/lower, remove), focus points, spell slots, and spell casting with attack and damage rolls on the phone play sheet.
+- Revision-checked, serialized saves with conflict refresh; context refetch only on build changes.
+- Spell-row and cast-option helpers shared with the full sheet (`sheet/sheetSpells.ts`).
+- **Status:** delivered on `dev`; pending explicit promotion to `master`.
+
 ## Parallel tracks
 
 ### Legal & privacy

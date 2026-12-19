@@ -316,6 +316,130 @@ button.play-vital-roll:active {
   border-top: 1px solid var(--line);
   padding-top: 12px;
 }
+.play-temp-hp {
+  color: var(--blue, #7fb2ff);
+  font-size: 0.75rem;
+}
+.play-hp-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 4px;
+}
+.play-hp-amount input,
+.play-condition-add select,
+.play-spell-actions select {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2, #121821);
+  color: var(--text);
+  padding: 0 10px;
+  font-size: 16px;
+}
+.play-hp-controls .play-touch-button {
+  justify-content: center;
+}
+.play-touch-button:disabled {
+  opacity: 0.5;
+}
+.play-touch-button.is-damage {
+  border-color: rgba(224, 90, 90, 0.5);
+}
+.play-touch-button.is-heal {
+  border-color: rgba(90, 190, 120, 0.5);
+}
+.play-condition-list,
+.play-spell-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.play-condition {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 4px 4px 4px 12px;
+}
+.play-condition-actions {
+  display: flex;
+  gap: 4px;
+}
+.play-condition-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+}
+.play-slot-row {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+}
+.play-slot-pips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.play-slot-pips button {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid var(--line-strong);
+  background: transparent;
+}
+.play-slot-pips button.is-filled {
+  background: var(--gold-bright);
+  border-color: var(--gold-bright);
+}
+.play-slot-pips button.is-used {
+  background: transparent;
+}
+.play-spell {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.play-spell-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.play-spell-head > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.play-spell-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.play-spell-actions select {
+  flex: 1 1 160px;
+  width: auto;
+}
+.play-spell-actions .play-touch-button {
+  min-width: 56px;
+  justify-content: center;
+}
+.play-touch-button.is-cast {
+  border-color: rgba(150, 120, 230, 0.55);
+}
 .play-character-picker {
   width: min(720px, 100%);
   margin: 0 auto 12px;

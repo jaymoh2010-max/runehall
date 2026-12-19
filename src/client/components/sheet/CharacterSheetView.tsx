@@ -73,7 +73,6 @@ import {
   computeCharacter,
   isPreparedCasterClass,
   normalizeCharacterDraft,
-  preparedCantripIds,
   signed,
   sourceSpellIds,
   spellSourceLabel,
@@ -137,13 +136,11 @@ import type { LongRestResult } from "../../../shared/rest";
 import {
   canRestoreSpellUse,
   cantripCastRank,
-  castSpell,
   resetSpellUses,
   restoreSpellUse,
   setApparitionPipsUsed,
   setFontPipsUsed,
   setSlotPipsUsed,
-  spellCastOptions,
   spellAttackMode,
   spellDamageAtRank,
   spellRequiresAttackRoll,
@@ -156,7 +153,6 @@ import {
   spellDurationRounds,
   type CastAreaRequest,
 } from "../../../shared/templates";
-import { innateUsesRemaining } from "../../../shared/innate";
 import {
   COMMANDER_TACTICS_BY_ID,
   commanderFeatIds,
@@ -210,6 +206,13 @@ import {
   spellFavoriteProfile,
   spellPartRollMeta,
 } from "./sheetFavorites";
+import {
+  castChoiceFromValue,
+  castOptionValue,
+  castSheetSpell,
+  sheetSpellCastOptions,
+  sheetSpellEntries,
+} from "./sheetSpells";
 import { CREATE_THRALL_SPELL_ID, thrallProfileForCharacter } from "../../../shared/thralls";
 import {
   beginSustainedSpell,
@@ -355,23 +358,6 @@ const COMPANION_KIND_LABELS: Record<string, string> = {
   eidolon: "Eidolon",
   summon: "Summon",
 };
-
-function castOptionValue(option: { rank: number; resource: string; castRank?: number }): string {
-  const suffix =
-    option.castRank !== undefined && option.castRank !== option.rank ? `:${option.castRank}` : "";
-  return `${option.rank}:${option.resource}${suffix}`;
-}
-
-function castChoiceFromValue(value: string): SpellCastChoice | null {
-  const [rankText, resource, castRankText] = value.split(":");
-  if (!resource) return null;
-  const castRank = Number(castRankText);
-  return {
-    rank: Number(rankText),
-    resource: resource as SpellCastChoice["resource"],
-    ...(castRankText && Number.isFinite(castRank) ? { castRank } : {}),
-  };
-}
 
 /** Coins are whole, non-negative values; keep absurd pastes from overflowing. */
 function parsePurseCoin(value: string): number {
@@ -2736,59 +2722,16 @@ export function CharacterSheetView({
     return { max, remaining: Math.max(0, max - used) };
   };
 
-  const spellEntries = useMemo(() => {
-    if (!draft || !context) return [];
-    const preparedCaster = isPreparedCasterClass(context.classData?.name);
-    const grantedGroups = (derived?.grantedSpells ?? []).map((spell) => ({
-      label:
-        spell.kind === "focus" || spell.kind === "focusCantrip"
-          ? "Focus"
-          : spell.kind === "curriculum"
-            ? "Curriculum"
-            : "Granted",
-      ids: [spell.id],
-    }));
-    const groups: { label: string; ids: string[] }[] = [
-      {
-        label: preparedCaster ? "Prepared cantrips" : "Cantrips",
-        ids: preparedCantripIds(draft, context),
-      },
-      { label: "Prepared", ids: draft.spells.prepared },
-      { label: "Studious", ids: draft.spells.studiousPrepared },
-      {
-        label: "Apparition",
-        ids: (derived?.animistApparitions?.repertoire ?? []).map((entry) => entry.spell.id),
-      },
-      { label: "Spells", ids: sourceSpellIds(draft, classData) },
-      {
-        label: "Multiclass",
-        ids: [...draft.spells.multiclassCantrips, ...draft.spells.multiclassSpells],
-      },
-      { label: "Focus", ids: draft.spells.focus },
-      { label: "Innate", ids: draft.spells.innate },
-      { label: "Rituals", ids: draft.spells.rituals },
-      ...grantedGroups,
-    ];
-    const seen = new Set<string>();
-    return groups.flatMap((group) =>
-      [...new Set(group.ids)]
-        .filter((id) => {
-          // Prepared casters list known spells in their book and again in
-          // today's preparations; show the prepared copy once. Innate copies
-          // spend a different resource, so they stay visible alongside a
-          // cantrip or prepared copy of the same spell.
-          if (group.label === "Innate") return true;
-          if (seen.has(id)) return false;
-          seen.add(id);
-          return true;
-        })
-        .map((id) => ({
-          group: group.label,
-          spell: context.spells[id] ?? null,
-          id,
-        }))
-    );
-  }, [context, derived?.animistApparitions?.repertoire, derived?.grantedSpells, draft, classData]);
+  const spellEntries = useMemo(
+    () =>
+      draft && context
+        ? sheetSpellEntries(draft, context, {
+            grantedSpells: derived?.grantedSpells ?? [],
+            animistApparitions: derived?.animistApparitions ?? null,
+          })
+        : [],
+    [context, derived?.animistApparitions, derived?.grantedSpells, draft]
+  );
 
   const pendingThrallProfile = useMemo(() => {
     if (!pendingThrall || !draft || !context || !derived || !character) return null;
@@ -3022,18 +2965,14 @@ export function CharacterSheetView({
 
   const optionsForSpell = useCallback(
     (spell: Spell, group: string) =>
-      spellCastOptions(spell, draft as CharacterDraft, context as CharacterContext, {
-        focus: group === "Focus",
-        focusPointsMax: derived?.focusPointsMax ?? 0,
-        innate: group === "Innate",
-        innateRemaining:
-          group === "Innate" && draft ? innateUsesRemaining(draft, spell) : undefined,
-        multiclass: group === "Multiclass",
-        multiclassCasting: derived?.multiclassCaster?.casting,
-        multiclassSlots: derived?.multiclassCaster?.spellSlots ?? [],
-        multiclassSlotsUsed: draft?.spells.multiclassSlotsUsed,
-      }),
-    [context, derived?.focusPointsMax, derived?.multiclassCaster, draft]
+      sheetSpellCastOptions(
+        spell,
+        group,
+        draft as CharacterDraft,
+        context as CharacterContext,
+        derived ?? null
+      ),
+    [context, derived, draft]
   );
 
   const cast = async (spell: Spell, group: string) => {
@@ -3050,16 +2989,7 @@ export function CharacterSheetView({
         toast("No spell resource is available for that spell.", "error");
         return;
       }
-      const result = castSpell(currentDraft, spell, context, choice, {
-        focus: group === "Focus",
-        focusPointsMax: derived?.focusPointsMax ?? 0,
-        innate: group === "Innate",
-        innateRemaining: group === "Innate" ? innateUsesRemaining(currentDraft, spell) : undefined,
-        multiclass: group === "Multiclass",
-        multiclassCasting: derived?.multiclassCaster?.casting,
-        multiclassSlots: derived?.multiclassCaster?.spellSlots ?? [],
-        multiclassSlotsUsed: currentDraft.spells.multiclassSlotsUsed,
-      });
+      const result = castSheetSpell(currentDraft, spell, group, context, choice, derived ?? null);
       if (!result) {
         toast("That spell has no uses left at the selected rank.", "error");
         return;

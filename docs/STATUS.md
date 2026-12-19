@@ -13,6 +13,15 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 - **Retired / archive-only** — removed from the live UI. Some data still round-trips through campaign export/import or remains inert in old databases.
 - **Planned** — approved product scope. The sprint plan is in [SPRINT-PLAN.md](SPRINT-PLAN.md).
 
+## Sprint C (phone sheet v2) delivered (19 December 2026)
+
+- **HP:** the phone play sheet has an amount field with **Damage**, **Heal**, and **Temp** buttons. They use the same `applyHpEditToDraft` rules as the full sheet, so temporary HP absorbs first and dying/wounded update. Temporary HP shows under the HP total.
+- **Conditions:** add any compendium condition, raise or lower valued ones (lowering to 0 removes them), and remove any condition. Changes go through `applyConditionChanges`, so drained still adjusts HP.
+- **Spells:** the phone lists the same spell rows as the full sheet, with focus-point and per-rank slot pips, a resource picker when there is more than one way to cast, **Cast**, spell attack, and damage/healing roll buttons. Casting spends the resource, starts sustained tracking, and posts the cast to chat. Area placement, summons, and thralls stay on the full sheet.
+- **Saves:** every phone edit uses the revision-checked `PUT /api/characters/:id`. Saves run one at a time (controls disable while saving); a 409 adopts the server copy and asks the player to retry instead of overwriting. Play-state edits no longer refetch the character context.
+- **Refactor:** spell-row listing and cast-option helpers moved from `CharacterSheetView.tsx` to `sheet/sheetSpells.ts`, shared by both sheets.
+- **Coverage:** unit tests for the phone condition, slot, and signature helpers and the shared spell helpers; an E2E (`tests/e2e/phone-sheet.spec.ts`) covers damage, heal, temp HP, conditions, and casting a prepared spell from a 390px phone.
+
 ## Sprint B part 2 (Delay/Ready, hazards) delivered (19 December 2026)
 
 - **Delay:** the active combatant's owner or the GM can **Delay**. End-of-turn effects resolve as the turn passes; a **Return** button on the delayed chip puts the creature right after the current one with that creature's initiative, and the resumed turn skips start- and end-of-turn automation that already ran. If the order comes around before it returns, the creature simply takes that turn (PF2e: a full-round delay forfeits the delayed turn).
