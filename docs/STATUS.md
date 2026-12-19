@@ -13,6 +13,13 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 - **Retired / archive-only** — removed from the live UI. Some data still round-trips through campaign export/import or remains inert in old databases.
 - **Planned** — approved product scope. The sprint plan is in [SPRINT-PLAN.md](SPRINT-PLAN.md).
 
+## Sprint G (character sheet tabs split) delivered (19 December 2026)
+
+- **Split:** the Inventory, Spells, Feats & Features, Notes & Bio, and Status tabs of `CharacterSheetView.tsx` are now components in `sheet/tabs/`. `CharacterSheetView.tsx` went from about 8.1k to 6.0k lines.
+- **Typed props:** each tab receives exactly the component values it uses (10 to 55 props). The set came from an AST scan of each tab's JSX, and the types came from the compiler's own inference, so behavior and types are unchanged. 41 imports the parent no longer needed were removed.
+- **Unchanged:** the tabs hold no hooks, so they mount and unmount on tab switch exactly as before. The visual baselines, including all four captured sheet tabs, match pixel for pixel.
+- The Play tab and the sheet header remain in the parent; they share more state with the rest of the sheet.
+
 ## Sprint F (visual baselines and cascade layers) delivered (19 December 2026)
 
 - **Visual baselines:** `npm run visual` compares 14 Playwright screenshots against per-platform baselines: public pages, dashboard, four sheet tabs, builder, library, GM table, a modal, phone sheet, and high contrast. It uses fixed seed data, masks dates, and pins random invite codes. It is a separate config, not part of `npm run e2e`.

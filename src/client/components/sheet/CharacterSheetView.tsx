@@ -20,23 +20,17 @@ import {
   CircleAlert,
   Crosshair,
   Dices,
-  FolderInput,
   Heart,
   Maximize2,
   Minimize2,
   Minus,
   Moon,
   MoreHorizontal,
-  Package,
   Pencil,
   Plus,
   Printer,
-  RefreshCw,
   Search,
   Shield,
-  Sparkles,
-  Swords,
-  TreePine,
   X,
 } from "lucide-react";
 import type {
@@ -79,7 +73,6 @@ import {
 import {
   ammoKindForAmmo,
   consumeAttackItem,
-  currencyToCp,
   remainingKitContents,
   sellItemQuantity,
   setItemQuantity,
@@ -89,25 +82,17 @@ import {
 import {
   AFFLICTION_PRESETS,
   afflictionFromCompendium,
-  afflictionTypeLabel,
   applyAfflictionSave,
-  formatAfflictionDuration,
   newAfflictionId,
   normalizeAffliction,
 } from "../../../shared/afflictions";
 import { learnSpellCostCp, learnSpellDc } from "../../../shared/spellLearning";
 import {
   flexibleWandRank,
-  isSpellScroll,
-  scrollSpellRank,
-  specificWandSpell,
-  staffSpells,
-  staffSpecialEffect,
   staffEffectInfo,
   type StaffEffectBonus,
-  wandSpellRank,
 } from "../../../shared/itemSpellcasting";
-import { activateItemOnDraft, itemUseInfo } from "../../../shared/itemActivation";
+import { activateItemOnDraft } from "../../../shared/itemActivation";
 import { SpellPicker } from "../builder/pickers";
 import { applyConditionChanges } from "../../../shared/conditions";
 import { applyHpEditToDraft } from "../../../shared/damage";
@@ -115,30 +100,17 @@ import {
   hasRecoveryFeat,
   medicineRank,
   prepareDailyRecoveryState,
-  RECOVERY_ACTIVITIES,
   recoveryActivityLabel,
   recoveryDcsForRank,
   type RecoveryActivity,
 } from "../../../shared/recovery";
 import { conditionBaseName } from "../../../shared/tokens";
-import {
-  applyRefocus,
-  hasGraveSpells,
-  REFOCUS_MINUTES,
-  setFocusPoints,
-  type RefocusResult,
-} from "../../../shared/refocus";
+import { applyRefocus, hasGraveSpells, REFOCUS_MINUTES } from "../../../shared/refocus";
 import { applyAttackPenalty, rollFormula, upgradeDegreeOfSuccess } from "../../../shared/dice";
 import type { LongRestResult } from "../../../shared/rest";
 import {
-  canRestoreSpellUse,
   cantripCastRank,
-  resetSpellUses,
   restoreSpellUse,
-  setApparitionPipsUsed,
-  setFontPipsUsed,
-  setSlotPipsUsed,
-  spellAttackMode,
   spellDamageAtRank,
   spellRequiresAttackRoll,
   spellRollParts,
@@ -166,14 +138,8 @@ import {
   detachRuneToInventory,
   etchRuneFromInventory,
 } from "../../../shared/runeLifecycle";
-import {
-  propertyRuneCount,
-  propertyRuneSlots,
-  runeCategory,
-  runeUsageForTarget,
-} from "../../../shared/runes";
-import { psiAmpFor } from "../../../shared/psiAmps";
-import { ritualPrimaryCheckInfo, ritualPrimarySkillNames } from "../../../shared/ritual";
+import { propertyRuneCount, propertyRuneSlots, runeCategory } from "../../../shared/runes";
+import { ritualPrimaryCheckInfo } from "../../../shared/ritual";
 import { classActionsFor } from "../../../shared/classActions";
 import { rememberItems } from "../../../shared/remember";
 import {
@@ -194,13 +160,11 @@ import {
   buildPerceptionFavorite,
   buildSaveFavorite,
   buildSkillFavorite,
-  buildSpellFavorite,
   buildWeaponFavorite,
   attackRollMeta,
   damageRollMeta,
   refreshFavorite,
   sheetActionChecks,
-  spellFavoriteProfile,
   spellPartRollMeta,
 } from "./sheetFavorites";
 import {
@@ -220,17 +184,14 @@ import {
 import { api, ApiError, formatCp } from "../../api";
 import { useConditionOptions } from "../../conditionOptions";
 import { errorMessage, useSession, useToasts } from "../../stores";
-import { CharacterExportButtons } from "../CharacterExportButtons";
 import { MoveCampaignWizard } from "../MoveCampaignWizard";
 import { DailyPreparationsModal } from "../DailyPreparationsModal";
 import { DiceRollOverlay } from "../DiceRollOverlay";
 import { getDisplayPreferences, shouldRevealRoll } from "../../displayPreferences";
 import { LongRestModal } from "../LongRestModal";
 import { AfflictionPicker } from "./AfflictionPicker";
-import { CompanionWorkspace } from "./CompanionWorkspace";
 import { RollTargetPicker } from "../table/RollTargetPicker";
 import { rollMetaPayload, rollOutcomeText } from "../table/rollHelpers";
-import { TurnEffectsEditor } from "../table/TurnEffectsEditor";
 
 const CharacterBuilderPage = lazy(() =>
   import("../../pages/CharacterBuilderPage").then((module) => ({
@@ -244,11 +205,8 @@ import { MathModal } from "./MathModal";
 import { SummonPlacement, type PendingSummon } from "./SummonPlacement";
 import { summonLevelCap } from "../../../shared/summons";
 import { RememberRail } from "./RememberRail";
-import { LegalityLedger } from "./LegalityLedger";
 import {
   ActionCost,
-  Avatar,
-  Badge,
   Button,
   Field,
   Input,
@@ -273,24 +231,24 @@ import {
   type CostGroupId,
   COST_GROUPS,
   costGroupOf,
-  COIN_LABELS,
-  COMPANION_KIND_LABELS,
   parsePurseCoin,
   ABILITY_LABELS,
   SAVE_LABELS,
   type ItemCategoryId,
-  type ItemSubcategory,
   ITEM_CATEGORY_LABELS,
   ITEM_CATEGORIES,
   ITEM_CATEGORY_ORDER,
   ITEM_LEVEL_FILTERS,
-  itemCategoryForType,
   itemCategoryFor,
-  equipmentTypeLabel,
   type LastRoll,
   type RecoveryResult,
   type RefocusOutcome,
 } from "./sheetParts";
+import { InventoryTab } from "./tabs/InventoryTab";
+import { SpellsTab } from "./tabs/SpellsTab";
+import { FeatsTab } from "./tabs/FeatsTab";
+import { DetailsTab } from "./tabs/DetailsTab";
+import { StatusTab } from "./tabs/StatusTab";
 
 export function CharacterSheetView({
   characterId,
@@ -4412,1621 +4370,112 @@ export function CharacterSheetView({
             ) : null}
 
             {tab === "gear" ? (
-              <div className="pb-stack">
-                <div className="pb-purse">
-                  <div className="pb-purse-head">
-                    <span className="pb-purse-title">Purse</span>
-                    {canEdit && !purseEditing ? (
-                      <button type="button" className="pb-small-button" onClick={startPurseEdit}>
-                        Edit money
-                      </button>
-                    ) : null}
-                  </div>
-                  <div className={`pb-currency ${purseEditing ? "is-editing" : ""}`}>
-                    {(["gp", "sp", "cp"] as const).map((coin) => (
-                      <div key={coin}>
-                        <span>{coin.toUpperCase()}</span>
-                        {purseEditing ? (
-                          <Input
-                            className="pb-coin-input"
-                            type="number"
-                            min={0}
-                            step={1}
-                            inputMode="numeric"
-                            aria-label={`${COIN_LABELS[coin]} coins`}
-                            value={purseDraft[coin]}
-                            disabled={purseSaving}
-                            onChange={(event) =>
-                              setPurseDraft((current) => ({
-                                ...current,
-                                [coin]: event.target.value,
-                              }))
-                            }
-                            onKeyDown={(event) => {
-                              if (event.key === "Enter") {
-                                event.preventDefault();
-                                void savePurse();
-                              } else if (event.key === "Escape") {
-                                event.preventDefault();
-                                cancelPurseEdit();
-                              }
-                            }}
-                          />
-                        ) : (
-                          <strong>{draft.currency[coin]}</strong>
-                        )}
-                      </div>
-                    ))}
-                    <div>
-                      <span>Total</span>
-                      <strong>
-                        {formatCp(
-                          currencyToCp(
-                            purseEditing
-                              ? {
-                                  gp: parsePurseCoin(purseDraft.gp),
-                                  sp: parsePurseCoin(purseDraft.sp),
-                                  cp: parsePurseCoin(purseDraft.cp),
-                                }
-                              : draft.currency
-                          )
-                        )}
-                      </strong>
-                    </div>
-                  </div>
-                  {purseEditing ? (
-                    <div className="pb-purse-actions">
-                      <span className="tiny muted">
-                        {character?.campaignId && character.permissions?.canAdvance === false
-                          ? "Saving sends the GM a private chat notice."
-                          : "Coins carried on this character."}
-                      </span>
-                      <button
-                        type="button"
-                        className="pb-small-button"
-                        onClick={cancelPurseEdit}
-                        disabled={purseSaving}
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        type="button"
-                        className="pb-small-button is-primary"
-                        onClick={() => void savePurse()}
-                        disabled={purseSaving}
-                      >
-                        {purseSaving ? "Saving…" : "Save money"}
-                      </button>
-                    </div>
-                  ) : null}
-                </div>
-
-                <div className="pb-gear-search">
-                  <div
-                    className="pb-filter-row pb-category-row"
-                    role="group"
-                    aria-label="Item categories"
-                  >
-                    {ITEM_CATEGORIES.map((category) => (
-                      <button
-                        key={category.id}
-                        type="button"
-                        className={itemCategory === category.id ? "is-active" : ""}
-                        aria-pressed={itemCategory === category.id}
-                        onClick={() => {
-                          setItemCategory(category.id);
-                          setItemSubcategory("all");
-                          setItemLimit(30);
-                        }}
-                      >
-                        {ITEM_CATEGORY_LABELS[category.id]}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="pb-search-row">
-                    <Search size={14} />
-                    <input
-                      value={itemQuery}
-                      onChange={(event) => {
-                        setItemQuery(event.target.value);
-                        setItemLimit(30);
-                      }}
-                      placeholder="Search the item database"
-                      aria-label="Search the item database"
-                    />
-                    {itemLoading ? <span className="pb-loading-dot" /> : null}
-                  </div>
-                  {itemSubcategories.length ? (
-                    <div
-                      className="pb-filter-row pb-subcategory-row"
-                      role="group"
-                      aria-label="Item subcategories"
-                    >
-                      {itemSubcategories.map((subcategory) => (
-                        <button
-                          key={subcategory.id}
-                          type="button"
-                          className={itemSubcategory === subcategory.id ? "is-active" : ""}
-                          aria-pressed={itemSubcategory === subcategory.id}
-                          onClick={() => {
-                            setItemSubcategory(subcategory.id);
-                            setItemLimit(30);
-                          }}
-                        >
-                          {subcategory.label}
-                        </button>
-                      ))}
-                    </div>
-                  ) : null}
-                  <div className="pb-item-filter-row">
-                    <select
-                      className="pb-gear-filter-select"
-                      value={itemLevelFilter}
-                      aria-label="Item level"
-                      onChange={(event) => {
-                        setItemLevelFilter(event.target.value);
-                        setItemLimit(30);
-                      }}
-                    >
-                      {ITEM_LEVEL_FILTERS.map((level) => (
-                        <option key={level.id} value={level.id}>
-                          {level.label}
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      type="button"
-                      className={`pb-filter-chip ${itemMagicOnly ? "is-active" : ""}`}
-                      aria-pressed={itemMagicOnly}
-                      title="Show only items with the magical trait"
-                      onClick={() => {
-                        setItemMagicOnly((current) => !current);
-                        setItemLimit(30);
-                      }}
-                    >
-                      Magic only
-                    </button>
-                    {itemFiltersActive ? (
-                      <button
-                        type="button"
-                        className="pb-filter-chip"
-                        aria-label="Reset item filters"
-                        onClick={() => {
-                          setItemQuery("");
-                          setItemCategory("all");
-                          setItemSubcategory("all");
-                          setItemLevelFilter("all");
-                          setItemMagicOnly(false);
-                          setItemLimit(30);
-                        }}
-                      >
-                        Reset
-                      </button>
-                    ) : null}
-                    <span className="pb-item-count" role="status">
-                      {itemLoading
-                        ? "Searching…"
-                        : `${itemTotal.toLocaleString()} item${itemTotal === 1 ? "" : "s"}`}
-                    </span>
-                  </div>
-                  {itemError ? <p className="pb-error-text">{itemError}</p> : null}
-                  <div className="pb-item-results">
-                    {itemResults.map((item) => {
-                      const quantity = Math.max(
-                        1,
-                        Math.round(Number(itemQuantities[item.id] ?? "1") || 1)
-                      );
-                      const costCp = Math.max(0, Math.round(item.price.cpTotal)) * quantity;
-                      const purseCp = currencyToCp(draft.currency);
-                      const canAfford = item.price.cpTotal > 0 && costCp <= purseCp;
-                      return (
-                        <div className="pb-item-row" key={item.id}>
-                          <Link to={`/library/equipment/${item.id}`} className="pb-item-name">
-                            <strong>{item.name}</strong>
-                            <span>
-                              {equipmentTypeLabel(item)} · Level {item.level} ·{" "}
-                              {formatCp(item.price.cpTotal)} ·{" "}
-                              {item.remaster ? "Remastered" : "Legacy"}
-                              {quantity > 1 ? ` · ${formatCp(costCp)} total` : ""}
-                            </span>
-                          </Link>
-                          <input
-                            className="pb-qty"
-                            type="number"
-                            min={1}
-                            max={item.type === "kit" ? 1 : 99}
-                            aria-label={`Quantity for ${item.name}`}
-                            value={itemQuantities[item.id] ?? "1"}
-                            onChange={(event) =>
-                              setItemQuantities((current) => ({
-                                ...current,
-                                [item.id]: event.target.value,
-                              }))
-                            }
-                          />
-                          <button
-                            type="button"
-                            className="pb-small-button is-primary"
-                            disabled={!canEdit || itemBusy === item.id || !canAfford}
-                            title={
-                              item.price.cpTotal <= 0
-                                ? "This item has no purchase price."
-                                : !canAfford
-                                  ? `Not enough coins — ${formatCp(costCp)} needed.`
-                                  : undefined
-                            }
-                            onClick={() => void buyItem(item, "buy")}
-                          >
-                            Buy
-                          </button>
-                          {canEdit ? (
-                            <button
-                              type="button"
-                              className="pb-small-button"
-                              disabled={itemBusy === item.id}
-                              title="Add without paying (notifies the GM)"
-                              onClick={() => void buyItem(item, "grant")}
-                            >
-                              Grant
-                            </button>
-                          ) : null}
-                        </div>
-                      );
-                    })}
-                    {!itemResults.length && !itemLoading ? (
-                      <p className="pb-empty">
-                        {itemFiltersActive
-                          ? "No items match those filters."
-                          : "No items available."}
-                      </p>
-                    ) : null}
-                  </div>
-                  {!itemLoading && itemResults.length < itemTotal && itemLimit < 200 ? (
-                    <button
-                      type="button"
-                      className="pb-small-button"
-                      onClick={() => setItemLimit((current) => Math.min(200, current + 30))}
-                    >
-                      Show {Math.min(30, itemTotal - itemResults.length)} more
-                    </button>
-                  ) : null}
-                  {itemResults.length < itemTotal ? (
-                    <p className="pb-hint">
-                      Showing {itemResults.length.toLocaleString()} of {itemTotal.toLocaleString()}.
-                      Refine the category or search to narrow it down.
-                    </p>
-                  ) : null}
-                  <p className="pb-hint">
-                    Grant adds an item without charging coins; a player&apos;s grant sends the GM a
-                    private chat notice.
-                  </p>
-                </div>
-
-                <div className="pb-inventory">
-                  <div className="pb-inventory-head">
-                    <h3>Inventory</h3>
-                    <div className="pb-inventory-head-actions">
-                      <span>
-                        {draft.equipment.length} item{draft.equipment.length === 1 ? "" : "s"}
-                      </span>
-                      {canEdit ? (
-                        <button
-                          type="button"
-                          className="pb-small-button"
-                          aria-label="Add custom item"
-                          onClick={() => setCustomItemOpen(true)}
-                        >
-                          <Plus size={12} /> Custom
-                        </button>
-                      ) : null}
-                    </div>
-                  </div>
-                  <p className="pb-hint">
-                    The +/- controls adjust inventory manually and do not charge coins. Use the gear
-                    browser to buy items at their listed price.
-                  </p>
-                  {inventoryGroups.length ? (
-                    inventoryGroups.map((group) => (
-                      <section
-                        className="pb-inventory-group"
-                        key={group.id}
-                        aria-label={group.label}
-                      >
-                        <h4>
-                          {group.label} <span>{group.entries.length}</span>
-                        </h4>
-                        {group.entries.map((entry) => {
-                          const item = context.equipment[entry.itemId] ?? null;
-                          const custom = entry.itemId.startsWith("custom:")
-                            ? (customItemsById.get(entry.itemId) ?? null)
-                            : null;
-                          const displayName = custom?.name ?? item?.name ?? entry.itemId;
-                          const isKit = item?.type === "kit";
-                          const scrollRank = item ? scrollSpellRank(item) : null;
-                          const wandRank = item ? wandSpellRank(item) : null;
-                          const flexibleRank = item ? flexibleWandRank(item) : null;
-                          const useInfo = item ? itemUseInfo(item) : null;
-                          const poisonItem = Boolean(
-                            item?.traits?.some((trait) => trait.toLowerCase() === "poison")
-                          );
-                          const attachedRuneValueCp = (entry.runes ?? []).reduce(
-                            (sum, runeId) => sum + (context.equipment[runeId]?.price.cpTotal ?? 0),
-                            0
-                          );
-                          const saleUnitCp = (item?.price.cpTotal ?? 0) + attachedRuneValueCp;
-                          const staffEntries = item
-                            ? staffSpells(item, spellsByName.keys(), spellRankByName).flatMap(
-                                (staffSpell) => {
-                                  const spell = spellsByName.get(staffSpell.name.toLowerCase());
-                                  return spell ? [{ spell, rank: staffSpell.rank }] : [];
-                                }
-                              )
-                            : [];
-                          const staffMax = Math.max(0, Math.round(entry.usesMax ?? 0));
-                          const staffRemaining = Math.max(
-                            0,
-                            staffMax - Math.max(0, Math.round(entry.usesUsed ?? 0))
-                          );
-                          const wandMax = Math.max(1, Math.round(entry.usesMax ?? 1));
-                          const wandUsed = Math.max(0, Math.round(entry.usesUsed ?? 0)) >= wandMax;
-                          const itemCasterTraditions: string[] = [
-                            ...new Set(
-                              [
-                                derived?.casterTradition,
-                                derived?.multiclassCaster?.tradition,
-                              ].filter((tradition): tradition is NonNullable<typeof tradition> =>
-                                Boolean(tradition)
-                              )
-                            ),
-                          ];
-                          const itemSpellOnList = (spell: Spell) =>
-                            spell.traditions.length === 0 ||
-                            spell.traditions.some((tradition) =>
-                              itemCasterTraditions.includes(tradition)
-                            );
-                          const staffPreparable = staffEntries.some(({ spell }) =>
-                            itemSpellOnList(spell)
-                          );
-                          // A spellcasting archetype's own DC and tradition are
-                          // enough to activate scrolls, wands, and staves.
-                          const canCastItem =
-                            itemCasterTraditions.length > 0 &&
-                            (derived?.spellDc != null ||
-                              derived?.multiclassCaster?.spellDc != null);
-                          const fixedWand = item ? specificWandSpell(item) : null;
-                          const fixedWandSpell = fixedWand
-                            ? (spellsByName.get(fixedWand.name.toLowerCase()) ?? null)
-                            : null;
-                          const fixedWandRank =
-                            fixedWand && fixedWandSpell
-                              ? (fixedWand.rank ?? fixedWandSpell.rank)
-                              : null;
-                          const fixedWandCastable =
-                            Boolean(fixedWandSpell && fixedWandRank && canCastItem) &&
-                            Boolean(fixedWandSpell && itemSpellOnList(fixedWandSpell));
-                          return (
-                            <div className="pb-inventory-row" key={entry.itemId}>
-                              {custom ? (
-                                <button
-                                  type="button"
-                                  className="pb-inventory-link"
-                                  onClick={() => setCustomItemView(custom)}
-                                >
-                                  <Package size={13} />
-                                  <strong>{custom.name}</strong>
-                                  <span>×{entry.quantity}</span>
-                                </button>
-                              ) : entry.itemId.startsWith("custom:") ? (
-                                <div className="pb-inventory-link">
-                                  <Package size={13} />
-                                  <strong>{item?.name ?? entry.itemId}</strong>
-                                  <span>×{entry.quantity}</span>
-                                </div>
-                              ) : (
-                                <Link to={`/library/equipment/${entry.itemId}`}>
-                                  <Package size={13} />
-                                  <strong>{item?.name ?? entry.itemId}</strong>
-                                  <span>×{entry.quantity}</span>
-                                </Link>
-                              )}
-                              <div className="pb-row-actions">
-                                {item?.contents?.length ? (
-                                  <button
-                                    type="button"
-                                    className="pb-small-button"
-                                    onClick={() => setKitViewItemId(entry.itemId)}
-                                  >
-                                    Contents
-                                  </button>
-                                ) : null}
-                                <div
-                                  className="pb-item-quantity"
-                                  role="group"
-                                  aria-label={`Quantity for ${displayName}`}
-                                >
-                                  <button
-                                    type="button"
-                                    className="pb-small-button"
-                                    disabled={!canEdit || entry.quantity <= 1 || isKit}
-                                    aria-label="Decrease quantity"
-                                    title={
-                                      isKit
-                                        ? "Kits are unpacked from the Contents panel."
-                                        : `Decrease ${displayName} quantity (manual adjustment)`
-                                    }
-                                    onClick={() =>
-                                      void changeItemQuantity(entry.itemId, entry.quantity - 1)
-                                    }
-                                  >
-                                    <Minus size={11} />
-                                  </button>
-                                  <span className="pb-item-quantity-value">{entry.quantity}</span>
-                                  <button
-                                    type="button"
-                                    className="pb-small-button"
-                                    disabled={!canEdit || isKit}
-                                    aria-label="Increase quantity"
-                                    title={
-                                      isKit
-                                        ? "Kits are unpacked from the Contents panel."
-                                        : `Increase ${displayName} quantity (manual adjustment; no coin cost)`
-                                    }
-                                    onClick={() =>
-                                      void changeItemQuantity(entry.itemId, entry.quantity + 1)
-                                    }
-                                  >
-                                    <Plus size={11} />
-                                  </button>
-                                </div>
-                                {character.campaignId ? (
-                                  <button
-                                    type="button"
-                                    className="pb-small-button"
-                                    disabled={!canEdit}
-                                    title="Give this item to another character in the campaign"
-                                    onClick={() => void openGive(entry)}
-                                  >
-                                    Give
-                                  </button>
-                                ) : null}
-                                {custom ? (
-                                  <button
-                                    type="button"
-                                    className="pb-small-button"
-                                    disabled={!canEdit}
-                                    title="Remove this custom item from the inventory"
-                                    onClick={() => void removeCustomItem(custom.id)}
-                                  >
-                                    Remove
-                                  </button>
-                                ) : (
-                                  <>
-                                    {item && scrollRank && canCastItem ? (
-                                      <button
-                                        type="button"
-                                        className="pb-small-button"
-                                        disabled={!canEdit}
-                                        aria-label={`Cast spell from ${item.name}`}
-                                        onClick={() =>
-                                          setItemCast({
-                                            item,
-                                            rank: scrollRank,
-                                            kind: "scroll",
-                                          })
-                                        }
-                                      >
-                                        Cast scroll
-                                      </button>
-                                    ) : null}
-                                    {item && wandRank && canCastItem ? (
-                                      <button
-                                        type="button"
-                                        className="pb-small-button"
-                                        disabled={!canEdit || wandUsed}
-                                        aria-label={
-                                          wandUsed
-                                            ? `${item.name} is used today`
-                                            : `Cast spell from ${item.name}`
-                                        }
-                                        title="Magic wands have one cast per day; a long rest resets them."
-                                        onClick={() =>
-                                          setItemCast({
-                                            item,
-                                            rank: wandRank,
-                                            kind: "wand",
-                                          })
-                                        }
-                                      >
-                                        {wandUsed ? "Used today" : "Cast wand"}
-                                      </button>
-                                    ) : null}
-                                    {item && flexibleRank && canCastItem ? (
-                                      <button
-                                        type="button"
-                                        className="pb-small-button"
-                                        disabled={!canEdit || wandUsed}
-                                        aria-label={
-                                          wandUsed
-                                            ? `${item.name} is used today`
-                                            : `Cast spell from ${item.name}`
-                                        }
-                                        title="This wand holds a chosen spell. Apply the wand's effect when you cast it."
-                                        onClick={() =>
-                                          setItemCast({
-                                            item,
-                                            rank: flexibleRank,
-                                            kind: "wand",
-                                          })
-                                        }
-                                      >
-                                        {wandUsed ? "Used today" : "Cast wand"}
-                                      </button>
-                                    ) : null}
-                                    {item &&
-                                    fixedWandSpell &&
-                                    fixedWandRank &&
-                                    fixedWandCastable ? (
-                                      <button
-                                        type="button"
-                                        className="pb-small-button"
-                                        disabled={!canEdit || wandUsed}
-                                        aria-label={
-                                          wandUsed
-                                            ? `${item.name} is used today`
-                                            : `Cast ${fixedWandSpell.name} from ${item.name}`
-                                        }
-                                        title="Magic wands have one cast per day; a long rest resets them."
-                                        onClick={() =>
-                                          void castWandSpell(item, fixedWandRank, fixedWandSpell)
-                                        }
-                                      >
-                                        {wandUsed ? "Used today" : "Cast wand"}
-                                      </button>
-                                    ) : null}
-                                    {item &&
-                                    staffEntries.length &&
-                                    canCastItem &&
-                                    staffPreparable ? (
-                                      <>
-                                        <span className="tiny muted">
-                                          {staffRemaining} / {staffMax} charges
-                                        </span>
-                                        <button
-                                          type="button"
-                                          className="pb-small-button"
-                                          disabled={!canEdit}
-                                          aria-label={`Charge ${item.name}`}
-                                          onClick={() => setStaffCharge(item)}
-                                        >
-                                          Charge
-                                        </button>
-                                        <button
-                                          type="button"
-                                          className="pb-small-button"
-                                          aria-label={`View ${item.name} effects`}
-                                          onClick={() => setStaffEffect(item)}
-                                        >
-                                          Effects
-                                        </button>
-                                        <button
-                                          type="button"
-                                          className="pb-small-button"
-                                          disabled={!canEdit}
-                                          aria-label={`Cast spell from ${item.name}`}
-                                          onClick={() =>
-                                            setStaffCast({ item, spells: staffEntries })
-                                          }
-                                        >
-                                          Cast staff
-                                        </button>
-                                      </>
-                                    ) : null}
-                                    {item &&
-                                    useInfo &&
-                                    !item.weapon &&
-                                    !isSpellScroll(item) &&
-                                    !wandRank &&
-                                    !flexibleRank &&
-                                    !fixedWandSpell &&
-                                    !staffEntries.length ? (
-                                      <button
-                                        type="button"
-                                        className="pb-small-button"
-                                        disabled={!canEdit}
-                                        aria-label={`${useInfo.label} ${item.name}`}
-                                        title={
-                                          useInfo.frequency
-                                            ? `${useInfo.label} (${useInfo.frequency})`
-                                            : useInfo.label
-                                        }
-                                        onClick={() => void activateInventoryItem(item)}
-                                      >
-                                        {useInfo.label}
-                                      </button>
-                                    ) : null}
-                                    {item && poisonItem ? (
-                                      <button
-                                        type="button"
-                                        className="pb-small-button"
-                                        disabled={!canEdit}
-                                        aria-label={`Track ${item.name} affliction`}
-                                        title="Open the affliction tracker with this poison"
-                                        onClick={() => openAfflictionPicker(item.name)}
-                                      >
-                                        Track
-                                      </button>
-                                    ) : null}
-                                    {item && runeUsageForTarget(item) ? (
-                                      <button
-                                        type="button"
-                                        className="pb-small-button"
-                                        disabled={!canEdit}
-                                        aria-label={`Runes for ${item.name}`}
-                                        onClick={() => setRuneTargetId(item.id)}
-                                      >
-                                        Runes
-                                      </button>
-                                    ) : null}
-                                    {item?.price ? (
-                                      <span>
-                                        {formatCp(saleUnitCp)} each
-                                        {attachedRuneValueCp ? " (includes runes)" : ""}
-                                      </span>
-                                    ) : null}
-                                    <button
-                                      type="button"
-                                      className={
-                                        entry.equipped ? "pb-small-button is-on" : "pb-small-button"
-                                      }
-                                      disabled={!canEdit}
-                                      onClick={() => toggleEquipment(entry.itemId, "equipped")}
-                                    >
-                                      {entry.equipped ? "Equipped" : "Equip"}
-                                    </button>
-                                    <button
-                                      type="button"
-                                      className={
-                                        entry.invested ? "pb-small-button is-on" : "pb-small-button"
-                                      }
-                                      disabled={!canEdit}
-                                      onClick={() => toggleEquipment(entry.itemId, "invested")}
-                                    >
-                                      {entry.invested ? "Invested" : "Invest"}
-                                    </button>
-                                    <button
-                                      type="button"
-                                      className="pb-small-button"
-                                      disabled={!canEdit || saleUnitCp <= 0}
-                                      title={
-                                        saleUnitCp > 0
-                                          ? `Sell the stack for ${formatCp(
-                                              Math.floor((saleUnitCp * entry.quantity) / 2)
-                                            )}${attachedRuneValueCp ? " (includes runes)" : ""}`
-                                          : "This item has no resale value."
-                                      }
-                                      onClick={() =>
-                                        void sellItemStack(
-                                          entry.itemId,
-                                          entry.quantity,
-                                          displayName,
-                                          saleUnitCp
-                                        )
-                                      }
-                                    >
-                                      Sell
-                                    </button>
-                                    <button
-                                      type="button"
-                                      className="pb-small-button"
-                                      disabled={!canEdit}
-                                      title={
-                                        entry.runes?.length
-                                          ? "Drop the whole stack and its attached runes"
-                                          : "Drop the whole stack"
-                                      }
-                                      onClick={() =>
-                                        void dropItemStack(
-                                          entry.itemId,
-                                          entry.quantity,
-                                          displayName
-                                        )
-                                      }
-                                    >
-                                      Drop
-                                    </button>
-                                  </>
-                                )}
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </section>
-                    ))
-                  ) : (
-                    <p className="pb-empty">No gear yet. Search above to buy or grant an item.</p>
-                  )}
-                </div>
-              </div>
+              <InventoryTab
+                activateInventoryItem={activateInventoryItem}
+                buyItem={buyItem}
+                canEdit={canEdit}
+                cancelPurseEdit={cancelPurseEdit}
+                castWandSpell={castWandSpell}
+                changeItemQuantity={changeItemQuantity}
+                character={character}
+                context={context}
+                customItemsById={customItemsById}
+                derived={derived}
+                draft={draft}
+                dropItemStack={dropItemStack}
+                inventoryGroups={inventoryGroups}
+                itemBusy={itemBusy}
+                itemCategory={itemCategory}
+                itemError={itemError}
+                itemFiltersActive={itemFiltersActive}
+                itemLevelFilter={itemLevelFilter}
+                itemLimit={itemLimit}
+                itemLoading={itemLoading}
+                itemMagicOnly={itemMagicOnly}
+                itemQuantities={itemQuantities}
+                itemQuery={itemQuery}
+                itemResults={itemResults}
+                itemSubcategories={itemSubcategories}
+                itemSubcategory={itemSubcategory}
+                itemTotal={itemTotal}
+                openAfflictionPicker={openAfflictionPicker}
+                openGive={openGive}
+                purseDraft={purseDraft}
+                purseEditing={purseEditing}
+                purseSaving={purseSaving}
+                removeCustomItem={removeCustomItem}
+                savePurse={savePurse}
+                sellItemStack={sellItemStack}
+                setCustomItemOpen={setCustomItemOpen}
+                setCustomItemView={setCustomItemView}
+                setItemCast={setItemCast}
+                setItemCategory={setItemCategory}
+                setItemLevelFilter={setItemLevelFilter}
+                setItemLimit={setItemLimit}
+                setItemMagicOnly={setItemMagicOnly}
+                setItemQuantities={setItemQuantities}
+                setItemQuery={setItemQuery}
+                setItemSubcategory={setItemSubcategory}
+                setKitViewItemId={setKitViewItemId}
+                setPurseDraft={setPurseDraft}
+                setRuneTargetId={setRuneTargetId}
+                setStaffCast={setStaffCast}
+                setStaffCharge={setStaffCharge}
+                setStaffEffect={setStaffEffect}
+                spellRankByName={spellRankByName}
+                spellsByName={spellsByName}
+                startPurseEdit={startPurseEdit}
+                toggleEquipment={toggleEquipment}
+              />
             ) : null}
 
             {tab === "spells" ? (
-              <div className="pb-stack">
-                <div className="pb-stat-grid">
-                  <div>
-                    <span>Spell DC</span>
-                    <strong>{derived.spellDc ?? "—"}</strong>
-                  </div>
-                  <div>
-                    <span>Spell attack</span>
-                    <strong>
-                      {derived.spellAttack === null ? "—" : signed(derived.spellAttack)}
-                    </strong>
-                    {derived.spellAttack !== null ? (
-                      <button
-                        type="button"
-                        aria-label="Roll spell attack"
-                        onClick={() =>
-                          postRoll(
-                            `1d20${signed(derived.spellAttack ?? 0)}`,
-                            "Spell attack",
-                            undefined,
-                            undefined,
-                            false,
-                            { rollKind: "attack" }
-                          )
-                        }
-                      >
-                        <Dices size={12} />
-                      </button>
-                    ) : null}
-                  </div>
-                  {derived.focusSpellDc !== null && derived.focusSpellDc !== derived.spellDc ? (
-                    <div>
-                      <span>Focus DC</span>
-                      <strong>{derived.focusSpellDc}</strong>
-                    </div>
-                  ) : null}
-                  {derived.innateSpellDc !== null && derived.innateSpellDc !== derived.spellDc ? (
-                    <div>
-                      <span>Innate DC</span>
-                      <strong>{derived.innateSpellDc}</strong>
-                    </div>
-                  ) : null}
-                </div>
-                {canEdit ? (
-                  <div className="row-between pb-prep-actions">
-                    <span className="tiny muted">
-                      Spell ledger: {draft.spells.castLog.length} recorded cast
-                      {draft.spells.castLog.length === 1 ? "" : "s"}. Restore undoes one cast; reset
-                      clears spells, focus, and daily item uses.
-                    </span>
-                    <button
-                      type="button"
-                      className="pb-small-button"
-                      onClick={() => {
-                        void (async () => {
-                          const saved = await persist((currentDraft) =>
-                            resetSpellUses(currentDraft, {
-                              focusPointsMax: derived.focusPointsMax,
-                            })
-                          );
-                          if (saved) toast("Spell uses reset.", "success");
-                        })();
-                      }}
-                    >
-                      Reset spell uses
-                    </button>
-                  </div>
-                ) : null}
-                {preparedCaster ? (
-                  <div className="row-between pb-prep-actions">
-                    <span className="tiny muted">
-                      {draft.spells.preparationsPending
-                        ? "Today's spells are not confirmed."
-                        : "Prepared spells can be changed during daily preparations."}
-                    </span>
-                    {canEdit ? (
-                      <button
-                        type="button"
-                        className="pb-small-button"
-                        onClick={() => setPrepOpen(true)}
-                      >
-                        <BookOpen size={12} /> Daily preparations
-                      </button>
-                    ) : null}
-                  </div>
-                ) : null}
-                {canLearnSpells && canEdit ? (
-                  <div className="row-between pb-prep-actions">
-                    <span className="tiny muted">
-                      Downtime: learn a spell from a scroll, teacher, or another{" "}
-                      {spellSourceLabel(classData)}.
-                    </span>
-                    <button
-                      type="button"
-                      className="pb-small-button"
-                      onClick={() => setLearnOpen(true)}
-                    >
-                      <BookOpen size={12} /> Learn spell
-                    </button>
-                  </div>
-                ) : null}
-                {draft.play.sustainedSpells.length ? (
-                  <div className="pb-sustain-list" data-testid="sustained-spells">
-                    <span className="tiny muted">Sustained</span>
-                    <div className="chip-row">
-                      {draft.play.sustainedSpells.map((entry) => (
-                        <span className="pb-sustain-chip" key={entry.id}>
-                          <strong>{entry.name}</strong>
-                          <em>rank {entry.rank}</em>
-                          {canEdit &&
-                          character?.campaignId &&
-                          summonLevelCap(entry.spellId, entry.rank) !== undefined ? (
-                            <button
-                              type="button"
-                              className="pb-small-button"
-                              onClick={() => setPendingSummon(entry)}
-                            >
-                              Place summon
-                            </button>
-                          ) : null}
-                          {canEdit ? (
-                            <button
-                              type="button"
-                              className="pb-small-button"
-                              onClick={() => void stopSustain(entry.spellId)}
-                            >
-                              End
-                            </button>
-                          ) : null}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                ) : null}
-                {derived.animistApparitions ? (
-                  <div className="pb-sustain-list" data-testid="attuned-apparitions">
-                    <span className="tiny muted">Apparitions</span>
-                    <div className="chip-row">
-                      {derived.animistApparitions.attuned.map((apparition) => (
-                        <span className="pb-sustain-chip" key={apparition.id}>
-                          <strong>{apparition.name}</strong>
-                          {derived.animistApparitions?.primaryId === apparition.id ? (
-                            <em>primary</em>
-                          ) : null}
-                        </span>
-                      ))}
-                      {!derived.animistApparitions.attuned.length ? (
-                        <span className="tiny muted">None attuned</span>
-                      ) : null}
-                    </div>
-                  </div>
-                ) : null}
-                <div className="pb-slot-list">
-                  {(derived.spellSlots ?? []).map((slotTotal, index) => {
-                    if (slotTotal <= 0) return null;
-                    const rank = index + 1;
-                    const fontAtRank =
-                      derived.divineFontRank === rank ? (derived.divineFontSlots ?? 0) : 0;
-                    const total = Math.max(0, slotTotal - fontAtRank);
-                    if (total <= 0) return null;
-                    const used = Math.max(
-                      0,
-                      Math.min(total, Math.round(Number(draft.spells.slotsUsed[String(rank)]) || 0))
-                    );
-                    return (
-                      <div className="pb-slot-row" key={`rank-${rank}`}>
-                        <span>Rank {rank}</span>
-                        <div className="pb-slot-pips">
-                          {Array.from({ length: total }).map((_pip, pip) => (
-                            <button
-                              key={pip}
-                              type="button"
-                              className={used > pip ? "is-used" : ""}
-                              aria-label={`Set rank ${rank} slots used to ${pip + 1}`}
-                              disabled={!canEdit}
-                              onClick={() =>
-                                void persist((currentDraft) => {
-                                  const target = used === pip + 1 ? pip : pip + 1;
-                                  return setSlotPipsUsed(currentDraft, rank, target);
-                                })
-                              }
-                            />
-                          ))}
-                        </div>
-                        <em>
-                          {total - used} / {total}
-                        </em>
-                      </div>
-                    );
-                  })}
-                  {(derived.animistApparitions?.slots ?? []).map((slotTotal, index) => {
-                    if (slotTotal <= 0) return null;
-                    const rank = index + 1;
-                    const used = Math.max(
-                      0,
-                      Math.min(
-                        slotTotal,
-                        Math.round(Number(draft.spells.apparitionUsed[String(rank)]) || 0)
-                      )
-                    );
-                    return (
-                      <div className="pb-slot-row" key={`apparition-rank-${rank}`}>
-                        <span>Apparition rank {rank}</span>
-                        <div className="pb-slot-pips">
-                          {Array.from({ length: slotTotal }).map((_pip, pip) => (
-                            <button
-                              key={pip}
-                              type="button"
-                              className={used > pip ? "is-used" : ""}
-                              aria-label={`Set apparition rank ${rank} slots used to ${pip + 1}`}
-                              disabled={!canEdit}
-                              onClick={() =>
-                                void persist((currentDraft) => {
-                                  const target = used === pip + 1 ? pip : pip + 1;
-                                  return setApparitionPipsUsed(currentDraft, rank, target);
-                                })
-                              }
-                            />
-                          ))}
-                        </div>
-                        <em>
-                          {slotTotal - used} / {slotTotal}
-                        </em>
-                      </div>
-                    );
-                  })}
-                  {(derived.divineFontSlots ?? 0) > 0 ? (
-                    <div className="pb-slot-row">
-                      <span>Divine font</span>
-                      <div className="pb-slot-pips">
-                        {Array.from({ length: derived.divineFontSlots ?? 0 }).map((_pip, pip) => {
-                          const used = Math.max(0, Math.round(draft.spells.divineFontUsed));
-                          return (
-                            <button
-                              key={pip}
-                              type="button"
-                              className={used > pip ? "is-used" : ""}
-                              aria-label={`Set divine font slots used to ${pip + 1}`}
-                              disabled={!canEdit}
-                              onClick={() =>
-                                void persist((currentDraft) => {
-                                  const target = used === pip + 1 ? pip : pip + 1;
-                                  return setFontPipsUsed(currentDraft, target);
-                                })
-                              }
-                            />
-                          );
-                        })}
-                      </div>
-                      <em>
-                        {(derived.divineFontSlots ?? 0) -
-                          Math.max(0, Math.round(draft.spells.divineFontUsed))}{" "}
-                        / {derived.divineFontSlots}
-                      </em>
-                    </div>
-                  ) : null}
-                  {derived.focusPointsMax > 0 ? (
-                    <div className="pb-slot-row">
-                      <span>Focus</span>
-                      <div className="pb-slot-pips is-focus">
-                        {Array.from({ length: derived.focusPointsMax }).map((_pip, pip) => (
-                          <button
-                            key={pip}
-                            type="button"
-                            className={draft.play.focusPoints > pip ? "is-used" : ""}
-                            aria-label={`Set focus points to ${pip + 1}`}
-                            disabled={!canEdit}
-                            onClick={() =>
-                              void persist((currentDraft) =>
-                                setFocusPoints(
-                                  currentDraft,
-                                  currentDraft.play.focusPoints === pip + 1 ? pip : pip + 1
-                                )
-                              )
-                            }
-                          />
-                        ))}
-                      </div>
-                      <em>
-                        {draft.play.focusPoints} / {derived.focusPointsMax}
-                      </em>
-                    </div>
-                  ) : null}
-                  {derived.studiousSlots
-                    ? (() => {
-                        const studiousUsed = Object.values(draft.spells.studiousUsed).reduce(
-                          (total, value) => total + Math.max(0, Math.round(Number(value) || 0)),
-                          0
-                        );
-                        const used = Math.max(
-                          0,
-                          Math.min(derived.studiousSlots.count, studiousUsed)
-                        );
-                        const preparedNames = draft.spells.studiousPrepared
-                          .map(
-                            (id) =>
-                              derived.studiousSlots?.spells.find((spell) => spell.id === id)
-                                ?.name ?? id
-                          )
-                          .join(", ");
-                        return (
-                          <div
-                            className="pb-slot-row"
-                            title={`Studious spells: ${preparedNames || "none prepared"}`}
-                          >
-                            <span>Studious rank {derived.studiousSlots.rank}</span>
-                            <div className="pb-slot-pips">
-                              {Array.from({ length: derived.studiousSlots.count }).map(
-                                (_pip, pip) => (
-                                  <span
-                                    key={pip}
-                                    className={`pb-slot-pip ${used > pip ? "is-used" : ""}`}
-                                  />
-                                )
-                              )}
-                            </div>
-                            <em>
-                              {derived.studiousSlots.count - used} / {derived.studiousSlots.count}
-                            </em>
-                          </div>
-                        );
-                      })()
-                    : null}
-                </div>
-
-                {spellEntries.length ? (
-                  spellEntries.map(({ group, spell, id }, index) => {
-                    const options = spell ? optionsForSpell(spell, group) : [];
-                    const available = options.filter(
-                      (option) => option.remaining === null || option.remaining > 0
-                    );
-                    const key = `${group}:${id}`;
-                    const selected =
-                      castChoices[key] ?? (options[0] ? castOptionValue(options[0]) : "");
-                    const selectedChoice = castChoiceFromValue(selected);
-                    const restorable = Boolean(
-                      canEdit &&
-                      spell &&
-                      selectedChoice &&
-                      canRestoreSpellUse(draft, spell, selectedChoice, {
-                        focusPointsMax: derived.focusPointsMax,
-                      })
-                    );
-                    const profile = spellFavoriteProfile(group, derived);
-                    const castRank = selectedChoice
-                      ? (selectedChoice.castRank ?? selectedChoice.rank)
-                      : spell
-                        ? spell.rank === 0
-                          ? cantripCastRank(draft.level)
-                          : spell.rank
-                        : 1;
-                    const rollParts = spell
-                      ? spellRollParts(spell, castRank, {
-                          amped: selectedChoice?.resource === "amp",
-                        })
-                      : [];
-                    const attackMode = spell ? spellAttackMode(spell) : null;
-                    const requiresAttack = attackMode === "spell";
-                    const strikeOptions =
-                      attackMode === "melee-strike"
-                        ? derived.attacks.filter((attack) => !attack.ranged)
-                        : attackMode === "ranged-strike"
-                          ? derived.attacks.filter((attack) => attack.ranged)
-                          : attackMode === "strike"
-                            ? derived.attacks
-                            : [];
-                    const strikeChoiceKey = `${key}:strike`;
-                    const strikeId = strikeChoices[strikeChoiceKey] ?? strikeOptions[0]?.id ?? "";
-                    const strike =
-                      strikeOptions.find((attack) => attack.id === strikeId) ??
-                      strikeOptions[0] ??
-                      null;
-                    const sustained = spell ? sustainedSpellFor(draft, spell.id) : null;
-                    const sustains = spell ? spellNeedsSustain(spell) : false;
-                    const amp =
-                      spell && options.some((option) => option.resource === "amp")
-                        ? psiAmpFor(spell.id)
-                        : null;
-                    const favorite = spell
-                      ? buildSpellFavorite({
-                          spell,
-                          group,
-                          attack: profile.attack,
-                          castRank,
-                          amped: selectedChoice?.resource === "amp",
-                          strike,
-                        })
-                      : null;
-                    return (
-                      <div className="pb-spell-row" key={`${group}-${id}-${index}`}>
-                        <Link to={`/library/spell/${id}`}>
-                          <div className="pb-spell-title">
-                            <strong>{spell?.name ?? id}</strong>
-                            {spell ? (
-                              <ActionCost actions={spell.actions} actionType={spell.actionType} />
-                            ) : null}
-                          </div>
-                          <span>
-                            {group} ·{" "}
-                            {spell
-                              ? spell.rank === 0
-                                ? "Cantrip"
-                                : `Rank ${spell.rank}`
-                              : "Unknown rank"}
-                            {group === "Focus" || group === "Innate"
-                              ? ` · DC ${profile.dc ?? "—"}`
-                              : ""}
-                          </span>
-                          {spell?.defense?.save ? (
-                            <span className="pb-spell-save">
-                              {spell.defense.basic ? "Basic " : ""}
-                              {titleCase(spell.defense.save)} save
-                            </span>
-                          ) : null}
-                          {amp ? (
-                            <span
-                              className="pb-amp-note"
-                              title={`${amp.summary}${amp.heightened ? ` ${amp.heightened}` : ""}`}
-                            >
-                              Amp (1 Focus): {amp.summary}
-                            </span>
-                          ) : null}
-                        </Link>
-                        <div className="pb-row-actions">
-                          {favorite ? (
-                            <FavoriteStarButton
-                              favorite={favorite}
-                              active={favoriteIds.has(favorite.id)}
-                              disabled={!canEdit}
-                              onToggle={toggleFavorite}
-                            />
-                          ) : null}
-                          {requiresAttack && profile.attack !== null ? (
-                            <>
-                              <button
-                                type="button"
-                                className="pb-small-button"
-                                onClick={() =>
-                                  postRoll(
-                                    `1d20${signed(profile.attack ?? 0)}`,
-                                    `${spell.name} spell attack`,
-                                    undefined,
-                                    undefined,
-                                    false,
-                                    { rollKind: "attack" }
-                                  )
-                                }
-                              >
-                                <Dices size={12} /> Attack
-                              </button>
-                              <button
-                                type="button"
-                                className="pb-small-button"
-                                title="Second spell attack with the multiple attack penalty"
-                                onClick={() =>
-                                  postRoll(
-                                    applyAttackPenalty(`1d20${signed(profile.attack ?? 0)}`, 5),
-                                    `${spell.name} spell attack (2nd)`,
-                                    undefined,
-                                    undefined,
-                                    false,
-                                    { rollKind: "attack" }
-                                  )
-                                }
-                              >
-                                <RollMark /> 2nd
-                              </button>
-                              <button
-                                type="button"
-                                className="pb-small-button"
-                                title="Third spell attack with the multiple attack penalty"
-                                onClick={() =>
-                                  postRoll(
-                                    applyAttackPenalty(`1d20${signed(profile.attack ?? 0)}`, 10),
-                                    `${spell.name} spell attack (3rd)`,
-                                    undefined,
-                                    undefined,
-                                    false,
-                                    { rollKind: "attack" }
-                                  )
-                                }
-                              >
-                                <RollMark /> 3rd
-                              </button>
-                            </>
-                          ) : null}
-                          {attackMode === "melee-strike" ||
-                          attackMode === "ranged-strike" ||
-                          attackMode === "strike" ? (
-                            strike ? (
-                              <>
-                                {strikeOptions.length > 1 ? (
-                                  <select
-                                    className="pb-cast-select"
-                                    aria-label={`Strike weapon for ${spell?.name ?? id}`}
-                                    value={strike.id}
-                                    disabled={!canEdit}
-                                    onChange={(event) => {
-                                      const nextStrikeId = event.target.value;
-                                      setStrikeChoices((current) => ({
-                                        ...current,
-                                        [strikeChoiceKey]: nextStrikeId,
-                                      }));
-                                      if (spell) {
-                                        const nextStrike =
-                                          strikeOptions.find(
-                                            (option) => option.id === nextStrikeId
-                                          ) ?? null;
-                                        updateActiveFavorite(
-                                          buildSpellFavorite({
-                                            spell,
-                                            group,
-                                            attack: profile.attack,
-                                            castRank,
-                                            amped: selectedChoice?.resource === "amp",
-                                            strike: nextStrike,
-                                          })
-                                        );
-                                      }
-                                    }}
-                                  >
-                                    {strikeOptions.map((option) => (
-                                      <option key={option.id} value={option.id}>
-                                        {option.name} {signed(option.attackBonus)}
-                                      </option>
-                                    ))}
-                                  </select>
-                                ) : null}
-                                <button
-                                  type="button"
-                                  className="pb-small-button"
-                                  onClick={() =>
-                                    void rollWeaponAttack(
-                                      strike,
-                                      strike.attackFormula,
-                                      `${spell?.name ?? "Spell"} Strike (${strike.name})`
-                                    )
-                                  }
-                                >
-                                  <Dices size={12} /> Strike {signed(strike.attackBonus)}
-                                </button>
-                                <button
-                                  type="button"
-                                  className="pb-small-button"
-                                  title="Second Strike with the multiple attack penalty"
-                                  onClick={() =>
-                                    void rollWeaponAttack(
-                                      strike,
-                                      applyAttackPenalty(
-                                        strike.attackFormula,
-                                        strike.traits.includes("agile") ? 4 : 5
-                                      ),
-                                      `${spell?.name ?? "Spell"} Strike (2nd, ${strike.name})`
-                                    )
-                                  }
-                                >
-                                  <RollMark /> 2nd
-                                </button>
-                                <button
-                                  type="button"
-                                  className="pb-small-button"
-                                  title="Third Strike with the multiple attack penalty"
-                                  onClick={() =>
-                                    void rollWeaponAttack(
-                                      strike,
-                                      applyAttackPenalty(
-                                        strike.attackFormula,
-                                        strike.traits.includes("agile") ? 8 : 10
-                                      ),
-                                      `${spell?.name ?? "Spell"} Strike (3rd, ${strike.name})`
-                                    )
-                                  }
-                                >
-                                  <RollMark /> 3rd
-                                </button>
-                              </>
-                            ) : (
-                              <span className="tiny muted">No matching weapon Strike</span>
-                            )
-                          ) : null}
-                          {rollParts.map((part, partIndex) => (
-                            <button
-                              key={`${part.formula}-${part.type}-${partIndex}`}
-                              type="button"
-                              className="pb-small-button"
-                              title={
-                                requiresAttack
-                                  ? `Roll after a successful attack: ${part.rollLabel}`
-                                  : part.rollLabel
-                              }
-                              onClick={() =>
-                                postRoll(
-                                  part.formula,
-                                  part.rollLabel,
-                                  null,
-                                  undefined,
-                                  false,
-                                  spellPartRollMeta(part)
-                                )
-                              }
-                            >
-                              <Dices size={12} /> {part.healing ? "Heal" : "Damage"} {part.label}
-                            </button>
-                          ))}
-                          {options.length > 1 ? (
-                            <select
-                              className="pb-cast-select"
-                              aria-label={`Cast rank for ${spell?.name ?? id}`}
-                              value={selected}
-                              disabled={!canEdit}
-                              onChange={(event) => {
-                                const nextValue = event.target.value;
-                                setCastChoices((current) => ({
-                                  ...current,
-                                  [key]: nextValue,
-                                }));
-                                if (spell) {
-                                  const nextChoice = castChoiceFromValue(nextValue);
-                                  const nextRank = nextChoice
-                                    ? (nextChoice.castRank ?? nextChoice.rank)
-                                    : spell.rank === 0
-                                      ? cantripCastRank(draft.level)
-                                      : spell.rank;
-                                  updateActiveFavorite(
-                                    buildSpellFavorite({
-                                      spell,
-                                      group,
-                                      attack: profile.attack,
-                                      castRank: nextRank,
-                                      amped: nextChoice?.resource === "amp",
-                                      strike,
-                                    })
-                                  );
-                                }
-                              }}
-                            >
-                              {options.map((option) => {
-                                const effectiveRank = option.castRank ?? option.rank;
-                                return (
-                                  <option
-                                    key={`${option.rank}-${option.resource}-${effectiveRank}`}
-                                    value={castOptionValue(option)}
-                                  >
-                                    Rank {option.rank} ·{" "}
-                                    {option.resource === "amp" ? "Amp (1 Focus)" : option.resource}
-                                    {effectiveRank !== option.rank
-                                      ? ` · cast at rank ${effectiveRank}`
-                                      : ""}
-                                  </option>
-                                );
-                              })}
-                            </select>
-                          ) : null}
-                          {group === "Innate" && options[0] ? (
-                            <span className="tiny muted">
-                              {options[0].remaining === null
-                                ? "At will"
-                                : `${options[0].remaining} left`}
-                            </span>
-                          ) : null}
-                          {canEdit && spell && group !== "Rituals" && available.length ? (
-                            <button
-                              type="button"
-                              className="pb-small-button is-primary"
-                              onClick={() => void cast(spell, group)}
-                            >
-                              Cast
-                            </button>
-                          ) : null}
-                          {restorable && spell ? (
-                            <button
-                              type="button"
-                              className="pb-small-button"
-                              onClick={() => void restore(spell, group)}
-                            >
-                              Restore
-                            </button>
-                          ) : null}
-                          {canEdit && spell && sustains ? (
-                            <button
-                              type="button"
-                              className="pb-small-button"
-                              onClick={() => void toggleSustain(spell, group)}
-                            >
-                              {sustained ? "End sustain" : "Sustain"}
-                            </button>
-                          ) : null}
-                          {canEdit && spell && group === "Rituals" ? (
-                            <>
-                              <button
-                                type="button"
-                                className="pb-small-button"
-                                onClick={() => setRitualView(spell)}
-                              >
-                                Details
-                              </button>
-                              <button
-                                type="button"
-                                className="pb-small-button"
-                                onClick={() => rollRitual(spell)}
-                              >
-                                <RollMark /> Primary check
-                              </button>
-                            </>
-                          ) : null}
-                        </div>
-                      </div>
-                    );
-                  })
-                ) : (
-                  <p className="pb-empty">No spells recorded.</p>
-                )}
-              </div>
+              <SpellsTab
+                canEdit={canEdit}
+                canLearnSpells={canLearnSpells}
+                cast={cast}
+                castChoices={castChoices}
+                character={character}
+                classData={classData}
+                derived={derived}
+                draft={draft}
+                favoriteIds={favoriteIds}
+                optionsForSpell={optionsForSpell}
+                persist={persist}
+                postRoll={postRoll}
+                preparedCaster={preparedCaster}
+                restore={restore}
+                rollRitual={rollRitual}
+                rollWeaponAttack={rollWeaponAttack}
+                setCastChoices={setCastChoices}
+                setLearnOpen={setLearnOpen}
+                setPendingSummon={setPendingSummon}
+                setPrepOpen={setPrepOpen}
+                setRitualView={setRitualView}
+                setStrikeChoices={setStrikeChoices}
+                spellEntries={spellEntries}
+                stopSustain={stopSustain}
+                strikeChoices={strikeChoices}
+                toast={toast}
+                toggleFavorite={toggleFavorite}
+                toggleSustain={toggleSustain}
+                updateActiveFavorite={updateActiveFavorite}
+              />
             ) : null}
 
             {tab === "feats" ? (
-              <div className="pb-stack">
-                <div className="pb-build-overview">
-                  <section className="pb-build-panel" aria-label="Build">
-                    <div className="pb-build-cards">
-                      <Link className="pb-build-card" to={`/library/ancestry/${draft.ancestryId}`}>
-                        <TreePine size={18} />
-                        <span>
-                          <em>Ancestry</em>
-                          <strong>{context.ancestry?.name ?? "Unselected"}</strong>
-                        </span>
-                      </Link>
-                      <Link
-                        className="pb-build-card"
-                        to={
-                          draft.backgroundId
-                            ? `/library/background/${draft.backgroundId}`
-                            : "/library"
-                        }
-                      >
-                        <BookOpen size={18} />
-                        <span>
-                          <em>Background</em>
-                          <strong>{context.background?.name ?? "Unselected"}</strong>
-                        </span>
-                      </Link>
-                      <Link
-                        className="pb-build-card"
-                        to={draft.classId ? `/library/class/${draft.classId}` : "/library"}
-                      >
-                        <Swords size={18} />
-                        <span>
-                          <em>Class</em>
-                          <strong>{classData?.name ?? "Unselected"}</strong>
-                        </span>
-                      </Link>
-                    </div>
-                    <div className="pb-build-summary">
-                      <div>
-                        <span>Heritage</span>
-                        <strong>{context.heritage?.name ?? "Not selected"}</strong>
-                      </div>
-                      <div>
-                        <span>Deity</span>
-                        <strong>{context.deity?.name ?? "None"}</strong>
-                      </div>
-                      <div>
-                        <span>Key ability</span>
-                        <strong>{draft.keyAbility?.toUpperCase() ?? "—"}</strong>
-                      </div>
-                      <div>
-                        <span>Size</span>
-                        <strong>{titleCase(derived.size)}</strong>
-                      </div>
-                    </div>
-                    <LegalityLedger
-                      issues={derived.validation}
-                      overrides={derived.prerequisiteOverrides ?? []}
-                    />
-                  </section>
-                  <section className="pb-plan-section" aria-label="Character plan">
-                    <div className="pb-build-heading">
-                      <span>Character plan</span>
-                      <Link to={`/characters/${character.id}/edit`}>Open planner</Link>
-                    </div>
-                    <div className="pb-plan">
-                      {levelPlan.map((entry) => (
-                        <div className="pb-plan-level" key={entry.level}>
-                          <div className="pb-plan-level-head">
-                            <span>Level {entry.level}</span>
-                            {entry.level === draft.level ? <em>Current</em> : null}
-                          </div>
-                          {entry.items.length ? (
-                            entry.items.map((item) => (
-                              <div
-                                className={`pb-plan-item ${item.href ? "is-link" : ""}`}
-                                key={item.key}
-                              >
-                                <Sparkles size={11} />
-                                <div>
-                                  {item.href ? (
-                                    <Link to={item.href}>{item.label}</Link>
-                                  ) : (
-                                    <span>{item.label}</span>
-                                  )}
-                                  <em>{item.detail}</em>
-                                </div>
-                              </div>
-                            ))
-                          ) : (
-                            <p className="pb-plan-empty">No choices recorded at this level.</p>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                    <button
-                      type="button"
-                      className="pb-plan-toggle"
-                      onClick={() => setShowFullPlan((current) => !current)}
-                    >
-                      {showFullPlan ? "Show current level only" : "Show all 20 levels"}
-                    </button>
-                  </section>
-                </div>
-                <h3 className="pb-section-title">Feats</h3>
-                {derived.selectedFeats.length ? (
-                  derived.selectedFeats.map((feat) => {
-                    const override = prerequisiteOverrideByFeat.get(feat.id);
-                    return (
-                      <div key={feat.id}>
-                        <div className="pb-feat-row">
-                          <Link to={`/library/feat/${feat.id}`}>
-                            <strong>{feat.name}</strong>
-                            <span>
-                              Level {feat.level} · {feat.traits.slice(0, 3).join(", ") || "Feat"}
-                            </span>
-                          </Link>
-                          {feat.actions || (feat.actionType && feat.actionType !== "passive") ? (
-                            <ActionCost actions={feat.actions} actionType={feat.actionType} />
-                          ) : null}
-                          {selectedFeatIds.has(feat.id) ? (
-                            <Badge tone="gold">Selected</Badge>
-                          ) : null}
-                          {override ? <Badge tone="gold">GM override</Badge> : null}
-                        </div>
-                        {override ? (
-                          <p className="pb-hint">
-                            GM prerequisite override
-                            {override.active ? "" : " (not currently needed)"}
-                            {override.note ? `: ${override.note}` : "."}
-                            {override.waived.length
-                              ? ` Waived: ${override.waived.join("; ")}.`
-                              : ""}
-                          </p>
-                        ) : null}
-                      </div>
-                    );
-                  })
-                ) : (
-                  <p className="pb-empty">No feats selected.</p>
-                )}
-                {derived.grantedFeats.length ? (
-                  <div className="pb-subsection">
-                    <h3>Granted</h3>
-                    {derived.grantedFeats.map((feat) => (
-                      <div className="pb-feat-row" key={`granted-${feat.name}`}>
-                        {feat.id ? (
-                          <Link to={`/library/feat/${feat.id}`}>
-                            <strong>{feat.name}</strong>
-                            <span>Granted by {feat.source ?? "class"}</span>
-                          </Link>
-                        ) : (
-                          <div>
-                            <strong>{feat.name}</strong>
-                            <span>Granted by {feat.source ?? "class"}</span>
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
+              <FeatsTab
+                character={character}
+                classData={classData}
+                context={context}
+                derived={derived}
+                draft={draft}
+                levelPlan={levelPlan}
+                prerequisiteOverrideByFeat={prerequisiteOverrideByFeat}
+                selectedFeatIds={selectedFeatIds}
+                setShowFullPlan={setShowFullPlan}
+                showFullPlan={showFullPlan}
+              />
             ) : null}
 
             {tab === "overview" ? (
@@ -6229,632 +4678,74 @@ export function CharacterSheetView({
             ) : null}
 
             {tab === "details" ? (
-              <div className="pb-stack">
-                <div className="pb-detail-grid">
-                  <div>
-                    <span>Ancestry</span>
-                    <Link
-                      to={draft.ancestryId ? `/library/ancestry/${draft.ancestryId}` : "/library"}
-                    >
-                      {context.ancestry?.name ?? "—"}
-                    </Link>
-                  </div>
-                  <div>
-                    <span>Heritage</span>
-                    <strong>{context.heritage?.name ?? "—"}</strong>
-                  </div>
-                  <div>
-                    <span>Background</span>
-                    <Link
-                      to={
-                        draft.backgroundId
-                          ? `/library/background/${draft.backgroundId}`
-                          : "/library"
-                      }
-                    >
-                      {context.background?.name ?? "—"}
-                    </Link>
-                  </div>
-                  <div>
-                    <span>Class</span>
-                    <Link to={draft.classId ? `/library/class/${draft.classId}` : "/library"}>
-                      {classData?.name ?? "—"}
-                    </Link>
-                  </div>
-                  <div>
-                    <span>Deity</span>
-                    <strong>{context.deity?.name ?? "—"}</strong>
-                  </div>
-                  <div>
-                    <span>Key ability</span>
-                    <strong>{draft.keyAbility?.toUpperCase() ?? "—"}</strong>
-                  </div>
-                </div>
-                <div>
-                  <h3>Languages</h3>
-                  <p>{derived.languages.join(", ") || "—"}</p>
-                </div>
-                <div>
-                  <h3>Senses</h3>
-                  <p>{derived.senses.join(", ") || "Normal"}</p>
-                </div>
-                <CompanionWorkspace
-                  companions={draft.companions}
-                  monsters={context.monsters ?? {}}
-                  canEdit={canEdit}
-                  campaignId={character.campaignId}
-                  onSave={async (companions) => persist((current) => ({ ...current, companions }))}
-                  onRoll={(formula, label, kind) =>
-                    postRoll(
-                      formula,
-                      label,
-                      null,
-                      undefined,
-                      false,
-                      kind === "check"
-                        ? { rollKind: "check" }
-                        : kind === "attack"
-                          ? { rollKind: "attack" }
-                          : { rollKind: "damage" }
-                    )
-                  }
-                />
-                {derived.notes.length ? (
-                  <div>
-                    <h3>Manual tracking</h3>
-                    <ul className="pb-note-list">
-                      {derived.notes.map((note) => (
-                        <li key={note}>{note}</li>
-                      ))}
-                    </ul>
-                  </div>
-                ) : null}
-                <div className="pb-detail-edit">
-                  <div className="pb-status-head">
-                    <h3>Edit details</h3>
-                    <span>Saved to the character sheet</span>
-                  </div>
-                  <fieldset className="pb-detail-fields" disabled={!canEdit}>
-                    <div className="pb-edit-grid">
-                      <label className="pb-edit-field">
-                        <span>Name</span>
-                        <input
-                          value={detailsForm.name}
-                          onChange={(event) => updateDetails("name", event.target.value)}
-                        />
-                      </label>
-                      <label className="pb-edit-field">
-                        <span>Age</span>
-                        <input
-                          value={detailsForm.age}
-                          onChange={(event) => updateDetails("age", event.target.value)}
-                        />
-                      </label>
-                      <label className="pb-edit-field">
-                        <span>Gender</span>
-                        <input
-                          value={detailsForm.gender}
-                          onChange={(event) => updateDetails("gender", event.target.value)}
-                        />
-                      </label>
-                      <label className="pb-edit-field">
-                        <span>Pronouns</span>
-                        <input
-                          value={detailsForm.pronouns}
-                          onChange={(event) => updateDetails("pronouns", event.target.value)}
-                        />
-                      </label>
-                      <label className="pb-edit-field">
-                        <span>Height</span>
-                        <input
-                          value={detailsForm.height}
-                          onChange={(event) => updateDetails("height", event.target.value)}
-                        />
-                      </label>
-                      <label className="pb-edit-field">
-                        <span>Weight</span>
-                        <input
-                          value={detailsForm.weight}
-                          onChange={(event) => updateDetails("weight", event.target.value)}
-                        />
-                      </label>
-                    </div>
-                    <label className="pb-edit-field is-full">
-                      <span>Appearance</span>
-                      <textarea
-                        value={detailsForm.appearance}
-                        onChange={(event) => updateDetails("appearance", event.target.value)}
-                      />
-                    </label>
-                    <label className="pb-edit-field is-full">
-                      <span>Personality</span>
-                      <textarea
-                        value={detailsForm.personality}
-                        onChange={(event) => updateDetails("personality", event.target.value)}
-                      />
-                    </label>
-                    <label className="pb-edit-field is-full">
-                      <span>Beliefs</span>
-                      <textarea
-                        value={detailsForm.beliefs}
-                        onChange={(event) => updateDetails("beliefs", event.target.value)}
-                      />
-                    </label>
-                    <label className="pb-edit-field is-full">
-                      <span>Notes</span>
-                      <textarea
-                        className="is-tall"
-                        value={detailsForm.notes}
-                        onChange={(event) => updateDetails("notes", event.target.value)}
-                      />
-                    </label>
-                  </fieldset>
-                  <div className="pb-edit-actions">
-                    <span className="pb-hint">
-                      {canEdit
-                        ? "Changes save to the shared character record."
-                        : "This sheet is read-only."}
-                    </span>
-                    <button
-                      type="button"
-                      className="pb-small-button is-primary"
-                      disabled={!canEdit || detailsSaving || saving}
-                      onClick={() => void saveDetails()}
-                    >
-                      {detailsSaving || saving ? "Saving…" : "Save details"}
-                    </button>
-                  </div>
-                </div>
-                <div className="pb-subsection portability-panel">
-                  <div className="pb-status-head">
-                    <h3>Export &amp; portability</h3>
-                    <span>Saved sheet</span>
-                  </div>
-                  <CharacterExportButtons characterId={character.id} characterName={draft.name} />
-                  {currentUser?.id === character.userId ? (
-                    <div className="row wrap" style={{ gap: 8 }}>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        icon={<FolderInput size={14} />}
-                        onClick={() => setMoveOpen(true)}
-                      >
-                        Move campaign
-                      </Button>
-                      <span className="tiny muted">
-                        Moving unlinks linked tokens on the old campaign maps.
-                      </span>
-                    </div>
-                  ) : null}
-                  <p className="pb-hint">
-                    Runehall JSON keeps the full Runehall draft. Pathbuilder JSON can be imported
-                    back through Runehall or Pathbuilder. Foundry JSON carries PF2e actor numbers
-                    and embedded items for Foundry VTT.
-                  </p>
-                </div>
-              </div>
+              <DetailsTab
+                canEdit={canEdit}
+                character={character}
+                classData={classData}
+                context={context}
+                currentUser={currentUser}
+                derived={derived}
+                detailsForm={detailsForm}
+                detailsSaving={detailsSaving}
+                draft={draft}
+                persist={persist}
+                postRoll={postRoll}
+                saveDetails={saveDetails}
+                saving={saving}
+                setMoveOpen={setMoveOpen}
+                updateDetails={updateDetails}
+              />
             ) : null}
 
             {tab === "status" ? (
-              <div className="pb-stack">
-                <div className="pb-status-head">
-                  <h3>Conditions</h3>
-                  <span>Tracked by hand</span>
-                </div>
-                <div className="pb-condition-list">
-                  {activeConditions.length ? (
-                    <>
-                      {draft.play.conditions.map((condition, index) => (
-                        <div className="pb-condition" key={`${condition.name}-${index}`}>
-                          <Tag tone="red">
-                            {condition.name}
-                            {condition.value ? ` ${condition.value}` : ""}
-                            {condition.duration ? ` (${condition.duration}r)` : ""}
-                          </Tag>
-                          {canEdit ? (
-                            <button
-                              type="button"
-                              aria-label={`Remove ${condition.name}`}
-                              onClick={() => removeCondition(index)}
-                            >
-                              <X size={13} />
-                            </button>
-                          ) : null}
-                        </div>
-                      ))}
-                      {isEncumberedByBulk ? (
-                        <div className="pb-condition">
-                          <Tag tone="red">Encumbered</Tag>
-                          <span className="tiny muted">
-                            From carried Bulk ({derived.bulk.total}/{derived.bulk.capacity}): Clumsy
-                            1 and −10 feet Speed.
-                          </span>
-                        </div>
-                      ) : null}
-                    </>
-                  ) : (
-                    <p className="pb-empty">No conditions.</p>
-                  )}
-                </div>
-                {canEdit ? (
-                  <div className="pb-condition-form">
-                    <input
-                      list="pb-condition-options"
-                      value={conditionName}
-                      placeholder="Condition"
-                      aria-label="Condition name"
-                      onChange={(event) => setConditionName(event.target.value)}
-                    />
-                    <datalist id="pb-condition-options">
-                      {conditions.map((condition) => (
-                        <option key={condition.id} value={condition.name} />
-                      ))}
-                    </datalist>
-                    <input
-                      type="number"
-                      value={conditionValue}
-                      placeholder="Value"
-                      aria-label="Condition value"
-                      onChange={(event) => setConditionValue(event.target.value)}
-                    />
-                    <input
-                      type="number"
-                      value={conditionDuration}
-                      placeholder="Rounds"
-                      aria-label="Condition duration in rounds"
-                      onChange={(event) => setConditionDuration(event.target.value)}
-                    />
-                    <button
-                      type="button"
-                      className="pb-small-button is-primary"
-                      onClick={addCondition}
-                    >
-                      Add
-                    </button>
-                  </div>
-                ) : null}
-                <p className="pb-hint">
-                  Conditions affect the character math. Frightened and round durations tick at the
-                  end of the turn; hour- and day-long durations remain manual. A dying character
-                  with Hero Points is prompted before the recovery roll.
-                </p>
-                <div className="pb-subsection" data-testid="refocus-panel">
-                  <div className="pb-status-head">
-                    <h3>Refocus</h3>
-                    <span>10-minute exploration activity · out of combat</span>
-                  </div>
-                  {derived.focusPointsMax <= 0 ? (
-                    <p className="pb-hint">
-                      This character has no focus pool, so there is nothing to Refocus.
-                    </p>
-                  ) : (
-                    <>
-                      <div className="pb-refocus-row">
-                        <span className="pb-refocus-focus">
-                          Focus{" "}
-                          <strong>
-                            {draft.play.focusPoints} / {derived.focusPointsMax}
-                          </strong>
-                        </span>
-                        <span className="pb-refocus-actions">
-                          <span className="tiny muted">{REFOCUS_MINUTES} minutes</span>
-                          <button
-                            type="button"
-                            className="pb-small-button is-primary"
-                            disabled={!canRunRefocus}
-                            onClick={() => void runRefocus()}
-                          >
-                            {refocusBusy ? "Refocusing…" : "Refocus"}
-                          </button>
-                        </span>
-                      </div>
-                      {hasGraveSpellsFeature && !refocusPreview.fullRefill ? (
-                        <label className="pb-refocus-check">
-                          <input
-                            type="checkbox"
-                            checked={destroyThrall}
-                            disabled={!canEdit || saving || refocusBusy}
-                            onChange={(event) => setDestroyThrall(event.target.checked)}
-                          />
-                          <span>
-                            Destroy a thrall when you begin (Grave Spells: regain 2 Focus Points)
-                          </span>
-                        </label>
-                      ) : null}
-                      <p className="pb-hint">{refocusHint}</p>
-                      {refocusResult ? (
-                        <div className="pb-recovery-result pb-refocus-result" role="status">
-                          <strong>Refocus complete</strong>
-                          <span>
-                            Focus {refocusResult.focusBefore} → {refocusResult.focusAfter} /{" "}
-                            {refocusResult.focusMax}
-                          </span>
-                          {refocusResult.notes.map((note) => (
-                            <span key={note}>{note}</span>
-                          ))}
-                        </div>
-                      ) : null}
-                    </>
-                  )}
-                </div>
-                <div className="pb-subsection">
-                  <div className="pb-status-head">
-                    <h3>Recovery</h3>
-                    <span>Server-rolled Medicine</span>
-                  </div>
-                  <div className="pb-recovery-activities">
-                    {RECOVERY_ACTIVITIES.map((activity) => (
-                      <button
-                        key={activity}
-                        type="button"
-                        className={`pb-small-button ${
-                          recoveryActivity === activity ? "is-primary" : ""
-                        }`}
-                        disabled={
-                          !canEdit ||
-                          saving ||
-                          (activity !== "stabilize" && recoveryMedicineRank < 1) ||
-                          (activity === "battle-medicine" && !recoveryHasBattleMedicine)
-                        }
-                        onClick={() => {
-                          setRecoveryActivity(activity);
-                          setRecoveryDc("");
-                          setRecoveryResult(null);
-                        }}
-                      >
-                        {recoveryActivityLabel(activity)}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="pb-recovery-form">
-                    <label className="pb-inline-field">
-                      <span>Target</span>
-                      <select
-                        value={recoveryTargetId || character.id}
-                        disabled={!canEdit || recoveryBusy || saving}
-                        onChange={(event) => {
-                          setRecoveryTargetId(event.target.value);
-                          setRecoveryResult(null);
-                        }}
-                      >
-                        <option value={character.id}>{character.name} (self)</option>
-                        {recoveryTargets.map((entry) => (
-                          <option key={entry.id} value={entry.id}>
-                            {entry.name}
-                            {entry.summary
-                              ? ` (HP ${entry.summary.currentHp}/${entry.summary.hp})`
-                              : ""}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    {recoveryActivity !== "stabilize" ? (
-                      <label className="pb-inline-field">
-                        <span>DC</span>
-                        <select
-                          value={recoveryDc || String(recoveryDcs[0] ?? "")}
-                          disabled={!canEdit || recoveryBusy || saving || !recoveryDcs.length}
-                          onChange={(event) => setRecoveryDc(event.target.value)}
-                        >
-                          {recoveryDcs.map((entry) => (
-                            <option key={entry} value={entry}>
-                              DC {entry}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                    ) : (
-                      <span className="pb-hint">
-                        The server verifies the target is dying and computes the DC.
-                      </span>
-                    )}
-                    <button
-                      type="button"
-                      className="pb-small-button is-primary"
-                      disabled={
-                        !canEdit ||
-                        saving ||
-                        recoveryBusy ||
-                        (recoveryActivity !== "stabilize" && !recoveryDcs.length) ||
-                        (recoveryActivity === "battle-medicine" && !recoveryHasBattleMedicine)
-                      }
-                      onClick={() => void runRecovery()}
-                    >
-                      <RollMark />{" "}
-                      {recoveryBusy
-                        ? "Rolling…"
-                        : `Roll ${recoveryActivityLabel(recoveryActivity)}`}
-                    </button>
-                  </div>
-                  <p className="pb-hint">
-                    Treat Wounds and Battle Medicine use this character&apos;s Medicine modifier.
-                    Stabilize is untrained and requires a dying target. Battle Medicine immunity
-                    lasts 1 day (1 hour with Robust Health) and expires automatically.
-                  </p>
-                  {recoveryResult ? (
-                    <div className="pb-recovery-result">
-                      <strong>
-                        {recoveryActivityLabel(recoveryResult.activity)} on{" "}
-                        {recoveryResult.targetName}
-                      </strong>
-                      <span>
-                        DC {recoveryResult.dc} · {recoveryResult.degree.replace("-", " ")} ·
-                        Medicine {recoveryResult.roll.total}
-                      </span>
-                      {recoveryResult.healed ? (
-                        <span>Healed {recoveryResult.healed} HP.</span>
-                      ) : null}
-                      {recoveryResult.damage ? (
-                        <span>Dealt {recoveryResult.damage} damage.</span>
-                      ) : null}
-                      {recoveryResult.notes.map((note) => (
-                        <span key={note}>{note}</span>
-                      ))}
-                    </div>
-                  ) : null}
-                </div>
-                <div className="pb-subsection">
-                  <div className="pb-status-head">
-                    <h3>Turn effects</h3>
-                    <span>Start / end of turn</span>
-                  </div>
-                  <div className="pb-temp-hp">
-                    <label className="pb-inline-field">
-                      <span>Temp HP</span>
-                      <input
-                        type="number"
-                        min={0}
-                        max={1_000}
-                        value={tempHpInput}
-                        aria-label="Temporary hit points"
-                        onChange={(event) => setTempHpInput(event.target.value)}
-                      />
-                    </label>
-                    <button
-                      type="button"
-                      className="pb-small-button is-primary"
-                      disabled={!canEdit}
-                      onClick={() => setTempHp(Number(tempHpInput) || 0)}
-                    >
-                      Set
-                    </button>
-                    <button
-                      type="button"
-                      className="pb-small-button"
-                      disabled={!canEdit}
-                      onClick={() => {
-                        setTempHpInput("0");
-                        setTempHp(0);
-                      }}
-                    >
-                      Clear
-                    </button>
-                  </div>
-                  <TurnEffectsEditor
-                    value={{
-                      fastHealing: draft.play.fastHealing,
-                      fastHealingActive: draft.play.fastHealingActive,
-                      fastHealingNote: draft.play.fastHealingNote,
-                      regeneration: draft.play.regeneration,
-                      regenerationActive: draft.play.regenerationActive,
-                      regenerationNote: draft.play.regenerationNote,
-                      regenerationDeactivatedBy: draft.play.regenerationDeactivatedBy,
-                      persistentDamage: draft.play.persistentDamage,
-                    }}
-                    disabled={!canEdit || saving}
-                    onChange={(next) =>
-                      void persist((currentDraft) => ({
-                        ...currentDraft,
-                        play: { ...currentDraft.play, ...next },
-                      }))
-                    }
-                  />
-                  <p className="pb-hint">
-                    Fast healing and regeneration apply at the start of the turn; persistent damage
-                    rolls at the end. <strong>End turn</strong> uses these values.
-                  </p>
-                </div>
-                <div className="pb-subsection">
-                  <div className="pb-status-head">
-                    <h3>Afflictions</h3>
-                    {canEdit ? (
-                      <button
-                        type="button"
-                        className="pb-small-button"
-                        onClick={openAfflictionForm}
-                      >
-                        <Plus size={12} /> Add affliction
-                      </button>
-                    ) : null}
-                  </div>
-                  {draft.play.afflictions.length ? (
-                    <div className="pb-affliction-list">
-                      {draft.play.afflictions.map((affliction) => (
-                        <div className="pb-affliction" key={affliction.id}>
-                          <div className="pb-affliction-head">
-                            <Tag
-                              tone={
-                                affliction.type === "curse"
-                                  ? "violet"
-                                  : affliction.type === "disease"
-                                    ? "green"
-                                    : "red"
-                              }
-                            >
-                              {afflictionTypeLabel(affliction.type)}
-                            </Tag>
-                            <strong>{affliction.name}</strong>
-                            <span className="tiny muted">
-                              Stage {affliction.stage}/{affliction.stageMax} · DC {affliction.dc}{" "}
-                              {titleCase(affliction.save)}
-                            </span>
-                          </div>
-                          <div className="pb-affliction-meta">
-                            {affliction.onsetRemaining !== null && affliction.onsetRemaining > 0 ? (
-                              <span className="tiny muted">
-                                Onset: {affliction.onsetRemaining} round
-                                {affliction.onsetRemaining === 1 ? "" : "s"} left
-                              </span>
-                            ) : affliction.interval ? (
-                              <span className="tiny muted">Save every {affliction.interval}</span>
-                            ) : (
-                              <span className="tiny muted">No periodic save</span>
-                            )}
-                            <span className="tiny muted">
-                              {affliction.duration
-                                ? affliction.durationRemaining === null
-                                  ? `Max ${affliction.duration} (manual)`
-                                  : formatAfflictionDuration(affliction.durationRemaining)
-                                : "Until cured"}
-                            </span>
-                            {affliction.virulent ? (
-                              <span className="tiny muted">
-                                Virulent
-                                {affliction.virulentSuccesses ? " · one success banked" : ""}
-                              </span>
-                            ) : null}
-                          </div>
-                          {affliction.notes ? (
-                            <p className="tiny muted">{affliction.notes}</p>
-                          ) : null}
-                          <div className="pb-affliction-actions">
-                            {affliction.sourceId ? (
-                              <Link
-                                className="pb-link tiny"
-                                to={`/library/affliction/${affliction.sourceId}`}
-                              >
-                                Compendium
-                              </Link>
-                            ) : null}
-                            <button
-                              type="button"
-                              className="pb-small-button"
-                              disabled={!canEdit}
-                              onClick={() => rollAfflictionSave(affliction)}
-                            >
-                              <Dices size={12} /> Roll {titleCase(affliction.save)} save
-                            </button>
-                            <button
-                              type="button"
-                              className="pb-small-button"
-                              disabled={!canEdit}
-                              onClick={() => void removeAffliction(affliction)}
-                            >
-                              Remove
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="pb-empty">No active afflictions.</p>
-                  )}
-                  <p className="pb-hint">
-                    A long rest advances timed maximum durations by eight hours and ends an
-                    affliction whose maximum duration runs out.
-                  </p>
-                </div>
-              </div>
+              <StatusTab
+                activeConditions={activeConditions}
+                addCondition={addCondition}
+                canEdit={canEdit}
+                canRunRefocus={canRunRefocus}
+                character={character}
+                conditionDuration={conditionDuration}
+                conditionName={conditionName}
+                conditionValue={conditionValue}
+                conditions={conditions}
+                derived={derived}
+                destroyThrall={destroyThrall}
+                draft={draft}
+                hasGraveSpellsFeature={hasGraveSpellsFeature}
+                isEncumberedByBulk={isEncumberedByBulk}
+                openAfflictionForm={openAfflictionForm}
+                persist={persist}
+                recoveryActivity={recoveryActivity}
+                recoveryBusy={recoveryBusy}
+                recoveryDc={recoveryDc}
+                recoveryDcs={recoveryDcs}
+                recoveryHasBattleMedicine={recoveryHasBattleMedicine}
+                recoveryMedicineRank={recoveryMedicineRank}
+                recoveryResult={recoveryResult}
+                recoveryTargetId={recoveryTargetId}
+                recoveryTargets={recoveryTargets}
+                refocusBusy={refocusBusy}
+                refocusHint={refocusHint}
+                refocusPreview={refocusPreview}
+                refocusResult={refocusResult}
+                removeAffliction={removeAffliction}
+                removeCondition={removeCondition}
+                rollAfflictionSave={rollAfflictionSave}
+                runRecovery={runRecovery}
+                runRefocus={runRefocus}
+                saving={saving}
+                setConditionDuration={setConditionDuration}
+                setConditionName={setConditionName}
+                setConditionValue={setConditionValue}
+                setDestroyThrall={setDestroyThrall}
+                setRecoveryActivity={setRecoveryActivity}
+                setRecoveryDc={setRecoveryDc}
+                setRecoveryResult={setRecoveryResult}
+                setRecoveryTargetId={setRecoveryTargetId}
+                setTempHp={setTempHp}
+                setTempHpInput={setTempHpInput}
+                tempHpInput={tempHpInput}
+              />
             ) : null}
           </div>
         </section>
