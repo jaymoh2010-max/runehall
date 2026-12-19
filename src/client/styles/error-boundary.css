@@ -38,7 +38,7 @@
   border-radius: 7px;
   background: #0b1017;
   color: var(--muted);
-  font-size: 0.78rem;
+  font-size: var(--fs-80);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

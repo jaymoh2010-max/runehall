@@ -27,13 +27,13 @@
 }
 .server-health-grid span {
   color: var(--muted);
-  font-size: 0.7rem;
+  font-size: var(--fs-72);
   text-transform: uppercase;
   letter-spacing: 0.05em;
 }
 .server-health-grid strong {
   color: var(--text-2);
-  font-size: 0.82rem;
+  font-size: var(--fs-84);
   font-weight: 500;
 }
 .server-health-note {

@@ -113,7 +113,7 @@
   padding: 14px;
 }
 .map-upload-zone:hover {
-  border-color: var(--gold-deep);
+  border-color: var(--accent-deep);
   background: rgba(232, 93, 22, 0.03);
 }
 .map-upload-zone img {
@@ -151,7 +151,7 @@
   max-width: 100%;
   padding-top: 5px;
   padding-bottom: 5px;
-  font-size: 0.72rem;
+  font-size: var(--fs-72);
 }
 .map-library-categories {
   display: flex;
@@ -163,7 +163,7 @@
   border-radius: 999px;
   background: transparent;
   color: var(--muted);
-  font-size: 0.72rem;
+  font-size: var(--fs-72);
   padding: 4px 10px;
   cursor: pointer;
 }
@@ -172,9 +172,9 @@
   color: var(--text-2);
 }
 .map-library-categories button.is-active {
-  border-color: var(--gold);
+  border-color: var(--accent);
   background: rgba(232, 93, 22, 0.08);
-  color: var(--gold-bright);
+  color: var(--accent-bright);
 }
 .map-library-grid {
   display: grid;
@@ -197,7 +197,7 @@
   border-color: #3d4c62;
 }
 .map-library-card.is-selected {
-  border-color: var(--gold);
+  border-color: var(--accent);
   background: rgba(232, 93, 22, 0.06);
   box-shadow: 0 0 0 1px rgba(232, 93, 22, 0.35);
 }
@@ -215,7 +215,7 @@
   padding: 1px 2px 3px;
 }
 .map-library-copy strong {
-  font-size: 0.78rem;
+  font-size: var(--fs-80);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -236,23 +236,23 @@
   border: 1px solid rgba(232, 93, 22, 0.45);
   border-radius: 999px;
   padding: 0 5px;
-  color: var(--gold-bright);
-  font-size: 0.56rem;
+  color: var(--accent-bright);
+  font-size: var(--fs-56);
   font-style: normal;
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 .map-library-themes {
   overflow: hidden;
-  color: var(--gold);
-  font-size: 0.6rem;
+  color: var(--accent);
+  font-size: var(--fs-60);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .map-library-credit {
   overflow: hidden;
   color: var(--muted-2);
-  font-size: 0.6rem;
+  font-size: var(--fs-60);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -335,8 +335,8 @@
   margin: 2px 2px 8px;
 }
 .grid-calibration-head strong {
-  color: var(--gold-bright);
-  font-size: 0.78rem;
+  color: var(--accent-bright);
+  font-size: var(--fs-80);
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
@@ -398,7 +398,7 @@
   position: absolute;
   width: 10px;
   height: 10px;
-  border: 2px solid var(--gold-bright);
+  border: 2px solid var(--accent-bright);
   border-radius: 50%;
   background: rgba(8, 11, 16, 0.75);
   transform: translate(-50%, -50%);

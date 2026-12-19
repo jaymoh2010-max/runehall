@@ -16,16 +16,16 @@
   border: 1px solid var(--line);
   border-radius: 50%;
   color: var(--muted);
-  font-size: 0.72rem;
+  font-size: var(--fs-72);
 }
 .levelup-progress span.is-done {
   border-color: rgba(127, 190, 149, 0.45);
   color: var(--green);
 }
 .levelup-progress span.is-current {
-  border-color: var(--gold-deep);
+  border-color: var(--accent-deep);
   background: rgba(232, 93, 22, 0.14);
-  color: var(--gold-bright);
+  color: var(--accent-bright);
 }
 .levelup-step {
   display: flex;
@@ -34,7 +34,7 @@
 }
 .levelup-step h3 {
   margin: 0;
-  font-size: 1.05rem;
+  font-size: var(--fs-105);
 }
 .levelup-step p {
   margin: 0;
@@ -56,8 +56,8 @@
   gap: 2px;
 }
 .levelup-compare strong {
-  color: var(--gold-bright);
-  font-size: 1.05rem;
+  color: var(--accent-bright);
+  font-size: var(--fs-105);
 }
 .levelup-choice-list {
   display: flex;
@@ -109,8 +109,8 @@
   align-items: center;
   gap: 5px;
   flex: none;
-  color: var(--gold);
-  font-size: 0.74rem;
+  color: var(--accent);
+  font-size: var(--fs-76);
   font-weight: 600;
 }
 .levelup-checklist-toggle svg {
@@ -125,7 +125,7 @@
   gap: 2px;
 }
 .levelup-checklist-head strong {
-  font-size: 0.94rem;
+  font-size: var(--fs-92);
 }
 .levelup-checklist-items {
   display: grid;
@@ -145,7 +145,7 @@
   cursor: pointer;
 }
 .levelup-checklist-item:hover {
-  border-color: var(--gold-deep);
+  border-color: var(--accent-deep);
 }
 .levelup-checklist-item.is-done {
   opacity: 0.7;
@@ -159,7 +159,7 @@
 }
 .levelup-checklist-item small {
   color: var(--muted);
-  font-size: 0.72rem;
+  font-size: var(--fs-72);
   line-height: 1.35;
 }
 .levelup-checklist-check {
@@ -217,7 +217,7 @@
   margin-top: 7px;
 }
 .companion-ability .rich-text {
-  font-size: 0.78rem;
+  font-size: var(--fs-80);
   margin-top: 3px;
 }
 .bestiary-picker-list {

@@ -4,7 +4,7 @@
 }
 .map-preview-banner {
   position: relative;
-  z-index: 40;
+  z-index: var(--z-header);
   display: flex;
   flex: none;
   align-self: center;
@@ -17,7 +17,7 @@
   border-radius: 999px;
   background: rgba(12, 17, 24, 0.94);
   color: var(--text-2);
-  font-size: 0.76rem;
+  font-size: var(--fs-76);
   box-shadow: 0 12px 35px rgba(0, 0, 0, 0.45);
 }
 @media (max-width: 700px) {
@@ -109,7 +109,7 @@
   font-weight: 600;
 }
 .vtt-preview-hidden-scene span {
-  font-size: 0.82rem;
+  font-size: var(--fs-84);
 }
 .scene-edit-tools .icon-btn {
   width: 30px;
@@ -118,7 +118,7 @@
 }
 .scene-edit-tools .icon-btn.is-active {
   background: rgba(232, 93, 22, 0.22);
-  color: var(--gold-bright);
+  color: var(--accent-bright);
   box-shadow: inset 0 0 0 1px rgba(240, 217, 168, 0.24);
 }
 .scene-edit-tools .icon-btn:disabled {
@@ -128,8 +128,8 @@
   border: 1px solid rgba(200, 169, 107, 0.4);
   border-radius: 5px;
   background: rgba(200, 169, 107, 0.1);
-  color: var(--gold-bright);
-  font-size: 0.62rem;
+  color: var(--accent-bright);
+  font-size: var(--fs-64);
   line-height: 1.15;
   padding: 4px 3px;
   max-width: 74px;
@@ -139,13 +139,13 @@
   position: absolute;
   right: 14px;
   bottom: 14px;
-  z-index: 24;
+  z-index: calc(var(--z-sticky) + 4);
   border: 1px solid rgba(200, 169, 107, 0.45);
   border-radius: 999px;
   background: rgba(12, 17, 24, 0.95);
-  color: var(--gold-bright);
+  color: var(--accent-bright);
   padding: 9px 14px;
-  font-size: 0.78rem;
+  font-size: var(--fs-80);
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
   cursor: pointer;
 }
@@ -165,7 +165,7 @@
   background: transparent;
   color: var(--muted);
   padding: 5px 11px;
-  font-size: 0.76rem;
+  font-size: var(--fs-76);
   cursor: pointer;
 }
 .prop-palette-tabs button.is-active {
@@ -205,11 +205,11 @@
   min-width: 0;
 }
 .prop-palette-card strong {
-  font-size: 0.82rem;
+  font-size: var(--fs-84);
 }
 .prop-palette-card em {
   color: var(--muted);
-  font-size: 0.7rem;
+  font-size: var(--fs-72);
   font-style: normal;
 }
 .bulk-token-panel {
@@ -227,7 +227,7 @@
   border-radius: 999px;
   padding: 3px 8px;
   color: var(--muted);
-  font-size: 0.72rem;
+  font-size: var(--fs-72);
 }
 .bulk-token-section {
   display: flex;
@@ -241,7 +241,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 0.86rem;
+  font-size: var(--fs-88);
 }
 .bulk-token-row {
   display: flex;
@@ -269,7 +269,7 @@
   flex-direction: column;
   gap: 3px;
   color: var(--muted);
-  font-size: 0.7rem;
+  font-size: var(--fs-72);
 }
 .core-light-grid input[type="color"] {
   width: 100%;

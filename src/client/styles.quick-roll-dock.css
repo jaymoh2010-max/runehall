@@ -23,8 +23,8 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  color: var(--gold-bright);
-  font-size: 0.76rem;
+  color: var(--accent-bright);
+  font-size: var(--fs-76);
 }
 .quick-dock-head strong {
   max-width: 120px;
@@ -39,7 +39,7 @@
   border-radius: 6px;
   background: var(--ink-2, #151a23);
   color: var(--text);
-  font-size: 0.74rem;
+  font-size: var(--fs-76);
 }
 .quick-dock.is-collapsed .quick-dock-head {
   order: 0;
@@ -60,7 +60,7 @@
 .quick-dock-toggle:hover,
 .quick-dock-toggle:focus-visible {
   border-color: var(--line);
-  color: var(--gold-bright);
+  color: var(--accent-bright);
 }
 .quick-dock-list {
   display: flex;
@@ -84,11 +84,11 @@
   align-items: center;
   gap: 4px;
   color: var(--text);
-  font-size: 0.76rem;
+  font-size: var(--fs-76);
   white-space: nowrap;
 }
 .quick-dock-name .action-cost {
-  font-size: 0.7rem;
+  font-size: var(--fs-72);
 }
 .quick-dock-rolls {
   display: flex;
@@ -103,13 +103,13 @@
   border-radius: 6px;
   background: rgba(14, 11, 9, 0.55);
   color: #ffcf9c;
-  font-size: 0.72rem;
+  font-size: var(--fs-72);
   white-space: nowrap;
   cursor: pointer;
 }
 .quick-dock-rolls button:hover:not(:disabled),
 .quick-dock-rolls button:focus-visible {
-  border-color: var(--gold);
+  border-color: var(--accent);
   background: rgba(232, 93, 22, 0.18);
   color: #fff0dc;
 }

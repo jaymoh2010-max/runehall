@@ -9,7 +9,7 @@
   align-items: center;
   gap: 7px;
   color: var(--muted);
-  font-size: 0.82rem;
+  font-size: var(--fs-84);
   border: 1px solid var(--line);
   border-radius: 7px;
   padding: 7px 10px;
@@ -43,7 +43,7 @@
 }
 .action-disclosure-panel {
   position: absolute;
-  z-index: 40;
+  z-index: var(--z-header);
   top: calc(100% + 4px);
   right: 0;
   display: grid;
@@ -83,7 +83,7 @@
   border-radius: 5px;
   background: transparent;
   color: var(--muted);
-  font-size: 0.8rem;
+  font-size: var(--fs-80);
   font-weight: 600;
   padding: 6px 10px;
   cursor: pointer;
@@ -93,7 +93,7 @@
 }
 .library-tabs button.is-active {
   background: var(--panel-3);
-  color: var(--gold-bright);
+  color: var(--accent-bright);
 }
 .library-search {
   flex: 1;
@@ -172,13 +172,13 @@
 }
 .library-row-name {
   display: block;
-  font-size: 0.87rem;
+  font-size: var(--fs-88);
   font-weight: 600;
   color: var(--text);
 }
 .library-row-sub {
   display: block;
-  font-size: 0.71rem;
+  font-size: var(--fs-72);
   color: var(--muted);
 }
 .library-detail {
@@ -202,7 +202,7 @@
 }
 .library-detail-head h2 {
   margin-top: 4px;
-  font-size: 1.5rem;
+  font-size: var(--fs-150);
 }
 .compendium-detail-actions {
   display: flex;
@@ -231,20 +231,20 @@
 }
 .compendium-facts span {
   color: var(--muted-2);
-  font-size: 0.65rem;
+  font-size: var(--fs-64);
   text-transform: uppercase;
   letter-spacing: 0.07em;
 }
 .compendium-facts strong {
   color: var(--text-2);
-  font-size: 0.8rem;
+  font-size: var(--fs-80);
   font-weight: 500;
 }
 .compendium-section {
   margin-top: 20px;
 }
 .compendium-section > h3 {
-  font-size: 0.95rem;
+  font-size: var(--fs-92);
   margin-bottom: 8px;
 }
 .compendium-choice-groups {
@@ -263,7 +263,7 @@
   gap: 5px 12px;
   margin: 10px 0 4px;
   color: var(--muted);
-  font-size: 0.76rem;
+  font-size: var(--fs-76);
 }
 .compendium-skill-list strong {
   color: var(--text-2);
@@ -275,14 +275,14 @@
   border-radius: 6px;
   background: rgba(232, 93, 22, 0.04);
   color: var(--muted);
-  font-size: 0.8rem;
+  font-size: var(--fs-80);
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
 .compendium-heightening strong {
-  color: var(--gold-bright);
-  font-size: 0.69rem;
+  color: var(--accent-bright);
+  font-size: var(--fs-68);
   text-transform: uppercase;
   letter-spacing: 0.08em;
 }
@@ -296,8 +296,8 @@
 .item-contents > strong {
   display: block;
   margin-bottom: 6px;
-  color: var(--gold-bright);
-  font-size: 0.69rem;
+  color: var(--accent-bright);
+  font-size: var(--fs-68);
   text-transform: uppercase;
   letter-spacing: 0.08em;
 }
@@ -305,7 +305,7 @@
   margin: 0;
   padding-left: 18px;
   color: var(--muted);
-  font-size: 0.82rem;
+  font-size: var(--fs-84);
 }
 .item-contents-list .item-contents-list {
   margin-top: 3px;
@@ -319,7 +319,7 @@
 .item-contents-quantity {
   margin-left: 6px;
   color: var(--text-2);
-  font-size: 0.74rem;
+  font-size: var(--fs-76);
 }
 .compendium-entry-page .page-head .back-link {
   margin-bottom: 8px;
@@ -350,13 +350,13 @@
 }
 .monster-stat-grid span {
   color: var(--muted-2);
-  font-size: 0.65rem;
+  font-size: var(--fs-64);
   text-transform: uppercase;
   letter-spacing: 0.08em;
 }
 .monster-stat-grid strong {
   color: var(--text-2);
-  font-size: 0.86rem;
+  font-size: var(--fs-88);
 }
 .monster-attacks {
   margin: 16px 0;
@@ -364,7 +364,7 @@
 .monster-attacks h3,
 .monster-spellcasting h3,
 .monster-abilities h3 {
-  font-size: 0.92rem;
+  font-size: var(--fs-92);
   margin-bottom: 7px;
 }
 .monster-spellcasting {
@@ -384,7 +384,7 @@
   background: rgba(255, 255, 255, 0.015);
 }
 .monster-spellcasting-entry strong {
-  font-size: 0.82rem;
+  font-size: var(--fs-84);
 }
 .monster-attack-row {
   display: flex;
@@ -393,13 +393,13 @@
   padding: 6px 0;
   border-bottom: 1px solid rgba(255, 255, 255, 0.04);
   flex-wrap: wrap;
-  font-size: 0.82rem;
+  font-size: var(--fs-84);
 }
 .monster-attack-row strong {
   min-width: 120px;
 }
 .monster-attack-row .mono {
-  color: var(--gold-bright);
+  color: var(--accent-bright);
 }
 .monster-abilities {
   margin: 16px 0;
@@ -415,14 +415,14 @@
 .monster-abilities summary {
   padding: 7px 9px;
   cursor: pointer;
-  font-size: 0.83rem;
+  font-size: var(--fs-84);
 }
 .monster-abilities summary .action-cost {
   margin-left: 6px;
 }
 .monster-abilities .rich-text {
   padding: 0 9px 9px;
-  font-size: 0.84rem;
+  font-size: var(--fs-84);
 }
 .rules-basics {
   display: grid;
@@ -433,12 +433,12 @@
   padding: 19px;
 }
 .rules-card h2 {
-  font-size: 1.1rem;
+  font-size: var(--fs-110);
   margin-bottom: 8px;
 }
 .rules-card p {
   color: var(--muted);
-  font-size: 0.88rem;
+  font-size: var(--fs-88);
   line-height: 1.55;
 }
 .degree-row {
@@ -456,11 +456,11 @@
   gap: 2px;
 }
 .degree strong {
-  font-size: 0.78rem;
+  font-size: var(--fs-80);
 }
 .degree span {
   color: var(--muted);
-  font-size: 0.7rem;
+  font-size: var(--fs-72);
 }
 .degree.crit-success {
   border-color: rgba(127, 190, 149, 0.3);
@@ -488,13 +488,13 @@
   gap: 6px;
   padding: 5px 0;
   border-bottom: 1px solid rgba(255, 255, 255, 0.04);
-  font-size: 0.8rem;
+  font-size: var(--fs-80);
 }
 .rules-list {
   margin: 10px 0 0;
   padding-left: 20px;
   color: var(--muted);
-  font-size: 0.86rem;
+  font-size: var(--fs-88);
   display: flex;
   flex-direction: column;
   gap: 7px;

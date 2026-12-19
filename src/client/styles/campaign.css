@@ -31,14 +31,14 @@
   background: rgba(232, 93, 22, 0.08);
   display: grid;
   place-items: center;
-  color: var(--gold-bright);
+  color: var(--accent-bright);
 }
 .campaign-title-row h1 {
   font-size: clamp(1.55rem, 2.8vw, 2.2rem);
 }
 .campaign-title-row p {
   color: var(--muted);
-  font-size: 0.86rem;
+  font-size: var(--fs-88);
   margin-top: 1px;
 }
 .campaign-top-actions {
@@ -73,7 +73,7 @@
   border-radius: 8px;
 }
 .campaign-page.is-table .campaign-title-row h1 {
-  font-size: 1.25rem;
+  font-size: var(--fs-125);
 }
 .campaign-page.is-table .campaign-title-row p,
 .campaign-page.is-table .campaign-title-row .chip-row {
@@ -88,7 +88,7 @@
 }
 .campaign-page.is-table .campaign-top-actions .btn-md {
   padding: 7px 11px;
-  font-size: 0.82rem;
+  font-size: var(--fs-84);
 }
 .campaign-page.is-table .invite-chip.large {
   height: 30px;
@@ -103,18 +103,18 @@
   background: rgba(232, 93, 22, 0.06);
   color: var(--muted);
   padding: 6px 9px;
-  font-size: 0.76rem;
+  font-size: var(--fs-76);
   cursor: pointer;
 }
 .invite-chip:hover {
-  border-color: var(--gold);
-  color: var(--gold-bright);
+  border-color: var(--accent);
+  color: var(--accent-bright);
 }
 .invite-chip strong {
   font-family: var(--font-head);
   letter-spacing: 0.12em;
-  color: var(--gold-bright);
-  font-size: 0.8rem;
+  color: var(--accent-bright);
+  font-size: var(--fs-80);
 }
 .invite-chip.large {
   padding: 9px 12px;
@@ -139,14 +139,14 @@
   background: var(--panel-3);
   display: grid;
   place-items: center;
-  font-size: 0.68rem;
+  font-size: var(--fs-68);
   color: var(--muted);
 }
 .undo-bar {
   position: fixed;
   left: 20px;
   bottom: 20px;
-  z-index: 60;
+  z-index: calc(var(--z-dropdown) + 10);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -171,7 +171,7 @@
   min-width: 0;
 }
 .undo-bar-label strong {
-  color: var(--gold-1);
+  color: var(--accent-bright);
   text-transform: capitalize;
 }
 .undo-bar-actions {
@@ -200,7 +200,7 @@
 .campaign-callout p {
   margin: 3px 0 0;
   color: var(--muted);
-  font-size: 0.86rem;
+  font-size: var(--fs-88);
 }
 @media (max-width: 720px) {
   .undo-bar,
@@ -218,7 +218,7 @@
 .campaign-tabs {
   position: sticky;
   top: var(--topbar-h);
-  z-index: 24;
+  z-index: calc(var(--z-sticky) + 4);
   display: flex;
   align-items: center;
   gap: 2px;
@@ -250,7 +250,7 @@
   background: transparent;
   color: var(--muted);
   padding: 8px 12px;
-  font-size: 0.86rem;
+  font-size: var(--fs-88);
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
@@ -259,14 +259,14 @@
   color: var(--text);
 }
 .campaign-tabs button.is-active {
-  color: var(--gold-bright);
-  border-bottom-color: var(--gold);
+  color: var(--accent-bright);
+  border-bottom-color: var(--accent);
 }
 .tab-count {
   border: 1px solid var(--line);
   border-radius: 999px;
   padding: 0 5px;
-  font-size: 0.65rem;
+  font-size: var(--fs-64);
   color: var(--muted);
 }
 .campaign-content {
@@ -295,7 +295,7 @@
   gap: 12px;
 }
 .party-card-top h3 {
-  font-size: 1.02rem;
+  font-size: var(--fs-100);
 }
 .party-stats {
   display: grid;
@@ -307,7 +307,7 @@
   padding: 7px 9px;
 }
 .party-stats .stat-value {
-  font-size: 1.05rem;
+  font-size: var(--fs-105);
 }
 .party-card-actions {
   display: flex;
@@ -351,15 +351,15 @@
   gap: 10px;
 }
 .session-number {
-  color: var(--gold-bright);
+  color: var(--accent-bright);
   font-family: var(--font-display);
-  font-size: 1.02rem;
+  font-size: var(--fs-100);
   line-height: 1.4;
 }
 .session-summary {
   margin: 8px 0 0;
   color: var(--text-2);
-  font-size: 0.9rem;
+  font-size: var(--fs-92);
   line-height: 1.55;
   white-space: pre-wrap;
 }
@@ -431,7 +431,7 @@
 }
 .journal-list-title {
   font-weight: 600;
-  font-size: 0.9rem;
+  font-size: var(--fs-92);
   color: var(--text);
 }
 .journal-detail {
@@ -450,20 +450,20 @@
   margin-bottom: 15px;
 }
 .journal-detail-head h2 {
-  font-size: 1.5rem;
+  font-size: var(--fs-150);
   margin-top: 4px;
 }
 .journal-body {
   color: var(--text-2);
-  font-size: 0.94rem;
+  font-size: var(--fs-92);
   line-height: 1.65;
 }
 .journal-body h2 {
-  font-size: 1.25rem;
+  font-size: var(--fs-125);
   margin: 18px 0 7px;
 }
 .journal-body h3 {
-  font-size: 1.05rem;
+  font-size: var(--fs-105);
   margin: 15px 0 6px;
 }
 .journal-body p {
@@ -507,7 +507,7 @@
   cursor: pointer;
 }
 .handout-thumb:hover {
-  border-color: var(--gold-deep);
+  border-color: var(--accent-deep);
   background: rgba(232, 93, 22, 0.04);
 }
 .handout-thumb img {
@@ -518,7 +518,7 @@
   background: var(--panel-3);
 }
 .handout-thumb span {
-  font-size: 0.75rem;
+  font-size: var(--fs-76);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -551,7 +551,7 @@
   cursor: pointer;
 }
 .asset-picker-card:hover {
-  border-color: var(--gold-deep);
+  border-color: var(--accent-deep);
   background: rgba(232, 93, 22, 0.04);
 }
 .asset-picker-card img {
@@ -611,7 +611,7 @@
   background: var(--panel-3);
 }
 .attachment-editor-item span {
-  font-size: 0.7rem;
+  font-size: var(--fs-72);
   color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -639,7 +639,7 @@
   gap: 11px;
 }
 .dashboard-first-run h3 {
-  font-size: 1.05rem;
+  font-size: var(--fs-105);
   margin-top: 3px;
 }
 .campaign-first-run {
@@ -703,9 +703,9 @@
   border: 1px solid rgba(232, 93, 22, 0.3);
   border-radius: 6px;
   background: rgba(232, 93, 22, 0.06);
-  color: var(--gold-bright);
+  color: var(--accent-bright);
   font-family: var(--font-head);
-  font-size: 1rem;
+  font-size: var(--fs-100);
   letter-spacing: 0.15em;
   padding: 8px 12px;
 }
@@ -755,7 +755,7 @@
   color: #e7b1b1;
 }
 .join-request-issues li.is-warning {
-  color: var(--gold-bright);
+  color: var(--accent-bright);
 }
 .danger-zone {
   display: flex;
@@ -766,7 +766,7 @@
 }
 .danger-zone h3 {
   color: #e7b1b1;
-  font-size: 0.94rem;
+  font-size: var(--fs-92);
 }
 .settings-action-row {
   display: flex;
@@ -776,7 +776,7 @@
   flex-wrap: wrap;
 }
 .settings-action-row h3 {
-  font-size: 0.94rem;
+  font-size: var(--fs-92);
 }
 .settings-action-row code {
   border: 1px solid var(--line);
@@ -795,16 +795,16 @@
   padding: 12px;
   margin-top: 16px;
   color: var(--muted);
-  font-size: 0.84rem;
+  font-size: var(--fs-84);
   line-height: 1.5;
 }
 .settings-note svg {
-  color: var(--gold);
+  color: var(--accent);
   flex: none;
   margin-top: 2px;
 }
 .settings-note strong {
-  color: var(--gold-bright);
+  color: var(--accent-bright);
 }
 .import-preview {
   display: flex;
@@ -816,5 +816,5 @@
   padding: 12px;
 }
 .import-preview h3 {
-  font-size: 1rem;
+  font-size: var(--fs-100);
 }

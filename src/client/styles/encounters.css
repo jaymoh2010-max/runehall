@@ -48,7 +48,7 @@
 }
 .encounter-list-item strong {
   color: var(--text);
-  font-size: 0.9rem;
+  font-size: var(--fs-92);
 }
 .encounter-workspace {
   display: flex;
@@ -89,7 +89,7 @@
   gap: 12px;
 }
 .encounter-budget-head h3 {
-  font-size: 1.05rem;
+  font-size: var(--fs-105);
   margin-top: 4px;
 }
 .encounter-party-controls {
@@ -115,7 +115,7 @@
   background: transparent;
   color: var(--muted);
   padding: 3px 10px;
-  font-size: 0.72rem;
+  font-size: var(--fs-72);
   cursor: pointer;
 }
 .encounter-preset:hover {
@@ -125,7 +125,7 @@
 .encounter-preset.is-active {
   border-color: rgba(232, 93, 22, 0.55);
   background: rgba(232, 93, 22, 0.1);
-  color: var(--gold-bright);
+  color: var(--accent-bright);
 }
 .encounter-budget-bar {
   margin-top: 14px;
@@ -144,20 +144,20 @@
   border-radius: 7px;
   padding: 8px;
   text-align: center;
-  font-size: 0.72rem;
+  font-size: var(--fs-72);
   color: var(--muted);
 }
 .encounter-threshold strong {
   color: var(--text-2);
-  font-size: 0.82rem;
+  font-size: var(--fs-84);
 }
 .encounter-threshold.is-active {
   border-color: rgba(232, 93, 22, 0.5);
   background: rgba(232, 93, 22, 0.08);
-  color: var(--gold-bright);
+  color: var(--accent-bright);
 }
 .encounter-threshold.is-active strong {
-  color: var(--gold-bright);
+  color: var(--accent-bright);
 }
 .encounter-columns {
   display: grid;
@@ -172,7 +172,7 @@
 }
 .encounter-roster h3,
 .encounter-bestiary h3 {
-  font-size: 1rem;
+  font-size: var(--fs-100);
   margin-top: 3px;
 }
 .encounter-roster-list {
@@ -198,7 +198,7 @@
   padding: 5px 8px;
   background: rgba(255, 255, 255, 0.03);
   color: var(--muted);
-  font-size: 0.76rem;
+  font-size: var(--fs-76);
 }
 .encounter-wave-head strong {
   color: var(--text-2);
@@ -229,16 +229,16 @@
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.02);
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: var(--fs-76);
   padding: 3px 10px;
   cursor: pointer;
 }
 .encounter-search-kind button:hover {
   color: var(--text);
-  border-color: var(--gold-deep);
+  border-color: var(--accent-deep);
 }
 .encounter-search-kind button.is-active {
-  color: var(--gold-bright);
+  color: var(--accent-bright);
   border-color: rgba(232, 93, 22, 0.45);
   background: rgba(232, 93, 22, 0.1);
 }
@@ -252,7 +252,7 @@
   width: auto;
   min-height: 26px;
   padding: 2px 6px;
-  font-size: 0.78rem;
+  font-size: var(--fs-80);
 }
 .encounter-count {
   display: flex;
@@ -324,14 +324,14 @@
   color: var(--muted);
 }
 .encounter-launch-preview > svg {
-  color: var(--gold);
+  color: var(--accent);
   flex: none;
   margin-top: 1px;
 }
 .encounter-launch-preview strong {
   display: block;
   color: var(--text-2);
-  font-size: 0.86rem;
+  font-size: var(--fs-88);
   margin-bottom: 2px;
 }
 .encounter-search {

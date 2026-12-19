@@ -26,7 +26,7 @@
 }
 .core-sheet-picker {
   width: 132px;
-  font-size: 0.8rem;
+  font-size: var(--fs-80);
 }
 .vtt-toolbar-center {
   display: flex;
@@ -48,7 +48,7 @@
   overflow: hidden;
   margin: 0;
   font-family: var(--font-head);
-  font-size: 0.8rem;
+  font-size: var(--fs-80);
   font-weight: 600;
   color: var(--text);
   text-overflow: ellipsis;
@@ -67,7 +67,7 @@
   margin-left: 0;
 }
 .core-connection {
-  font-size: 0.68rem;
+  font-size: var(--fs-68);
   color: var(--muted-2);
   white-space: nowrap;
 }
@@ -118,7 +118,7 @@
   border-radius: 8px;
   background: rgba(20, 28, 40, 0.7);
   color: var(--text-2);
-  font-size: 0.82rem;
+  font-size: var(--fs-84);
 }
 .core-token-mount strong {
   color: var(--text);
@@ -154,7 +154,7 @@
   min-width: 22px;
   min-height: 22px;
   padding: 2px 4px;
-  font-size: 0.72rem;
+  font-size: var(--fs-72);
 }
 .core-hp-value {
   display: flex;
@@ -165,7 +165,7 @@
 }
 .core-hp-max {
   color: var(--muted);
-  font-size: 0.82rem;
+  font-size: var(--fs-84);
   white-space: nowrap;
 }
 .core-hp-row input,
@@ -180,12 +180,12 @@
   color: var(--text);
   padding: 4px 6px;
   font: inherit;
-  font-size: 0.8rem;
+  font-size: var(--fs-80);
 }
 .core-hp-row input {
   width: 58px;
   padding: 4px 5px;
-  font-size: 0.88rem;
+  font-size: var(--fs-88);
   text-align: center;
 }
 .core-token-damage {
@@ -218,7 +218,7 @@
   color: var(--text);
   padding: 5px 6px;
   font: inherit;
-  font-size: 0.8rem;
+  font-size: var(--fs-80);
 }
 .core-damage-options {
   display: flex;
@@ -247,7 +247,7 @@
   gap: 5px;
   cursor: pointer;
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: var(--fs-76);
 }
 .core-token-statblock .compendium-detail {
   margin-top: 8px;
@@ -264,7 +264,7 @@
   padding: 4px 6px;
 }
 .core-token-statblock .monster-stat-grid strong {
-  font-size: 0.8rem;
+  font-size: var(--fs-80);
 }
 .core-token-statblock .monster-attacks,
 .core-token-statblock .monster-abilities {
@@ -274,7 +274,7 @@
   align-items: flex-start;
   flex-direction: column;
   gap: 3px;
-  font-size: 0.75rem;
+  font-size: var(--fs-76);
 }
 .core-token-statblock .monster-attack-row strong {
   min-width: 0;
@@ -284,7 +284,7 @@
 }
 .core-token-statblock .monster-abilities .rich-text {
   padding: 0 7px 7px;
-  font-size: 0.75rem;
+  font-size: var(--fs-76);
 }
 .monster-actions {
   display: flex;
@@ -320,7 +320,7 @@
 .thrall-sheet-head strong {
   color: var(--text);
   font-family: var(--font-head);
-  font-size: 0.9rem;
+  font-size: var(--fs-92);
 }
 .thrall-sheet-stats {
   display: grid;
@@ -338,13 +338,13 @@
 }
 .thrall-sheet-stats span {
   color: var(--muted);
-  font-size: 0.62rem;
+  font-size: var(--fs-64);
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
 .thrall-sheet-stats strong {
   color: var(--text-2);
-  font-size: 0.78rem;
+  font-size: var(--fs-80);
 }
 .thrall-sheet-note {
   margin: 0;
@@ -366,7 +366,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 0.78rem;
+  font-size: var(--fs-80);
 }
 .monster-actions-head strong {
   display: flex;
@@ -380,7 +380,7 @@
   align-items: center;
   gap: 4px;
   color: var(--muted);
-  font-size: 0.66rem;
+  font-size: var(--fs-68);
   cursor: pointer;
   white-space: nowrap;
 }
@@ -398,7 +398,7 @@
 }
 .monster-recall svg {
   vertical-align: -1px;
-  color: var(--gold-bright);
+  color: var(--accent-bright);
 }
 .monster-action-group {
   display: flex;
@@ -410,7 +410,7 @@
   align-items: center;
   gap: 4px;
   color: var(--muted);
-  font-size: 0.62rem;
+  font-size: var(--fs-64);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -437,7 +437,7 @@
   min-width: 0;
 }
 .monster-action-title strong {
-  font-size: 0.76rem;
+  font-size: var(--fs-76);
   overflow-wrap: anywhere;
 }
 .monster-roll-row {
@@ -449,7 +449,7 @@
 .monster-roll-row .btn {
   min-height: 22px;
   padding: 2px 6px;
-  font-size: 0.68rem;
+  font-size: var(--fs-68);
 }
 .monster-spell-group {
   display: flex;
@@ -482,7 +482,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 5px;
-  font-size: 0.72rem;
+  font-size: var(--fs-72);
 }
 .monster-spell-head .tiny {
   flex: 1 1 100%;
@@ -514,7 +514,7 @@
 }
 .condition-picker-menu {
   position: fixed;
-  z-index: 1200;
+  z-index: calc(var(--z-sheet-overlay) + 100);
   max-height: 220px;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -533,14 +533,14 @@
   background: transparent;
   color: var(--text-2);
   font: inherit;
-  font-size: 0.78rem;
+  font-size: var(--fs-80);
   text-align: left;
   cursor: pointer;
 }
 .condition-picker-menu button:hover,
 .condition-picker-menu button.is-active {
   background: rgba(232, 93, 22, 0.12);
-  color: var(--gold-bright);
+  color: var(--accent-bright);
 }
 .core-token-condition-list {
   display: flex;
@@ -555,7 +555,7 @@
 }
 .core-token-condition-name {
   overflow: hidden;
-  font-size: 0.8rem;
+  font-size: var(--fs-80);
   color: var(--text);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -571,7 +571,7 @@
   color: var(--text);
   padding: 4px 6px;
   font: inherit;
-  font-size: 0.8rem;
+  font-size: var(--fs-80);
 }
 .core-token-edit {
   display: flex;
@@ -587,16 +587,16 @@
   min-height: 64px;
   resize: vertical;
   font: inherit;
-  font-size: 0.8rem;
+  font-size: var(--fs-80);
 }
 .core-token-error {
   flex-basis: 100%;
   color: var(--red, #e07a5f);
-  font-size: 0.7rem;
+  font-size: var(--fs-72);
 }
 .core-token-edit summary {
   cursor: pointer;
-  font-size: 0.75rem;
+  font-size: var(--fs-76);
   color: var(--muted);
 }
 .core-token-edit label {
@@ -604,7 +604,7 @@
   grid-template-columns: 64px minmax(0, 1fr);
   align-items: center;
   gap: 6px;
-  font-size: 0.75rem;
+  font-size: var(--fs-76);
   color: var(--muted);
 }
 
@@ -635,10 +635,10 @@
   cursor: pointer;
   padding: 0;
   font: inherit;
-  font-size: 0.65rem;
+  font-size: var(--fs-64);
 }
 .core-initiative-row .initiative-order:hover {
-  color: var(--gold-bright);
+  color: var(--accent-bright);
 }
 .core-initiative-score {
   width: 48px;
@@ -661,7 +661,7 @@
   top: calc(100% + 6px);
   left: 0;
   right: auto;
-  z-index: 30;
+  z-index: var(--z-popover);
   display: flex;
   flex-direction: column;
   gap: 1px;
@@ -675,7 +675,7 @@
 }
 .token-context-menu {
   position: fixed;
-  z-index: 60;
+  z-index: calc(var(--z-dropdown) + 10);
   display: flex;
   flex-direction: column;
   gap: 1px;
@@ -691,7 +691,7 @@
   padding: 4px 8px 6px;
   overflow: hidden;
   font-weight: 600;
-  font-size: 0.82rem;
+  font-size: var(--fs-84);
   text-overflow: ellipsis;
   white-space: nowrap;
   border-bottom: 1px solid var(--line);
@@ -715,7 +715,7 @@
 .initiative-menu-label {
   padding: 4px 9px 2px;
   color: var(--muted-2);
-  font-size: 0.6rem;
+  font-size: var(--fs-60);
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -731,7 +731,7 @@
   color: var(--text-2);
   padding: 8px 9px;
   font: inherit;
-  font-size: 0.76rem;
+  font-size: var(--fs-76);
   text-align: left;
   cursor: pointer;
 }
@@ -744,7 +744,7 @@
 .initiative-menu-section > button:hover:not(:disabled),
 .initiative-menu-section > button:focus-visible {
   background: rgba(232, 93, 22, 0.09);
-  color: var(--gold-bright);
+  color: var(--accent-bright);
   outline: none;
 }
 .initiative-menu-section.is-danger .initiative-menu-label {
@@ -767,7 +767,7 @@
   position: absolute;
   top: calc(100% + 6px);
   left: 0;
-  z-index: 30;
+  z-index: var(--z-popover);
   width: min(280px, calc(100vw - 32px));
   padding: 4px;
   border: 1px solid var(--line);
@@ -783,7 +783,7 @@
 }
 .initiative-gm-add-title {
   color: var(--text);
-  font-size: 0.78rem;
+  font-size: var(--fs-80);
 }
 .initiative-gm-add input {
   width: 100%;
@@ -794,7 +794,7 @@
   color: var(--text);
   padding: 5px 7px;
   font: inherit;
-  font-size: 0.78rem;
+  font-size: var(--fs-80);
 }
 .initiative-gm-add-row {
   display: flex;
@@ -809,8 +809,8 @@
   border: 1px solid rgba(232, 93, 22, 0.45);
   border-radius: 999px;
   background: rgba(232, 93, 22, 0.1);
-  color: var(--gold-bright);
-  font-size: 0.68rem;
+  color: var(--accent-bright);
+  font-size: var(--fs-68);
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -820,7 +820,7 @@
   color: var(--muted);
 }
 .initiative-bar:focus-visible {
-  outline: 2px solid var(--gold);
+  outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
 .core-combat-round-pill {
@@ -830,8 +830,8 @@
   padding: 3px 9px;
   border: 1px solid rgba(232, 93, 22, 0.35);
   border-radius: 999px;
-  color: var(--gold-bright);
-  font-size: 0.72rem;
+  color: var(--accent-bright);
+  font-size: var(--fs-72);
   white-space: nowrap;
 }
 .modal.confirm-dialog {
@@ -862,7 +862,7 @@
 }
 .initiative-start-copy span {
   color: var(--muted);
-  font-size: 0.78rem;
+  font-size: var(--fs-80);
 }
 .initiative-start-actions {
   display: flex;
@@ -898,10 +898,10 @@
   align-items: baseline;
   gap: 8px;
   flex-wrap: wrap;
-  font-size: 0.78rem;
+  font-size: var(--fs-80);
 }
 .combat-setup-copy strong {
-  color: var(--gold-bright);
+  color: var(--accent-bright);
 }
 .combat-setup-copy span {
   color: var(--muted);
@@ -953,14 +953,14 @@
   gap: 2px;
 }
 .combat-prompt-row strong {
-  font-size: 0.85rem;
+  font-size: var(--fs-84);
 }
 .initiative-pending {
   padding: 2px 6px;
   border: 1px solid rgba(200, 169, 107, 0.3);
   border-radius: 999px;
-  color: var(--gold);
-  font-size: 0.65rem;
+  color: var(--accent);
+  font-size: var(--fs-64);
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
@@ -968,7 +968,7 @@
   padding: 1px 6px;
   border: 1px solid var(--line);
   border-radius: 999px;
-  font-size: 0.62rem;
+  font-size: var(--fs-64);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   white-space: nowrap;
@@ -998,8 +998,8 @@
   align-items: center;
   gap: 6px;
   padding: 8px 12px;
-  color: var(--gold-bright);
-  font-size: 0.75rem;
+  color: var(--accent-bright);
+  font-size: var(--fs-76);
   cursor: pointer;
   list-style: none;
 }

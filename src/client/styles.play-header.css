@@ -1,6 +1,6 @@
 .play-header {
   position: relative;
-  z-index: 36;
+  z-index: calc(var(--z-popover) + 6);
   flex: none;
   min-height: 56px;
   display: flex;
@@ -30,14 +30,14 @@
 }
 .play-eyebrow {
   color: var(--muted);
-  font-size: 0.62rem;
+  font-size: var(--fs-64);
   letter-spacing: 0.07em;
   text-transform: uppercase;
 }
 .play-header-copy h1 {
   margin: 0;
   font-family: var(--font-head);
-  font-size: 0.92rem;
+  font-size: var(--fs-92);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -49,7 +49,7 @@
   border-radius: 8px;
   background: var(--panel-2, #121821);
   color: var(--text-2);
-  font-size: 0.8rem;
+  font-size: var(--fs-80);
   padding: 0 6px;
 }
 .play-header-button {

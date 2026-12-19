@@ -5,12 +5,12 @@
 }
 
 .pb-play-overview h2 {
-  font-size: 1.15rem;
+  font-size: var(--fs-115);
 }
 
 .pb-play-overview h3 {
   margin-top: 4px;
-  font-size: 0.92rem;
+  font-size: var(--fs-92);
 }
 
 .pb-quick-actions,
@@ -72,7 +72,7 @@
     height: 27px;
     padding: 0 7px;
     gap: 4px;
-    font-size: 0.7rem;
+    font-size: var(--fs-72);
   }
   .pb-sheet-overlay:not(.is-expanded) .pb-compact-button {
     width: 28px;
@@ -111,10 +111,10 @@
     padding: 2px 4px;
   }
   .pb-sheet-overlay:not(.is-expanded) :is(.pb-abilities em, .pb-ability em) {
-    font-size: 0.56rem;
+    font-size: var(--fs-56);
   }
   .pb-sheet-overlay:not(.is-expanded) :is(.pb-abilities strong, .pb-ability strong) {
-    font-size: 0.72rem;
+    font-size: var(--fs-72);
   }
   .pb-sheet-overlay:not(.is-expanded) .pb-vitals {
     grid-template-columns: 40px minmax(0, 1fr);
@@ -126,7 +126,7 @@
     padding: 3px;
   }
   .pb-sheet-overlay:not(.is-expanded) .pb-ac strong {
-    font-size: 1.1rem;
+    font-size: var(--fs-110);
   }
   .pb-sheet-overlay:not(.is-expanded) .pb-hp {
     padding: 4px;
@@ -135,20 +135,20 @@
     height: 20px;
     min-width: 20px;
     padding: 0 4px;
-    font-size: 0.58rem;
+    font-size: var(--fs-60);
   }
   .pb-sheet-overlay:not(.is-expanded) .pb-hp-controls input {
     width: 34px;
     height: 20px;
-    font-size: 0.65rem;
+    font-size: var(--fs-64);
   }
   .pb-sheet-overlay:not(.is-expanded) :is(.pb-save-row, .pb-skill-row) a {
     gap: 3px;
-    font-size: 0.66rem;
+    font-size: var(--fs-68);
   }
   .pb-sheet-overlay:not(.is-expanded) :is(.pb-save-row, .pb-skill-row) strong {
     min-width: 20px;
-    font-size: 0.68rem;
+    font-size: var(--fs-68);
   }
   .pb-sheet-overlay:not(.is-expanded)
     :is(.pb-save-row, .pb-skill-row)
@@ -187,7 +187,7 @@
     padding-bottom: 3px;
   }
   .pb-sheet-overlay:not(.is-expanded) .pb-skills-head h2 {
-    font-size: 0.78rem;
+    font-size: var(--fs-80);
   }
   .pb-sheet-overlay:not(.is-expanded) .pb-skills-head span,
   .pb-sheet-overlay:not(.is-expanded) .pb-skill-row em {
@@ -205,7 +205,7 @@
   }
   .pb-sheet-overlay:not(.is-expanded) .pb-tabs button {
     padding: 7px 0 6px;
-    font-size: 0.7rem;
+    font-size: var(--fs-72);
   }
   .pb-sheet-overlay:not(.is-expanded) .pb-tab-body {
     padding: 8px 9px 72px;
@@ -230,7 +230,7 @@
   .pb-sheet-overlay:not(.is-expanded) :is(.pb-die-button, .pb-small-button, .pb-favorite-star) {
     height: 23px;
     padding: 0 6px;
-    font-size: 0.64rem;
+    font-size: var(--fs-64);
   }
   .pb-sheet-overlay:not(.is-expanded) .pb-favorite-star {
     width: 23px;

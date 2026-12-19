@@ -19,7 +19,7 @@
   gap: 16px;
   margin-top: 18px;
   color: var(--muted);
-  font-size: 0.82rem;
+  font-size: var(--fs-84);
 }
 .privacy-badges span {
   display: inline-flex;
@@ -36,7 +36,7 @@
 }
 .privacy-section h2 {
   margin: 0 0 10px;
-  font-size: 1.1rem;
+  font-size: var(--fs-110);
 }
 .privacy-section p {
   margin: 0 0 10px;
@@ -56,7 +56,7 @@
   gap: 5px;
 }
 .privacy-section a {
-  color: var(--gold);
+  color: var(--accent);
   display: inline-flex;
   align-items: center;
   gap: 3px;
@@ -77,10 +77,10 @@
   gap: 8px;
   margin-top: 26px;
   color: var(--muted);
-  font-size: 0.8rem;
+  font-size: var(--fs-80);
 }
 .privacy-footer a {
-  color: var(--gold);
+  color: var(--accent);
 }
 .landing-footer-links {
   display: flex;
@@ -91,7 +91,7 @@
   color: var(--muted);
 }
 .landing-footer-links a:hover {
-  color: var(--gold);
+  color: var(--accent);
 }
 @media (max-width: 800px) {
   .privacy-grid {
