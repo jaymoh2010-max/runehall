@@ -14,71 +14,40 @@ import { contextForCharacter } from "./campaignContext";
 import {
   db,
   transaction,
-  type CampaignRow,
   type CharacterRow,
   type MessageRow,
   type SceneRow,
   type TokenRow,
 } from "./db";
 import { SESSION_COOKIE, userFromCookieHeader } from "./auth";
-import {
-  now,
-  newId,
-  safeInt,
-  safeString,
-  parseJson,
-  parseCookies,
-  sha256,
-  clamp,
-  sanitizeUserText,
-} from "./util";
+import { now, newId, safeInt, safeString, parseJson, parseCookies, sha256, clamp } from "./util";
 import { characterSummary, computeCharacter, normalizeCharacterDraft } from "../shared/rules";
-import { rollFormula, upgradeDegreeOfSuccess, validateFormula } from "../shared/dice";
+import { rollFormula, validateFormula } from "../shared/dice";
 import { messageForViewer } from "../shared/chat";
 import {
   conditionsFromSheet,
   normalizeTokenConditions,
-  sheetConditionsFromToken,
   syncLifeConditions,
   tickConditionsWithNotes,
 } from "../shared/tokens";
 import {
   applyDyingRecovery,
   applyHeroicRecovery,
-  applyHpEditToDraft,
   applyHpEditToState,
   recoveryDcForDraft,
 } from "../shared/damage";
-import { applyDamageDefenses, applyDamageDefensesToParts } from "../shared/damageDefenses";
-import { applyConditionChanges, conditionModifiers } from "../shared/conditions";
+import { applyDamageDefenses } from "../shared/damageDefenses";
+import { conditionModifiers } from "../shared/conditions";
 import { effectivePointerColor, pointerInitials } from "../shared/pointer";
-import { sceneFogCells } from "../shared/fog";
 import {
   beginInitiativeTurn,
-  delayInitiativeEntry,
   filterInitiativeForPlayers,
-  renameInitiativeEntries,
-  returnFromDelay,
   rollInitiativeForEntry,
   sortInitiativeEntries,
 } from "../shared/initiative";
-import { initiativeVersion, staleTokenFields } from "../shared/staleEdits";
-import { redactTokenForPlayers } from "../shared/tokenVisibility";
-import {
-  nextSustainedExpiry,
-  normalizeAoeTemplate,
-  normalizeAoeTemplates,
-  unexpiredAoeTemplates,
-} from "../shared/templates";
-import { normalizeWalls } from "../shared/walls";
-import { normalizeSceneProps } from "../shared/props";
-import { normalizeMapLayers, SIMPLE_MAP_LAYERS } from "../shared/mapLayers";
-import {
-  canEraseDrawing,
-  DRAWING_LIMIT,
-  normalizeSceneDrawing,
-  normalizeSceneDrawings,
-} from "../shared/drawings";
+import { initiativeVersion } from "../shared/staleEdits";
+import { normalizeAoeTemplates, unexpiredAoeTemplates } from "../shared/templates";
+import { normalizeSceneDrawings } from "../shared/drawings";
 import { normalizeLightColor, normalizeTokenVisionMode } from "../shared/lighting";
 import {
   CREATE_THRALL_SPELL_ID,
@@ -87,10 +56,9 @@ import {
   thrallProfileForCharacter,
 } from "../shared/thralls";
 import { tokenFootprintCells } from "../shared/fogVisibility";
-import { mountBlockReason, type MountToken } from "../shared/mounting";
+import { type MountToken } from "../shared/mounting";
 import {
   normalizeTokenTurnEffects,
-  suppressTokenRegeneration,
   tokenHasRegenerationSuppressed,
 } from "../shared/tokenTurnEffects";
 import {
@@ -125,18 +93,8 @@ import type {
   ThrallTokenData,
   Token,
 } from "../shared/types";
-import { applyRollCardEffect } from "./rollApply";
-import { heroPointReroll } from "./heroReroll";
 import { companionTokenStats, writeCompanionHpFromToken } from "./companionSync";
-import {
-  serializeAudioState,
-  serializeInitiative,
-  serializeMessage,
-  serializeScene,
-  serializeSceneForPlayers,
-  serializeToken,
-  touchCampaign,
-} from "./serialize";
+import { serializeInitiative, serializeMessage, serializeToken, touchCampaign } from "./serialize";
 import {
   hiddenTokenIdsForPlayer,
   loadCampaignSceneStates,
@@ -162,9 +120,13 @@ import {
   type TurnUndoTokenSnapshot,
 } from "./turnUndo";
 import { applyUndo } from "./undoApply";
-import { canUseUploadReference } from "./uploadAccess";
 import { clearUndo, clearUndoOffer, loadUndo, offerUndo, type TokenMoveRow } from "./undo";
 import { logAudit } from "./audit";
+import { registerTokenHandlers } from "./socket/tokenHandlers";
+import { registerSceneHandlers } from "./socket/sceneHandlers";
+import { registerChatHandlers } from "./socket/chatHandlers";
+import { registerInitiativeHandlers } from "./socket/initiativeHandlers";
+import type { SocketHandlerContext } from "./socket/context";
 
 interface SocketData {
   user: PublicUser;
@@ -178,7 +140,7 @@ export type TypedServer = Server<
   Record<string, never>,
   SocketData
 >;
-type TypedSocket = Socket<
+export type TypedSocket = Socket<
   ClientToServerEvents,
   ServerToClientEvents,
   Record<string, never>,
@@ -189,7 +151,7 @@ const presence = new Map<string, Map<string, PresenceUser>>();
 
 export { userRoom, campaignUserRoom };
 
-function socketTokenEvents(io: TypedServer, campaignId: string) {
+export function socketTokenEvents(io: TypedServer, campaignId: string) {
   const emitTo = (roomName: string, event: string, payload: unknown) => {
     (io.to(roomName) as unknown as { emit: (name: string, value: unknown) => void }).emit(
       event,
@@ -243,7 +205,7 @@ function presenceList(campaignId: string): PresenceUser[] {
   return [...(presence.get(campaignId)?.values() ?? [])];
 }
 
-function clearGeneralUndo(io: TypedServer, campaignId: string): void {
+export function clearGeneralUndo(io: TypedServer, campaignId: string): void {
   clearUndo(campaignId);
   io.to(gmRoom(campaignId)).emit("campaign:undo-available", { label: null });
 }
@@ -252,11 +214,11 @@ function emitPresence(io: TypedServer, campaignId: string): void {
   io.to(room(campaignId)).emit("presence:update", presenceList(campaignId));
 }
 
-function sendError(socket: TypedSocket, message: string): void {
+export function sendError(socket: TypedSocket, message: string): void {
   socket.emit("error:toast", { message });
 }
 
-function requireGm(socket: TypedSocket, campaignId: string): boolean {
+export function requireGm(socket: TypedSocket, campaignId: string): boolean {
   if (getCampaignRole(campaignId, socket.data.user.id) !== "gm") {
     sendError(socket, "Only the GM can do that.");
     return false;
@@ -311,7 +273,7 @@ function onSocket<E extends keyof ClientToServerEvents>(
   socket.on(event, guarded as never);
 }
 
-function sceneBelongs(sceneId: string, campaignId: string): SceneRow | null {
+export function sceneBelongs(sceneId: string, campaignId: string): SceneRow | null {
   const row = db
     .prepare("SELECT * FROM scenes WHERE id = ? AND campaign_id = ?")
     .get(sceneId, campaignId) as SceneRow | undefined;
@@ -320,7 +282,7 @@ function sceneBelongs(sceneId: string, campaignId: string): SceneRow | null {
 
 const ROLL_KINDS: RollKind[] = ["attack", "damage", "heal", "check", "other"];
 
-function sanitizeRollMetadata(
+export function sanitizeRollMetadata(
   rawKind: unknown,
   rawDamage: unknown
 ): { rollKind?: RollKind; damage?: RollDamageInfo } {
@@ -350,7 +312,7 @@ function sanitizeRollMetadata(
 }
 
 /** Validate the damage/crit follow-ups a sheet attaches to an attack roll. */
-function sanitizeRollFollowUp(raw: unknown): RollFollowUps | undefined {
+export function sanitizeRollFollowUp(raw: unknown): RollFollowUps | undefined {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
   const source = raw as Record<string, unknown>;
   const result: RollFollowUps = {};
@@ -369,7 +331,7 @@ function sanitizeRollFollowUp(raw: unknown): RollFollowUps | undefined {
   return result.damage || result.critical ? result : undefined;
 }
 
-function resolveRollTargets(
+export function resolveRollTargets(
   campaignId: string,
   userId: string,
   role: "gm" | "player",
@@ -400,18 +362,18 @@ function resolveRollTargets(
     .map((row) => ({ tokenId: row.id, name: row.name }));
 }
 
-function tokenRow(tokenId: string): TokenRow | null {
+export function tokenRow(tokenId: string): TokenRow | null {
   return (
     (db.prepare("SELECT * FROM tokens WHERE id = ?").get(tokenId) as TokenRow | undefined) ?? null
   );
 }
 
-function tokenWithOwner(row: TokenRow): Token {
+export function tokenWithOwner(row: TokenRow): Token {
   const owner = row.owner_id ? getUser(row.owner_id) : null;
   return serializeToken(row, owner?.display_name ?? undefined);
 }
 
-function tokenMoveRow(row: TokenRow): TokenMoveRow {
+export function tokenMoveRow(row: TokenRow): TokenMoveRow {
   return {
     id: row.id,
     x: row.x,
@@ -421,7 +383,7 @@ function tokenMoveRow(row: TokenRow): TokenMoveRow {
   };
 }
 
-function mountTokenFor(row: TokenRow): MountToken {
+export function mountTokenFor(row: TokenRow): MountToken {
   return {
     id: row.id,
     name: row.name,
@@ -432,7 +394,7 @@ function mountTokenFor(row: TokenRow): MountToken {
   };
 }
 
-function mountedRiders(tokenId: string): TokenRow[] {
+export function mountedRiders(tokenId: string): TokenRow[] {
   return db.prepare("SELECT * FROM tokens WHERE mounted_on_id = ?").all(tokenId) as TokenRow[];
 }
 
@@ -470,7 +432,7 @@ function removePresence(socket: TypedSocket, campaignId: string): void {
   if (presence.get(campaignId)?.size === 0) presence.delete(campaignId);
 }
 
-function ensureState(campaignId: string) {
+export function ensureState(campaignId: string) {
   let state = db.prepare("SELECT * FROM campaign_state WHERE campaign_id = ?").get(campaignId) as
     | {
         campaign_id: string;
@@ -493,7 +455,7 @@ function ensureState(campaignId: string) {
   return state!;
 }
 
-function broadcastInitiative(
+export function broadcastInitiative(
   io: TypedServer,
   campaignId: string,
   state: ReturnType<typeof ensureState>
@@ -545,7 +507,7 @@ function broadcastInitiative(
   });
 }
 
-function broadcastSceneTemplates(
+export function broadcastSceneTemplates(
   io: TypedServer,
   campaignId: string,
   sceneId: string,
@@ -562,7 +524,7 @@ function broadcastSceneTemplates(
   io.to(gmRoom(campaignId)).emit("scene:templates", { sceneId, templates });
 }
 
-function broadcastSceneDrawings(
+export function broadcastSceneDrawings(
   io: TypedServer,
   campaignId: string,
   sceneId: string,
@@ -577,7 +539,7 @@ function broadcastSceneDrawings(
 }
 
 /** Remove spell areas whose round duration ended, across every scene. */
-function expireCampaignTemplates(io: TypedServer, campaignId: string, round: number): void {
+export function expireCampaignTemplates(io: TypedServer, campaignId: string, round: number): void {
   const state = ensureState(campaignId);
   const scenes = db
     .prepare("SELECT * FROM scenes WHERE campaign_id = ?")
@@ -628,7 +590,7 @@ function initiativeBonusForEntry(entry: InitiativeEntry): number {
   return row ? initiativeBonusForToken(row) : (entry.perception ?? 0);
 }
 
-function initiativeEntryForToken(row: TokenRow, value?: number): InitiativeEntry {
+export function initiativeEntryForToken(row: TokenRow, value?: number): InitiativeEntry {
   const rolled = value ?? rollFormula("1d20", {}).d20 ?? 10;
   const bonus = initiativeBonusForToken(row);
   const total = value ?? rolled + bonus;
@@ -649,7 +611,7 @@ function initiativeEntryForToken(row: TokenRow, value?: number): InitiativeEntry
   };
 }
 
-function initiativeEntryForGroup(rows: TokenRow[]): InitiativeEntry {
+export function initiativeEntryForGroup(rows: TokenRow[]): InitiativeEntry {
   const anchor = rows[0];
   const rolled = rollFormula("1d20", {}).d20 ?? 10;
   const bonus = initiativeBonusForToken(anchor);
@@ -671,7 +633,7 @@ function initiativeEntryForGroup(rows: TokenRow[]): InitiativeEntry {
   };
 }
 
-function groupTokens(sceneId: string, groupId: string): TokenRow[] {
+export function groupTokens(sceneId: string, groupId: string): TokenRow[] {
   return db
     .prepare(
       "SELECT * FROM tokens WHERE scene_id = ? AND group_id = ? ORDER BY sort_order ASC, created_at ASC"
@@ -727,7 +689,7 @@ function pendingInitiativeEntryForGroup(rows: TokenRow[]): InitiativeEntry {
   };
 }
 
-function initiativeEntryForCombatToken(
+export function initiativeEntryForCombatToken(
   row: TokenRow,
   campaignId: string,
   pendingTokenIds?: Set<string>
@@ -781,11 +743,11 @@ function initiativeEntriesForTokens(
   ];
 }
 
-function sortInitiative(entries: InitiativeEntry[]): InitiativeEntry[] {
+export function sortInitiative(entries: InitiativeEntry[]): InitiativeEntry[] {
   return sortInitiativeEntries(entries);
 }
 
-function createToken(
+export function createToken(
   socket: TypedSocket,
   io: TypedServer,
   campaignId: string,
@@ -1099,7 +1061,7 @@ function nearbySpawnPositions(
   return picked.length === count ? picked : null;
 }
 
-function createSpellSummon(
+export function createSpellSummon(
   socket: TypedSocket,
   io: TypedServer,
   {
@@ -1174,7 +1136,7 @@ function createSpellSummon(
     : fail("The creature could not be placed.");
 }
 
-function createThrallTokens(
+export function createThrallTokens(
   socket: TypedSocket,
   io: TypedServer,
   campaignId: string,
@@ -1309,7 +1271,7 @@ function createThrallTokens(
   return { ok: true, tokens };
 }
 
-function rollInitiative(
+export function rollInitiative(
   io: TypedServer,
   campaignId: string,
   sceneId: string,
@@ -1339,7 +1301,7 @@ function rollInitiative(
  * table UI. Omitting pendingTokenIds preserves the legacy "prompt everyone"
  * behavior.
  */
-function startCombat(
+export function startCombat(
   io: TypedServer,
   campaignId: string,
   sceneId: string,
@@ -1372,7 +1334,7 @@ function startCombat(
 }
 
 /** Fill any outstanding player rolls and begin round one. */
-function beginCombat(io: TypedServer, campaignId: string): void {
+export function beginCombat(io: TypedServer, campaignId: string): void {
   const state = ensureState(campaignId);
   const entries = serializeInitiative(JSON.parse(state.initiative || "[]"));
   for (const entry of entries) {
@@ -1403,7 +1365,7 @@ function beginCombat(io: TypedServer, campaignId: string): void {
  * roll reaches a player author only as a concealed copy. Returns the
  * author's copy, which is what the author's ack should carry.
  */
-function postRollMessage(
+export function postRollMessage(
   io: TypedServer,
   campaignId: string,
   author: { id: string; displayName: string },
@@ -1443,7 +1405,7 @@ function postRollMessage(
   return authorCopy;
 }
 
-function submitInitiativeRoll(
+export function submitInitiativeRoll(
   io: TypedServer,
   campaignId: string,
   entryId: string,
@@ -1564,7 +1526,7 @@ function tokenAudience(
   return { users: visibleIds };
 }
 
-function emitCharacterUpdated(
+export function emitCharacterUpdated(
   io: TypedServer,
   campaignId: string,
   characterId: string,
@@ -1578,7 +1540,7 @@ function emitCharacterUpdated(
 }
 
 /** Mirror the sheet onto every token of this character in the campaign. */
-function syncCharacterTokens(
+export function syncCharacterTokens(
   io: TypedServer,
   campaignId: string,
   characterId: string,
@@ -1625,7 +1587,7 @@ function syncCharacterTokens(
  * Write a companion token's HP back to its owner's roster entry and keep any
  * duplicate-scene tokens of that companion in step. Never blocks the caller.
  */
-function mirrorCompanionToken(io: TypedServer, campaignId: string, tokenId: string): void {
+export function mirrorCompanionToken(io: TypedServer, campaignId: string, tokenId: string): void {
   const row = tokenRow(tokenId);
   if (!row?.companion_id) return;
   try {
@@ -2014,7 +1976,7 @@ function setPendingStart(
   broadcastInitiative(io, campaignId, ensureState(campaignId));
 }
 
-function resolvePendingStartChoice(
+export function resolvePendingStartChoice(
   io: TypedServer,
   campaignId: string,
   entry: InitiativeEntry,
@@ -2188,7 +2150,10 @@ function buildTurnUndoSnapshot(
 }
 
 /** Restore the last turn snapshot and broadcast every changed table row. */
-function restoreTurnUndo(io: TypedServer, campaignId: string): { ok: boolean; error?: string } {
+export function restoreTurnUndo(
+  io: TypedServer,
+  campaignId: string
+): { ok: boolean; error?: string } {
   const snapshot = loadTurnUndo(campaignId);
   if (!snapshot) return { ok: false, error: "There is no turn to undo." };
 
@@ -2582,7 +2547,11 @@ function removeEndedSummons(io: TypedServer, app: FastifyInstance): void {
 }
 
 /** Advance the active marker, wrapping into the next round. */
-function advanceInitiativeTurn(io: TypedServer, campaignId: string, direction: 1 | -1): boolean {
+export function advanceInitiativeTurn(
+  io: TypedServer,
+  campaignId: string,
+  direction: 1 | -1
+): boolean {
   const state = ensureState(campaignId);
   if (state.round === 0) return false;
   const entries = serializeInitiative(JSON.parse(state.initiative || "[]"));
@@ -2656,7 +2625,7 @@ function applyTurnStartFlags(campaignId: string, index: number, endedEntryId: st
 }
 
 /** End the current round and begin the next one with full turn automation. */
-function endInitiativeRound(io: TypedServer, campaignId: string): boolean {
+export function endInitiativeRound(io: TypedServer, campaignId: string): boolean {
   const state = ensureState(campaignId);
   if (state.round === 0) return false;
   const entries = serializeInitiative(JSON.parse(state.initiative || "[]"));
@@ -2763,6 +2732,7 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
       event: E,
       handler: ClientToServerEvents[E]
     ): void => onSocket(socket, event, handler);
+    const handlerContext: SocketHandlerContext = { io, app, socket, on };
 
     // CLI password resets and natural session expiry must eventually close
     // already-open sockets, not just future handshakes.
@@ -2839,2027 +2809,13 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
       ack?.(result);
     });
 
-    on("token:move", ({ campaignId, sceneId, tokenId, x, y }) => {
-      const row = tokenRow(tokenId);
-      if (!row || row.scene_id !== sceneId) return;
-      const role = getCampaignRole(campaignId, socket.data.user.id);
-      if (!role) return;
-      const scene = sceneBelongs(sceneId, campaignId);
-      if (!scene) return;
-      if (role !== "gm" && scene.visible === 0) return;
-      if (role !== "gm" && (row.owner_id !== socket.data.user.id || row.locked)) {
-        sendError(socket, "You can only move your own unlocked token.");
-        return;
-      }
-      // Movement is free and manual. The server only enforces ownership,
-      // locks, and scene bounds; speed and walls are table judgement calls.
-      const targetX = clamp(Number(x) || 0, 0, scene.width);
-      const targetY = clamp(Number(y) || 0, 0, scene.height);
-      const riders = mountedRiders(tokenId);
-      const wasMounted = Boolean(row.mounted_on_id);
-      const beforeRows = [row, ...riders.filter((rider) => rider.id !== row.id)];
-      const before = beforeRows.map(tokenMoveRow);
-      const beforeVisibilityState = loadSceneVisibilityState(sceneId);
-      db.prepare(
-        "UPDATE tokens SET x = ?, y = ?, mounted_on_id = NULL, updated_at = ? WHERE id = ?"
-      ).run(targetX, targetY, now(), tokenId);
-      // A rider and its mount share a square. Moving the mount carries every
-      // rider along; moving a rider directly is a dismount.
-      for (const rider of riders) {
-        db.prepare("UPDATE tokens SET x = ?, y = ?, updated_at = ? WHERE id = ?").run(
-          targetX,
-          targetY,
-          now(),
-          rider.id
-        );
-      }
-      const after = beforeRows
-        .map((entry) => tokenRow(entry.id))
-        .filter((entry): entry is TokenRow => Boolean(entry))
-        .map(tokenMoveRow);
-      if (
-        role === "gm" &&
-        before.length === after.length &&
-        before.some(
-          (entry, index) =>
-            entry.x !== after[index].x ||
-            entry.y !== after[index].y ||
-            entry.mountedOnId !== after[index].mountedOnId
-        )
-      ) {
-        const nowMs = Date.now();
-        const existing = loadUndo(campaignId);
-        if (
-          existing?.kind === "token-move" &&
-          existing.sceneId === sceneId &&
-          nowMs - existing.createdAt < 500
-        ) {
-          // A group drag sends one token:move per selected token. Coalesce the
-          // burst into one undo step instead of keeping only the last token.
-          const beforeById = new Map(existing.before.map((entry) => [entry.id, entry]));
-          for (const entry of before) {
-            if (!beforeById.has(entry.id)) beforeById.set(entry.id, entry);
-          }
-          const afterById = new Map(existing.after.map((entry) => [entry.id, entry]));
-          for (const entry of after) afterById.set(entry.id, entry);
-          offerUndo(app, campaignId, {
-            ...existing,
-            before: [...beforeById.values()],
-            after: [...afterById.values()],
-          });
-        } else {
-          offerUndo(app, campaignId, {
-            kind: "token-move",
-            label: "token move",
-            sceneId,
-            before,
-            after,
-            createdAt: nowMs,
-          });
-        }
-      }
-      const afterVisibilityState = loadSceneVisibilityState(sceneId);
-      const changes: TokenChange[] = [];
-      const updatedRow = tokenRow(tokenId);
-      if (updatedRow) {
-        const payload = { tokenId, sceneId, x: targetX, y: targetY };
-        if (wasMounted) {
-          // token:moved carries no mountedOnId, so send the full token when a
-          // direct rider move clears the link.
-          changes.push({ kind: "updated", row: updatedRow });
-        } else {
-          changes.push({ kind: "moved", row: updatedRow, payload });
-        }
-      }
-      for (const rider of riders) {
-        const updatedRider = tokenRow(rider.id);
-        if (updatedRider) {
-          changes.push({
-            kind: "moved",
-            row: updatedRider,
-            payload: { tokenId: rider.id, sceneId, x: targetX, y: targetY },
-          });
-        }
-      }
-      if (afterVisibilityState) {
-        const visibilityChanged = emitSceneTokenChanges(
-          io,
-          campaignId,
-          beforeVisibilityState,
-          afterVisibilityState,
-          changes
-        );
-        if (visibilityChanged) broadcastInitiative(io, campaignId, ensureState(campaignId));
-      }
-      touchCampaign(campaignId);
-    });
+    registerTokenHandlers(handlerContext);
 
-    on("token:mount", ({ campaignId, riderId, mountId }, ack) => {
-      const rider = tokenRow(riderId);
-      if (!rider) {
-        ack?.({ ok: false, error: "Token not found." });
-        return;
-      }
-      const role = getCampaignRole(campaignId, socket.data.user.id);
-      if (!role) {
-        ack?.({ ok: false, error: "You're not a member of that campaign." });
-        return;
-      }
-      const scene = sceneBelongs(rider.scene_id, campaignId);
-      if (!scene) {
-        ack?.({ ok: false, error: "That token is not on this campaign's table." });
-        return;
-      }
-      if (role !== "gm" && scene.visible === 0) {
-        ack?.({ ok: false, error: "That scene is hidden." });
-        return;
-      }
-      if (role !== "gm" && (rider.owner_id !== socket.data.user.id || rider.locked)) {
-        ack?.({ ok: false, error: "You can only move your own unlocked token." });
-        return;
-      }
-      const beforeVisibilityState = loadSceneVisibilityState(rider.scene_id);
-      if (!mountId) {
-        if (!rider.mounted_on_id) {
-          ack?.({ ok: true });
-          return;
-        }
-        db.prepare("UPDATE tokens SET mounted_on_id = NULL, updated_at = ? WHERE id = ?").run(
-          now(),
-          riderId
-        );
-        const updated = tokenRow(riderId);
-        if (updated) {
-          const afterVisibilityState = loadSceneVisibilityState(rider.scene_id);
-          if (afterVisibilityState) {
-            const visibilityChanged = emitSceneTokenChanges(
-              io,
-              campaignId,
-              beforeVisibilityState,
-              afterVisibilityState,
-              [{ kind: "updated", row: updated }]
-            );
-            if (visibilityChanged) broadcastInitiative(io, campaignId, ensureState(campaignId));
-          } else {
-            socketTokenEvents(io, campaignId).updated(
-              tokenWithOwner(updated),
-              Boolean(updated.hidden)
-            );
-          }
-        }
-        ack?.({ ok: true });
-        touchCampaign(campaignId);
-        return;
-      }
+    registerSceneHandlers(handlerContext);
 
-      const mount = tokenRow(mountId);
-      if (!mount) {
-        ack?.({ ok: false, error: "That mount no longer exists." });
-        return;
-      }
-      const sceneTokens = db
-        .prepare("SELECT * FROM tokens WHERE scene_id = ?")
-        .all(rider.scene_id) as TokenRow[];
-      const reason = mountBlockReason(
-        mountTokenFor(rider),
-        mountTokenFor(mount),
-        sceneTokens.map(mountTokenFor)
-      );
-      if (reason) {
-        ack?.({ ok: false, error: reason });
-        return;
-      }
-      db.prepare(
-        "UPDATE tokens SET mounted_on_id = ?, x = ?, y = ?, updated_at = ? WHERE id = ?"
-      ).run(mountId, mount.x, mount.y, now(), riderId);
-      const updated = tokenRow(riderId);
-      if (updated) {
-        const afterVisibilityState = loadSceneVisibilityState(rider.scene_id);
-        if (afterVisibilityState) {
-          const visibilityChanged = emitSceneTokenChanges(
-            io,
-            campaignId,
-            beforeVisibilityState,
-            afterVisibilityState,
-            [{ kind: "updated", row: updated }]
-          );
-          if (visibilityChanged) broadcastInitiative(io, campaignId, ensureState(campaignId));
-        } else {
-          socketTokenEvents(io, campaignId).updated(
-            tokenWithOwner(updated),
-            Boolean(updated.hidden)
-          );
-        }
-      }
-      ack?.({ ok: true });
-      touchCampaign(campaignId);
-    });
+    registerChatHandlers(handlerContext);
 
-    on("token:create", ({ campaignId, sceneId, token }, ack) => {
-      const created = createToken(socket, io, campaignId, sceneId, token ?? {});
-      ack?.(created);
-    });
-
-    on("thrall:create", ({ campaignId, characterId, count, size }, ack) => {
-      const result = createThrallTokens(socket, io, campaignId, characterId, count, size);
-      if (!result.ok && result.error) sendError(socket, result.error);
-      ack?.(result);
-    });
-
-    on("summon:create", (payload, ack) => {
-      // Create first: `ack?.(create())` would skip the summon without an ack.
-      const result = createSpellSummon(socket, io, payload);
-      ack?.(result);
-    });
-
-    on("token:update", ({ campaignId, token, expected }) => {
-      if (!token?.id) return;
-      const row = tokenRow(token.id);
-      if (!row) return;
-      const role = getCampaignRole(campaignId, socket.data.user.id);
-      if (!role) return;
-      const scene = db
-        .prepare("SELECT * FROM scenes WHERE id = ? AND campaign_id = ?")
-        .get(row.scene_id, campaignId) as SceneRow | undefined;
-      if (!scene) return;
-      if (role !== "gm" && scene.visible === 0) return;
-      const isOwner = row.owner_id === socket.data.user.id;
-      if (role !== "gm" && !isOwner) {
-        sendError(socket, "You can't edit that token.");
-        return;
-      }
-      // HP and conditions are absolute values in the patch, so an edit made
-      // from a stale view would erase damage or a condition someone else just
-      // applied. Refuse it and resend the current token to this editor.
-      const stale = staleTokenFields(
-        { hpCurrent: row.hp_current, conditions: parseJson(row.conditions, []) },
-        expected
-      );
-      if (stale.length) {
-        sendError(socket, `${row.name} changed while you were editing. Try again.`);
-        const current = tokenWithOwner(row);
-        socket.emit("token:updated", role === "gm" ? current : redactTokenForPlayers(current));
-        return;
-      }
-      const updates: string[] = [];
-      const values: (string | number | null)[] = [];
-      const add = (column: string, value: string | number | null) => {
-        updates.push(`${column} = ?`);
-        values.push(value);
-      };
-      if (role === "gm") {
-        if (token.name !== undefined) add("name", safeString(token.name, row.name, 80));
-        if (token.x !== undefined) add("x", clamp(Number(token.x) || 0, 0, scene.width));
-        if (token.y !== undefined) add("y", clamp(Number(token.y) || 0, 0, scene.height));
-        if (token.size !== undefined) add("size", clamp(safeInt(token.size, row.size, 1, 6), 1, 6));
-        if (token.visionRadius !== undefined) {
-          add(
-            "vision_radius",
-            clamp(safeInt(token.visionRadius, row.vision_radius ?? 60, 0, 240), 0, 240)
-          );
-        }
-        if (token.lightRadius !== undefined) {
-          add(
-            "light_radius",
-            clamp(safeInt(token.lightRadius, row.light_radius ?? 0, 0, 240), 0, 240)
-          );
-        }
-        if (token.lightColor !== undefined) {
-          add("light_color", normalizeLightColor(token.lightColor));
-        }
-        if (token.visionMode !== undefined) {
-          add("vision_mode", normalizeTokenVisionMode(token.visionMode));
-        }
-        if (token.color !== undefined) add("color", safeString(token.color, row.color, 30));
-        // Linked characters own max HP. Token-level max HP is only editable for
-        // unlinked NPC/monster tokens so the sheet cannot silently drift.
-        if (token.hpMax !== undefined && !row.character_id) {
-          add("hp_max", token.hpMax === null ? null : safeInt(token.hpMax, 0, 0, 1_000_000));
-        }
-        if (token.ac !== undefined)
-          add("ac", token.ac === null ? null : safeInt(token.ac, 0, -100, 1000));
-        if (token.initiativeBonus !== undefined) {
-          add(
-            "initiative_bonus",
-            token.initiativeBonus === null ? null : safeInt(token.initiativeBonus, 0, -100, 1000)
-          );
-        }
-        if (token.groupId !== undefined) {
-          add("group_id", token.groupId ? safeString(token.groupId, "", 80) || null : null);
-        }
-        if (token.groupName !== undefined) {
-          add("group_name", token.groupName ? safeString(token.groupName, "", 80) || null : null);
-        }
-        if (token.turnEffects !== undefined && !row.character_id) {
-          add("turn_effects", JSON.stringify(normalizeTokenTurnEffects(token.turnEffects)));
-        }
-        if (token.hidden !== undefined) add("hidden", token.hidden ? 1 : 0);
-        if (token.locked !== undefined) add("locked", token.locked ? 1 : 0);
-        if (token.gmNotes !== undefined) add("gm_notes", sanitizeUserText(token.gmNotes, 4000));
-        if (token.ownerId !== undefined) {
-          const ownerId =
-            token.ownerId && getMembership(campaignId, token.ownerId) ? token.ownerId : null;
-          add("owner_id", ownerId);
-        }
-      }
-      if (token.hpCurrent !== undefined) {
-        add(
-          "hp_current",
-          token.hpCurrent === null ? null : safeInt(token.hpCurrent, 0, -1_000_000, 1_000_000)
-        );
-      }
-      if (token.imageUrl !== undefined) {
-        if (token.imageUrl === null || token.imageUrl === "") {
-          add("image_url", null);
-        } else {
-          const imageUrl = safeString(token.imageUrl, "", 500);
-          // Players may point a token at an uploaded asset, but arbitrary
-          // remote URLs can leak the table's IPs to a third party.
-          if (imageUrl && (role === "gm" || imageUrl.startsWith("/uploads/"))) {
-            if (
-              imageUrl !== row.image_url &&
-              !canUseUploadReference(db, socket.data.user.id, campaignId, imageUrl)
-            ) {
-              sendError(
-                socket,
-                "That token image belongs to another campaign. Upload it here first."
-              );
-              return;
-            }
-            add("image_url", imageUrl);
-          } else if (role !== "gm") {
-            sendError(socket, "Use the Upload image button for token art.");
-          }
-        }
-      }
-      if (token.conditions !== undefined) {
-        add("conditions", JSON.stringify(normalizeTokenConditions(token.conditions)));
-      }
-      if (!updates.length) return;
-      const beforeVisibilityState = loadSceneVisibilityState(row.scene_id);
-      values.push(now(), token.id);
-      db.prepare(`UPDATE tokens SET ${updates.join(", ")}, updated_at = ? WHERE id = ?`).run(
-        ...values
-      );
-      const updated = tokenRow(token.id);
-      if (updated) {
-        const afterVisibilityState = loadSceneVisibilityState(updated.scene_id);
-        if (afterVisibilityState) {
-          const visibilityChanged = emitSceneTokenChanges(
-            io,
-            campaignId,
-            beforeVisibilityState,
-            afterVisibilityState,
-            [{ kind: "updated", row: updated }]
-          );
-          if (visibilityChanged) broadcastInitiative(io, campaignId, ensureState(campaignId));
-        } else {
-          socketTokenEvents(io, campaignId).updated(tokenWithOwner(updated), Boolean(row.hidden));
-        }
-      }
-      if (token.hidden !== undefined && Boolean(token.hidden) !== Boolean(row.hidden)) {
-        // Hiding a rolled combatant must remove it from the live player
-        // initiative order immediately, not only after the next snapshot.
-        broadcastInitiative(io, campaignId, ensureState(campaignId));
-      }
-      if (updated && (token.name !== undefined || token.groupName !== undefined)) {
-        const state = ensureState(campaignId);
-        const entries = serializeInitiative(JSON.parse(state.initiative || "[]"));
-        const renamed = renameInitiativeEntries(entries, {
-          tokenId: updated.id,
-          name: updated.name,
-          groupId: updated.group_id,
-          groupName: updated.group_name,
-        });
-        if (renamed.some((entry, index) => entry.name !== entries[index]?.name)) {
-          db.prepare(
-            "UPDATE campaign_state SET initiative = ?, updated_at = ? WHERE campaign_id = ?"
-          ).run(JSON.stringify(renamed), now(), campaignId);
-          broadcastInitiative(io, campaignId, ensureState(campaignId));
-        }
-      }
-      // Conditions live on both the token and the sheet. Mirror table edits
-      // back so a GM-applied Frightened or Prone changes the player's math.
-      if (updated?.character_id && token.conditions !== undefined) {
-        const character = getCharacter(updated.character_id);
-        if (
-          character &&
-          canEditCharacter(character, socket.data.user.id) &&
-          (!character.campaign_id || character.campaign_id === campaignId)
-        ) {
-          try {
-            const draft = normalizeCharacterDraft(JSON.parse(character.data), character.name);
-            const beforeDerived = computeCharacter(draft, contextForCharacter(character, draft));
-            const nextDraft = applyConditionChanges(
-              draft,
-              sheetConditionsFromToken(normalizeTokenConditions(parseJson(updated.conditions, []))),
-              { maxHp: beforeDerived.maxHp }
-            );
-            const summary = characterSummary(nextDraft, contextForCharacter(character, nextDraft));
-            db.prepare(
-              "UPDATE characters SET data = ?, summary = ?, updated_at = ?, revision = revision + 1 WHERE id = ?"
-            ).run(JSON.stringify(nextDraft), JSON.stringify(summary), now(), character.id);
-            // Mirror the refreshed sheet onto every linked token; otherwise a
-            // condition edit leaves duplicate-scene tokens stale.
-            const syncedRows = syncCharacterTokens(
-              io,
-              campaignId,
-              character.id,
-              nextDraft,
-              summary
-            );
-            const synced = syncedRows.find((entry) => entry.id === updated.id) ?? updated;
-            emitCharacterUpdated(io, campaignId, character.id, nextDraft, summary, synced);
-          } catch {
-            // A malformed draft shouldn't block the token update.
-          }
-        }
-      }
-      // A GM changing a linked token's HP is a table action; mirror it into
-      // the character sheet so the player's next view is consistent.
-      if (updated?.character_id && token.hpCurrent !== undefined) {
-        const character = getCharacter(updated.character_id);
-        if (
-          character &&
-          canEditCharacter(character, socket.data.user.id) &&
-          (!character.campaign_id || character.campaign_id === campaignId)
-        ) {
-          try {
-            const draft = normalizeCharacterDraft(JSON.parse(character.data), character.name);
-            const maxHp = computeCharacter(draft, contextForCharacter(character, draft)).maxHp;
-            const result = applyHpEditToDraft(draft, maxHp, {
-              type: "set",
-              hp:
-                updated.hp_current === null
-                  ? null
-                  : Math.max(0, Math.min(maxHp, Number(updated.hp_current))),
-            });
-            const nextDraft = result.draft;
-            const summary = characterSummary(nextDraft, contextForCharacter(character, nextDraft));
-            db.prepare(
-              "UPDATE characters SET data = ?, summary = ?, updated_at = ?, revision = revision + 1 WHERE id = ?"
-            ).run(JSON.stringify(nextDraft), JSON.stringify(summary), now(), character.id);
-            const syncedRows = syncCharacterTokens(
-              io,
-              campaignId,
-              character.id,
-              nextDraft,
-              summary,
-              { lifeOnly: true }
-            );
-            const refreshed = syncedRows.find((entry) => entry.id === token.id);
-            emitCharacterUpdated(
-              io,
-              campaignId,
-              character.id,
-              nextDraft,
-              summary,
-              refreshed ?? updated ?? row
-            );
-          } catch {
-            // A malformed draft shouldn't block the token update.
-          }
-        }
-      } else if (!updated?.character_id && token.hpCurrent !== undefined) {
-        const maxHp = updated?.hp_max ?? row.hp_max ?? null;
-        if (maxHp !== null) {
-          const state = applyHpEditToState(
-            {
-              hp: row.hp_current ?? maxHp,
-              conditions: normalizeTokenConditions(
-                parseJson(updated?.conditions ?? row.conditions, [])
-              ),
-            },
-            maxHp,
-            { type: "set", hp: token.hpCurrent === null ? null : Number(token.hpCurrent) }
-          );
-          db.prepare(
-            "UPDATE tokens SET hp_current = ?, conditions = ?, updated_at = ? WHERE id = ?"
-          ).run(
-            state.draft.play.hp ?? maxHp,
-            JSON.stringify(state.draft.play.conditions),
-            now(),
-            token.id
-          );
-          const refreshed = tokenRow(token.id);
-          if (refreshed) {
-            socketTokenEvents(io, campaignId).updated(
-              tokenWithOwner(refreshed),
-              Boolean(refreshed.hidden)
-            );
-          }
-        }
-        mirrorCompanionToken(io, campaignId, token.id);
-      }
-      touchCampaign(campaignId);
-    });
-
-    on(
-      "token:damage",
-      (
-        {
-          campaignId,
-          tokenId,
-          amount,
-          critical,
-          damageType,
-          nonlethal,
-          area,
-          material,
-          magical,
-          precision,
-          splash,
-          parts,
-        },
-        ack
-      ) => {
-        const row = tokenRow(tokenId);
-        if (!row) return;
-        const role = getCampaignRole(campaignId, socket.data.user.id);
-        if (!role) return;
-        const scene = sceneBelongs(row.scene_id, campaignId);
-        if (!scene) return;
-        if (role !== "gm" && scene.visible === 0) return;
-        const isOwner = row.owner_id === socket.data.user.id;
-        if (role !== "gm" && !isOwner) {
-          sendError(socket, "You can't damage that token.");
-          return;
-        }
-        const normalizedType = safeString(damageType, "", 40).toLowerCase();
-        const normalizeMaterial = (value: unknown): string | null =>
-          typeof value === "string" ? safeString(value, "", 40).trim().toLowerCase() || null : null;
-        const topMaterial = normalizeMaterial(material);
-        const topMagical = typeof magical === "boolean" ? magical : undefined;
-        const topPrecision = precision === true;
-        const topSplash = splash === true;
-        interface DamageComponent {
-          type: string;
-          amount: number;
-          material: string | null;
-          magical: boolean | undefined;
-          precision: boolean;
-          splash: boolean;
-        }
-        const componentMap = new Map<string, DamageComponent>();
-        const addComponent = (
-          type: string,
-          partAmount: number,
-          metadata?: {
-            material?: string | null;
-            magical?: boolean;
-            precision?: boolean;
-            splash?: boolean;
-          }
-        ) => {
-          if (!partAmount) return;
-          const component: DamageComponent = {
-            type,
-            amount: partAmount,
-            material:
-              metadata && "material" in metadata
-                ? normalizeMaterial(metadata.material)
-                : topMaterial,
-            magical:
-              metadata && typeof metadata.magical === "boolean" ? metadata.magical : topMagical,
-            precision:
-              metadata && typeof metadata.precision === "boolean"
-                ? metadata.precision
-                : topPrecision,
-            splash: metadata && typeof metadata.splash === "boolean" ? metadata.splash : topSplash,
-          };
-          const key = JSON.stringify([
-            component.type,
-            component.material,
-            component.magical ?? "unset",
-            component.precision,
-            component.splash,
-          ]);
-          const existing = componentMap.get(key);
-          if (existing) existing.amount += partAmount;
-          else componentMap.set(key, component);
-        };
-        if (Array.isArray(parts) && parts.length) {
-          for (const part of parts.slice(0, 16)) {
-            if (!part || typeof part !== "object") continue;
-            const partType = safeString(part.type, "", 40).toLowerCase();
-            const partAmount = clamp(safeInt(part.amount, 0, 0, 1_000_000), 0, 1_000_000);
-            if (!partAmount) continue;
-            addComponent(partType, partAmount, part);
-          }
-        }
-        if (!componentMap.size) {
-          const single = clamp(safeInt(amount, 0, 0, 1_000_000), 0, 1_000_000);
-          if (single) addComponent(normalizedType, single);
-        }
-        const components = [...componentMap.values()];
-        const damage = components.reduce((sum, component) => sum + component.amount, 0);
-        if (!damage) return;
-        const damageTypes = [...new Set(components.map((component) => component.type))].filter(
-          Boolean
-        );
-        const ts = now();
-        if (row.character_id) {
-          const character = getCharacter(row.character_id);
-          if (!character) return;
-          if (character.campaign_id !== campaignId) {
-            sendError(socket, "That character is not part of this campaign.");
-            return;
-          }
-          if (!canEditCharacter(character, socket.data.user.id)) {
-            sendError(socket, "You can't damage that character.");
-            return;
-          }
-          try {
-            const draft = normalizeCharacterDraft(JSON.parse(character.data), character.name);
-            const derived = computeCharacter(draft, contextForCharacter(character, draft));
-            const result = applyHpEditToDraft(draft, derived.maxHp, {
-              type: "damage",
-              amount: damage,
-              critical: Boolean(critical),
-              nonlethal: Boolean(nonlethal),
-              damageTypes: damageTypes.length ? damageTypes : undefined,
-            });
-            const summary = characterSummary(
-              result.draft,
-              contextForCharacter(character, result.draft)
-            );
-            db.prepare(
-              "UPDATE characters SET data = ?, summary = ?, updated_at = ?, revision = revision + 1 WHERE id = ?"
-            ).run(JSON.stringify(result.draft), JSON.stringify(summary), ts, character.id);
-            const syncedRows = syncCharacterTokens(
-              io,
-              campaignId,
-              character.id,
-              result.draft,
-              summary,
-              { lifeOnly: true }
-            );
-            const updated = syncedRows.find((entry) => entry.id === row.id) ?? row;
-            emitCharacterUpdated(io, campaignId, character.id, result.draft, summary, updated);
-            ack?.({ applied: damage, notes: [] });
-            touchCampaign(campaignId);
-          } catch {
-            sendError(socket, "That character's sheet could not be updated.");
-          }
-          return;
-        }
-
-        const maxHp = row.hp_max;
-        if (maxHp === null) return;
-        const monster = row.monster_id
-          ? (monsters.find((entry) => entry.id === row.monster_id) ?? null)
-          : null;
-        const defenses = applyDamageDefensesToParts(
-          {
-            amount: 0,
-            nonlethal,
-            area: Boolean(area),
-            critical: Boolean(critical),
-            traits: monster?.traits,
-            immunities: monster?.immunities,
-            weaknesses: monster?.weaknesses,
-            resistances: monster?.resistances,
-          },
-          components.map((component) => ({
-            amount: component.amount,
-            damageType: component.type,
-            material: component.material,
-            magical: component.magical,
-            precision: component.precision,
-            splash: component.splash,
-          }))
-        );
-        const applied = defenses.amount;
-        const appliedTypes = new Set(
-          applied > 0 ? components.map((component) => component.type).filter(Boolean) : []
-        );
-        const defenseNotes = defenses.notes;
-        if (applied <= 0) {
-          ack?.({ applied: 0, notes: defenseNotes });
-          return;
-        }
-        const effects = normalizeTokenTurnEffects(parseJson(row.turn_effects, {}));
-        const suppression = suppressTokenRegeneration(
-          effects,
-          normalizeTokenConditions(parseJson(row.conditions, [])),
-          [...appliedTypes]
-        );
-        const notes = [
-          ...defenseNotes,
-          ...(suppression.applied
-            ? [`Regeneration suppressed by ${suppression.types.join(", ")}.`]
-            : []),
-        ];
-        const result = applyHpEditToState(
-          {
-            hp: row.hp_current ?? maxHp,
-            conditions: suppression.conditions,
-            regeneration: effects.regeneration,
-            regenerationActive: effects.regenerationActive,
-            regenerationDeactivatedBy: effects.regenerationDeactivatedBy,
-          },
-          maxHp,
-          {
-            type: "damage",
-            amount: applied,
-            critical: Boolean(critical),
-            nonlethal: Boolean(nonlethal),
-          }
-        );
-        db.prepare(
-          "UPDATE tokens SET hp_current = ?, conditions = ?, updated_at = ? WHERE id = ?"
-        ).run(result.draft.play.hp ?? 0, JSON.stringify(result.draft.play.conditions), ts, row.id);
-        const updated = tokenRow(row.id);
-        if (updated) {
-          socketTokenEvents(io, campaignId).updated(
-            tokenWithOwner(updated),
-            Boolean(updated.hidden)
-          );
-        }
-        mirrorCompanionToken(io, campaignId, row.id);
-        ack?.({ applied, notes });
-        touchCampaign(campaignId);
-      }
-    );
-
-    on("token:delete", ({ campaignId, tokenId }) => {
-      if (!requireGm(socket, campaignId)) return;
-      deleteCampaignTokens(io, app, campaignId, [tokenId]);
-    });
-
-    on("tokens:delete", ({ campaignId, tokenIds }) => {
-      if (!requireGm(socket, campaignId)) return;
-      if (!Array.isArray(tokenIds) || tokenIds.length > 200) return;
-      deleteCampaignTokens(io, app, campaignId, tokenIds);
-    });
-
-    on("fog:update", ({ campaignId, sceneId, cells, mode }) => {
-      if (!requireGm(socket, campaignId)) return;
-      const scene = sceneBelongs(sceneId, campaignId);
-      if (!scene) return;
-      if (!Array.isArray(cells) || cells.length > 5000) return;
-      if (mode !== "reveal" && mode !== "hide" && mode !== "replace") return;
-      // Broadcast exactly the cells that were stored so every client stays in
-      // step with the server copy.
-      const validCells = cells.filter(
-        (cell): cell is string => typeof cell === "string" && /^-?\d+,-?\d+$/.test(cell)
-      );
-      const beforeVisibilityState = loadSceneVisibilityState(sceneId);
-      const current = new Set(parseJson<string[]>(scene.fog_revealed, []));
-      if (mode === "replace") current.clear();
-      for (const cell of validCells) {
-        if (mode === "hide") current.delete(cell);
-        else current.add(cell);
-      }
-      db.prepare("UPDATE scenes SET fog_revealed = ?, updated_at = ? WHERE id = ?").run(
-        JSON.stringify([...current]),
-        now(),
-        sceneId
-      );
-      if (scene.visible !== 0) {
-        io.to(room(campaignId)).emit("fog:updated", { sceneId, cells: validCells, mode });
-        emitSceneVisibilityChange(
-          io,
-          campaignId,
-          beforeVisibilityState,
-          loadSceneVisibilityState(sceneId)
-        );
-      } else {
-        io.to(gmRoom(campaignId)).emit("fog:updated", { sceneId, cells: validCells, mode });
-      }
-      touchCampaign(campaignId);
-    });
-
-    on("fog:reveal-all", ({ campaignId, sceneId }) => {
-      if (!requireGm(socket, campaignId)) return;
-      const scene = sceneBelongs(sceneId, campaignId);
-      if (!scene) return;
-      const beforeVisibilityState = loadSceneVisibilityState(sceneId);
-      const cells = sceneFogCells(scene.width, scene.height, scene.grid_size);
-      db.prepare("UPDATE scenes SET fog_revealed = ?, updated_at = ? WHERE id = ?").run(
-        JSON.stringify(cells),
-        now(),
-        sceneId
-      );
-      if (scene.visible !== 0) {
-        io.to(room(campaignId)).emit("fog:updated", { sceneId, cells: [], mode: "all" });
-        emitSceneVisibilityChange(
-          io,
-          campaignId,
-          beforeVisibilityState,
-          loadSceneVisibilityState(sceneId)
-        );
-      } else {
-        io.to(gmRoom(campaignId)).emit("fog:updated", { sceneId, cells: [], mode: "all" });
-      }
-      touchCampaign(campaignId);
-    });
-
-    on("scene:activate", ({ campaignId, sceneId }, ack) => {
-      if (!requireGm(socket, campaignId)) {
-        ack?.({ ok: false, error: "Only the GM can change scenes." });
-        return;
-      }
-      const scene = sceneBelongs(sceneId, campaignId);
-      if (!scene) {
-        ack?.({ ok: false, error: "That scene no longer exists." });
-        return;
-      }
-      if (scene.visible === 0) {
-        ack?.({
-          ok: false,
-          error: "Make the scene visible to players before activating it.",
-        });
-        return;
-      }
-      const state = ensureState(campaignId);
-      const previousSceneId = state.active_scene_id;
-      db.prepare(
-        "UPDATE campaign_state SET active_scene_id = ?, updated_at = ? WHERE campaign_id = ?"
-      ).run(sceneId, now(), campaignId);
-      if (previousSceneId && previousSceneId !== sceneId) {
-        offerUndo(app, campaignId, {
-          kind: "scene-activate",
-          label: "scene switch",
-          fromSceneId: previousSceneId,
-          toSceneId: sceneId,
-        });
-      }
-      io.to(room(campaignId)).emit("scene:activated", { sceneId });
-      touchCampaign(campaignId);
-      ack?.({ ok: true });
-    });
-
-    on("scene:update", ({ campaignId, scene }) => {
-      if (!requireGm(socket, campaignId)) return;
-      const row = db
-        .prepare("SELECT * FROM scenes WHERE id = ? AND campaign_id = ?")
-        .get(scene.id, campaignId) as SceneRow | undefined;
-      if (!row) return;
-      const name = scene.name === undefined ? row.name : safeString(scene.name, row.name, 80);
-      const fogEnabled =
-        scene.fogEnabled === undefined ? row.fog_enabled : scene.fogEnabled ? 1 : 0;
-      const gridSize =
-        scene.gridSize === undefined
-          ? row.grid_size
-          : clamp(safeInt(scene.gridSize, row.grid_size, 20, 300), 20, 300);
-      const mapLayers =
-        scene.mapLayers === undefined
-          ? row.map_layers
-          : scene.mapLayers === null
-            ? null
-            : JSON.stringify(normalizeMapLayers(scene.mapLayers, SIMPLE_MAP_LAYERS));
-      const beforeVisibilityState = loadSceneVisibilityState(scene.id);
-      db.prepare(
-        "UPDATE scenes SET name = ?, fog_enabled = ?, grid_size = ?, map_layers = ?, updated_at = ? WHERE id = ?"
-      ).run(name, fogEnabled, gridSize, mapLayers, now(), scene.id);
-      const updated = db.prepare("SELECT * FROM scenes WHERE id = ?").get(scene.id) as SceneRow;
-      if (updated.visible !== 0) {
-        io.to(room(campaignId))
-          .except(gmRoom(campaignId))
-          .emit("scene:updated", serializeSceneForPlayers(updated));
-        emitSceneVisibilityChange(
-          io,
-          campaignId,
-          beforeVisibilityState,
-          loadSceneVisibilityState(scene.id)
-        );
-      }
-      io.to(gmRoom(campaignId)).emit("scene:updated", serializeScene(updated));
-      touchCampaign(campaignId);
-    });
-
-    on("scene:create", ({ campaignId, scene }, ack) => {
-      if (!requireGm(socket, campaignId)) {
-        ack?.(null);
-        return;
-      }
-      const id = newId("scene");
-      const ts = now();
-      const width = clamp(safeInt(scene.width, 1600, 100, 10_000), 100, 10_000);
-      const height = clamp(safeInt(scene.height, 1000, 100, 10_000), 100, 10_000);
-      const grid = clamp(safeInt(scene.gridSize, 70, 20, 300), 20, 300);
-      const visible = scene.visible !== false;
-      const mapLayers =
-        scene.mapLayers === undefined || scene.mapLayers === null
-          ? null
-          : JSON.stringify(normalizeMapLayers(scene.mapLayers, SIMPLE_MAP_LAYERS));
-      const order = db
-        .prepare(
-          "SELECT COALESCE(MAX(sort_order), 0) + 1 AS next FROM scenes WHERE campaign_id = ?"
-        )
-        .get(campaignId) as { next: number };
-      db.prepare(
-        `INSERT INTO scenes (id, campaign_id, name, image_url, width, height, grid_size, grid_offset_x, grid_offset_y, fog_enabled, fog_revealed, map_layers, visible, sort_order, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, 1, '[]', ?, ?, ?, ?, ?)`
-      ).run(
-        id,
-        campaignId,
-        safeString(scene.name, "New Scene", 80),
-        scene.imageUrl ? safeString(scene.imageUrl, "", 500) : null,
-        width,
-        height,
-        grid,
-        mapLayers,
-        visible ? 1 : 0,
-        order.next,
-        ts,
-        ts
-      );
-      const row = db.prepare("SELECT * FROM scenes WHERE id = ?").get(id) as SceneRow;
-      const serialized = serializeScene(row);
-      if (visible) {
-        io.to(room(campaignId))
-          .except(gmRoom(campaignId))
-          .emit("scene:created", serializeSceneForPlayers(row));
-      }
-      io.to(gmRoom(campaignId)).emit("scene:created", serialized);
-      ack?.(serialized);
-      touchCampaign(campaignId);
-    });
-
-    on("scene:delete", ({ campaignId, sceneId }) => {
-      if (!requireGm(socket, campaignId)) return;
-      const scene = sceneBelongs(sceneId, campaignId);
-      if (!scene) return;
-      const state = ensureState(campaignId);
-      const wasActive = state.active_scene_id === sceneId;
-      db.prepare("DELETE FROM scenes WHERE id = ?").run(sceneId);
-      const remaining = db
-        .prepare(
-          "SELECT id FROM scenes WHERE campaign_id = ? AND visible = 1 ORDER BY sort_order ASC LIMIT 1"
-        )
-        .get(campaignId) as { id: string } | undefined;
-      if (wasActive) {
-        db.prepare(
-          "UPDATE campaign_state SET active_scene_id = ?, updated_at = ? WHERE campaign_id = ?"
-        ).run(remaining?.id ?? null, now(), campaignId);
-        if (remaining) io.to(room(campaignId)).emit("scene:activated", { sceneId: remaining.id });
-      }
-      // Scenes cascade to their tokens, so any initiative entry for that scene
-      // or for a now-deleted token is a ghost. Remove it before broadcasting.
-      const remainingTokenIds = new Set(
-        (
-          db
-            .prepare(
-              "SELECT id FROM tokens WHERE scene_id IN (SELECT id FROM scenes WHERE campaign_id = ?)"
-            )
-            .all(campaignId) as { id: string }[]
-        ).map((row) => row.id)
-      );
-      const entries = serializeInitiative(JSON.parse(state.initiative || "[]")).filter(
-        (entry) =>
-          entry.sceneId !== sceneId && (!entry.tokenId || remainingTokenIds.has(entry.tokenId))
-      );
-      const turnIndex = Math.max(0, Math.min(state.turn_index, Math.max(0, entries.length - 1)));
-      db.prepare(
-        "UPDATE campaign_state SET initiative = ?, turn_index = ?, updated_at = ? WHERE campaign_id = ?"
-      ).run(JSON.stringify(entries), turnIndex, now(), campaignId);
-      if (scene.visible !== 0) {
-        io.to(room(campaignId)).emit("scene:deleted", { sceneId });
-      } else {
-        io.to(gmRoom(campaignId)).emit("scene:deleted", { sceneId });
-      }
-      broadcastInitiative(io, campaignId, ensureState(campaignId));
-      clearUndoOffer(app, campaignId);
-      touchCampaign(campaignId);
-    });
-
-    on("scene:reorder", ({ campaignId, sceneIds }) => {
-      if (!requireGm(socket, campaignId)) return;
-      const rows = db.prepare("SELECT id FROM scenes WHERE campaign_id = ?").all(campaignId) as {
-        id: string;
-      }[];
-      const existing = new Set(rows.map((row) => row.id));
-      if (
-        sceneIds.length !== rows.length ||
-        new Set(sceneIds).size !== sceneIds.length ||
-        !sceneIds.every((id) => existing.has(id))
-      ) {
-        return;
-      }
-      const ts = now();
-      const update = db.prepare(
-        "UPDATE scenes SET sort_order = ?, updated_at = ? WHERE id = ? AND campaign_id = ?"
-      );
-      sceneIds.forEach((id, index) => update.run(index, ts, id, campaignId));
-      const scenes = db
-        .prepare(
-          "SELECT * FROM scenes WHERE campaign_id = ? ORDER BY sort_order ASC, created_at ASC"
-        )
-        .all(campaignId) as SceneRow[];
-      io.to(gmRoom(campaignId)).emit("scenes:reordered", scenes.map(serializeScene));
-      io.to(room(campaignId))
-        .except(gmRoom(campaignId))
-        .emit(
-          "scenes:reordered",
-          scenes.filter((scene) => scene.visible !== 0).map(serializeSceneForPlayers)
-        );
-      touchCampaign(campaignId);
-    });
-
-    on("template:add", ({ campaignId, sceneId, template }) => {
-      const role = getCampaignRole(campaignId, socket.data.user.id);
-      if (!role) return;
-      const scene = sceneBelongs(sceneId, campaignId);
-      if (!scene) return;
-      if (role !== "gm" && scene.visible === 0) {
-        sendError(socket, "That scene is GM-only.");
-        return;
-      }
-      const normalized = normalizeAoeTemplate(template);
-      if (!normalized) return;
-      // Players can place their own visible spell areas. Hidden areas and
-      // clearing the whole layer remain GM tools.
-      if (role !== "gm") normalized.hidden = false;
-      normalized.id = normalized.id ?? newId("aoe");
-      normalized.casterUserId = socket.data.user.id;
-      const currentRound = ensureState(campaignId).round;
-      if (normalized.sustained) {
-        normalized.placedRound = normalized.placedRound ?? Math.max(1, currentRound);
-        normalized.maxDurationRounds =
-          normalized.maxDurationRounds ?? normalized.durationRounds ?? null;
-        const maxRound = normalized.maxDurationRounds
-          ? normalized.placedRound + normalized.maxDurationRounds - 1
-          : null;
-        normalized.expiresRound =
-          normalized.expiresRound ??
-          (maxRound ? Math.min(maxRound, currentRound + 1) : currentRound + 1);
-      } else if (normalized.transient && normalized.expiresRound === null) {
-        normalized.expiresRound = Math.max(1, currentRound);
-      } else if (
-        normalized.expiresRound === null &&
-        normalized.durationRounds !== null &&
-        normalized.durationRounds !== undefined
-      ) {
-        normalized.expiresRound = Math.max(1, currentRound + normalized.durationRounds - 1);
-      }
-      const templates = [
-        ...normalizeAoeTemplates(parseJson(scene.templates, [])),
-        normalized,
-      ].slice(-20);
-      db.prepare("UPDATE scenes SET templates = ?, updated_at = ? WHERE id = ?").run(
-        JSON.stringify(templates),
-        now(),
-        sceneId
-      );
-      broadcastSceneTemplates(io, campaignId, sceneId, templates);
-      touchCampaign(campaignId);
-    });
-
-    on("template:sustain", ({ campaignId, sceneId, templateId }) => {
-      const role = getCampaignRole(campaignId, socket.data.user.id);
-      if (!role) return;
-      const scene = sceneBelongs(sceneId, campaignId);
-      if (!scene) return;
-      if (role !== "gm" && scene.visible === 0) {
-        sendError(socket, "That scene is GM-only.");
-        return;
-      }
-      const templates = normalizeAoeTemplates(parseJson(scene.templates, []));
-      const target = templates.find((entry) => entry.id === templateId);
-      if (!target || !target.sustained) return;
-      if (role !== "gm" && target.casterUserId !== socket.data.user.id) return;
-      const currentRound = ensureState(campaignId).round;
-      const placedRound = target.placedRound ?? Math.max(1, currentRound);
-      target.expiresRound = nextSustainedExpiry(
-        placedRound,
-        target.maxDurationRounds,
-        currentRound
-      );
-      db.prepare("UPDATE scenes SET templates = ?, updated_at = ? WHERE id = ?").run(
-        JSON.stringify(templates),
-        now(),
-        sceneId
-      );
-      broadcastSceneTemplates(io, campaignId, sceneId, templates);
-      touchCampaign(campaignId);
-    });
-
-    on("template:remove", ({ campaignId, sceneId, templateId }) => {
-      const role = getCampaignRole(campaignId, socket.data.user.id);
-      if (!role) return;
-      const scene = sceneBelongs(sceneId, campaignId);
-      if (!scene) return;
-      if (role !== "gm" && scene.visible === 0) {
-        sendError(socket, "That scene is GM-only.");
-        return;
-      }
-      const templates = normalizeAoeTemplates(parseJson(scene.templates, []));
-      const target = templates.find((entry) => entry.id === templateId);
-      if (!target) return;
-      if (role !== "gm" && target.casterUserId !== socket.data.user.id) return;
-      const kept = templates.filter((entry) => entry.id !== templateId);
-      if (role === "gm") {
-        offerUndo(app, campaignId, {
-          kind: "templates",
-          label: "remove area",
-          sceneId,
-          templates: [target],
-        });
-      }
-      db.prepare("UPDATE scenes SET templates = ?, updated_at = ? WHERE id = ?").run(
-        JSON.stringify(kept),
-        now(),
-        sceneId
-      );
-      broadcastSceneTemplates(io, campaignId, sceneId, kept);
-      touchCampaign(campaignId);
-    });
-
-    on("template:clear", ({ campaignId, sceneId }) => {
-      if (!requireGm(socket, campaignId)) return;
-      const scene = sceneBelongs(sceneId, campaignId);
-      if (!scene) return;
-      const templates = normalizeAoeTemplates(parseJson(scene.templates, []));
-      if (templates.length) {
-        offerUndo(app, campaignId, {
-          kind: "templates",
-          label: "clear areas",
-          sceneId,
-          templates,
-        });
-      }
-      db.prepare("UPDATE scenes SET templates = '[]', updated_at = ? WHERE id = ?").run(
-        now(),
-        sceneId
-      );
-      broadcastSceneTemplates(io, campaignId, sceneId, []);
-      touchCampaign(campaignId);
-    });
-
-    on("scene:walls", ({ campaignId, sceneId, walls }) => {
-      if (!requireGm(socket, campaignId)) return;
-      const scene = sceneBelongs(sceneId, campaignId);
-      if (!scene) return;
-      const beforeVisibilityState = loadSceneVisibilityState(sceneId);
-      const normalized = normalizeWalls(walls).map((wall) => ({
-        ...wall,
-        x1: clamp(wall.x1, 0, scene.width),
-        y1: clamp(wall.y1, 0, scene.height),
-        x2: clamp(wall.x2, 0, scene.width),
-        y2: clamp(wall.y2, 0, scene.height),
-      }));
-      db.prepare("UPDATE scenes SET walls = ?, updated_at = ? WHERE id = ?").run(
-        JSON.stringify(normalized),
-        now(),
-        sceneId
-      );
-      if (scene.visible !== 0) {
-        io.to(room(campaignId))
-          .except(gmRoom(campaignId))
-          .emit("scene:walls", {
-            sceneId,
-            walls: normalized.filter((wall) => !wall.hidden),
-          });
-        emitSceneVisibilityChange(
-          io,
-          campaignId,
-          beforeVisibilityState,
-          loadSceneVisibilityState(sceneId)
-        );
-      }
-      io.to(gmRoom(campaignId)).emit("scene:walls", { sceneId, walls: normalized });
-      touchCampaign(campaignId);
-    });
-
-    on("scene:props", ({ campaignId, sceneId, props }) => {
-      if (!requireGm(socket, campaignId)) return;
-      const scene = sceneBelongs(sceneId, campaignId);
-      if (!scene) return;
-      const normalized = normalizeSceneProps(props).map((prop) => ({
-        ...prop,
-        x: clamp(prop.x, 0, scene.width),
-        y: clamp(prop.y, 0, scene.height),
-      }));
-      db.prepare("UPDATE scenes SET props = ?, updated_at = ? WHERE id = ?").run(
-        JSON.stringify(normalized),
-        now(),
-        sceneId
-      );
-      if (scene.visible !== 0) {
-        io.to(room(campaignId))
-          .except(gmRoom(campaignId))
-          .emit("scene:props", {
-            sceneId,
-            props: normalized.filter((prop) => prop.visible),
-          });
-      }
-      io.to(gmRoom(campaignId)).emit("scene:props", { sceneId, props: normalized });
-      touchCampaign(campaignId);
-    });
-
-    on("drawing:add", ({ campaignId, sceneId, drawing }, ack) => {
-      const role = getCampaignRole(campaignId, socket.data.user.id);
-      if (!role) {
-        sendError(socket, "You're not a member of that campaign.");
-        ack?.(null);
-        return;
-      }
-      const scene = sceneBelongs(sceneId, campaignId);
-      if (!scene) {
-        ack?.(null);
-        return;
-      }
-      if (role !== "gm" && scene.visible === 0) {
-        sendError(socket, "That scene is GM-only.");
-        ack?.(null);
-        return;
-      }
-      const drawings = normalizeSceneDrawings(
-        parseJson(scene.drawings, []),
-        scene.width,
-        scene.height
-      );
-      if (drawings.length >= DRAWING_LIMIT) {
-        sendError(socket, "This scene has reached the drawing limit. Clear some drawings first.");
-        ack?.(null);
-        return;
-      }
-      const normalized = normalizeSceneDrawing(
-        {
-          ...drawing,
-          id: newId("drawing"),
-          ownerId: socket.data.user.id,
-          ownerName: socket.data.user.displayName,
-          createdAt: now(),
-        },
-        scene.width,
-        scene.height
-      );
-      if (!normalized) {
-        sendError(socket, "That drawing was invalid.");
-        ack?.(null);
-        return;
-      }
-      const next = [...drawings, normalized];
-      db.prepare("UPDATE scenes SET drawings = ?, updated_at = ? WHERE id = ?").run(
-        JSON.stringify(next),
-        now(),
-        sceneId
-      );
-      broadcastSceneDrawings(io, campaignId, sceneId, next);
-      touchCampaign(campaignId);
-      ack?.(normalized);
-    });
-
-    on("drawing:erase", ({ campaignId, sceneId, drawingId }) => {
-      const role = getCampaignRole(campaignId, socket.data.user.id);
-      if (!role) {
-        sendError(socket, "You're not a member of that campaign.");
-        return;
-      }
-      const scene = sceneBelongs(sceneId, campaignId);
-      if (!scene) return;
-      if (role !== "gm" && scene.visible === 0) {
-        sendError(socket, "That scene is GM-only.");
-        return;
-      }
-      const drawings = normalizeSceneDrawings(
-        parseJson(scene.drawings, []),
-        scene.width,
-        scene.height
-      );
-      const target = drawings.find((drawing) => drawing.id === drawingId);
-      if (!target) return;
-      if (
-        !canEraseDrawing(
-          target,
-          socket.data.user.id,
-          getCampaignRole(campaignId, socket.data.user.id) === "gm"
-        )
-      ) {
-        sendError(socket, "You can only erase your own drawings.");
-        return;
-      }
-      const next = drawings.filter((drawing) => drawing.id !== drawingId);
-      if (role === "gm") {
-        offerUndo(app, campaignId, {
-          kind: "drawings",
-          label: "erase drawing",
-          sceneId,
-          drawings: [target],
-        });
-      }
-      db.prepare("UPDATE scenes SET drawings = ?, updated_at = ? WHERE id = ?").run(
-        JSON.stringify(next),
-        now(),
-        sceneId
-      );
-      broadcastSceneDrawings(io, campaignId, sceneId, next);
-      touchCampaign(campaignId);
-    });
-
-    on("drawing:clear", ({ campaignId, sceneId, scope }) => {
-      const role = getCampaignRole(campaignId, socket.data.user.id);
-      if (!role) {
-        sendError(socket, "You're not a member of that campaign.");
-        return;
-      }
-      const scene = sceneBelongs(sceneId, campaignId);
-      if (!scene) return;
-      if (role !== "gm" && scene.visible === 0) {
-        sendError(socket, "That scene is GM-only.");
-        return;
-      }
-      const isGm = role === "gm";
-      if (scope === "all" && !isGm) {
-        sendError(socket, "Only the GM can clear the whole drawing layer.");
-        return;
-      }
-      const drawings = normalizeSceneDrawings(
-        parseJson(scene.drawings, []),
-        scene.width,
-        scene.height
-      );
-      const removed =
-        scope === "all"
-          ? drawings
-          : drawings.filter((drawing) => drawing.ownerId === socket.data.user.id);
-      const next =
-        scope === "all"
-          ? []
-          : drawings.filter((drawing) => drawing.ownerId !== socket.data.user.id);
-      if (isGm && removed.length) {
-        offerUndo(app, campaignId, {
-          kind: "drawings",
-          label: scope === "all" ? "clear drawings" : "clear my drawings",
-          sceneId,
-          drawings: removed,
-        });
-      }
-      db.prepare("UPDATE scenes SET drawings = ?, updated_at = ? WHERE id = ?").run(
-        JSON.stringify(next),
-        now(),
-        sceneId
-      );
-      broadcastSceneDrawings(io, campaignId, sceneId, next);
-      touchCampaign(campaignId);
-    });
-
-    on("audio:update", ({ campaignId, trackId, playing, position }) => {
-      if (!requireGm(socket, campaignId)) return;
-      const campaign = db.prepare("SELECT * FROM campaigns WHERE id = ?").get(campaignId) as
-        CampaignRow | undefined;
-      if (!campaign) return;
-      if (trackId) {
-        const track = db
-          .prepare("SELECT id FROM campaign_audio_tracks WHERE id = ? AND campaign_id = ?")
-          .get(trackId, campaignId);
-        if (!track) return;
-      }
-      const safePosition = clamp(Number(position) || 0, 0, 86_400);
-      const ts = now();
-      db.prepare(
-        "UPDATE campaigns SET audio_track_id = ?, audio_playing = ?, audio_position = ?, audio_updated_at = ?, updated_at = ? WHERE id = ?"
-      ).run(trackId ?? null, playing ? 1 : 0, safePosition, ts, ts, campaignId);
-      const updated = db
-        .prepare("SELECT * FROM campaigns WHERE id = ?")
-        .get(campaignId) as CampaignRow;
-      io.to(room(campaignId)).emit("audio:state", {
-        campaignId,
-        state: serializeAudioState(updated),
-      });
-      touchCampaign(campaignId);
-    });
-
-    on("chat:send", ({ campaignId, content, visibility }, ack) => {
-      if (!getMembership(campaignId, socket.data.user.id)) {
-        sendError(socket, "You're not a member of that campaign.");
-        ack?.(null);
-        return;
-      }
-      const text = sanitizeUserText(content, 5000).trim();
-      if (!text) {
-        ack?.(null);
-        return;
-      }
-      const id = newId("msg");
-      const ts = now();
-      const vis = visibility === "gm" ? "gm" : "all";
-      db.prepare(
-        "INSERT INTO messages (id, campaign_id, scene_id, user_id, author_name, type, content, data, visibility, created_at) VALUES (?, ?, NULL, ?, ?, 'chat', ?, NULL, ?, ?)"
-      ).run(id, campaignId, socket.data.user.id, socket.data.user.displayName, text, vis, ts);
-      const row = db.prepare("SELECT * FROM messages WHERE id = ?").get(id) as MessageRow;
-      const message = serializeMessage(row);
-      if (vis === "gm") {
-        io.to(gmRoom(campaignId)).emit("chat:message", message);
-        socket.emit("chat:message", message);
-      } else {
-        io.to(room(campaignId)).emit("chat:message", message);
-      }
-      touchCampaign(campaignId);
-      ack?.(message);
-    });
-
-    on(
-      "dice:roll",
-      (
-        {
-          campaignId,
-          formula,
-          label,
-          dc,
-          visibility,
-          characterId,
-          requestId,
-          upgradeSuccess,
-          targetTokenIds,
-          rollKind,
-          damage,
-          blind,
-          followUp,
-        },
-        ack
-      ) => {
-        if (!getMembership(campaignId, socket.data.user.id)) {
-          sendError(socket, "You're not a member of that campaign.");
-          ack?.(null);
-          return;
-        }
-        try {
-          const rawFormula = String(formula ?? "").trim();
-          if (!rawFormula) throw new Error("Enter a dice formula, e.g. 1d20+7.");
-          if (rawFormula.length > 300) throw new Error("Dice formula is too long.");
-          const result = rollFormula(rawFormula, {
-            dc: typeof dc === "number" ? dc : null,
-            label: safeString(label, "", 120),
-          });
-          if (upgradeSuccess === true && result.degree === "success") {
-            result.degree = upgradeDegreeOfSuccess(result.degree);
-            result.degreeUpgraded = true;
-          }
-          const role = getCampaignRole(campaignId, socket.data.user.id);
-          const targets =
-            role && targetTokenIds
-              ? resolveRollTargets(campaignId, socket.data.user.id, role, targetTokenIds)
-              : [];
-          const metadata = sanitizeRollMetadata(rollKind, damage);
-          // A secret (blind) check is always GM-visible; the roller gets a
-          // concealed copy without the dice, total, or degree.
-          const isBlind = blind === true;
-          const followUps =
-            metadata.rollKind === "attack" ? sanitizeRollFollowUp(followUp) : undefined;
-          const message = postRollMessage(
-            io,
-            campaignId,
-            socket.data.user,
-            result,
-            {
-              characterId: safeString(characterId, "", 120) || null,
-              requestId: safeString(requestId, "", 80) || null,
-              ...(targets.length ? { targets } : {}),
-              ...(metadata.rollKind ? { rollKind: metadata.rollKind } : {}),
-              ...(metadata.damage ? { damage: metadata.damage } : {}),
-              ...(isBlind ? { blind: true } : {}),
-              ...(followUps ? { followUp: followUps } : {}),
-              ...(upgradeSuccess === true ? { upgradeSuccess: true } : {}),
-            },
-            isBlind || visibility === "gm" ? "gm" : "all",
-            socket
-          );
-          touchCampaign(campaignId);
-          ack?.(message);
-        } catch (error) {
-          sendError(
-            socket,
-            error instanceof Error ? error.message : "That roll could not be made."
-          );
-          ack?.(null);
-        }
-      }
-    );
-
-    on("dice:reroll", ({ campaignId, messageId }, ack) => {
-      const plan = heroPointReroll(app, campaignId, socket.data.user.id, messageId);
-      if (!plan.ok) {
-        sendError(socket, plan.error);
-        ack?.({ ok: false, error: plan.error });
-        return;
-      }
-      const message = postRollMessage(
-        io,
-        campaignId,
-        socket.data.user,
-        plan.data,
-        {},
-        plan.visibility,
-        socket
-      );
-      touchCampaign(campaignId);
-      ack?.({ ok: true, message });
-    });
-
-    on("roll:apply", ({ campaignId, messageId, tokenIds, effect, preview }, ack) => {
-      if (getCampaignRole(campaignId, socket.data.user.id) !== "gm") {
-        const error = "Only the GM can apply roll-card effects.";
-        sendError(socket, error);
-        ack?.({ ok: false, error });
-        return;
-      }
-      const result = applyRollCardEffect(
-        app,
-        campaignId,
-        messageId,
-        Array.isArray(tokenIds) ? tokenIds : [],
-        effect,
-        preview === true
-      );
-      if (result.ok && preview !== true && result.undoLabel) {
-        logAudit({
-          action: "campaign.roll_apply",
-          actor: socket.data.user,
-          targetType: "campaign",
-          targetId: campaignId,
-          detail: `Roll card ${safeString(messageId, "", 120)}: ${result.undoLabel}`,
-          request: { ip: socket.handshake.address },
-        });
-      }
-      ack?.(result);
-    });
-
-    on("dice:request", ({ campaignId, formula, label, dc, group }, ack) => {
-      if (!requireGm(socket, campaignId)) {
-        ack?.(null);
-        return;
-      }
-      const cleanFormula = String(formula ?? "").trim();
-      if (cleanFormula.length > 300) {
-        sendError(socket, "Dice formula is too long.");
-        ack?.(null);
-        return;
-      }
-      const validation = validateFormula(cleanFormula);
-      if (!validation.ok) {
-        sendError(socket, validation.error ?? "That roll formula is invalid.");
-        ack?.(null);
-        return;
-      }
-      const id = newId("msg");
-      const request = {
-        formula: cleanFormula,
-        label: safeString(label, "Roll", 120).trim() || "Roll",
-        dc:
-          typeof dc === "number" && Number.isFinite(dc)
-            ? Math.max(-100, Math.min(1000, Math.round(dc)))
-            : null,
-        group: group === true,
-        requestId: id,
-      };
-      const ts = now();
-      db.prepare(
-        "INSERT INTO messages (id, campaign_id, scene_id, user_id, author_name, type, content, data, visibility, created_at) VALUES (?, ?, NULL, ?, ?, 'request', ?, ?, 'all', ?)"
-      ).run(
-        id,
-        campaignId,
-        socket.data.user.id,
-        socket.data.user.displayName,
-        request.label,
-        JSON.stringify(request),
-        ts
-      );
-      const row = db.prepare("SELECT * FROM messages WHERE id = ?").get(id) as MessageRow;
-      const message = serializeMessage(row);
-      io.to(room(campaignId)).emit("chat:message", message);
-      touchCampaign(campaignId);
-      ack?.(message);
-    });
-
-    on("initiative:roll", ({ campaignId, sceneId, tokenIds }) => {
-      if (!requireGm(socket, campaignId)) return;
-      if (!sceneBelongs(sceneId, campaignId)) return;
-      rollInitiative(io, campaignId, sceneId, tokenIds);
-      touchCampaign(campaignId);
-    });
-
-    on("initiative:start", ({ campaignId, sceneId, pendingTokenIds }, ack) => {
-      if (!requireGm(socket, campaignId)) {
-        ack?.({ ok: false, error: "Only the GM can start combat." });
-        return;
-      }
-      const state = ensureState(campaignId);
-      const chosenScene = sceneId || state.active_scene_id;
-      if (!chosenScene || !sceneBelongs(chosenScene, campaignId)) {
-        ack?.({ ok: false, error: "Choose a scene before starting combat." });
-        return;
-      }
-      const selected = Array.isArray(pendingTokenIds)
-        ? pendingTokenIds
-            .filter((tokenId): tokenId is string => typeof tokenId === "string")
-            .slice(0, 200)
-        : undefined;
-      const pending = startCombat(io, campaignId, chosenScene, selected);
-      touchCampaign(campaignId);
-      ack?.({ ok: true, pending });
-    });
-
-    on("initiative:submit", ({ campaignId, entryId }, ack) => {
-      const role = getCampaignRole(campaignId, socket.data.user.id);
-      if (!role) {
-        ack?.({ ok: false, error: "You're not a member of that campaign." });
-        return;
-      }
-      const result = submitInitiativeRoll(io, campaignId, entryId, socket.data.user, role);
-      if (result.ok) touchCampaign(campaignId);
-      else if (result.error) sendError(socket, result.error);
-      ack?.(result);
-    });
-
-    on("initiative:begin", ({ campaignId }, ack) => {
-      if (!requireGm(socket, campaignId)) {
-        ack?.({ ok: false, error: "Only the GM can begin combat." });
-        return;
-      }
-      if (ensureState(campaignId).round !== 0) {
-        ack?.({ ok: false, error: "Combat already began." });
-        return;
-      }
-      beginCombat(io, campaignId);
-      touchCampaign(campaignId);
-      ack?.({ ok: true });
-    });
-
-    on("initiative:end-turn", ({ campaignId }, ack) => {
-      const state = ensureState(campaignId);
-      const entries = serializeInitiative(JSON.parse(state.initiative || "[]"));
-      const active = entries[state.turn_index] ?? null;
-      if (!active || state.round === 0) {
-        ack?.({ ok: false, error: "Combat is not active." });
-        return;
-      }
-      const role = getCampaignRole(campaignId, socket.data.user.id);
-      if (!role) {
-        ack?.({ ok: false, error: "You're not a member of that campaign." });
-        return;
-      }
-      if (role !== "gm" && active.ownerId !== socket.data.user.id) {
-        ack?.({ ok: false, error: "It is not your turn." });
-        sendError(socket, "It is not your turn.");
-        return;
-      }
-      if (active.pendingStart) {
-        ack?.({ ok: false, error: "Resolve the dying recovery choice first." });
-        return;
-      }
-      if (!advanceInitiativeTurn(io, campaignId, 1)) {
-        ack?.({ ok: false, error: "Combat is not active." });
-        return;
-      }
-      touchCampaign(campaignId);
-      ack?.({ ok: true });
-    });
-
-    // PF2e Delay: the active combatant steps out; the turn moves on and the
-    // creature can return after any later creature's turn.
-    on("initiative:delay", ({ campaignId, entryId }, ack) => {
-      const state = ensureState(campaignId);
-      const entries = serializeInitiative(JSON.parse(state.initiative || "[]"));
-      const active = entries[state.turn_index] ?? null;
-      const role = getCampaignRole(campaignId, socket.data.user.id);
-      if (!role) {
-        ack?.({ ok: false, error: "You're not a member of that campaign." });
-        return;
-      }
-      if (!active || state.round === 0 || active.id !== entryId) {
-        ack?.({ ok: false, error: "Only the active combatant can Delay." });
-        return;
-      }
-      if (role !== "gm" && active.ownerId !== socket.data.user.id) {
-        ack?.({ ok: false, error: "It is not your turn." });
-        return;
-      }
-      if (active.pendingStart) {
-        ack?.({ ok: false, error: "Resolve the dying recovery choice first." });
-        return;
-      }
-      if (entries.length < 2) {
-        ack?.({ ok: false, error: "There is no one else to act first." });
-        return;
-      }
-      if (!advanceInitiativeTurn(io, campaignId, 1)) {
-        ack?.({ ok: false, error: "Combat is not active." });
-        return;
-      }
-      // Mark after advancing so a turn undo restores the creature's normal turn.
-      const after = ensureState(campaignId);
-      const delayed = delayInitiativeEntry(
-        serializeInitiative(JSON.parse(after.initiative || "[]")),
-        active.id
-      );
-      db.prepare(
-        "UPDATE campaign_state SET initiative = ?, updated_at = ? WHERE campaign_id = ?"
-      ).run(JSON.stringify(delayed), now(), campaignId);
-      broadcastInitiative(io, campaignId, ensureState(campaignId));
-      touchCampaign(campaignId);
-      ack?.({ ok: true });
-    });
-
-    on("initiative:return", ({ campaignId, entryId }, ack) => {
-      const state = ensureState(campaignId);
-      const entries = serializeInitiative(JSON.parse(state.initiative || "[]"));
-      const entry = entries.find((candidate) => candidate.id === entryId);
-      const role = getCampaignRole(campaignId, socket.data.user.id);
-      if (!role) {
-        ack?.({ ok: false, error: "You're not a member of that campaign." });
-        return;
-      }
-      if (!entry || state.round === 0) {
-        ack?.({ ok: false, error: "That combatant is not delaying." });
-        return;
-      }
-      if (role !== "gm" && entry.ownerId !== socket.data.user.id) {
-        ack?.({ ok: false, error: "You can't move that combatant." });
-        return;
-      }
-      const result = returnFromDelay(entries, state.turn_index, entryId);
-      if (!result) {
-        ack?.({ ok: false, error: "That combatant is not delaying." });
-        return;
-      }
-      clearTurnUndo(campaignId);
-      db.prepare(
-        "UPDATE campaign_state SET initiative = ?, turn_index = ?, updated_at = ? WHERE campaign_id = ?"
-      ).run(JSON.stringify(result.entries), result.turnIndex, now(), campaignId);
-      broadcastInitiative(io, campaignId, ensureState(campaignId));
-      touchCampaign(campaignId);
-      ack?.({ ok: true });
-    });
-
-    // Ready is a marker only: the GM adjudicates the trigger and reaction.
-    on("initiative:ready", ({ campaignId, entryId, readied }, ack) => {
-      const state = ensureState(campaignId);
-      const entries = serializeInitiative(JSON.parse(state.initiative || "[]"));
-      const entry = entries.find((candidate) => candidate.id === entryId);
-      const role = getCampaignRole(campaignId, socket.data.user.id);
-      if (!role || !entry || state.round === 0) {
-        ack?.({ ok: false, error: "That combatant is not in combat." });
-        return;
-      }
-      if (role !== "gm" && entry.ownerId !== socket.data.user.id) {
-        ack?.({ ok: false, error: "You can't change that combatant." });
-        return;
-      }
-      const next = entries.map((candidate) =>
-        candidate.id === entryId ? { ...candidate, readied: readied === true } : candidate
-      );
-      db.prepare(
-        "UPDATE campaign_state SET initiative = ?, updated_at = ? WHERE campaign_id = ?"
-      ).run(JSON.stringify(next), now(), campaignId);
-      broadcastInitiative(io, campaignId, ensureState(campaignId));
-      touchCampaign(campaignId);
-      ack?.({ ok: true });
-    });
-
-    on("initiative:undo-turn", ({ campaignId }, ack) => {
-      if (getCampaignRole(campaignId, socket.data.user.id) !== "gm") {
-        ack?.({ ok: false, error: "Only the GM can undo a turn." });
-        return;
-      }
-      const result = restoreTurnUndo(io, campaignId);
-      if (!result.ok) {
-        sendError(socket, result.error ?? "There is no turn to undo.");
-      } else {
-        clearGeneralUndo(io, campaignId);
-      }
-      ack?.(result);
-    });
-
-    on("initiative:resolve-start", ({ campaignId, entryId, choice }, ack) => {
-      const state = ensureState(campaignId);
-      const entries = serializeInitiative(JSON.parse(state.initiative || "[]"));
-      const entry = entries.find((candidate) => candidate.id === entryId);
-      if (!entry || state.round === 0 || entries[state.turn_index]?.id !== entry.id) {
-        ack?.({ ok: false, error: "That is not the active turn." });
-        return;
-      }
-      if (choice !== "heroic-recovery" && choice !== "recovery-check") {
-        ack?.({ ok: false, error: "Choose Heroic Recovery or a recovery check." });
-        return;
-      }
-      const result = resolvePendingStartChoice(io, campaignId, entry, choice, socket.data.user.id);
-      if (result.ok) touchCampaign(campaignId);
-      ack?.(result);
-    });
-
-    on("initiative:end-round", ({ campaignId }, ack) => {
-      if (!requireGm(socket, campaignId)) {
-        ack?.({ ok: false, error: "Only the GM can end the round." });
-        return;
-      }
-      const state = ensureState(campaignId);
-      const entries = serializeInitiative(JSON.parse(state.initiative || "[]"));
-      if (entries[state.turn_index]?.pendingStart) {
-        ack?.({ ok: false, error: "Resolve the dying recovery choice first." });
-        return;
-      }
-      if (!endInitiativeRound(io, campaignId)) {
-        ack?.({ ok: false, error: "Combat is not active." });
-        return;
-      }
-      touchCampaign(campaignId);
-      ack?.({ ok: true });
-    });
-
-    on("initiative:end", ({ campaignId }, ack) => {
-      if (!requireGm(socket, campaignId)) {
-        ack?.({ ok: false, error: "Only the GM can end combat." });
-        return;
-      }
-      clearTurnUndo(campaignId);
-      clearGeneralUndo(io, campaignId);
-      db.prepare(
-        "UPDATE campaign_state SET initiative = '[]', round = 1, turn_index = 0, updated_at = ? WHERE campaign_id = ?"
-      ).run(now(), campaignId);
-      broadcastInitiative(io, campaignId, ensureState(campaignId));
-      touchCampaign(campaignId);
-      ack?.({ ok: true });
-    });
-
-    on("initiative:update", ({ campaignId, entries, round, turnIndex, baseVersion }) => {
-      if (!requireGm(socket, campaignId)) return;
-      const base = ensureState(campaignId);
-      // A GM editing from a stale order (another GM tab, a player's Delay, or
-      // a turn advance in flight) must not overwrite the newer order. Clients
-      // that don't send a version are still accepted.
-      if (
-        typeof baseVersion === "string" &&
-        baseVersion !== initiativeVersion(base.initiative, base.round, base.turn_index)
-      ) {
-        sendError(socket, "The initiative order changed while you were editing. Try again.");
-        broadcastInitiative(io, campaignId, base);
-        return;
-      }
-      const clean: InitiativeEntry[] = Array.isArray(entries)
-        ? entries
-            .filter((entry) => entry && typeof entry.name === "string")
-            .slice(0, 200)
-            .map((entry) => ({
-              id: safeString(entry.id, newId("init"), 80),
-              tokenId: typeof entry.tokenId === "string" ? entry.tokenId : null,
-              name: safeString(entry.name, "Combatant", 80),
-              initiative: safeInt(entry.initiative, 0, -100, 1000),
-              color: safeString(entry.color, "#c8a96b", 30),
-              ownerId: typeof entry.ownerId === "string" ? entry.ownerId : null,
-              sceneId: typeof entry.sceneId === "string" ? entry.sceneId : null,
-              groupId: typeof entry.groupId === "string" ? entry.groupId : null,
-              tieBreak:
-                typeof entry.tieBreak === "number"
-                  ? safeInt(entry.tieBreak, 0, -10_000, 10_000)
-                  : 0,
-              perception:
-                typeof entry.perception === "number"
-                  ? safeInt(entry.perception, 0, -100, 1000)
-                  : undefined,
-              delayed: entry.delayed === true,
-              readied: entry.readied === true,
-              movementUsed: safeInt(entry.movementUsed, 0, 0, 100_000),
-              diagonalSteps: safeInt(entry.diagonalSteps, 0, 0, 10_000),
-              actionsUsed: safeInt(entry.actionsUsed, 0, 0, 4),
-              reactionsUsed: safeInt(entry.reactionsUsed, 0, 0, 1),
-              pending: entry.pending === true,
-            }))
-        : [];
-      const current = ensureState(campaignId);
-      const previousById = new Map(
-        serializeInitiative(JSON.parse(current.initiative || "[]")).map((entry) => [
-          entry.id,
-          entry,
-        ])
-      );
-      const nextEntries = clean.map((entry) => ({
-        ...entry,
-        pendingStart: previousById.get(entry.id)?.pendingStart ?? null,
-        ...(previousById.get(entry.id)?.resumedFromDelay ? { resumedFromDelay: true } : {}),
-      }));
-      const nextTurn = safeInt(turnIndex, 0, 0, Math.max(0, nextEntries.length - 1));
-      const nextRound = safeInt(round, current.round, 0, 999);
-      // A manual round jump bypasses the normal turn pipeline, so any saved
-      // one-step snapshot no longer describes the automation that can be undone.
-      if (nextRound !== current.round) {
-        clearTurnUndo(campaignId);
-        clearGeneralUndo(io, campaignId);
-      }
-      // The order is a reference, not a rules engine. Changing it (including
-      // the active marker) never applies damage, conditions, or turn effects.
-      db.prepare(
-        "UPDATE campaign_state SET initiative = ?, round = ?, turn_index = ?, updated_at = ? WHERE campaign_id = ?"
-      ).run(JSON.stringify(nextEntries), nextRound, nextTurn, now(), campaignId);
-      broadcastInitiative(io, campaignId, ensureState(campaignId));
-      if (nextRound > current.round) expireCampaignTemplates(io, campaignId, nextRound);
-      touchCampaign(campaignId);
-    });
-
-    on("initiative:next", ({ campaignId, direction }) => {
-      if (!requireGm(socket, campaignId)) return;
-      const state = ensureState(campaignId);
-      const entries = serializeInitiative(JSON.parse(state.initiative || "[]"));
-      if (entries[state.turn_index]?.pendingStart) {
-        sendError(socket, "Resolve the dying recovery choice first.");
-        return;
-      }
-      if (!advanceInitiativeTurn(io, campaignId, direction === -1 ? -1 : 1)) return;
-      touchCampaign(campaignId);
-    });
-
-    on("initiative:add", ({ campaignId, tokenId, value }) => {
-      if (!requireGm(socket, campaignId)) return;
-      const row = tokenRow(tokenId);
-      if (!row || !sceneBelongs(row.scene_id, campaignId)) return;
-      const state = ensureState(campaignId);
-      const setup = state.round === 0;
-      const entries = serializeInitiative(JSON.parse(state.initiative || "[]"));
-      const activeId = entries[state.turn_index]?.id ?? null;
-      if (row.group_id) {
-        if (entries.some((entry) => entry.groupId === row.group_id)) return;
-        const members = groupTokens(row.scene_id, row.group_id);
-        entries.push(
-          members.length > 1
-            ? initiativeEntryForGroup(members)
-            : setup && typeof value !== "number"
-              ? initiativeEntryForCombatToken(row, campaignId)
-              : initiativeEntryForToken(row, typeof value === "number" ? value : undefined)
-        );
-      } else {
-        if (entries.some((entry) => entry.tokenId === tokenId)) return;
-        entries.push(
-          setup && typeof value !== "number"
-            ? initiativeEntryForCombatToken(row, campaignId)
-            : initiativeEntryForToken(row, typeof value === "number" ? value : undefined)
-        );
-      }
-      entries.splice(0, entries.length, ...sortInitiative(entries));
-      const nextTurn = activeId
-        ? Math.max(
-            0,
-            entries.findIndex((entry) => entry.id === activeId)
-          )
-        : 0;
-      db.prepare(
-        "UPDATE campaign_state SET initiative = ?, turn_index = ?, updated_at = ? WHERE campaign_id = ?"
-      ).run(JSON.stringify(entries), nextTurn, now(), campaignId);
-      broadcastInitiative(io, campaignId, ensureState(campaignId));
-      touchCampaign(campaignId);
-    });
-
-    on("initiative:reroll", ({ campaignId, entryId }) => {
-      if (!requireGm(socket, campaignId)) return;
-      const state = ensureState(campaignId);
-      const entries = serializeInitiative(JSON.parse(state.initiative || "[]"));
-      const index = entries.findIndex((entry) => entry.id === entryId);
-      if (index < 0) return;
-      const activeId = entries[state.turn_index]?.id ?? null;
-      const current = entries[index];
-      const row = current.tokenId ? tokenRow(current.tokenId) : null;
-      const members = current.groupId
-        ? groupTokens(current.sceneId ?? row?.scene_id ?? "", current.groupId)
-        : [];
-      entries[index] = {
-        ...(members.length
-          ? initiativeEntryForGroup(members)
-          : row
-            ? initiativeEntryForToken(row)
-            : { ...current, initiative: rollFormula("1d20", {}).d20 ?? 10 }),
-        id: current.id,
-        movementUsed: current.movementUsed ?? 0,
-        diagonalSteps: current.diagonalSteps ?? 0,
-        actionsUsed: current.actionsUsed ?? 0,
-        reactionsUsed: current.reactionsUsed ?? 0,
-      };
-      entries.splice(0, entries.length, ...sortInitiative(entries));
-      const nextTurn = activeId
-        ? Math.max(
-            0,
-            entries.findIndex((entry) => entry.id === activeId)
-          )
-        : 0;
-      db.prepare(
-        "UPDATE campaign_state SET initiative = ?, turn_index = ?, updated_at = ? WHERE campaign_id = ?"
-      ).run(JSON.stringify(entries), nextTurn, now(), campaignId);
-      broadcastInitiative(io, campaignId, ensureState(campaignId));
-      touchCampaign(campaignId);
-    });
-
-    on("initiative:remove", ({ campaignId, entryId }) => {
-      if (!requireGm(socket, campaignId)) return;
-      const state = ensureState(campaignId);
-      const allEntries = serializeInitiative(JSON.parse(state.initiative || "[]"));
-      const activeId = allEntries[state.turn_index]?.id ?? null;
-      const entries = allEntries
-        .filter((entry) => entry.id !== entryId)
-        .map((entry) => ({ ...entry, movementUsed: 0, diagonalSteps: 0 }));
-      const nextTurn =
-        activeId && activeId !== entryId
-          ? Math.max(
-              0,
-              entries.findIndex((entry) => entry.id === activeId)
-            )
-          : Math.min(state.turn_index, Math.max(0, entries.length - 1));
-      db.prepare(
-        "UPDATE campaign_state SET initiative = ?, turn_index = ?, updated_at = ? WHERE campaign_id = ?"
-      ).run(JSON.stringify(entries), nextTurn, now(), campaignId);
-      broadcastInitiative(io, campaignId, ensureState(campaignId));
-      touchCampaign(campaignId);
-    });
+    registerInitiativeHandlers(handlerContext);
 
     on("pointer", ({ campaignId, sceneId, x, y }) => {
       const membership = getMembership(campaignId, socket.data.user.id);

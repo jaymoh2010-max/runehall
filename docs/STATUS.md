@@ -13,7 +13,11 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 - **Retired / archive-only** — removed from the live UI. Some data still round-trips through campaign export/import or remains inert in old databases.
 - **Planned** — approved product scope. The sprint plan is in [SPRINT-PLAN.md](SPRINT-PLAN.md).
 
-## Sprint G (character sheet tabs split) delivered (19 December 2026)
+## Sprint H (socket server split) delivered (19 December 2026)
+
+- **Split:** the connection handlers in `src/server/socket.ts` moved into four modules in `src/server/socket/`: `tokenHandlers.ts` (movement, mounting, creation, thralls and summons, edits, damage, deletion), `sceneHandlers.ts` (fog, scenes, spell area templates, walls, props, drawings), `chatHandlers.ts` (soundtrack, chat, dice, rerolls, roll application, roll requests), and `initiativeHandlers.ts` (rolling, combat and turns, Delay/Ready, undo, order edits). `socket.ts` went from about 4.9k to 2.9k lines and keeps authentication, presence, campaign join/leave/undo, pointers, and the shared helpers.
+- **Explicit dependencies:** each module exports a `register…Handlers(context)` function that receives `{ io, app, socket, on }` (`socket/context.ts`) and imports the helpers it uses by name. Handlers still register through the same rate-limited, session-checked `on` wrapper.
+- **Unchanged:** each moved handler body is identical to the original once whitespace is ignored, and handlers register in their original order.
 
 - **Split:** the Inventory, Spells, Feats & Features, Notes & Bio, and Status tabs of `CharacterSheetView.tsx` are now components in `sheet/tabs/`. `CharacterSheetView.tsx` went from about 8.1k to 6.0k lines.
 - **Typed props:** each tab receives exactly the component values it uses (10 to 55 props). The set came from an AST scan of each tab's JSX, and the types came from the compiler's own inference, so behavior and types are unchanged. 41 imports the parent no longer needed were removed.
