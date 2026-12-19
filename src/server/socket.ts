@@ -54,8 +54,11 @@ import { applyConditionChanges, conditionModifiers } from "../shared/conditions"
 import { effectivePointerColor, pointerInitials } from "../shared/pointer";
 import { sceneFogCells } from "../shared/fog";
 import {
+  beginInitiativeTurn,
+  delayInitiativeEntry,
   filterInitiativeForPlayers,
   renameInitiativeEntries,
+  returnFromDelay,
   rollInitiativeForEntry,
   sortInitiativeEntries,
 } from "../shared/initiative";
@@ -2592,14 +2595,21 @@ function advanceInitiativeTurn(io: TypedServer, campaignId: string, direction: 1
       campaignId,
       buildTurnUndoSnapshot(campaignId, entries, state, state.turn_index, turn, round, "turn")
     );
-    resolveCombatantEndOfTurn(io, campaignId, previous);
+    // A turn resumed from Delay already resolved its end-of-turn effects
+    // when the creature delayed.
+    if (!previous.resumedFromDelay) resolveCombatantEndOfTurn(io, campaignId, previous);
   }
   db.prepare(
     "UPDATE campaign_state SET turn_index = ?, round = ?, updated_at = ? WHERE campaign_id = ?"
   ).run(turn, round, now(), campaignId);
+  const startsResumedTurn =
+    direction === 1 &&
+    Boolean(entries[turn]?.resumedFromDelay) &&
+    entries[turn]?.id !== previous?.id;
+  if (direction === 1) applyTurnStartFlags(campaignId, turn, previous?.id ?? null);
   broadcastInitiative(io, campaignId, ensureState(campaignId));
   if (round > state.round) expireCampaignTemplates(io, campaignId, round);
-  if (direction === 1 && round > 0) {
+  if (direction === 1 && round > 0 && !startsResumedTurn) {
     const nextEntries = serializeInitiative(JSON.parse(ensureState(campaignId).initiative || "[]"));
     const active = nextEntries[turn] ?? null;
     if (active) {
@@ -2609,6 +2619,32 @@ function advanceInitiativeTurn(io: TypedServer, campaignId: string, direction: 1
   }
   if (direction === 1 && previous) stampTurnUndo(campaignId);
   return true;
+}
+
+/**
+ * Persist the flags that change when a turn begins: the ending combatant's
+ * resumed-from-Delay marker is spent, and the new combatant's Ready/Delay
+ * markers clear (see beginInitiativeTurn).
+ */
+function applyTurnStartFlags(campaignId: string, index: number, endedEntryId: string | null): void {
+  const state = ensureState(campaignId);
+  let entries = serializeInitiative(JSON.parse(state.initiative || "[]"));
+  let changed = false;
+  if (endedEntryId) {
+    entries = entries.map((entry) => {
+      if (entry.id !== endedEntryId || !entry.resumedFromDelay) return entry;
+      changed = true;
+      return { ...entry, resumedFromDelay: false };
+    });
+  }
+  const begun = beginInitiativeTurn(entries, index);
+  if (begun.changed) changed = true;
+  if (!changed) return;
+  db.prepare("UPDATE campaign_state SET initiative = ?, updated_at = ? WHERE campaign_id = ?").run(
+    JSON.stringify(begun.entries),
+    now(),
+    campaignId
+  );
 }
 
 /** End the current round and begin the next one with full turn automation. */
@@ -2624,10 +2660,11 @@ function endInitiativeRound(io: TypedServer, campaignId: string): boolean {
     campaignId,
     buildTurnUndoSnapshot(campaignId, entries, state, state.turn_index, 0, nextRound, "round")
   );
-  if (current) resolveCombatantEndOfTurn(io, campaignId, current);
+  if (current && !current.resumedFromDelay) resolveCombatantEndOfTurn(io, campaignId, current);
   db.prepare(
     "UPDATE campaign_state SET round = ?, turn_index = 0, updated_at = ? WHERE campaign_id = ?"
   ).run(nextRound, now(), campaignId);
+  applyTurnStartFlags(campaignId, 0, current?.id ?? null);
   broadcastInitiative(io, campaignId, ensureState(campaignId));
   expireCampaignTemplates(io, campaignId, nextRound);
   const nextEntries = serializeInitiative(JSON.parse(ensureState(campaignId).initiative || "[]"));
@@ -3022,7 +3059,9 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
     });
 
     on("summon:create", (payload, ack) => {
-      ack?.(createSpellSummon(socket, io, payload));
+      // Create first: `ack?.(create())` would skip the summon without an ack.
+      const result = createSpellSummon(socket, io, payload);
+      ack?.(result);
     });
 
     on("token:update", ({ campaignId, token }) => {
@@ -4449,6 +4488,107 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
       ack?.({ ok: true });
     });
 
+    // PF2e Delay: the active combatant steps out; the turn moves on and the
+    // creature can return after any later creature's turn.
+    on("initiative:delay", ({ campaignId, entryId }, ack) => {
+      const state = ensureState(campaignId);
+      const entries = serializeInitiative(JSON.parse(state.initiative || "[]"));
+      const active = entries[state.turn_index] ?? null;
+      const role = getCampaignRole(campaignId, socket.data.user.id);
+      if (!role) {
+        ack?.({ ok: false, error: "You're not a member of that campaign." });
+        return;
+      }
+      if (!active || state.round === 0 || active.id !== entryId) {
+        ack?.({ ok: false, error: "Only the active combatant can Delay." });
+        return;
+      }
+      if (role !== "gm" && active.ownerId !== socket.data.user.id) {
+        ack?.({ ok: false, error: "It is not your turn." });
+        return;
+      }
+      if (active.pendingStart) {
+        ack?.({ ok: false, error: "Resolve the dying recovery choice first." });
+        return;
+      }
+      if (entries.length < 2) {
+        ack?.({ ok: false, error: "There is no one else to act first." });
+        return;
+      }
+      if (!advanceInitiativeTurn(io, campaignId, 1)) {
+        ack?.({ ok: false, error: "Combat is not active." });
+        return;
+      }
+      // Mark after advancing so a turn undo restores the creature's normal turn.
+      const after = ensureState(campaignId);
+      const delayed = delayInitiativeEntry(
+        serializeInitiative(JSON.parse(after.initiative || "[]")),
+        active.id
+      );
+      db.prepare(
+        "UPDATE campaign_state SET initiative = ?, updated_at = ? WHERE campaign_id = ?"
+      ).run(JSON.stringify(delayed), now(), campaignId);
+      broadcastInitiative(io, campaignId, ensureState(campaignId));
+      touchCampaign(campaignId);
+      ack?.({ ok: true });
+    });
+
+    on("initiative:return", ({ campaignId, entryId }, ack) => {
+      const state = ensureState(campaignId);
+      const entries = serializeInitiative(JSON.parse(state.initiative || "[]"));
+      const entry = entries.find((candidate) => candidate.id === entryId);
+      const role = getCampaignRole(campaignId, socket.data.user.id);
+      if (!role) {
+        ack?.({ ok: false, error: "You're not a member of that campaign." });
+        return;
+      }
+      if (!entry || state.round === 0) {
+        ack?.({ ok: false, error: "That combatant is not delaying." });
+        return;
+      }
+      if (role !== "gm" && entry.ownerId !== socket.data.user.id) {
+        ack?.({ ok: false, error: "You can't move that combatant." });
+        return;
+      }
+      const result = returnFromDelay(entries, state.turn_index, entryId);
+      if (!result) {
+        ack?.({ ok: false, error: "That combatant is not delaying." });
+        return;
+      }
+      clearTurnUndo(campaignId);
+      db.prepare(
+        "UPDATE campaign_state SET initiative = ?, turn_index = ?, updated_at = ? WHERE campaign_id = ?"
+      ).run(JSON.stringify(result.entries), result.turnIndex, now(), campaignId);
+      broadcastInitiative(io, campaignId, ensureState(campaignId));
+      touchCampaign(campaignId);
+      ack?.({ ok: true });
+    });
+
+    // Ready is a marker only: the GM adjudicates the trigger and reaction.
+    on("initiative:ready", ({ campaignId, entryId, readied }, ack) => {
+      const state = ensureState(campaignId);
+      const entries = serializeInitiative(JSON.parse(state.initiative || "[]"));
+      const entry = entries.find((candidate) => candidate.id === entryId);
+      const role = getCampaignRole(campaignId, socket.data.user.id);
+      if (!role || !entry || state.round === 0) {
+        ack?.({ ok: false, error: "That combatant is not in combat." });
+        return;
+      }
+      if (role !== "gm" && entry.ownerId !== socket.data.user.id) {
+        ack?.({ ok: false, error: "You can't change that combatant." });
+        return;
+      }
+      const next = entries.map((candidate) =>
+        candidate.id === entryId ? { ...candidate, readied: readied === true } : candidate
+      );
+      db.prepare(
+        "UPDATE campaign_state SET initiative = ?, updated_at = ? WHERE campaign_id = ?"
+      ).run(JSON.stringify(next), now(), campaignId);
+      broadcastInitiative(io, campaignId, ensureState(campaignId));
+      touchCampaign(campaignId);
+      ack?.({ ok: true });
+    });
+
     on("initiative:undo-turn", ({ campaignId }, ack) => {
       if (getCampaignRole(campaignId, socket.data.user.id) !== "gm") {
         ack?.({ ok: false, error: "Only the GM can undo a turn." });
@@ -4557,6 +4697,7 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
       const nextEntries = clean.map((entry) => ({
         ...entry,
         pendingStart: previousById.get(entry.id)?.pendingStart ?? null,
+        ...(previousById.get(entry.id)?.resumedFromDelay ? { resumedFromDelay: true } : {}),
       }));
       const nextTurn = safeInt(turnIndex, 0, 0, Math.max(0, nextEntries.length - 1));
       const nextRound = safeInt(round, current.round, 0, 999);

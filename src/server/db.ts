@@ -342,6 +342,8 @@ export interface EncounterCombatantRow {
   sort_order: number;
   created_at: number;
   updated_at: number;
+  hazard_id?: string | null;
+  hazard_complexity?: string | null;
 }
 
 export interface CampaignNpcRow {

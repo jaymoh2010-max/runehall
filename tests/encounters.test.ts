@@ -8,6 +8,7 @@ import {
   encounterBudget,
   encounterBudgetThresholds,
   encounterWaveSummaries,
+  hazardXp,
   partyDefaults,
 } from "../src/shared/encounters";
 
@@ -158,5 +159,30 @@ describe("party defaults", () => {
       completed: 0,
       incomplete: 0,
     });
+  });
+});
+
+describe("PF2e hazard XP", () => {
+  it("uses the simple hazard table and creature XP for complex hazards", () => {
+    expect(hazardXp(3, 3, "simple")).toBe(8);
+    expect(hazardXp(7, 3, "simple")).toBe(32);
+    expect(hazardXp(9, 3, "simple")).toBe(32);
+    expect(hazardXp(-1, 3, "simple")).toBe(2);
+    expect(hazardXp(-2, 3, "simple")).toBe(0);
+    expect(hazardXp(4, 3, "simple")).toBe(12);
+    expect(hazardXp(4, 3, "complex")).toBe(creatureXp(4, 3));
+  });
+
+  it("counts hazards in the encounter total", () => {
+    const total = encounterAwardXp(
+      [
+        { level: 3, count: 2 },
+        { level: 3, count: 1, hazardComplexity: "simple" },
+        { level: 5, count: 1, hazardComplexity: "complex" },
+      ],
+      3
+    );
+    expect(total).toBe(40 * 2 + 8 + 80);
+    expect(combatantXp({ level: 3, count: 3, hazardComplexity: "simple" }, 3)).toBe(24);
   });
 });

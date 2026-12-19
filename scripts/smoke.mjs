@@ -340,9 +340,9 @@ async function main() {
   log("optional recovery email is private, validated, and removable");
 
   const healthDetail = await api("/api/admin/health", { cookie: gmCookie });
-  if (healthDetail.payload.schemaVersion !== 76) {
+  if (healthDetail.payload.schemaVersion !== 77) {
     throw new Error(
-      `Admin health schema version was ${healthDetail.payload.schemaVersion}, expected 76`
+      `Admin health schema version was ${healthDetail.payload.schemaVersion}, expected 77`
     );
   }
   if (healthDetail.payload.uploads?.status !== "ok") {
@@ -3127,11 +3127,66 @@ async function main() {
   ) {
     throw new Error(`Weak combatant was not adjusted: ${JSON.stringify(weakCombatant)}`);
   }
+  const hazardList = (await api("/api/compendium/hazards?limit=200", { cookie: gmCookie })).payload
+    .items;
+  const simpleHazard = hazardList.find((hazard) => hazard.complexity === "simple");
+  const complexHazard = hazardList.find((hazard) => hazard.complexity === "complex");
+  if (!simpleHazard || !complexHazard) throw new Error("Compendium hazards are missing");
+  const hazardCombatant = (
+    await api(`/api/campaigns/${campaign.id}/encounters/${templateEncounter.id}/combatants`, {
+      method: "POST",
+      cookie: gmCookie,
+      body: { hazardId: complexHazard.id },
+    })
+  ).payload.combatant;
+  if (
+    hazardCombatant.hazardId !== complexHazard.id ||
+    hazardCombatant.hazardComplexity !== "complex" ||
+    hazardCombatant.monsterId !== null ||
+    hazardCombatant.level !== complexHazard.level
+  ) {
+    throw new Error(`Hazard combatant was not stored: ${JSON.stringify(hazardCombatant)}`);
+  }
+  const trapEncounter = (
+    await api(`/api/campaigns/${campaign.id}/encounters`, {
+      method: "POST",
+      cookie: gmCookie,
+      body: { name: "Smoke Trap Only" },
+    })
+  ).payload.encounter;
+  await api(`/api/campaigns/${campaign.id}/encounters/${trapEncounter.id}/combatants`, {
+    method: "POST",
+    cookie: gmCookie,
+    body: { hazardId: simpleHazard.id },
+  });
+  const trapLaunch = await fetch(
+    `${base}/api/campaigns/${campaign.id}/encounters/${trapEncounter.id}/launch`,
+    {
+      method: "POST",
+      headers: { cookie: gmCookie, "content-type": "application/json" },
+      body: JSON.stringify({ sceneId: scene.id, mode: "reinforce" }),
+    }
+  );
+  const trapLaunchBody = await trapLaunch.json().catch(() => ({}));
+  if (
+    trapLaunch.status !== 400 ||
+    !/Simple hazards take no turns/.test(trapLaunchBody.error ?? "")
+  ) {
+    throw new Error(
+      `Launching only a simple hazard returned ${trapLaunch.status}: ${JSON.stringify(trapLaunchBody)}`
+    );
+  }
+  await api(`/api/campaigns/${campaign.id}/encounters/${trapEncounter.id}`, {
+    method: "DELETE",
+    cookie: gmCookie,
+  });
   await api(`/api/campaigns/${campaign.id}/encounters/${templateEncounter.id}`, {
     method: "DELETE",
     cookie: gmCookie,
   });
-  log("encounter combatants switch between elite, weak, and standard");
+  log(
+    "encounter combatants switch elite/weak, and hazards store complexity and skip launch when simple"
+  );
 
   // GM token notes stay out of every player payload.
   const notedToken = await emitAck(gmSocket, "token:create", {
@@ -3833,6 +3888,113 @@ async function main() {
   await endedCombatPromise;
   if (!endedCombat?.ok) throw new Error("The GM could not end combat");
   log("combat setup, player initiative, end turn, and end combat work");
+
+  // Delay / Ready: the player delays, returns after the next foe, and a
+  // readied action clears when the player's turn begins.
+  const delayEntries = [
+    {
+      id: "dly_g1",
+      tokenId: null,
+      name: "Delay Foe One",
+      initiative: 25,
+      color: "#a33",
+      ownerId: null,
+      sceneId: null,
+    },
+    {
+      id: "dly_p",
+      tokenId: null,
+      name: "Delay Hero",
+      initiative: 20,
+      color: "#3a3",
+      ownerId: player.id,
+      sceneId: null,
+    },
+    {
+      id: "dly_g2",
+      tokenId: null,
+      name: "Delay Foe Two",
+      initiative: 10,
+      color: "#a33",
+      ownerId: null,
+      sceneId: null,
+    },
+  ];
+  const delaySetupPromise = waitForEvent(
+    gmSocket,
+    "initiative:updated",
+    (payload) => payload.entries.some((item) => item.id === "dly_p") && payload.turnIndex === 1
+  );
+  gmSocket.emit("initiative:update", {
+    campaignId: campaign.id,
+    entries: delayEntries,
+    round: 1,
+    turnIndex: 1,
+  });
+  await delaySetupPromise;
+  const readyResult = await emitAck(playerSocket, "initiative:ready", {
+    campaignId: campaign.id,
+    entryId: "dly_p",
+    readied: true,
+  });
+  if (!readyResult?.ok) throw new Error(`Player could not Ready: ${JSON.stringify(readyResult)}`);
+  const delayedPromise = waitForEvent(
+    gmSocket,
+    "initiative:updated",
+    (payload) =>
+      payload.turnIndex === 2 &&
+      payload.entries.find((item) => item.id === "dly_p")?.delayed === true
+  );
+  const delayResult = await emitAck(playerSocket, "initiative:delay", {
+    campaignId: campaign.id,
+    entryId: "dly_p",
+  });
+  const delayedState = await delayedPromise;
+  if (!delayResult?.ok) throw new Error(`Player could not Delay: ${JSON.stringify(delayResult)}`);
+  if (delayedState.entries.find((item) => item.id === "dly_p")?.readied) {
+    throw new Error("Delaying kept the readied action");
+  }
+  const notActiveDelay = await emitAck(playerSocket, "initiative:delay", {
+    campaignId: campaign.id,
+    entryId: "dly_p",
+  });
+  if (notActiveDelay?.ok !== false) throw new Error("A combatant could Delay off-turn");
+  const returnedPromise = waitForEvent(
+    gmSocket,
+    "initiative:updated",
+    (payload) => payload.entries.map((item) => item.id).join(",") === "dly_g1,dly_g2,dly_p"
+  );
+  const returnResult = await emitAck(playerSocket, "initiative:return", {
+    campaignId: campaign.id,
+    entryId: "dly_p",
+  });
+  const returnedState = await returnedPromise;
+  const returnedEntry = returnedState.entries.find((item) => item.id === "dly_p");
+  if (
+    !returnResult?.ok ||
+    returnedState.turnIndex !== 1 ||
+    returnedEntry?.delayed ||
+    returnedEntry?.initiative !== 10
+  ) {
+    throw new Error(`Return from Delay was wrong: ${JSON.stringify(returnedState)}`);
+  }
+  await emitAck(playerSocket, "initiative:ready", {
+    campaignId: campaign.id,
+    entryId: "dly_p",
+    readied: true,
+  });
+  const heroTurnPromise = waitForEvent(
+    gmSocket,
+    "initiative:updated",
+    (payload) =>
+      payload.turnIndex === 2 &&
+      payload.entries.find((item) => item.id === "dly_p")?.readied === false
+  );
+  const foeTurnEnd = await emitAck(gmSocket, "initiative:end-turn", { campaignId: campaign.id });
+  await heroTurnPromise;
+  if (!foeTurnEnd?.ok) throw new Error("GM could not end the foe's turn");
+  await emitAck(gmSocket, "initiative:end", { campaignId: campaign.id });
+  log("Delay returns after the next creature and Ready clears at the turn start");
 
   const automationSheet = await api(`/api/characters/${character.id}`, {
     cookie: playerCookie,

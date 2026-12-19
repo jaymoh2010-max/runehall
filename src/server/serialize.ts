@@ -417,6 +417,11 @@ export function serializeEncounterCombatant(row: EncounterCombatantRow): Encount
     notes: row.notes,
     wave: Math.max(1, Math.round(row.wave ?? 1)),
     sortOrder: row.sort_order,
+    hazardId: row.hazard_id ?? null,
+    hazardComplexity:
+      row.hazard_complexity === "simple" || row.hazard_complexity === "complex"
+        ? row.hazard_complexity
+        : null,
   };
 }
 

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
+  AlertTriangle,
   Copy,
   Minus,
   Pencil,
@@ -16,6 +17,7 @@ import type {
   Encounter,
   EncounterCombatant,
   EncounterLaunchMode,
+  Hazard,
   InitiativeEntry,
   Monster,
   Scene,
@@ -93,6 +95,8 @@ export function EncounterBuilder({
   const [monsterQuery, setMonsterQuery] = useState("");
   const [monsterLevel, setMonsterLevel] = useState("");
   const [bestiaryWave, setBestiaryWave] = useState("1");
+  const [searchKind, setSearchKind] = useState<"monsters" | "hazards">("monsters");
+  const [hazardResults, setHazardResults] = useState<Hazard[]>([]);
   const [monsters, setMonsters] = useState<Monster[]>([]);
   const [monsterTotal, setMonsterTotal] = useState(0);
   const [monsterLoading, setMonsterLoading] = useState(false);
@@ -197,6 +201,16 @@ export function EncounterBuilder({
           params.set("levelMin", monsterLevel);
           params.set("levelMax", monsterLevel);
         }
+        if (searchKind === "hazards") {
+          const result = await api<{ items: Hazard[]; total: number }>(
+            `/api/compendium/hazards?${params.toString()}`,
+            { signal: controller.signal }
+          );
+          if (cancelled) return;
+          setHazardResults(result.items);
+          setMonsterTotal(result.total);
+          return;
+        }
         const result = await api<{ items: Monster[]; total: number }>(
           `/api/compendium/monsters?${params.toString()}`,
           { signal: controller.signal }
@@ -216,7 +230,7 @@ export function EncounterBuilder({
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [monsterQuery, monsterLevel, isGm]);
+  }, [monsterQuery, monsterLevel, isGm, searchKind]);
 
   const replaceEncounter = (encounter: Encounter) => {
     setEncounters((current) =>
@@ -300,15 +314,18 @@ export function EncounterBuilder({
     }
   };
 
-  const addMonster = async (monster: Monster) => {
+  const searchCount = searchKind === "hazards" ? hazardResults.length : monsters.length;
+
+  const addMonster = async (entry: Monster | Hazard) => {
     if (!selected) return;
     setBusy(true);
     try {
+      const source = entry.type === "hazard" ? { hazardId: entry.id } : { monsterId: entry.id };
       const result = await api<{ combatant: EncounterCombatant }>(
         `/api/campaigns/${campaignId}/encounters/${selected.id}/combatants`,
         {
           method: "POST",
-          body: { monsterId: monster.id, count: 1, wave: Number(bestiaryWave) || 1 },
+          body: { ...source, count: 1, wave: Number(bestiaryWave) || 1 },
         }
       );
       setEncounters((current) =>
@@ -757,6 +774,21 @@ export function EncounterBuilder({
                                     <div className="row wrap" style={{ gap: 7 }}>
                                       <strong>{combatant.name}</strong>
                                       <Tag tone="neutral">Level {combatant.level}</Tag>
+                                      {combatant.hazardComplexity ? (
+                                        <span
+                                          title={
+                                            combatant.hazardComplexity === "simple"
+                                              ? "Simple hazard: counts toward XP, takes no turns, not placed on launch"
+                                              : "Complex hazard: placed hidden and rolls initiative with Stealth"
+                                          }
+                                        >
+                                          <Tag tone="violet">
+                                            {combatant.hazardComplexity === "simple"
+                                              ? "Simple hazard"
+                                              : "Complex hazard"}
+                                          </Tag>
+                                        </span>
+                                      ) : null}
                                       <Tag tone="gold">{combatantXp(combatant, partyLevel)} XP</Tag>
                                     </div>
                                     <span className="tiny muted">
@@ -862,16 +894,40 @@ export function EncounterBuilder({
                   <Card className="encounter-bestiary">
                     <div className="row-between">
                       <div>
-                        <PageEyebrow>Bestiary</PageEyebrow>
-                        <h3>Add monsters</h3>
+                        <PageEyebrow>
+                          {searchKind === "hazards" ? "Hazards" : "Bestiary"}
+                        </PageEyebrow>
+                        <h3>{searchKind === "hazards" ? "Add hazards" : "Add monsters"}</h3>
                       </div>
                       <Badge tone="violet">
                         {monsterLoading
                           ? "Searching…"
-                          : monsterTotal > monsters.length
-                            ? `${monsters.length} of ${monsterTotal}`
-                            : `${monsters.length} results`}
+                          : monsterTotal > searchCount
+                            ? `${searchCount} of ${monsterTotal}`
+                            : `${searchCount} results`}
                       </Badge>
+                    </div>
+                    <div
+                      className="encounter-search-kind"
+                      role="group"
+                      aria-label="Search creatures or hazards"
+                    >
+                      {(
+                        [
+                          ["monsters", "Creatures"],
+                          ["hazards", "Hazards"],
+                        ] as const
+                      ).map(([kind, label]) => (
+                        <button
+                          key={kind}
+                          type="button"
+                          className={searchKind === kind ? "is-active" : ""}
+                          aria-pressed={searchKind === kind}
+                          onClick={() => setSearchKind(kind)}
+                        >
+                          {label}
+                        </button>
+                      ))}
                     </div>
                     <div className="encounter-search">
                       <div className="search-box">
@@ -879,7 +935,12 @@ export function EncounterBuilder({
                         <Input
                           value={monsterQuery}
                           onChange={(event) => setMonsterQuery(event.target.value)}
-                          placeholder="Search monsters…"
+                          placeholder={
+                            searchKind === "hazards" ? "Search hazards…" : "Search monsters…"
+                          }
+                          aria-label={
+                            searchKind === "hazards" ? "Search hazards" : "Search monsters"
+                          }
                         />
                       </div>
                       <Field label="Level">
@@ -904,6 +965,40 @@ export function EncounterBuilder({
                     </div>
                     {monsterLoading ? (
                       <Spinner label="Searching the bestiary…" />
+                    ) : searchKind === "hazards" ? (
+                      <div className="encounter-monster-list">
+                        {hazardResults.map((hazard) => (
+                          <div key={hazard.id} className="encounter-monster-row">
+                            <span className="encounter-monster-mark">
+                              <AlertTriangle size={14} />
+                            </span>
+                            <div className="grow">
+                              <strong>{hazard.name}</strong>
+                              <span className="tiny muted">
+                                Level {hazard.level} · {hazard.complexity}
+                                {hazard.hp ? ` · ${hazard.hp} HP` : ""}
+                                {hazard.ac !== null ? ` · AC ${hazard.ac}` : ""}
+                              </span>
+                            </div>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              icon={<Plus size={13} />}
+                              aria-label={`Add ${hazard.name}`}
+                              onClick={() => void addMonster(hazard)}
+                            >
+                              Add
+                            </Button>
+                          </div>
+                        ))}
+                        {!hazardResults.length ? (
+                          <p className="muted small">No hazards match that search.</p>
+                        ) : null}
+                        <p className="tiny muted">
+                          Simple hazards count toward XP but take no turns, so launching skips them.
+                          Complex hazards are placed hidden and roll initiative with Stealth.
+                        </p>
+                      </div>
                     ) : (
                       <div className="encounter-monster-list">
                         {monsters.map((monster) => (

@@ -4,6 +4,8 @@ import {
   ArrowUp,
   ChevronDown,
   Dices,
+  Hourglass,
+  PauseCircle,
   Plus,
   RefreshCw,
   SkipForward,
@@ -274,6 +276,9 @@ export function InitiativeBar({
   onSubmitInitiative,
   onBeginCombat,
   onEndTurn,
+  onDelay,
+  onReturnFromDelay,
+  onSetReadied,
   onUndoTurn,
   canUndoTurn,
   undoTurnLabel,
@@ -299,6 +304,12 @@ export function InitiativeBar({
   onSubmitInitiative: (entryId: string) => void;
   onBeginCombat: () => void;
   onEndTurn: () => void;
+  /** PF2e Delay for the active combatant. */
+  onDelay?: (entryId: string) => void;
+  /** Return a delayed combatant right after the current creature. */
+  onReturnFromDelay?: (entryId: string) => void;
+  /** Mark or clear a readied action. */
+  onSetReadied?: (entryId: string, readied: boolean) => void;
   onUndoTurn: () => void;
   canUndoTurn: boolean;
   undoTurnLabel: string | null;
@@ -534,6 +545,37 @@ export function InitiativeBar({
             {isGm ? "Next turn" : "End turn"}
           </Button>
         ) : null}
+        {canEndTurn && active && onSetReadied ? (
+          <Button
+            size="sm"
+            variant={active.readied ? "secondary" : "ghost"}
+            className="initiative-ready"
+            icon={<Hourglass size={14} />}
+            aria-pressed={Boolean(active.readied)}
+            onClick={() => onSetReadied(active.id, !active.readied)}
+            title="Mark a readied action (2 actions). It stays until this creature's next turn starts; the GM decides when the trigger happens."
+          >
+            {active.readied ? "Readied" : "Ready"}
+          </Button>
+        ) : null}
+        {canEndTurn && active && onDelay && entries.length > 1 ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            className="initiative-delay"
+            icon={<PauseCircle size={14} />}
+            disabled={endingTurn}
+            onClick={() => {
+              if (endingTurnRef.current) return;
+              endingTurnRef.current = true;
+              setEndingTurn(true);
+              onDelay(active.id);
+            }}
+            title={`Delay: ${isGm ? active.name : "you"} leave the order and can return after any later creature's turn`}
+          >
+            Delay
+          </Button>
+        ) : null}
         {isGm ? <CombatMenu sections={sections} onAddManual={onAddManual} /> : null}
       </div>
 
@@ -641,6 +683,31 @@ export function InitiativeBar({
                 )}
                 <span className="initiative-color" style={{ background: entry.color }} />
                 <span className="initiative-name">{entry.name}</span>
+                {entry.delayed ? (
+                  <span className="initiative-flag is-delayed" title="Delaying">
+                    Delayed
+                  </span>
+                ) : null}
+                {entry.readied ? (
+                  <span className="initiative-flag is-readied" title="Has a readied action">
+                    Readied
+                  </span>
+                ) : null}
+                {entry.delayed &&
+                !readOnly &&
+                onReturnFromDelay &&
+                (isGm || entry.ownerId === myUserId) &&
+                index !== turnIndex ? (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    className="initiative-return"
+                    onClick={() => onReturnFromDelay(entry.id)}
+                    title={`Return ${entry.name} to act right after ${active?.name ?? "the current creature"}`}
+                  >
+                    Return
+                  </Button>
+                ) : null}
                 {entry.pending ? (
                   <span className="initiative-pending">Pending</span>
                 ) : isGm ? (

@@ -219,6 +219,29 @@
   flex-direction: column;
   gap: 3px;
 }
+.encounter-search-kind {
+  display: flex;
+  gap: 4px;
+  margin: 8px 0 4px;
+}
+.encounter-search-kind button {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.02);
+  color: var(--muted);
+  font-size: 0.75rem;
+  padding: 3px 10px;
+  cursor: pointer;
+}
+.encounter-search-kind button:hover {
+  color: var(--text);
+  border-color: var(--gold-deep);
+}
+.encounter-search-kind button.is-active {
+  color: var(--gold-bright);
+  border-color: rgba(232, 93, 22, 0.45);
+  background: rgba(232, 93, 22, 0.1);
+}
 .encounter-template-select {
   display: inline-flex;
   align-items: center;

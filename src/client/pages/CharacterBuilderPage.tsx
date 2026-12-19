@@ -76,6 +76,7 @@ import {
   type StaticData,
   type StepId,
 } from "../components/builder/shared";
+import { placeEvolutionExtra } from "../components/builder/extraFeats";
 import { AncestryStep } from "../components/builder/steps/AncestryStep";
 import { HeritageStep } from "../components/builder/steps/HeritageStep";
 import { BackgroundStep } from "../components/builder/steps/BackgroundStep";
@@ -828,9 +829,10 @@ export function CharacterBuilderPage({
           picker.target === "extras"
             ? {
                 ...current.feats,
-                extras: current.feats.extras.length
-                  ? [feat.id]
-                  : [...current.feats.extras, feat.id],
+                extras: placeEvolutionExtra(current.feats.extras, feat.id, {
+                  ...context.feats,
+                  [feat.id]: feat,
+                }),
               }
             : picker.target === "freeArchetype"
               ? {

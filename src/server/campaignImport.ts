@@ -913,8 +913,8 @@ export function importCampaign(
         for (const combatant of records(encounter.combatants, 500, "combatants")) {
           db.prepare(
             `INSERT INTO encounter_combatants
-            (id, encounter_id, monster_id, name, level, count, hp, ac, perception, notes, wave, sort_order, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            (id, encounter_id, monster_id, name, level, count, hp, ac, perception, notes, wave, sort_order, created_at, updated_at, hazard_id, hazard_complexity)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
           ).run(
             newId("encm"),
             encounterId,
@@ -935,7 +935,11 @@ export function importCampaign(
             clamp(numberValue(combatant.wave, 1, 1, 20), 1, 20),
             numberValue(combatant.sortOrder, 0),
             ts,
-            ts
+            ts,
+            combatant.hazardId ? text(combatant.hazardId, "", 120) || null : null,
+            combatant.hazardComplexity === "simple" || combatant.hazardComplexity === "complex"
+              ? combatant.hazardComplexity
+              : null
           );
         }
         stats.encounters += 1;

@@ -1332,6 +1332,27 @@ export function VttTable({
     });
   };
 
+  const delayTurn = (entryId: string) => {
+    if (!requireOnline()) return;
+    getSocket().emit("initiative:delay", { campaignId, entryId }, (result) => {
+      if (!result?.ok) toast(result?.error ?? "Could not delay.", "error");
+    });
+  };
+
+  const returnFromDelayTurn = (entryId: string) => {
+    if (!requireOnline()) return;
+    getSocket().emit("initiative:return", { campaignId, entryId }, (result) => {
+      if (!result?.ok) toast(result?.error ?? "Could not return to the order.", "error");
+    });
+  };
+
+  const setReadied = (entryId: string, readied: boolean) => {
+    if (!requireOnline()) return;
+    getSocket().emit("initiative:ready", { campaignId, entryId, readied }, (result) => {
+      if (!result?.ok) toast(result?.error ?? "Could not change Ready.", "error");
+    });
+  };
+
   const undoTurn = async () => {
     if (!canUndoTurn) return;
     if (!requireOnline()) return;
@@ -2100,6 +2121,9 @@ export function VttTable({
               onSubmitInitiative={submitInitiative}
               onBeginCombat={beginCombat}
               onEndTurn={endTurn}
+              onDelay={delayTurn}
+              onReturnFromDelay={returnFromDelayTurn}
+              onSetReadied={setReadied}
               onUndoTurn={undoTurn}
               canUndoTurn={previewAsPlayer ? false : canUndoTurn}
               undoTurnLabel={undoTurnLabel}
