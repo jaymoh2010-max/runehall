@@ -18,6 +18,25 @@ export function monsterTemplateFromName(name: string): MonsterTemplate {
   return "standard";
 }
 
+/** Parse a template from untrusted input; anything else is standard. */
+export function parseMonsterTemplate(value: unknown): MonsterTemplate {
+  return value === "elite" || value === "weak" ? value : "standard";
+}
+
+/** Drop a trailing "(Elite)" / "(Weak)" tag so a new one can be applied. */
+export function stripMonsterTemplateTag(name: string): string {
+  return String(name ?? "")
+    .replace(/\s*\((elite|weak)\)\s*$/i, "")
+    .trim();
+}
+
+/** A combatant or token name carrying the template tag the table reads back. */
+export function monsterTemplateName(name: string, template: MonsterTemplate): string {
+  const base = stripMonsterTemplateTag(name);
+  if (template === "standard") return base;
+  return `${base} (${template === "elite" ? "Elite" : "Weak"})`;
+}
+
 function clampLevel(level: number): number {
   return Math.max(-1, Math.min(25, Math.round(level)));
 }

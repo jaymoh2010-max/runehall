@@ -31,6 +31,7 @@ import {
   encounterWaveSummaries,
   partyDefaults,
 } from "../../../shared/encounters";
+import { MONSTER_TEMPLATE_LABELS, monsterTemplateFromName } from "../../../shared/monsterTemplates";
 import { api } from "../../api";
 import { errorMessage } from "../../stores";
 import {
@@ -765,6 +766,30 @@ export function EncounterBuilder({
                                         ? ` · Perception ${combatant.perception}`
                                         : ""}
                                     </span>
+                                    {combatant.monsterId ? (
+                                      <label className="encounter-template-select tiny">
+                                        <span>Adjustment</span>
+                                        <select
+                                          aria-label={`${combatant.name} elite or weak adjustment`}
+                                          value={monsterTemplateFromName(combatant.name)}
+                                          disabled={Boolean(pendingCombatants[combatant.id])}
+                                          title="Elite and weak adjust level, HP, AC, Perception, and every statblock roll by the PF2e tables"
+                                          onChange={(event) =>
+                                            void updateCombatant(combatant, {
+                                              template: event.target.value,
+                                            })
+                                          }
+                                        >
+                                          {(["standard", "elite", "weak"] as const).map(
+                                            (template) => (
+                                              <option key={template} value={template}>
+                                                {MONSTER_TEMPLATE_LABELS[template]}
+                                              </option>
+                                            )
+                                          )}
+                                        </select>
+                                      </label>
+                                    ) : null}
                                   </div>
                                   <div className="encounter-count">
                                     <IconButton

@@ -1,5 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Map, Pin, Plus, Volume2, X } from "lucide-react";
+import {
+  Crosshair,
+  Eye,
+  EyeOff,
+  FileText,
+  Map,
+  PanelRight,
+  Pin,
+  Plus,
+  Swords,
+  Trash2,
+  Volume2,
+  X,
+} from "lucide-react";
+import { TokenContextMenu, type TokenMenuItem, type TokenMenuSection } from "./TokenContextMenu";
 import type {
   CampaignTable,
   CharacterRecord,
@@ -23,7 +37,7 @@ import { SAVE_LABELS } from "../../../shared/types";
 import { DEGREE_LABELS, rollFormula, signed } from "../../../shared/dice";
 import { suggestedTokenPosition } from "../../../shared/tokens";
 import { effectiveMapLayers } from "../../../shared/mapLayers";
-import { filterInitiativeForPlayers } from "../../../shared/initiative";
+import { filterInitiativeForPlayers, sortInitiativeEntries } from "../../../shared/initiative";
 import { playerVisibleTokenIds } from "../../../shared/playerVision";
 import { GM_POINTER_COLOR, PLAYER_POINTER_COLORS, pointerInitials } from "../../../shared/pointer";
 import { DRAWING_COLORS, DRAWING_WIDTHS } from "../../../shared/drawings";
@@ -64,13 +78,14 @@ import { defaultSecretRolls } from "./tokenPanelDefaults";
 import { MapScreenReaderSummary } from "./MapScreenReaderSummary";
 import { CharacterSheetView } from "../sheet/CharacterSheetView";
 import { EncounterBuilder } from "../campaign/EncounterBuilder";
-import { DiceRollOverlay } from "../DiceRollOverlay";
+import { DiceRollOverlay, useDiceAnimationSetting } from "../DiceRollOverlay";
+import { shouldRevealRoll } from "../../displayPreferences";
 import { useCampaignTable, type LiveRollReveal } from "./useCampaignTable";
 import { characterTokenPayload } from "./characterDrag";
 import { sceneFogCells } from "../../../shared/fog";
 import { clampFogBrushSize, type FogBrushShape, type FogMode, type FogTool } from "./fogBrush";
 import { tokenVisibleInFog } from "../../../shared/fogVisibility";
-import { enqueueRollReveal } from "./rollHelpers";
+import { enqueueRollReveal, rollMetaPayload, rollOutcomeText } from "./rollHelpers";
 import {
   favoriteRollMeta,
   favoritesFromPlay,
@@ -106,10 +121,21 @@ export function VttTable({
 }: VttTableProps) {
   const toast = useToasts((state) => state.push);
   const [confirm, confirmDialog] = useConfirm();
+  const [tokenMenu, setTokenMenu] = useState<{ tokenId: string; x: number; y: number } | null>(
+    null
+  );
+  const closeTokenMenu = useCallback(() => setTokenMenu(null), []);
   const [rollReveals, setRollReveals] = useState<RollReveal[]>([]);
-  const queueRollReveal = useCallback(({ messageId, result, roller }: LiveRollReveal) => {
-    setRollReveals((current) => enqueueRollReveal(current, { id: messageId, result, roller }));
-  }, []);
+  const diceSetting = useDiceAnimationSetting();
+  const diceSettingRef = useRef(diceSetting);
+  diceSettingRef.current = diceSetting;
+  const queueRollReveal = useCallback(
+    ({ messageId, result, roller, userId }: LiveRollReveal) => {
+      if (!shouldRevealRoll(diceSettingRef.current, userId === user.id)) return;
+      setRollReveals((current) => enqueueRollReveal(current, { id: messageId, result, roller }));
+    },
+    [user.id]
+  );
   const dismissRollReveal = useCallback(() => {
     setRollReveals((current) => current.slice(1));
   }, []);
@@ -1206,9 +1232,7 @@ export function VttTable({
         visibility: gmOnly ? "gm" : "all",
         requestId: requestId ?? null,
         upgradeSuccess: upgradeSuccess === true,
-        ...(meta?.targetTokenIds?.length ? { targetTokenIds: meta.targetTokenIds } : {}),
-        ...(meta?.rollKind ? { rollKind: meta.rollKind } : {}),
-        ...(meta?.damage ? { damage: meta.damage } : {}),
+        ...rollMetaPayload(meta),
       },
       (message) => {
         if (!message) {
@@ -1216,11 +1240,8 @@ export function VttTable({
           return;
         }
         if (message.data && "total" in message.data) {
-          toast(
-            `${label}: ${message.data.total}${message.data.degree ? ` · ${message.data.degree.replace("-", " ")}` : ""}`,
-            "success"
-          );
-          onResult?.(message.data);
+          toast(rollOutcomeText(label, message.data), "success");
+          if (!message.data.concealed) onResult?.(message.data);
         }
       }
     );
@@ -1457,7 +1478,7 @@ export function VttTable({
 
   const addManualInitiative = (name: string, value: number) => {
     const activeId = initiative[turnIndex]?.id ?? null;
-    const next = [
+    const next = sortInitiativeEntries([
       ...initiative,
       {
         id: `init_manual_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
@@ -1470,7 +1491,7 @@ export function VttTable({
         groupId: null,
         perception: undefined,
       },
-    ].sort((a, b) => b.initiative - a.initiative || a.name.localeCompare(b.name));
+    ]);
     const nextTurn = activeId
       ? Math.max(
           0,
@@ -1485,6 +1506,133 @@ export function VttTable({
       if (!message) toast("That roll request could not be sent.", "error");
       else toast("Roll request sent to the table.", "success");
     });
+  };
+
+  const confirmDeleteToken = (target: Token) => {
+    void confirm({
+      title: "Delete token?",
+      message: `Delete ${target.name} from this scene?`,
+      confirmLabel: "Delete",
+      danger: true,
+    }).then((ok) => {
+      if (!ok) return;
+      deleteToken(target.id);
+      if (selectedTokenId === target.id) setSelectedTokenId(null);
+    });
+  };
+
+  const tokenMenuToken = tokenMenu
+    ? (sceneTokens.find((token) => token.id === tokenMenu.tokenId) ?? null)
+    : null;
+  const tokenMenuSections = (token: Token): TokenMenuSection[] => {
+    const gm = isGm && !previewAsPlayer;
+    const canManage = gm || token.ownerId === user.id;
+    const inInitiative = initiative.some(
+      (entry) =>
+        entry.tokenId === token.id || Boolean(token.groupId && entry.groupId === token.groupId)
+    );
+    const pinned = scenePins?.ids.includes(token.id) ?? false;
+    const view: TokenMenuItem[] = [
+      {
+        key: "details",
+        label: "Show details",
+        icon: <PanelRight size={14} />,
+        onSelect: () => {
+          setShowPinnedOnNarrow(false);
+          selectToken(token.id);
+        },
+      },
+    ];
+    if (token.characterId && !previewAsPlayer) {
+      view.push({
+        key: "sheet",
+        label: "Open character sheet",
+        icon: <FileText size={14} />,
+        onSelect: () => setSheetCharacterId(token.characterId!),
+      });
+    }
+    view.push({
+      key: "pin",
+      label: pinned ? "Unpin panel" : "Pin panel",
+      icon: <Pin size={14} />,
+      onSelect: () => toggleTokenPin(token),
+    });
+    if (!previewAsPlayer && activeScene) {
+      const sceneId = activeScene.id;
+      view.push({
+        key: "ping",
+        label: "Ping here",
+        icon: <Crosshair size={14} />,
+        onSelect: () =>
+          getSocket().emit("pointer", {
+            campaignId,
+            sceneId,
+            x: token.x,
+            y: token.y,
+          }),
+      });
+    }
+    const combat: TokenMenuItem[] =
+      canManage && !previewAsPlayer
+        ? [
+            {
+              key: "initiative",
+              label: inInitiative ? "Already in initiative" : "Add to initiative",
+              icon: <Swords size={14} />,
+              disabled: inInitiative,
+              onSelect: () => addTokenToInitiative(token.id),
+            },
+          ]
+        : [];
+    const manage: TokenMenuItem[] = gm
+      ? [
+          {
+            key: "visibility",
+            label: token.hidden ? "Reveal to players" : "Hide from players",
+            icon: token.hidden ? <Eye size={14} /> : <EyeOff size={14} />,
+            onSelect: () => updateToken(token.id, { hidden: !token.hidden }),
+          },
+        ]
+      : [];
+    const danger: TokenMenuItem[] = gm
+      ? [
+          {
+            key: "delete",
+            label: "Delete token…",
+            icon: <Trash2 size={14} />,
+            onSelect: () => confirmDeleteToken(token),
+          },
+        ]
+      : [];
+    return [
+      { key: "view", label: "Token", items: view },
+      { key: "combat", label: "Combat", items: combat },
+      { key: "manage", label: "GM", items: manage },
+      { key: "danger", label: "Remove", danger: true, items: danger },
+    ];
+  };
+
+  // Delete / Backspace removes the GM's current token selection after a
+  // confirm. Kept in a ref so the stable hotkey listener sees fresh selection.
+  const deleteSelectionRef = useRef<() => boolean>(() => false);
+  deleteSelectionRef.current = () => {
+    if (!isGm || previewAsPlayer) return false;
+    if (selectedTokenIds.length > 1) {
+      const count = selectedTokenIds.length;
+      void confirm({
+        title: "Delete tokens?",
+        message: `Delete ${count} selected tokens from this scene?`,
+        confirmLabel: "Delete",
+        danger: true,
+      }).then((ok) => {
+        if (ok) bulkDelete();
+      });
+      return true;
+    }
+    const target = selectedToken ?? null;
+    if (!target) return false;
+    confirmDeleteToken(target);
+    return true;
   };
 
   useEffect(() => {
@@ -1565,6 +1713,10 @@ export function VttTable({
         return;
       }
       if (!isGm || previewAsPlayer) return;
+      if (event.key === "Delete" || event.key === "Backspace") {
+        if (deleteSelectionRef.current()) event.preventDefault();
+        return;
+      }
       if ((key === "r" || key === "h" || key === "g") && activeScene?.fogEnabled) {
         event.preventDefault();
         const tool = key === "r" ? "reveal" : key === "h" ? "hide" : "drag";
@@ -2080,6 +2232,7 @@ export function VttTable({
                   selectTokens(ids, additive);
                 }}
                 onOpenCharacter={previewAsPlayer ? undefined : setSheetCharacterId}
+                onTokenContextMenu={(tokenId, x, y) => setTokenMenu({ tokenId, x, y })}
                 onMoveToken={previewAsPlayer ? () => undefined : moveToken}
                 onResizeToken={
                   previewAsPlayer ? undefined : (tokenId, size) => updateToken(tokenId, { size })
@@ -2465,6 +2618,15 @@ export function VttTable({
       />
 
       {confirmDialog}
+      {tokenMenu && tokenMenuToken ? (
+        <TokenContextMenu
+          title={tokenMenuToken.name}
+          x={tokenMenu.x}
+          y={tokenMenu.y}
+          sections={tokenMenuSections(tokenMenuToken)}
+          onClose={closeTokenMenu}
+        />
+      ) : null}
 
       <Modal
         open={encounterBuilderOpen}
@@ -2672,6 +2834,8 @@ export function VttTable({
           key={rollReveals[0].id}
           roll={rollReveals[0].result}
           roller={rollReveals[0].roller}
+          quick={diceSetting === "short" || rollReveals.length > 1}
+          pending={rollReveals.length - 1}
           onDone={dismissRollReveal}
         />
       ) : null}

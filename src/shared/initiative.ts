@@ -97,10 +97,20 @@ export function refreshInitiativeTurn(entry: InitiativeEntry): InitiativeEntry {
   return { ...entry, actionsUsed: 0, reactionsUsed: 0 };
 }
 
+/**
+ * PF2e: when a creature's initiative ties a foe's, the adversary acts first.
+ * Unowned entries (GM-run creatures) are treated as the party's adversaries;
+ * entries owned by a player (heroes, companions) sort after them on a tie.
+ */
+function tieSide(entry: InitiativeEntry): number {
+  return entry.ownerId ? 1 : 0;
+}
+
 export function compareInitiative(a: InitiativeEntry, b: InitiativeEntry): number {
   return (
     b.initiative - a.initiative ||
     (a.tieBreak ?? 0) - (b.tieBreak ?? 0) ||
+    tieSide(a) - tieSide(b) ||
     (b.perception ?? 0) - (a.perception ?? 0) ||
     a.name.localeCompare(b.name)
   );

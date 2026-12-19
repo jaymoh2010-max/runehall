@@ -340,9 +340,9 @@ async function main() {
   log("optional recovery email is private, validated, and removable");
 
   const healthDetail = await api("/api/admin/health", { cookie: gmCookie });
-  if (healthDetail.payload.schemaVersion !== 75) {
+  if (healthDetail.payload.schemaVersion !== 76) {
     throw new Error(
-      `Admin health schema version was ${healthDetail.payload.schemaVersion}, expected 75`
+      `Admin health schema version was ${healthDetail.payload.schemaVersion}, expected 76`
     );
   }
   if (healthDetail.payload.uploads?.status !== "ok") {
@@ -2961,6 +2961,7 @@ async function main() {
     "chat:message",
     (message) => message.type === "roll" && message.content === "Smoke Secret"
   );
+  // Deliberately no ack callback: the roll must still post without one.
   gmSocket.emit("dice:roll", {
     campaignId: campaign.id,
     formula: "1d20+7",
@@ -3024,6 +3025,171 @@ async function main() {
   if (sessionHero?.summary?.heroPoints !== 1) {
     throw new Error("Starting a session did not restore the Hero Point");
   }
+
+  // Secret (blind) check: the GM gets the result, the roller a concealed copy.
+  const blindGmPromise = waitForEvent(
+    gmSocket,
+    "chat:message",
+    (message) => message.type === "roll" && message.content === "Smoke Blind Recall"
+  );
+  const blindAck = await emitAck(playerSocket, "dice:roll", {
+    campaignId: campaign.id,
+    formula: "1d20+5",
+    label: "Smoke Blind Recall",
+    dc: 15,
+    blind: true,
+    characterId: character.id,
+  });
+  const blindGm = await blindGmPromise;
+  if (!blindAck?.data?.concealed || blindAck.data.total !== 0 || blindAck.data.terms.length) {
+    throw new Error("Blind roll leaked its result to the roller");
+  }
+  if (blindGm.data?.concealed || !blindGm.data?.blind || blindGm.visibility !== "gm") {
+    throw new Error("GM did not receive the full blind roll");
+  }
+  const blindPlayerTable = await api(`/api/campaigns/${campaign.id}/table`, {
+    cookie: playerCookie,
+  });
+  const blindHistory = blindPlayerTable.payload.messages.find((entry) => entry.id === blindGm.id);
+  if (!blindHistory?.data?.concealed || blindHistory.data.total !== 0) {
+    throw new Error("Blind roll leaked through the player's table snapshot");
+  }
+  log("secret checks reach the GM and stay hidden from the roller");
+
+  // Hero Point reroll: spends the point, posts a linked reroll, only once.
+  const heroRoll = await emitAck(playerSocket, "dice:roll", {
+    campaignId: campaign.id,
+    formula: "1d20+5",
+    label: "Smoke Athletics",
+    characterId: character.id,
+  });
+  const reroll = await emitAck(playerSocket, "dice:reroll", {
+    campaignId: campaign.id,
+    messageId: heroRoll.id,
+  });
+  if (!reroll?.ok || reroll.message.data?.rerollOf !== heroRoll.id) {
+    throw new Error(`Hero Point reroll failed: ${JSON.stringify(reroll)}`);
+  }
+  const rerolledHero = (await api(`/api/characters/${character.id}`, { cookie: playerCookie }))
+    .payload.character;
+  if (rerolledHero.data.play.heroPoints !== 0) {
+    throw new Error("Hero Point reroll did not spend the Hero Point");
+  }
+  const secondReroll = await emitAck(playerSocket, "dice:reroll", {
+    campaignId: campaign.id,
+    messageId: heroRoll.id,
+  });
+  if (secondReroll?.ok !== false) throw new Error("A roll could be rerolled twice");
+  const rerollOfReroll = await emitAck(playerSocket, "dice:reroll", {
+    campaignId: campaign.id,
+    messageId: reroll.message.id,
+  });
+  if (rerollOfReroll?.ok !== false) throw new Error("A Hero Point reroll could be rerolled");
+  log("Hero Point rerolls spend a point and apply once");
+
+  // Encounter builder: elite/weak recompute the combatant from the bestiary.
+  const templateEncounter = (
+    await api(`/api/campaigns/${campaign.id}/encounters`, {
+      method: "POST",
+      cookie: gmCookie,
+      body: { name: "Smoke Templates" },
+    })
+  ).payload.encounter;
+  const templateMonster = (
+    await api("/api/compendium/monsters?q=Apothecary&limit=1", { cookie: gmCookie })
+  ).payload.items[0];
+  const eliteCombatant = (
+    await api(`/api/campaigns/${campaign.id}/encounters/${templateEncounter.id}/combatants`, {
+      method: "POST",
+      cookie: gmCookie,
+      body: { monsterId: templateMonster.id, template: "elite" },
+    })
+  ).payload.combatant;
+  if (
+    eliteCombatant.name !== `${templateMonster.name} (Elite)` ||
+    eliteCombatant.ac !== templateMonster.ac + 2 ||
+    eliteCombatant.hp <= templateMonster.hp ||
+    eliteCombatant.level <= templateMonster.level
+  ) {
+    throw new Error(`Elite combatant was not adjusted: ${JSON.stringify(eliteCombatant)}`);
+  }
+  const weakCombatant = (
+    await api(
+      `/api/campaigns/${campaign.id}/encounters/${templateEncounter.id}/combatants/${eliteCombatant.id}`,
+      { method: "PATCH", cookie: gmCookie, body: { template: "weak", count: 2 } }
+    )
+  ).payload.combatant;
+  if (
+    weakCombatant.name !== `${templateMonster.name} (Weak)` ||
+    weakCombatant.ac !== templateMonster.ac - 2 ||
+    weakCombatant.hp >= templateMonster.hp ||
+    weakCombatant.count !== 2
+  ) {
+    throw new Error(`Weak combatant was not adjusted: ${JSON.stringify(weakCombatant)}`);
+  }
+  await api(`/api/campaigns/${campaign.id}/encounters/${templateEncounter.id}`, {
+    method: "DELETE",
+    cookie: gmCookie,
+  });
+  log("encounter combatants switch between elite, weak, and standard");
+
+  // GM token notes stay out of every player payload.
+  const notedToken = await emitAck(gmSocket, "token:create", {
+    campaignId: campaign.id,
+    sceneId: scene.id,
+    token: { name: "Smoke Noted Guard", x: 140, y: 140, size: 1, hidden: false },
+  });
+  if (!notedToken?.id) throw new Error("Could not create the noted token");
+  const playerNoteUpdate = waitForEvent(
+    playerSocket,
+    "token:updated",
+    (token) => token.id === notedToken.id
+  );
+  const gmNoteUpdate = waitForEvent(
+    gmSocket,
+    "token:updated",
+    (token) => token.id === notedToken.id && token.gmNotes === "Flees at 10 HP."
+  );
+  gmSocket.emit("token:update", {
+    campaignId: campaign.id,
+    token: { id: notedToken.id, gmNotes: "Flees at 10 HP." },
+  });
+  const [playerNoted] = await Promise.all([playerNoteUpdate, gmNoteUpdate]);
+  if ("gmNotes" in playerNoted) throw new Error("Player received GM token notes live");
+  const notedPlayerTable = await api(`/api/campaigns/${campaign.id}/table`, {
+    cookie: playerCookie,
+  });
+  const notedGmTable = await api(`/api/campaigns/${campaign.id}/table`, { cookie: gmCookie });
+  const playerSnapshotToken = notedPlayerTable.payload.tokens.find(
+    (token) => token.id === notedToken.id
+  );
+  if (!playerSnapshotToken || "gmNotes" in playerSnapshotToken) {
+    throw new Error("Player table snapshot leaked GM token notes");
+  }
+  if (
+    notedGmTable.payload.tokens.find((token) => token.id === notedToken.id)?.gmNotes !==
+    "Flees at 10 HP."
+  ) {
+    throw new Error("GM token notes were not saved");
+  }
+  const playerNoteAttempt = waitForEvent(playerSocket, "error:toast", () => true, 2000).catch(
+    () => null
+  );
+  playerSocket.emit("token:update", {
+    campaignId: campaign.id,
+    token: { id: notedToken.id, gmNotes: "Player edit" },
+  });
+  await playerNoteAttempt;
+  const afterPlayerEdit = await api(`/api/campaigns/${campaign.id}/table`, { cookie: gmCookie });
+  if (
+    afterPlayerEdit.payload.tokens.find((token) => token.id === notedToken.id)?.gmNotes !==
+    "Flees at 10 HP."
+  ) {
+    throw new Error("A player could change GM token notes");
+  }
+  gmSocket.emit("token:delete", { campaignId: campaign.id, tokenId: notedToken.id });
+  log("GM token notes stay private to the GM");
+
   const endedSession = await api(`/api/campaigns/${campaign.id}/sessions/end`, {
     method: "POST",
     cookie: gmCookie,

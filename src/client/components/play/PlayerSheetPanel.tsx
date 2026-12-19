@@ -1,15 +1,40 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { ExternalLink, Heart, Shield, Sparkles } from "lucide-react";
+import { ExternalLink, Eye, Heart, Shield, Sparkles } from "lucide-react";
 import type {
   CharacterContext,
   CharacterFavorite,
   CharacterRecord,
+  DerivedAttack,
   DerivedCharacter,
+  DiceRollMeta,
   FavoriteRoll,
   SaveKey,
 } from "../../../shared/types";
 import { computeCharacter, signed } from "../../../shared/rules";
+import { applyAttackPenalty } from "../../../shared/dice";
+import { attackRollMeta } from "../sheet/sheetFavorites";
+
+/** Context carried with a play-sheet roll so roll cards and GM apply work. */
+export interface SheetRollOptions {
+  meta?: DiceRollMeta;
+  upgradeSuccess?: boolean;
+}
+
+function attackPenalties(attack: DerivedAttack): [number, number] {
+  return attack.traits.includes("agile") ? [4, 8] : [5, 10];
+}
+
+function damageMeta(attack: DerivedAttack, critical = false): DiceRollMeta {
+  return {
+    rollKind: "damage",
+    damage: {
+      damageType: attack.damageType || undefined,
+      ...(critical ? { critical: true } : {}),
+      ...(attack.traits.includes("nonlethal") ? { nonlethal: true } : {}),
+    },
+  };
+}
 import { api, formatDate } from "../../api";
 import { ActionCost, Badge, EmptyState, Spinner, Tag } from "../ui";
 import { FavoriteTray } from "../table/ChatPanel";
@@ -34,7 +59,7 @@ export function PlayerSheetPanel({
   onFavoriteRoll,
 }: {
   character: CharacterRecord | null;
-  onRoll: (formula: string, label: string) => void;
+  onRoll: (formula: string, label: string, options?: SheetRollOptions) => void;
   favorites: CharacterFavorite[];
   campaignUrl: string;
   online: boolean;
@@ -46,6 +71,7 @@ export function PlayerSheetPanel({
   } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [showAllSkills, setShowAllSkills] = useState(false);
 
   const revisionKey = character
     ? `${character.id}:${character.revision}:${character.updatedAt}`
@@ -103,8 +129,11 @@ export function PlayerSheetPanel({
   }
 
   const summary = character.summary;
-  const trainedSkills = derived?.skills.filter((skill) => skill.trained) ?? [];
+  const allSkills = derived?.skills ?? [];
+  const trainedSkills = allSkills.filter((skill) => skill.trained);
+  const shownSkills = showAllSkills ? allSkills : trainedSkills;
   const conditions = draftConditions(character);
+  const perception = derived?.perception ?? summary?.perception ?? 0;
 
   return (
     <div className="play-sheet">
@@ -149,10 +178,21 @@ export function PlayerSheetPanel({
           <span>Speed</span>
           <strong>{derived?.speed ?? summary?.speed ?? "—"} ft.</strong>
         </div>
-        <div className="play-vital">
-          <span>Perception</span>
-          <strong>{signed(derived?.perception ?? summary?.perception ?? 0)}</strong>
-        </div>
+        <button
+          type="button"
+          className="play-vital play-vital-roll"
+          aria-label={`Roll Perception ${signed(perception)}`}
+          onClick={() =>
+            onRoll(`1d20${signed(perception)}`, "Perception check", {
+              meta: { rollKind: "check" },
+            })
+          }
+        >
+          <span>
+            <Eye size={15} /> Perception
+          </span>
+          <strong>{signed(perception)}</strong>
+        </button>
       </section>
 
       {favorites.length ? (
@@ -175,7 +215,12 @@ export function PlayerSheetPanel({
                 key={save}
                 type="button"
                 className="play-touch-button"
-                onClick={() => onRoll(`1d20${signed(total)}`, `${SAVE_LABELS[save]} save`)}
+                onClick={() =>
+                  onRoll(`1d20${signed(total)}`, `${SAVE_LABELS[save]} save`, {
+                    meta: { rollKind: "check" },
+                    upgradeSuccess: Boolean(derived?.saveUpgrades?.[save]),
+                  })
+                }
               >
                 <span>{SAVE_LABELS[save]}</span>
                 <strong>{signed(total)}</strong>
@@ -191,8 +236,8 @@ export function PlayerSheetPanel({
             <h2>Conditions</h2>
           </div>
           <div className="chip-row">
-            {conditions.map((condition) => (
-              <Tag key={condition} tone="gold">
+            {conditions.map((condition, index) => (
+              <Tag key={`${condition}-${index}`} tone="gold">
                 {condition}
               </Tag>
             ))}
@@ -200,19 +245,30 @@ export function PlayerSheetPanel({
         </section>
       ) : null}
 
-      {trainedSkills.length ? (
+      {allSkills.length ? (
         <section className="play-sheet-section">
           <div className="play-sheet-section-head">
-            <h2>Trained skills</h2>
-            <span className="tiny muted">Tap to roll</span>
+            <h2>{showAllSkills ? "Skills" : "Trained skills"}</h2>
+            <button
+              type="button"
+              className="play-text-toggle"
+              aria-pressed={showAllSkills}
+              onClick={() => setShowAllSkills((value) => !value)}
+            >
+              {showAllSkills ? "Trained only" : "Show all"}
+            </button>
           </div>
           <div className="play-skill-grid">
-            {trainedSkills.map((skill) => (
+            {shownSkills.map((skill) => (
               <button
                 key={skill.id}
                 type="button"
-                className="play-touch-button"
-                onClick={() => onRoll(`1d20${signed(skill.mod)}`, `${skill.name} check`)}
+                className={`play-touch-button${skill.trained ? "" : " is-untrained"}`}
+                onClick={() =>
+                  onRoll(`1d20${signed(skill.mod)}`, `${skill.name} check`, {
+                    meta: { rollKind: "check" },
+                  })
+                }
               >
                 <span>{skill.name}</span>
                 <strong>{signed(skill.mod)}</strong>
@@ -226,7 +282,7 @@ export function PlayerSheetPanel({
         <section className="play-sheet-section">
           <div className="play-sheet-section-head">
             <h2>Attacks</h2>
-            <span className="tiny muted">Tap attack or damage</span>
+            <span className="tiny muted">1st · 2nd · 3rd attack, then damage</span>
           </div>
           <div className="play-attack-list">
             {derived.attacks.map((attack) => (
@@ -241,20 +297,80 @@ export function PlayerSheetPanel({
                   </span>
                 </div>
                 <div className="play-attack-actions">
-                  <button
-                    type="button"
-                    className="play-touch-button is-compact"
-                    onClick={() => onRoll(attack.attackFormula, `${attack.name} attack`)}
-                  >
-                    {signed(attack.attackBonus)}
-                  </button>
-                  <button
-                    type="button"
-                    className="play-touch-button is-compact"
-                    onClick={() => onRoll(attack.damageFormula, `${attack.name} damage`)}
-                  >
-                    Damage
-                  </button>
+                  {(() => {
+                    const [second, third] = attackPenalties(attack);
+                    const attackMeta: DiceRollMeta = attackRollMeta(attack);
+                    return (
+                      <>
+                        <button
+                          type="button"
+                          className="play-touch-button is-compact"
+                          aria-label={`${attack.name} attack ${signed(attack.attackBonus)}`}
+                          onClick={() =>
+                            onRoll(attack.attackFormula, `${attack.name} attack`, {
+                              meta: attackMeta,
+                            })
+                          }
+                        >
+                          {signed(attack.attackBonus)}
+                        </button>
+                        <button
+                          type="button"
+                          className="play-touch-button is-compact is-map"
+                          aria-label={`${attack.name} second attack ${signed(attack.attackBonus - second)}`}
+                          onClick={() =>
+                            onRoll(
+                              applyAttackPenalty(attack.attackFormula, second),
+                              `${attack.name} attack (2nd)`,
+                              { meta: attackMeta }
+                            )
+                          }
+                        >
+                          {signed(attack.attackBonus - second)}
+                        </button>
+                        <button
+                          type="button"
+                          className="play-touch-button is-compact is-map"
+                          aria-label={`${attack.name} third attack ${signed(attack.attackBonus - third)}`}
+                          onClick={() =>
+                            onRoll(
+                              applyAttackPenalty(attack.attackFormula, third),
+                              `${attack.name} attack (3rd)`,
+                              { meta: attackMeta }
+                            )
+                          }
+                        >
+                          {signed(attack.attackBonus - third)}
+                        </button>
+                        <button
+                          type="button"
+                          className="play-touch-button is-compact"
+                          aria-label={`${attack.name} damage ${attack.damageFormula}`}
+                          onClick={() =>
+                            onRoll(attack.damageFormula, `${attack.name} damage`, {
+                              meta: damageMeta(attack),
+                            })
+                          }
+                        >
+                          Damage
+                        </button>
+                        {attack.criticalFormula ? (
+                          <button
+                            type="button"
+                            className="play-touch-button is-compact is-crit"
+                            aria-label={`${attack.name} critical damage ${attack.criticalFormula}`}
+                            onClick={() =>
+                              onRoll(attack.criticalFormula!, `${attack.name} critical damage`, {
+                                meta: damageMeta(attack, true),
+                              })
+                            }
+                          >
+                            Crit
+                          </button>
+                        ) : null}
+                      </>
+                    );
+                  })()}
                 </div>
               </article>
             ))}

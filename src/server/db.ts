@@ -238,6 +238,8 @@ export interface TokenRow {
   monster_id: string | null;
   thrall?: string | null;
   summon?: string | null;
+  /** Private GM notes; stripped from every player payload. */
+  gm_notes?: string | null;
   owner_id: string | null;
   x: number;
   y: number;

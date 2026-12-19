@@ -1,13 +1,58 @@
-import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
 import { createPortal } from "react-dom";
 import { Dices, X } from "lucide-react";
 import type { RollResult } from "../../shared/types";
 import { DEGREE_LABELS } from "../../shared/dice";
+import {
+  DICE_ANIMATION_OPTIONS,
+  getDisplayPreferences,
+  setDiceAnimationSetting,
+  subscribeDisplayPreferences,
+  type DiceAnimationSetting,
+} from "../displayPreferences";
 import { dieKeptFlags } from "./table/rollHelpers";
 
-const ROLL_MS = 900;
-const HOLD_MS = 3550;
 const FADE_MS = 300;
+
+/** Reveal timings: a normal tumble, and a quick one for "short" or a backlog. */
+export const DICE_TIMINGS = {
+  full: { roll: 900, hold: 2600 },
+  quick: { roll: 450, hold: 1300 },
+  reduced: { roll: 0, hold: 2200 },
+} as const;
+
+export function useDiceAnimationSetting(): DiceAnimationSetting {
+  const [setting, setSetting] = useState(() => getDisplayPreferences().dice);
+  useEffect(() => subscribeDisplayPreferences(() => setSetting(getDisplayPreferences().dice)), []);
+  return setting;
+}
+
+/** Compact select used by the dice tray and the chat dice tray. */
+export function DiceAnimationSelect({ className = "" }: { className?: string }) {
+  const setting = useDiceAnimationSetting();
+  return (
+    <label className={`dice-animation-select ${className}`.trim()}>
+      <span>Dice tray</span>
+      <select
+        value={setting}
+        onChange={(event) => setDiceAnimationSetting(event.target.value as DiceAnimationSetting)}
+      >
+        {DICE_ANIMATION_OPTIONS.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
 
 function degreeTone(result: RollResult): string {
   if (result.degree === "critical-success" || result.degree === "success") return "is-success";
@@ -173,73 +218,60 @@ function DieShape({
   );
 }
 
+/**
+ * The shared dice tray. It is deliberately non-modal: it never moves focus or
+ * traps keys, so someone typing in chat or editing a sheet keeps their place
+ * while another player's roll tumbles past. The pointer can click through it
+ * except on the dismiss button.
+ */
 export function DiceRollOverlay({
   roll,
   roller,
   onDone,
+  quick = false,
+  pending = 0,
 }: {
   roll: RollResult;
   roller?: string;
   onDone: () => void;
+  /** Use the quick tumble (setting "short", or a backlog of queued rolls). */
+  quick?: boolean;
+  /** Rolls waiting behind this one, shown as a small counter. */
+  pending?: number;
 }) {
   const reduced =
-    typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const [phase, setPhase] = useState<"rolling" | "result">(reduced ? "result" : "rolling");
   const [leaving, setLeaving] = useState(false);
   const [tick, setTick] = useState(0);
   const onDoneRef = useRef(onDone);
-  const dialogRef = useRef<HTMLDivElement>(null);
   const gradientRoot = useId().replace(/[^a-zA-Z0-9_-]/g, "");
 
   useEffect(() => {
     onDoneRef.current = onDone;
   }, [onDone]);
 
-  // The overlay is a real modal surface: move focus in, keep Tab inside, and
-  // give focus back to the table when the roll is dismissed.
-  useEffect(() => {
-    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    dialogRef.current?.focus();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onDoneRef.current();
-        return;
-      }
-      if (event.key !== "Tab") return;
-      const focusable = dialogRef.current?.querySelectorAll<HTMLElement>(
-        'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-      );
-      if (!focusable?.length) {
-        event.preventDefault();
-        return;
-      }
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      const active = document.activeElement;
-      if (!dialogRef.current?.contains(active)) {
-        event.preventDefault();
-        (event.shiftKey ? last : first).focus();
-        return;
-      }
-      if (event.shiftKey && (active === first || active === dialogRef.current)) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && active === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("keydown", onKeyDown);
-      previous?.focus?.();
-    };
-  }, []);
+  // Escape dismisses only when the tray itself has focus (for example after
+  // tabbing to the dismiss button); it never captures keys from the page.
+  const onTrayKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    event.stopPropagation();
+    onDoneRef.current();
+  };
 
+  // Timing is fixed when the roll mounts so a growing backlog cannot restart it.
+  const [startQuick] = useState(quick);
   useEffect(() => {
-    const rollMs = reduced ? 0 : ROLL_MS;
-    const holdMs = reduced ? 3800 : HOLD_MS;
+    const timing = reduced
+      ? DICE_TIMINGS.reduced
+      : startQuick
+        ? DICE_TIMINGS.quick
+        : DICE_TIMINGS.full;
+    const rollMs = timing.roll;
+    const holdMs = timing.hold;
     const resultTimer = window.setTimeout(() => setPhase("result"), rollMs);
     const leaveTimer = window.setTimeout(() => setLeaving(true), rollMs + holdMs);
     const doneTimer = window.setTimeout(() => onDoneRef.current(), rollMs + holdMs + FADE_MS);
@@ -248,11 +280,11 @@ export function DiceRollOverlay({
       window.clearTimeout(leaveTimer);
       window.clearTimeout(doneTimer);
     };
-  }, [reduced]);
+  }, [reduced, startQuick]);
 
   useEffect(() => {
     if (phase !== "rolling") return;
-    const timer = window.setInterval(() => setTick((value) => value + 1), 55);
+    const timer = window.setInterval(() => setTick((value) => value + 1), 70);
     return () => window.clearInterval(timer);
   }, [phase]);
 
@@ -267,6 +299,12 @@ export function DiceRollOverlay({
       dropped: !kept[dieIndex],
     }));
   });
+  // A natural 20 or 1 on a check is worth calling out (only single-d20 rolls).
+  const d20Terms = roll.terms.filter((term) => term.sides === 20);
+  const natural =
+    roll.d20 !== null && d20Terms.length === 1 && (roll.d20 === 20 || roll.d20 === 1)
+      ? roll.d20
+      : null;
   const visibleDice = dice.slice(0, 16);
   const hiddenDice = dice.length - visibleDice.length;
   const baseSize =
@@ -286,13 +324,10 @@ export function DiceRollOverlay({
 
   return createPortal(
     <div className={`dice-roll-overlay${leaving ? " is-leaving" : ""}`}>
-      <div
-        className={`dice-roll-tray${settled ? " is-settled" : ""}`}
-        role="dialog"
-        aria-modal="true"
+      <section
+        className={`dice-roll-tray${settled ? " is-settled" : ""}${startQuick ? " is-quick" : ""}`}
         aria-label={`${roll.label || "Dice"} roll`}
-        ref={dialogRef}
-        tabIndex={-1}
+        onKeyDown={onTrayKeyDown}
       >
         <div className="dice-roll-head">
           <span className="dice-roll-kicker">
@@ -333,7 +368,9 @@ export function DiceRollOverlay({
                 const spin = Math.round((hash(die.seed + 3) - 0.5) * 540);
                 const tilt = Math.round((hash(die.seed + 7) - 0.5) * 8);
                 const delay = Math.round(hash(die.seed + 11) * 90);
-                const duration = 720 + Math.round(hash(die.seed + 13) * 160);
+                const duration = Math.round(
+                  (720 + hash(die.seed + 13) * 160) * (startQuick ? 0.5 : 1)
+                );
                 const style = {
                   width: size,
                   height: size,
@@ -374,14 +411,24 @@ export function DiceRollOverlay({
             <strong>{roll.label || "Dice"}</strong>
             <span>{roll.formula}</span>
           </div>
-          {settled && roll.degree ? (
+          {settled && (roll.degree || natural) ? (
             <em>
-              {DEGREE_LABELS[roll.degree]}
+              {natural ? (
+                <span className={`dice-roll-nat ${natural === 20 ? "is-nat20" : "is-nat1"}`}>
+                  Nat {natural}
+                </span>
+              ) : null}
+              {roll.degree ? DEGREE_LABELS[roll.degree] : null}
               {roll.degreeUpgraded ? " · upgraded" : ""}
             </em>
           ) : null}
         </div>
-      </div>
+        {pending > 0 ? (
+          <div className="dice-roll-pending" aria-hidden="true">
+            +{pending} more
+          </div>
+        ) : null}
+      </section>
     </div>,
     document.body
   );

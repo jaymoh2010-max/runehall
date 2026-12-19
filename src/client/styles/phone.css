@@ -265,14 +265,47 @@
   color: var(--muted);
   font-size: 0.72rem;
 }
+.play-attack {
+  flex-wrap: wrap;
+}
 .play-attack-actions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 6px;
-  flex: none;
+  flex: 1 1 auto;
 }
 .play-attack-actions .play-touch-button {
-  min-width: 58px;
+  min-width: 48px;
   justify-content: center;
+}
+.play-attack-actions .play-touch-button.is-map {
+  color: var(--muted);
+}
+.play-attack-actions .play-touch-button.is-crit {
+  border-color: rgba(232, 93, 22, 0.45);
+}
+.play-touch-button.is-untrained {
+  opacity: 0.78;
+}
+button.play-vital-roll {
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  min-height: 44px;
+}
+button.play-vital-roll:active {
+  background: rgba(255, 255, 255, 0.05);
+}
+.play-text-toggle {
+  border: 0;
+  background: none;
+  color: var(--gold-bright);
+  font-size: 0.78rem;
+  min-height: 32px;
+  padding: 0 4px;
+  cursor: pointer;
 }
 .play-spell-dc {
   display: flex;

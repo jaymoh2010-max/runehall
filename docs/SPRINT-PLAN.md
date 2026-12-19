@@ -384,6 +384,24 @@ Uploaded prop art and a larger asset library are deferred.
 - **Coverage:** 5 new unit tests (1,163 in 122 files), smoke coverage for target resolution/hidden filtering/untargeted rolls/player denial/preview/apply damage-heal-condition/undo/undo guard, and browser coverage for untargeted rolls, target picker → targeted roll, preview/cancel, confirm apply/undo, and untargeted-card target selection (85 E2E tests). `npm run check`, `npm run smoke`, `npm run simulate:campaign`, and `npm run e2e` pass.
 - **Status:** delivered on `dev`; pending explicit promotion to `master`. Sprint 11 (UVTT import) remains pending.
 
+## Sprint A - Table feel (delivered 18 December 2026)
+
+**Goal:** make rolling and running the table feel responsive without adding enforcement.
+
+- Non-modal dice reveal with a per-user setting (All / Quick / Only mine / Off), Nat 20/1 badges, and a queued-roll counter; crypto RNG, `d%`, tolerant parsing, and fortune/misfortune labels.
+- Ctrl/Cmd+Z undo, confirmed Delete-key token removal, validated pointer and fog payloads, foes-first initiative ties, and phone-shell rolls with sheet metadata (Perception, MAP attacks, crit damage, all skills).
+- **Status:** delivered on `dev`; pending explicit promotion to `master`.
+
+## Sprint B part 1 - PF2e combat correctness (delivered 18 December 2026)
+
+**Goal:** cover the PF2e table moments players reach for most, keeping the GM in control.
+
+- Secret (blind) checks, Hero Point rerolls (server-spent, once per roll), damage/crit follow-up buttons on attack cards, per-die chips on roll cards.
+- Recall Knowledge DCs on GM monster panels, elite/weak per encounter combatant, private GM token notes (migration 76), and a right-click token menu.
+- **Manual boundary:** follow-ups and rerolls are explicit clicks; nothing applies damage, consumes actions, or decides hits on its own.
+- **Remaining for part 2:** Delay/Ready in the initiative tracker (the entry flags exist; no logic or UI yet) and hazards with hazard XP in the encounter builder.
+- **Status:** delivered on `dev`; pending explicit promotion to `master`.
+
 ## Parallel tracks
 
 ### Legal & privacy

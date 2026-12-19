@@ -77,6 +77,39 @@ function TokenInput({
   );
 }
 
+/** Private GM notes for one token; saved when the field loses focus. */
+function TokenGmNotes({ value, onCommit }: { value: string; onCommit: (value: string) => void }) {
+  const [draft, setDraft] = useState(value);
+  const fieldId = useId();
+
+  useEffect(() => {
+    setDraft(value);
+  }, [value]);
+
+  return (
+    <details className="core-token-edit core-token-notes" open={value.trim() ? true : undefined}>
+      <summary>
+        GM notes{value.trim() ? "" : " (empty)"}
+        <span className="sr-only">, only the GM can see these</span>
+      </summary>
+      <label className="tiny muted" htmlFor={fieldId}>
+        Only you can see these: tactics, morale, loot, secrets.
+      </label>
+      <textarea
+        id={fieldId}
+        rows={3}
+        maxLength={4000}
+        value={draft}
+        placeholder="Flees at 10 HP. Carries the vault key."
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={() => {
+          if (draft !== value) onCommit(draft);
+        }}
+      />
+    </details>
+  );
+}
+
 function ConditionPicker({
   value,
   options,
@@ -706,6 +739,7 @@ export function TokenQuickPanel({
           monster={monster}
           tokenName={token.name}
           conditions={token.conditions}
+          isGm={isGm}
           secret={secretRolls}
           onSecretChange={onSecretChange}
           onRoll={onRoll}
@@ -834,6 +868,14 @@ export function TokenQuickPanel({
         </details>
       ) : canUseStatblock && monsterError ? (
         <p className="core-token-error">{monsterError}</p>
+      ) : null}
+
+      {isGm ? (
+        <TokenGmNotes
+          key={token.id}
+          value={token.gmNotes ?? ""}
+          onCommit={(gmNotes) => onUpdate({ gmNotes })}
+        />
       ) : null}
 
       {canManage ? (

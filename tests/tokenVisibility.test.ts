@@ -32,12 +32,21 @@ describe("creature token visibility", () => {
   });
 
   it("keeps linked character stats for players", () => {
-    expect(redactTokenForPlayers(character)).toBe(character);
+    expect(redactTokenForPlayers(character)).toEqual(character);
   });
 
   it("keeps companion and summon stats for players", () => {
     const companion = { ...creature, id: "token-3", companionId: "comp_wolf" } as Token;
     expect(canSeeCreatureStats(companion, false)).toBe(true);
-    expect(redactTokenForPlayers(companion)).toBe(companion);
+    expect(redactTokenForPlayers(companion)).toEqual(companion);
+  });
+
+  it("never sends GM notes to players", () => {
+    const noted = { ...character, gmNotes: "Secretly the villain's spy." } as Token;
+    expect(redactTokenForPlayers(noted)).not.toHaveProperty("gmNotes");
+    expect(redactTokenForPlayers({ ...creature, gmNotes: "Flees at 10 HP" })).not.toHaveProperty(
+      "gmNotes"
+    );
+    expect(noted.gmNotes).toBe("Secretly the villain's spy.");
   });
 });

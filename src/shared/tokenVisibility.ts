@@ -13,8 +13,13 @@ export function canSeeCreatureStats(
   return isGm || Boolean(token.characterId || token.companionId || token.thrall || token.summoned);
 }
 
-/** Strip creature defenses before a token payload reaches a player socket. */
+/**
+ * Prepare a token payload for a player socket: GM notes are always removed,
+ * and creature defenses are stripped unless the token belongs to the party.
+ */
 export function redactTokenForPlayers(token: Token): Token {
-  if (canSeeCreatureStats(token, false)) return token;
-  return { ...token, hpCurrent: null, hpMax: null, ac: null };
+  const shared: Token = { ...token };
+  delete shared.gmNotes;
+  if (canSeeCreatureStats(token, false)) return shared;
+  return { ...shared, hpCurrent: null, hpMax: null, ac: null };
 }

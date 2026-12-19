@@ -34,6 +34,7 @@ import {
 } from "./util";
 import { characterSummary, computeCharacter, normalizeCharacterDraft } from "../shared/rules";
 import { rollFormula, upgradeDegreeOfSuccess, validateFormula } from "../shared/dice";
+import { messageForViewer } from "../shared/chat";
 import {
   conditionsFromSheet,
   normalizeTokenConditions,
@@ -111,6 +112,7 @@ import type {
   PresenceUser,
   PublicUser,
   RollDamageInfo,
+  RollFollowUps,
   RollKind,
   RollResult,
   RollTarget,
@@ -119,6 +121,7 @@ import type {
   Token,
 } from "../shared/types";
 import { applyRollCardEffect } from "./rollApply";
+import { heroPointReroll } from "./heroReroll";
 import { companionTokenStats, writeCompanionHpFromToken } from "./companionSync";
 import {
   serializeAudioState,
@@ -338,6 +341,26 @@ function sanitizeRollMetadata(
     if (Object.keys(info).length) damage = info;
   }
   return { rollKind, damage };
+}
+
+/** Validate the damage/crit follow-ups a sheet attaches to an attack roll. */
+function sanitizeRollFollowUp(raw: unknown): RollFollowUps | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const source = raw as Record<string, unknown>;
+  const result: RollFollowUps = {};
+  for (const key of ["damage", "critical"] as const) {
+    const entry = source[key];
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+    const value = entry as Record<string, unknown>;
+    const formula = safeString(value.formula, "", 300).trim();
+    if (!formula || !validateFormula(formula).ok) continue;
+    const label =
+      safeString(value.label, "", 120).trim() ||
+      (key === "critical" ? "Critical damage" : "Damage");
+    const { damage } = sanitizeRollMetadata("damage", value.damage);
+    result[key] = { formula, label, ...(damage ? { damage } : {}) };
+  }
+  return result.damage || result.critical ? result : undefined;
 }
 
 function resolveRollTargets(
@@ -1364,6 +1387,10 @@ function beginCombat(io: TypedServer, campaignId: string): void {
  * Persist a roll as a chat roll card and broadcast it. Every client turns a
  * `roll` chat message into both the chat card and the shared dice reveal, so
  * any server-side roll a player should see must go through here.
+ *
+ * GM-only rolls go to the GM room plus a player author; a secret (blind)
+ * roll reaches a player author only as a concealed copy. Returns the
+ * author's copy, which is what the author's ack should carry.
  */
 function postRollMessage(
   io: TypedServer,
@@ -1390,14 +1417,19 @@ function postRollMessage(
   );
   const row = db.prepare("SELECT * FROM messages WHERE id = ?").get(id) as MessageRow;
   const message = serializeMessage(row);
+  const authorIsGm = getCampaignRole(campaignId, author.id) === "gm";
+  const authorCopy = messageForViewer(message, authorIsGm);
   if (visibility === "gm") {
     io.to(gmRoom(campaignId)).emit("chat:message", message);
-    if (authorSocket) authorSocket.emit("chat:message", message);
-    else io.to(campaignUserRoom(campaignId, author.id)).emit("chat:message", message);
+    // A GM author already gets it through the GM room.
+    if (!authorIsGm) {
+      if (authorSocket) authorSocket.emit("chat:message", authorCopy);
+      else io.to(campaignUserRoom(campaignId, author.id)).emit("chat:message", authorCopy);
+    }
   } else {
     io.to(room(campaignId)).emit("chat:message", message);
   }
-  return message;
+  return authorCopy;
 }
 
 function submitInitiativeRoll(
@@ -3063,6 +3095,7 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
         }
         if (token.hidden !== undefined) add("hidden", token.hidden ? 1 : 0);
         if (token.locked !== undefined) add("locked", token.locked ? 1 : 0);
+        if (token.gmNotes !== undefined) add("gm_notes", sanitizeUserText(token.gmNotes, 4000));
         if (token.ownerId !== undefined) {
           const ownerId =
             token.ownerId && getMembership(campaignId, token.ownerId) ? token.ownerId : null;
@@ -3505,11 +3538,16 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
       const scene = sceneBelongs(sceneId, campaignId);
       if (!scene) return;
       if (!Array.isArray(cells) || cells.length > 5000) return;
+      if (mode !== "reveal" && mode !== "hide" && mode !== "replace") return;
+      // Broadcast exactly the cells that were stored so every client stays in
+      // step with the server copy.
+      const validCells = cells.filter(
+        (cell): cell is string => typeof cell === "string" && /^-?\d+,-?\d+$/.test(cell)
+      );
       const beforeVisibilityState = loadSceneVisibilityState(sceneId);
       const current = new Set(parseJson<string[]>(scene.fog_revealed, []));
       if (mode === "replace") current.clear();
-      for (const cell of cells) {
-        if (typeof cell !== "string" || !/^-?\d+,-?\d+$/.test(cell)) continue;
+      for (const cell of validCells) {
         if (mode === "hide") current.delete(cell);
         else current.add(cell);
       }
@@ -3519,7 +3557,7 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
         sceneId
       );
       if (scene.visible !== 0) {
-        io.to(room(campaignId)).emit("fog:updated", { sceneId, cells, mode });
+        io.to(room(campaignId)).emit("fog:updated", { sceneId, cells: validCells, mode });
         emitSceneVisibilityChange(
           io,
           campaignId,
@@ -3527,7 +3565,7 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
           loadSceneVisibilityState(sceneId)
         );
       } else {
-        io.to(gmRoom(campaignId)).emit("fog:updated", { sceneId, cells, mode });
+        io.to(gmRoom(campaignId)).emit("fog:updated", { sceneId, cells: validCells, mode });
       }
       touchCampaign(campaignId);
     });
@@ -4169,6 +4207,8 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
           targetTokenIds,
           rollKind,
           damage,
+          blind,
+          followUp,
         },
         ack
       ) => {
@@ -4195,6 +4235,11 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
               ? resolveRollTargets(campaignId, socket.data.user.id, role, targetTokenIds)
               : [];
           const metadata = sanitizeRollMetadata(rollKind, damage);
+          // A secret (blind) check is always GM-visible; the roller gets a
+          // concealed copy without the dice, total, or degree.
+          const isBlind = blind === true;
+          const followUps =
+            metadata.rollKind === "attack" ? sanitizeRollFollowUp(followUp) : undefined;
           const message = postRollMessage(
             io,
             campaignId,
@@ -4206,8 +4251,11 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
               ...(targets.length ? { targets } : {}),
               ...(metadata.rollKind ? { rollKind: metadata.rollKind } : {}),
               ...(metadata.damage ? { damage: metadata.damage } : {}),
+              ...(isBlind ? { blind: true } : {}),
+              ...(followUps ? { followUp: followUps } : {}),
+              ...(upgradeSuccess === true ? { upgradeSuccess: true } : {}),
             },
-            visibility === "gm" ? "gm" : "all",
+            isBlind || visibility === "gm" ? "gm" : "all",
             socket
           );
           touchCampaign(campaignId);
@@ -4221,6 +4269,26 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
         }
       }
     );
+
+    on("dice:reroll", ({ campaignId, messageId }, ack) => {
+      const plan = heroPointReroll(app, campaignId, socket.data.user.id, messageId);
+      if (!plan.ok) {
+        sendError(socket, plan.error);
+        ack?.({ ok: false, error: plan.error });
+        return;
+      }
+      const message = postRollMessage(
+        io,
+        campaignId,
+        socket.data.user,
+        plan.data,
+        {},
+        plan.visibility,
+        socket
+      );
+      touchCampaign(campaignId);
+      ack?.({ ok: true, message });
+    });
 
     on("roll:apply", ({ campaignId, messageId, tokenIds, effect, preview }, ack) => {
       if (getCampaignRole(campaignId, socket.data.user.id) !== "gm") {
@@ -4623,8 +4691,18 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
     on("pointer", ({ campaignId, sceneId, x, y }) => {
       const membership = getMembership(campaignId, socket.data.user.id);
       if (!membership) return;
+      if (typeof sceneId !== "string" || !sceneId || sceneId.length > 80) return;
+      if (typeof x !== "number" || typeof y !== "number") return;
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+      // A GM pointing at a hidden scene must not reveal that scene's id to
+      // players, so those pings stay in the GM room.
+      const sceneVisibility = db
+        .prepare("SELECT visible FROM scenes WHERE id = ? AND campaign_id = ?")
+        .get(sceneId, campaignId) as { visible: number } | undefined;
+      if (!sceneVisibility) return;
+      const audience = sceneVisibility.visible === 0 ? gmRoom(campaignId) : room(campaignId);
       const label = pointerInitials(socket.data.user.displayName, membership.role === "gm");
-      socket.to(room(campaignId)).emit("pointer:show", {
+      socket.to(audience).emit("pointer:show", {
         userId: socket.data.user.id,
         label,
         sceneId,
@@ -4638,6 +4716,7 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
 
     on("pointer:hide", ({ campaignId, sceneId }) => {
       if (!getMembership(campaignId, socket.data.user.id)) return;
+      if (typeof sceneId !== "string" || !sceneId || sceneId.length > 80) return;
       socket.to(room(campaignId)).emit("pointer:hide", {
         userId: socket.data.user.id,
         sceneId,

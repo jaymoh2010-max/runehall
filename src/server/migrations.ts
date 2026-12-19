@@ -1315,4 +1315,10 @@ export const migrations: Migration[] = [
     sql: `ALTER TABLE tokens ADD COLUMN summon TEXT;
           CREATE INDEX IF NOT EXISTS tokens_summon ON tokens(summon) WHERE summon IS NOT NULL;`,
   },
+  {
+    version: 76,
+    name: "token_gm_notes",
+    // Private GM notes on a map token; never sent to player sockets.
+    sql: `ALTER TABLE tokens ADD COLUMN gm_notes TEXT NOT NULL DEFAULT '';`,
+  },
 ];

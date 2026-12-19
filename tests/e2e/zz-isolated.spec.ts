@@ -1213,7 +1213,7 @@ test("monster statblocks are visible to the GM only", async ({ page, browser }) 
     await pinned.getByRole("button", { name: "Locate on map" }).click();
     await expect(selected).toBeVisible();
     await pinned.getByRole("button", { name: "+9", exact: true }).first().click();
-    await expect(page.getByRole("dialog", { name: /Air Scamp: Jaws attack roll/ })).toBeVisible();
+    await expect(page.getByRole("region", { name: /Air Scamp: Jaws attack roll/ })).toBeVisible();
 
     await selected.getByRole("button", { name: "Pin token", exact: true }).click();
     await shelf.getByRole("button", { name: /Air Scamp.* HP/ }).click();
@@ -2015,6 +2015,21 @@ test("GM undo restores a deleted token from the table", async ({ page }) => {
     timeout: 15_000,
   });
   await expect(page.locator(".undo-bar")).toHaveCount(0);
+
+  // The right-click token menu offers the same delete behind a confirm.
+  await page.keyboard.press("Escape");
+  await page.locator(`.scene-token[aria-label*="${heroName}"]`).click({ button: "right" });
+  const tokenMenu = page.getByRole("menu", { name: `${heroName} actions` });
+  await expect(tokenMenu).toBeVisible();
+  await expect(tokenMenu.getByRole("menuitem", { name: "Hide from players" })).toBeVisible();
+  await expect(tokenMenu.getByRole("menuitem", { name: "Open character sheet" })).toBeVisible();
+  await tokenMenu.getByRole("menuitem", { name: "Delete token…" }).click();
+  await expect(tokenMenu).toHaveCount(0);
+  const confirmDelete = page.getByRole("dialog", { name: "Delete token?" });
+  await confirmDelete.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.locator(`.scene-token[aria-label*="${heroName}"]`)).toHaveCount(0, {
+    timeout: 15_000,
+  });
 });
 
 test("a player without a character gets a create CTA", async ({ page, browser }) => {
@@ -2410,6 +2425,20 @@ test("player shell exposes map, sheet, chat, and handouts on phone and tablet", 
   await favorites.getByRole("button", { name: "Roll Fortitude save" }).click();
   await expect(favorites).toBeVisible();
   await expect(page.getByRole("button", { name: "Open sheet" })).toHaveCount(0);
+  // Rolling from the play sheet stays on the Sheet tab (no jump to Chat).
+  await page
+    .locator(".play-sheet")
+    .getByRole("button", { name: /^Roll Perception/ })
+    .click();
+  await expect(page.getByRole("heading", { name: "Shell Hero" })).toBeVisible();
+  await expect(
+    page
+      .locator(".play-attack")
+      .filter({ hasText: "Longsword" })
+      .getByRole("button", {
+        name: /Longsword second attack/,
+      })
+  ).toBeVisible();
   await page.getByRole("button", { name: "Map" }).click();
 
   const surface = page.locator(".scene-surface");
@@ -2439,6 +2468,7 @@ test("player shell exposes map, sheet, chat, and handouts on phone and tablet", 
   await page.getByRole("button", { name: "Chat" }).click();
   await expect(page.getByText("Table talk", { exact: false }).first()).toBeVisible();
   await expect(page.locator(".chat-log")).toContainText("Fortitude save");
+  await expect(page.locator(".chat-log")).toContainText("Perception check");
   await page.getByRole("button", { name: "Handouts" }).click();
   await expect(page.getByText("No handouts yet", { exact: false })).toBeVisible();
 

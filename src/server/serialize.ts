@@ -340,6 +340,7 @@ export function serializeToken(row: TokenRow, ownerName?: string): Token {
     monsterId: row.monster_id ?? null,
     thrall: row.thrall ? normalizeThrallTokenData(parseJson(row.thrall, null)) : null,
     summoned: Boolean(row.summon),
+    gmNotes: row.gm_notes ?? "",
     ownerId: row.owner_id,
     ownerName,
     x: row.x,

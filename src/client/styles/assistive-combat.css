@@ -43,8 +43,58 @@
 }
 .roll-card-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
+  gap: 6px;
   margin-top: 6px;
+}
+.roll-card-dice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 5px;
+}
+.roll-die-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  min-width: 30px;
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.03);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.roll-die-chip small {
+  color: var(--muted);
+  font-size: 0.62rem;
+  font-weight: 400;
+}
+.roll-die-chip.is-dropped {
+  opacity: 0.45;
+  text-decoration: line-through;
+}
+.roll-die-chip.is-nat20 {
+  border-color: rgba(143, 208, 164, 0.6);
+  color: #a6e3b9;
+}
+.roll-die-chip.is-nat1 {
+  border-color: rgba(224, 138, 138, 0.6);
+  color: #f0a3a3;
+}
+.roll-card.is-rerolled > .roll-card-main strong {
+  text-decoration: line-through;
+  opacity: 0.55;
+}
+.roll-card-note {
+  margin-top: 4px;
+}
+.roll-card.is-concealed .roll-card-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 .roll-apply {
   display: flex;

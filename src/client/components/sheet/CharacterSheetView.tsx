@@ -203,6 +203,7 @@ import {
   buildSkillFavorite,
   buildSpellFavorite,
   buildWeaponFavorite,
+  attackRollMeta,
   damageRollMeta,
   refreshFavorite,
   sheetActionChecks,
@@ -223,10 +224,12 @@ import { CharacterExportButtons } from "../CharacterExportButtons";
 import { MoveCampaignWizard } from "../MoveCampaignWizard";
 import { DailyPreparationsModal } from "../DailyPreparationsModal";
 import { DiceRollOverlay } from "../DiceRollOverlay";
+import { getDisplayPreferences, shouldRevealRoll } from "../../displayPreferences";
 import { LongRestModal } from "../LongRestModal";
 import { AfflictionPicker } from "./AfflictionPicker";
 import { CompanionWorkspace } from "./CompanionWorkspace";
 import { RollTargetPicker } from "../table/RollTargetPicker";
+import { rollMetaPayload, rollOutcomeText } from "../table/rollHelpers";
 import { TurnEffectsEditor } from "../table/TurnEffectsEditor";
 
 const CharacterBuilderPage = lazy(() =>
@@ -1300,6 +1303,8 @@ export function CharacterSheetView({
   const parsedDc = Number(sheetDc);
   const targetDc = sheetDc.trim() !== "" && Number.isFinite(parsedDc) ? Math.round(parsedDc) : null;
   const revealRoll = useCallback((result: RollResult) => {
+    // Sheet rolls are always the viewer's own, so only "off" suppresses them.
+    if (!shouldRevealRoll(getDisplayPreferences().dice, true)) return;
     rollRevealId.current += 1;
     setRollReveal({ id: rollRevealId.current, result });
   }, []);
@@ -1347,10 +1352,15 @@ export function CharacterSheetView({
       }
       const targetEligible =
         meta?.rollKind === "attack" || meta?.rollKind === "damage" || meta?.rollKind === "heal";
-      const rollMeta: DiceRollMeta | undefined =
+      const targetedMeta: DiceRollMeta | undefined =
         meta && targetEligible && activeRollTargetId
           ? { ...meta, targetTokenIds: [activeRollTargetId] }
           : meta;
+      // Every sheet roll names its character so the card can offer a Hero
+      // Point reroll and the GM can see whose roll it was.
+      const rollMeta: DiceRollMeta | undefined = character?.id
+        ? { ...(targetedMeta ?? {}), characterId: character.id }
+        : targetedMeta;
       if (onRoll) {
         onRoll(formula, label, dc, gmOnly, null, upgradeSuccess, rollMeta);
         if (mode === "overlay") requestClose();
@@ -1383,12 +1393,10 @@ export function CharacterSheetView({
           label,
           dc,
           visibility: gmOnly ? "gm" : "all",
-          characterId: character.id,
           requestId: null,
           upgradeSuccess,
-          ...(rollMeta?.targetTokenIds?.length ? { targetTokenIds: rollMeta.targetTokenIds } : {}),
-          ...(rollMeta?.rollKind ? { rollKind: rollMeta.rollKind } : {}),
-          ...(rollMeta?.damage ? { damage: rollMeta.damage } : {}),
+          ...rollMetaPayload(rollMeta),
+          characterId: character.id,
         },
         (message) => {
           if (!message) {
@@ -1396,16 +1404,14 @@ export function CharacterSheetView({
             return;
           }
           if (message.data && "total" in message.data) {
+            toast(rollOutcomeText(label, message.data), "success");
+            if (message.data.concealed) return;
             setLastRoll({
               label,
               total: message.data.total,
               breakdown: message.data.breakdown ?? formula,
             });
             revealRoll(message.data);
-            toast(
-              `${label}: ${message.data.total}${message.data.degree ? ` · ${message.data.degree.replace("-", " ")}` : ""}`,
-              "success"
-            );
           }
         }
       );
@@ -2121,7 +2127,7 @@ export function CharacterSheetView({
       }
       if (note) toast(note, "info");
     }
-    postRoll(formula, label, undefined, undefined, false, { rollKind: "attack" });
+    postRoll(formula, label, undefined, undefined, false, attackRollMeta(attack));
   };
 
   const openGive = async (entry: CharacterEquipment) => {
@@ -4119,7 +4125,12 @@ export function CharacterSheetView({
                   key={index}
                   type="button"
                   className={draft.play.heroPoints > index ? "is-on" : ""}
-                  aria-label={`Set hero points to ${index + 1}`}
+                  aria-label={
+                    draft.play.heroPoints === index + 1
+                      ? `Hero point ${index + 1} of 3 (spend: set to ${index})`
+                      : `Hero point ${index + 1} of 3 (set to ${index + 1})`
+                  }
+                  aria-pressed={draft.play.heroPoints > index}
                   disabled={!canEdit}
                   onClick={() =>
                     void persist((currentDraft) => ({
@@ -4564,6 +4575,9 @@ export function CharacterSheetView({
                             type="button"
                             className="pb-small-button"
                             title="Second attack with the multiple attack penalty"
+                            aria-label={`${attack.name} second attack ${signed(
+                              attack.attackBonus - (attack.traits.includes("agile") ? 4 : 5)
+                            )}`}
                             onClick={() =>
                               void rollWeaponAttack(
                                 attack,
@@ -4576,12 +4590,16 @@ export function CharacterSheetView({
                               )
                             }
                           >
-                            <RollMark /> 2nd
+                            <RollMark /> 2nd{" "}
+                            {signed(attack.attackBonus - (attack.traits.includes("agile") ? 4 : 5))}
                           </button>
                           <button
                             type="button"
                             className="pb-small-button"
                             title="Third attack with the multiple attack penalty"
+                            aria-label={`${attack.name} third attack ${signed(
+                              attack.attackBonus - (attack.traits.includes("agile") ? 8 : 10)
+                            )}`}
                             onClick={() =>
                               void rollWeaponAttack(
                                 attack,
@@ -4594,7 +4612,10 @@ export function CharacterSheetView({
                               )
                             }
                           >
-                            <RollMark /> 3rd
+                            <RollMark /> 3rd{" "}
+                            {signed(
+                              attack.attackBonus - (attack.traits.includes("agile") ? 8 : 10)
+                            )}
                           </button>
                           <button
                             type="button"

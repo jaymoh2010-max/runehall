@@ -238,8 +238,9 @@ describe("monster condition modifiers", () => {
 });
 
 describe("roll presentation helpers", () => {
-  it("only appends advantage/disadvantage when it changed the formula", () => {
-    expect(formatRollLabel("Check", "1d20+5", "advantage")).toBe("Check (advantage)");
+  it("only appends fortune/misfortune when it changed the formula", () => {
+    expect(formatRollLabel("Check", "1d20+5", "advantage")).toBe("Check (fortune)");
+    expect(formatRollLabel("Check", "1d20+5", "disadvantage")).toBe("Check (misfortune)");
     expect(formatRollLabel("Check", "2d20kh1+5", "advantage")).toBe("Check");
     expect(formatRollLabel("Damage", "2d6", "disadvantage")).toBe("Damage");
     expect(formatRollLabel("Check", "1d20+5", "normal")).toBe("Check");
