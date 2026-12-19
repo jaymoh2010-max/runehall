@@ -94,6 +94,8 @@ export function useCampaignTable({
   );
 
   const revisionRef = useRef(initial.revision);
+  /** Latest GM initiative version, echoed back on `initiative:update`. */
+  const initiativeVersionRef = useRef<string | undefined>(initial.initiativeVersion);
   const refreshingRef = useRef(false);
   const refreshSeq = useRef(0);
   const onRollRevealedRef = useRef(onRollRevealed);
@@ -152,6 +154,7 @@ export function useCampaignTable({
       setInitiative(snapshot.initiative);
       setRound(snapshot.round);
       setTurnIndex(snapshot.turnIndex);
+      initiativeVersionRef.current = snapshot.initiativeVersion;
       setCanUndoTurn(Boolean(snapshot.canUndoTurn));
       setUndoTurnLabel(snapshot.undoTurnLabel ?? null);
       setUndoTurnKind(snapshot.undoTurnKind ?? null);
@@ -321,7 +324,9 @@ export function useCampaignTable({
       canUndoTurn?: boolean;
       undoTurnLabel?: string | null;
       undoTurnKind?: "turn" | "round" | null;
+      version?: string;
     }) => {
+      initiativeVersionRef.current = payload.version;
       setInitiative(payload.entries);
       setRound(payload.round);
       setTurnIndex(payload.turnIndex);
@@ -468,6 +473,7 @@ export function useCampaignTable({
     canUndoTurn,
     undoTurnLabel,
     undoTurnKind,
+    initiativeVersionRef,
     audioTracks,
     setAudioTracks,
     audioState,

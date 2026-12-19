@@ -62,6 +62,8 @@ import {
   rollInitiativeForEntry,
   sortInitiativeEntries,
 } from "../shared/initiative";
+import { initiativeVersion, staleTokenFields } from "../shared/staleEdits";
+import { redactTokenForPlayers } from "../shared/tokenVisibility";
 import {
   nextSustainedExpiry,
   normalizeAoeTemplate,
@@ -137,6 +139,7 @@ import {
 } from "./serialize";
 import {
   hiddenTokenIdsForPlayer,
+  loadCampaignSceneStates,
   loadSceneVisibilityState,
   playerUserIds,
   sceneVisible,
@@ -510,11 +513,15 @@ function broadcastInitiative(
   const members = db
     .prepare("SELECT user_id, role FROM campaign_members WHERE campaign_id = ?")
     .all(campaignId) as { user_id: string; role: "gm" | "player" }[];
+  // Load and parse the campaign's scenes once for every player's filter.
+  const sceneStates = members.some((member) => member.role !== "gm")
+    ? loadCampaignSceneStates(campaignId)
+    : [];
   for (const member of members) {
     if (member.role === "gm") continue;
     const playerOrder = filterInitiativeForPlayers(
       fullEntries,
-      hiddenTokenIdsForPlayer(campaignId, member.user_id),
+      hiddenTokenIdsForPlayer(campaignId, member.user_id, sceneStates),
       state.turn_index,
       hiddenSceneIds
     );
@@ -534,6 +541,7 @@ function broadcastInitiative(
     canUndoTurn: Boolean(undo),
     undoTurnLabel: undo?.label ?? null,
     undoTurnKind: undo?.kind ?? null,
+    version: initiativeVersion(state.initiative, state.round, state.turn_index),
   });
 }
 
@@ -3064,7 +3072,7 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
       ack?.(result);
     });
 
-    on("token:update", ({ campaignId, token }) => {
+    on("token:update", ({ campaignId, token, expected }) => {
       if (!token?.id) return;
       const row = tokenRow(token.id);
       if (!row) return;
@@ -3078,6 +3086,19 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
       const isOwner = row.owner_id === socket.data.user.id;
       if (role !== "gm" && !isOwner) {
         sendError(socket, "You can't edit that token.");
+        return;
+      }
+      // HP and conditions are absolute values in the patch, so an edit made
+      // from a stale view would erase damage or a condition someone else just
+      // applied. Refuse it and resend the current token to this editor.
+      const stale = staleTokenFields(
+        { hpCurrent: row.hp_current, conditions: parseJson(row.conditions, []) },
+        expected
+      );
+      if (stale.length) {
+        sendError(socket, `${row.name} changed while you were editing. Try again.`);
+        const current = tokenWithOwner(row);
+        socket.emit("token:updated", role === "gm" ? current : redactTokenForPlayers(current));
         return;
       }
       const updates: string[] = [];
@@ -4654,9 +4675,20 @@ export function registerSocketServer(io: TypedServer, app: FastifyInstance): voi
       ack?.({ ok: true });
     });
 
-    on("initiative:update", ({ campaignId, entries, round, turnIndex }) => {
+    on("initiative:update", ({ campaignId, entries, round, turnIndex, baseVersion }) => {
       if (!requireGm(socket, campaignId)) return;
-      ensureState(campaignId);
+      const base = ensureState(campaignId);
+      // A GM editing from a stale order (another GM tab, a player's Delay, or
+      // a turn advance in flight) must not overwrite the newer order. Clients
+      // that don't send a version are still accepted.
+      if (
+        typeof baseVersion === "string" &&
+        baseVersion !== initiativeVersion(base.initiative, base.round, base.turn_index)
+      ) {
+        sendError(socket, "The initiative order changed while you were editing. Try again.");
+        broadcastInitiative(io, campaignId, base);
+        return;
+      }
       const clean: InitiativeEntry[] = Array.isArray(entries)
         ? entries
             .filter((entry) => entry && typeof entry.name === "string")

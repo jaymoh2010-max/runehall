@@ -1465,8 +1465,7 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
     const sourceSummary = summarize(sourceDraft, source.campaign_id);
     const targetSummary = summarize(targetDraft, target.campaign_id);
     const updatedAt = now();
-    db.exec("BEGIN");
-    try {
+    transaction(() => {
       db.prepare(
         "UPDATE characters SET name = ?, data = ?, summary = ?, updated_at = ?, revision = revision + 1 WHERE id = ?"
       ).run(
@@ -1485,11 +1484,7 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
         updatedAt,
         target.id
       );
-      db.exec("COMMIT");
-    } catch (error) {
-      db.exec("ROLLBACK");
-      throw error;
-    }
+    });
 
     syncCharacterDraft(app, source, sourceDraft, sourceSummary);
     syncCharacterDraft(app, target, targetDraft, targetSummary);
@@ -1738,8 +1733,7 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
     const shares = kind === "gold" ? splitCurrencyEvenly(amountCp, targets.length) : [];
     const updates: { row: CharacterRow; draft: CharacterDraft; summary: CharacterSummary }[] = [];
     const updatedAt = now();
-    db.exec("BEGIN");
-    try {
+    transaction(() => {
       targets.forEach((row, index) => {
         const draft = parseDraft(parseJson(row.data, {}), row.name);
         draft.wealthBudgetCp = null;
@@ -1759,11 +1753,7 @@ export async function registerCharacterRoutes(app: FastifyInstance): Promise<voi
         ).run(JSON.stringify(nextDraft), JSON.stringify(summary), updatedAt, row.id);
         updates.push({ row, draft: nextDraft, summary });
       });
-      db.exec("COMMIT");
-    } catch (error) {
-      db.exec("ROLLBACK");
-      throw error;
-    }
+    });
 
     for (const update of updates) {
       syncCharacterDraft(app, update.row, update.draft, update.summary);

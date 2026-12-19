@@ -1966,6 +1966,12 @@ export interface TokenCondition {
   duration?: number | null;
 }
 
+/** What a token edit was based on, for the fields where a stale overwrite loses data. */
+export interface TokenEditExpectation {
+  hpCurrent?: number | null;
+  conditions?: TokenCondition[];
+}
+
 export type WallKind = "wall" | "door";
 
 export interface Wall {
@@ -2280,6 +2286,8 @@ export interface CampaignTable {
   canUndoTurn?: boolean;
   undoTurnLabel?: string | null;
   undoTurnKind?: "turn" | "round" | null;
+  /** GM-only version of the full initiative order (see `initiativeVersion`). */
+  initiativeVersion?: string;
   /** GM-only one-step general undo label, if any. */
   undoLabel?: string | null;
   messages: ChatMessage[];
@@ -2497,7 +2505,12 @@ export interface ClientToServerEvents {
     },
     ack: (result: { ok: boolean; error?: string }) => void
   ) => void;
-  "token:update": (payload: { campaignId: string; token: Partial<Token> & { id: string } }) => void;
+  "token:update": (payload: {
+    campaignId: string;
+    token: Partial<Token> & { id: string };
+    /** Values the edit was based on; a stale HP or condition edit is refused. */
+    expected?: TokenEditExpectation;
+  }) => void;
   "token:mount": (
     payload: { campaignId: string; riderId: string; mountId: string | null },
     ack?: (result: { ok: boolean; error?: string }) => void
@@ -2685,6 +2698,8 @@ export interface ClientToServerEvents {
     entries: InitiativeEntry[];
     round?: number;
     turnIndex?: number;
+    /** `initiativeVersion` the edit was based on; a mismatch is refused. */
+    baseVersion?: string;
   }) => void;
   "initiative:next": (payload: { campaignId: string; direction?: 1 | -1 }) => void;
   "initiative:add": (payload: { campaignId: string; tokenId: string; value?: number }) => void;
@@ -2729,6 +2744,8 @@ export interface ServerToClientEvents {
     canUndoTurn?: boolean;
     undoTurnLabel?: string | null;
     undoTurnKind?: "turn" | "round" | null;
+    /** GM-only version of the full order, echoed back by `initiative:update`. */
+    version?: string;
   }) => void;
   /** GM-only: the current one-step action, or null when the slot is clear. */
   "campaign:undo-available": (payload: { label: string | null }) => void;

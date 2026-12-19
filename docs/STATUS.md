@@ -13,6 +13,15 @@ Historical plans, audits, and readiness reviews are indexed in [docs/README.md](
 - **Retired / archive-only** — removed from the live UI. Some data still round-trips through campaign export/import or remains inert in old databases.
 - **Planned** — approved product scope. The sprint plan is in [SPRINT-PLAN.md](SPRINT-PLAN.md).
 
+## Sprint E (concurrency and performance) delivered (19 December 2026)
+
+- **Initiative revision guard:** the GM's initiative broadcast and table snapshot carry a content-hash `version` (`shared/staleEdits.ts`, no migration). `initiative:update` echoes it as `baseVersion`; a mismatch is refused with a toast and the current order is re-sent, so a stale GM view can't undo a player's Delay or a turn advance. Clients that send no version are still accepted.
+- **Token edit guard:** `token:update` HP and condition patches carry the values they were based on (`expected`). If the token changed in between (damage applied elsewhere, another GM tab), the edit is refused and the editor gets the current token back. Position, name, and other fields stay last-write-wins. The GM client tracks optimistic edits in a ref so quick repeated edits send matching expectations.
+- **Database:** `db.prepare` reuses compiled statements through a bounded LRU cache (400 entries). `transaction()` is now reentrant: nested calls use savepoints, and the four hand-written `BEGIN/COMMIT` blocks use it.
+- **Scene/fog queries:** `loadCampaignSceneStates` loads all scenes and tokens in two queries with one map-layer lookup. `broadcastInitiative` loads them once and shares them across every player's hidden-token filter instead of reloading per player; parsed fog, walls, and lights are memoized per loaded scene row. GM-only scenes skip the vision pass.
+- **Splitting:** `CharacterSheetView.tsx` module-level constants, helpers, and leaf components moved to `sheet/sheetParts.tsx` (with the Sprint C `sheetSpells.ts`, the file is about 8.1k lines, down from 8.4k). Splitting the component body into per-tab components remains a follow-up.
+- **Coverage:** unit tests for the version hash, stale-field checks, nested transactions, and statement reuse; smoke checks that a stale HP edit and a stale initiative edit (after a player's Delay) are refused while a current edit applies.
+
 ## Sprint C (phone sheet v2) delivered (19 December 2026)
 
 - **HP:** the phone play sheet has an amount field with **Damage**, **Heal**, and **Temp** buttons. They use the same `applyHpEditToDraft` rules as the full sheet, so temporary HP absorbs first and dying/wounded update. Temporary HP shows under the HP total.

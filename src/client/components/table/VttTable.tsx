@@ -36,6 +36,7 @@ import type { ClientToServerEvents } from "../../../shared/types";
 import { SAVE_LABELS } from "../../../shared/types";
 import { DEGREE_LABELS, rollFormula, signed } from "../../../shared/dice";
 import { suggestedTokenPosition } from "../../../shared/tokens";
+import { tokenEditExpectation } from "../../../shared/staleEdits";
 import { effectiveMapLayers } from "../../../shared/mapLayers";
 import { filterInitiativeForPlayers, sortInitiativeEntries } from "../../../shared/initiative";
 import { playerVisibleTokenIds } from "../../../shared/playerVision";
@@ -155,6 +156,7 @@ export function VttTable({
     canUndoTurn,
     undoTurnLabel,
     undoTurnKind,
+    initiativeVersionRef,
     audioTracks,
     setAudioTracks,
     audioState,
@@ -168,6 +170,11 @@ export function VttTable({
     connectionStatus,
     refreshTable,
   } = useCampaignTable({ initial, campaignId, toast, onRollRevealed: queueRollReveal });
+  /** Latest tokens including optimistic edits, for stale-edit expectations. */
+  const tokensRef = useRef(tokens);
+  useEffect(() => {
+    tokensRef.current = tokens;
+  }, [tokens]);
 
   const selfPointerColor =
     presence.find((entry) => entry.userId === user.id)?.color ??
@@ -687,23 +694,39 @@ export function VttTable({
       current.map((token) => (ids.has(token.id) ? { ...token, ...patch } : token))
     );
     for (const tokenId of ids) {
-      getSocket().emit("token:update", { campaignId, token: { id: tokenId, ...patch } });
+      const expected = tokenEditExpectation(
+        tokensRef.current.find((token) => token.id === tokenId),
+        patch
+      );
+      tokensRef.current = tokensRef.current.map((token) =>
+        token.id === tokenId ? { ...token, ...patch } : token
+      );
+      getSocket().emit("token:update", {
+        campaignId,
+        token: { id: tokenId, ...patch },
+        ...(expected ? { expected } : {}),
+      });
     }
   };
 
   const bulkAddCondition = (name: string, value: number | null) => {
     if (!requireOnline()) return;
-    for (const token of selectedTokens) {
+    for (const selected of selectedTokens) {
+      const token = tokensRef.current.find((entry) => entry.id === selected.id) ?? selected;
       const conditions = [
         ...(token.conditions ?? []).filter((condition) => condition.name !== name),
         { name, value },
       ];
+      tokensRef.current = tokensRef.current.map((entry) =>
+        entry.id === token.id ? { ...entry, conditions } : entry
+      );
       setTokens((current) =>
         current.map((entry) => (entry.id === token.id ? { ...entry, conditions } : entry))
       );
       getSocket().emit("token:update", {
         campaignId,
         token: { id: token.id, conditions },
+        expected: { conditions: token.conditions ?? [] },
       });
     }
   };
@@ -890,10 +913,23 @@ export function VttTable({
 
   const updateToken = (tokenId: string, patch: Partial<Token>) => {
     if (!requireOnline()) return;
+    // Read and advance a ref, not render state, so two quick edits (HP -1,
+    // -1) send matching expectations before React re-renders.
+    const expected = tokenEditExpectation(
+      tokensRef.current.find((token) => token.id === tokenId),
+      patch
+    );
+    tokensRef.current = tokensRef.current.map((token) =>
+      token.id === tokenId ? { ...token, ...patch } : token
+    );
     setTokens((current) =>
       current.map((token) => (token.id === tokenId ? { ...token, ...patch } : token))
     );
-    getSocket().emit("token:update", { campaignId, token: { id: tokenId, ...patch } });
+    getSocket().emit("token:update", {
+      campaignId,
+      token: { id: tokenId, ...patch },
+      ...(expected ? { expected } : {}),
+    });
   };
 
   const damageToken = (
@@ -1413,6 +1449,7 @@ export function VttTable({
       entries,
       round: nextRound,
       turnIndex: nextTurn,
+      ...(initiativeVersionRef.current ? { baseVersion: initiativeVersionRef.current } : {}),
     });
   };
 
